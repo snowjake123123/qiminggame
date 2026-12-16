@@ -1,0 +1,111 @@
+/* 启动 / 适配 / 全局输入 */
+function fitStage(){
+  const vw=window.innerWidth, vh=window.innerHeight;
+  const s=Math.min(vw/1080, vh/1920);
+  const stage=document.getElementById('stage');
+  stage.style.transform='scale('+s+')';
+  stage.style.left=((vw-1080*s)/2)+'px';
+  stage.style.top=((vh-1920*s)/2)+'px';
+  // 竖屏安全区：把 env() 的物理像素换算回 1080×1920 设计空间
+  const probe=document.getElementById('safeProbe');
+  if(probe){
+    const cs=getComputedStyle(probe);
+    const sat=(parseFloat(cs.paddingTop)||0)/s;
+    const sab=(parseFloat(cs.paddingBottom)||0)/s;
+    stage.style.setProperty('--sat',sat.toFixed(1)+'px');
+    stage.style.setProperty('--sab',sab.toFixed(1)+'px');
+  }
+  // 桌面横屏：两侧留白宽度交给装饰面板
+  const barW=(vw-1080*s)/2;
+  document.documentElement.style.setProperty('--bar-w',barW.toFixed(0)+'px');
+  document.body.classList.toggle('wide',barW>120);
+}
+window.addEventListener('resize',fitStage);
+window.addEventListener('orientationchange',()=>setTimeout(fitStage,200));
+
+function loadingScreen(){
+  const ui=document.getElementById('ui');
+  ui.innerHTML='<div class="screen show" style="align-items:center;justify-content:center;background:#070504">'+
+    '<div style="text-align:center">'+
+      '<div class="gold-text" style="font-size:96px;letter-spacing:.16em">千层魔塔</div>'+
+      '<div style="font-size:22px;letter-spacing:.4em;color:#8a7356;margin-top:14px">TOWER OF A HUNDRED FLOORS</div>'+
+      '<div style="width:520px;height:8px;background:rgba(255,255,255,.08);border-radius:9px;margin:60px auto 0;overflow:hidden">'+
+        '<i id="loadBar" style="display:block;height:100%;width:4%;background:linear-gradient(90deg,#8a5a24,#f0c274);transition:width .3s"></i>'+
+      '</div>'+
+      '<div id="loadTxt" style="font-size:21px;color:#6a5a46;letter-spacing:.24em;margin-top:16px">正在点亮塔中的灯…</div>'+
+    '</div>'+
+  '</div>';
+}
+function setLoading(p,txt){
+  const b=document.getElementById('loadBar'), t=document.getElementById('loadTxt');
+  if(b) b.style.width=p+'%';
+  if(t&&txt) t.textContent=txt;
+}
+
+async function boot(){
+  fitStage();
+  loadingScreen();
+  try{
+    setLoading(12,'读取塔中档案…');
+    await loadData();
+    setLoading(46,'绘制石墙与火光…');
+    Art.buildTiles();
+    Art.buildCutouts();
+    Art.loadImages(); // 高清立绘后台继续加载，不阻塞进入游戏；未到位时使用矢量绘制
+    setLoading(82,'唤醒塔中的人…');
+    await new Promise(r=>setTimeout(r,180));
+    if(load()) Audio2.setMuted(S.muted);
+    setLoading(100,'完成');
+    await new Promise(r=>setTimeout(r,220));
+    if(!MapScreen.running) Screens.title();
+  }catch(e){
+    console.error(e);
+    document.getElementById('ui').innerHTML='<div class="screen show" style="align-items:center;justify-content:center;text-align:center;padding:60px">'+
+      '<div style="font-size:40px;color:#ef5f42">载入失败</div><div style="font-size:24px;color:#b69c78;margin-top:20px">'+String(e.message||e)+'</div></div>';
+  }
+}
+document.addEventListener('pointerdown',()=>{ try{ Audio2.start(); }catch(e){} },{once:true});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('keydown',e=>{
+  if(!MapScreen.running||Screens.modalOpen||MapScreen.dialogOpen||BattleScreen.active) return;
+  const map={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0],W:[0,-1],S:[0,1],A:[-1,0],D:[1,0]};
+  const d=map[e.key];
+  if(!d) return;
+  e.preventDefault();
+  if(MapScreen.walking) return;
+  const nx=MapScreen.px+d[0], ny=MapScreen.py+d[1];
+  if(!inBounds(nx,ny)||!walkable(nx,ny)) return;
+  MapScreen.hx=MapScreen.px*TILE+TILE/2; MapScreen.hy=MapScreen.py*TILE+TILE/2;
+  startWalk([{x:nx,y:ny}],()=>arriveAt(nx,ny));
+});
+window.addEventListener('beforeunload',()=>{ if(S.started) save(); });
+
+/* 调试 / 自动化测试接口 */
+window.__G = {
+  get S(){ return S; },
+  get DB(){ return DB; },
+  get CELL(){ return CELL; },
+  MapScreen, BattleScreen, Screens, Story,
+  playerStats, equipStats, addEquip, addKey, addScroll, addPotion, addChest, addTablet, addRelic,
+  eqTpl, floorData, findPath, openLockDialog, usePotionAt,
+  goto(n){ S.floor=clamp(n,1,100); S.maxFloor=Math.max(S.maxFloor,S.floor); S.inDungeon=null; S.px=-1; S.py=-1; save(); Screens.clearUI(); MapScreen.open({silent:true}); },
+  walk(x,y){ const p=findPath(MapScreen.px,MapScreen.py,x,y); if(p) startWalk(p,()=>arriveAt(x,y)); return !!p; },
+  fight(x,y){ const e=liveEntityAt(x,y); if(e&&e.kind==='monster'){ goBattle(e); return true; } return false; },
+  forceWin(){ if(BattleScreen.active) finishBattle(true); },
+  forceLose(){ if(BattleScreen.active) finishBattle(false); },
+  skipDialog(){ const m=document.querySelector('.dlg-mask'); if(m){ const t=m.querySelector('#dlgText'); if(t) t.click(); } },
+  lockState(){ return {floor:S.floor,hp:S.hp,max:playerStats().hpMax,monsters:liveMonsters().length,items:MapScreen.entities.filter(e=>!isGone(e)).length,px:MapScreen.px,py:MapScreen.py,battle:BattleScreen.active}; },
+  lockInfo(){
+    const fd=MapScreen.fd;
+    const locks=fd?(fd.locks||[]):[];
+    return {
+      floor:S.floor,locks:locks.length,lockCells:locks,
+      open:!!S.lock100Open,tablets:countTablets(),
+      canPass:locks.length?locks.every(l=>walkable(l.x,l.y)):true,
+      bossReachable:!!(fd&&fd.entities.some(e=>e.kind==='monster'&&e.mon&&e.mon.tier===3&&findPath(MapScreen.px,MapScreen.py,e.x,e.y)))
+    };
+  },
+  ready(){ return !!(DB.ready&&Art.ready); }
+};
+
+boot();

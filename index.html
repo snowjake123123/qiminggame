@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>千层魔塔 · 恶念之塔</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0705">
+<meta name="description" content="千层魔塔 · 恶念之塔：一百层高塔、十块石板、八件遗物，关于恶念与善念的抉择。实时战斗 · 装备成长 · 完整剧情。">
+<meta property="og:title" content="千层魔塔 · 恶念之塔">
+<meta property="og:description" content="恶可封，不可杀。一百层高塔，一场关于善念与恶念的选择。">
+<meta property="og:image" content="art/title.jpg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="backdrop"></div>
+<div id="stage">
+  <canvas id="world" width="1080" height="1920"></canvas>
+  <div id="vignette"></div>
+  <div id="ui"></div>
+  <div id="toasts"></div>
+  <div id="fade"></div>
+</div>
+<div id="rotate-hint">横屏体验更佳 · 建议竖屏游玩</div>
+<div id="sideL" class="side-deco"><span>千 层 魔 塔 · 一 百 层</span></div>
+<div id="sideR" class="side-deco"><span>恶 可 封 · 不 可 杀</span></div>
+<div id="safeProbe"></div>
+<script>
+/* 顺序加载脚本并自动重试：弱网下单次连接被重置也不会白屏 */
+(function(){
+  var files=['js/audio.js','js/data.js','js/state.js','js/art.js','js/map.js','js/battle.js','js/story.js','js/screens.js','js/main.js'];
+  var i=0, tries=0;
+  function load(){
+    if(i>=files.length) return;
+    var s=document.createElement('script');
+    s.src=files[i];
+    s.onload=function(){ i++; tries=0; load(); };
+    s.onerror=function(){
+      s.remove();
+      tries++;
+      if(tries<=4){ setTimeout(load,180*tries); }
+      else { tries=0; i++; load(); }
+    };
+    document.body.appendChild(s);
+  }
+  load();
+})();
+</script>
+</body>
+</html>

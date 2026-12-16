@@ -12,13 +12,13 @@ const MapScreen = {
 function mapView(){
   const f=MapScreen.fd;
   const mapW=f.cols*TILE, mapH=f.rows*TILE;
-  const z=clamp(Math.min(1080/mapW,1400/mapH),1,1.42);
+  // 地图可用区域：上方留给楼层标题，下方留给 HUD。
+  // 缩放同时受宽高约束，保证整层都落在 HUD 上方——任何可见格子都能点到。
+  const topM=110, botM=1600, availH=botM-topM;
+  const z=clamp(Math.min(1080/mapW,availH/mapH),0.3,1.42);
   const sw=mapW*z, sh=mapH*z;
-  let ox,oy;
-  if(sw<=1080) ox=(1080-sw)/2; else ox=-clamp(MapScreen.hx*z-540,0,sw-1080);
-  const vh=1400, topM=120;
-  if(sh<=vh) oy=topM+(vh-sh)/2;
-  else oy=-clamp(MapScreen.hy*z-(topM+vh*0.45),0,sh-vh-topM-30)+topM;
+  const ox=(1080-sw)/2;
+  const oy=topM+(availH-sh)/2;
   return {ox,oy,mapW,mapH,sw,sh,z};
 }
 function cellAt(x,y){ return MapScreen.fd.cells[y*MapScreen.fd.cols+x]; }
@@ -42,7 +42,12 @@ function isGone(e){
   if(e.kind==='instDoor'||e.kind==='door') return false;
   if(e.kind==='stair_up'||e.kind==='stair_down') return false;
   if(e.kind==='monster') return isMonsterDead(MapScreen.mapKey,e.uid);
-  if(e.kind==='storyNpc') return !!S.storyDone[e.storyId];
+  if(e.kind==='storyNpc'){
+    // 兑换类 NPC（如阮婆婆）不因对话完成而消失，满足条件应始终可交互
+    const def=DB.story.npcs.find(n=>n.id===e.storyId);
+    if(def&&def.exchange) return false;
+    return !!S.storyDone[e.storyId];
+  }
   if(e.kind==='npc') return isPicked(MapScreen.mapKey,e.uid);
   return isPicked(MapScreen.mapKey,e.uid);
 }
@@ -153,37 +158,52 @@ function makeCave(level, srcFloor, seed, instIdx, wave){
 
   const instDrops=['drop:inst_equip0','drop:inst_gold','drop:inst_potion','drop:inst_equip1','drop:inst_chest','drop:inst_equip2','drop:inst_gold','drop:inst_equip3','drop:inst_diamond','drop:inst_color'];
   const isInst=instIdx!=null;
-  const mult=isInst?1.25:1.08+level*0.05;
-  const monCount=isInst?6:clamp(3+Math.round(level*0.9),4,10);
+  const theme=themeOf(srcFloor);
+  // 只用本区域主题的 20 只怪名，避免洞窟里出现别的区域怪物
+  const themePool=DB.monsters.skins.normal.slice(theme*20,theme*20+20);
+  const floorDef=DB.floors.floors[String(clamp(srcFloor,1,100))]||{entities:[]};
+  const floorMon=floorDef.entities.filter(e=>e.kind==='monster'&&(e.tier||0)===0);
+  // 数值基准取「同层普通怪」，洞窟只小幅上调，保证对应楼层玩家打得动
+  const refStats=floorMon.length?monsterStatsFromEntity(floorMon[0]):null;
+  const base=refStats||{hp:400,atkMin:20,atkMax:26,defMin:4,defMax:7,spd:6,crit:0,luk:0};
+  const factor=isInst?1.25:1.12;
+  const monCount=isInst?6:clamp(3+Math.round(level*0.6),4,9);
   for(let i=0;i<monCount;i++){
-    const skin=pick(DB.monsters.skins.normal);
-    const st=skin.stats;
+    const skin=pick(themePool.length?themePool:DB.monsters.skins.normal);
+    const m=0.9+Math.random()*0.25;
     const stats={
-      hp:Math.round(st.hp*mult*0.85),atkMin:Math.round(st.atkMin*mult*0.85),atkMax:Math.round(st.atkMax*mult*0.85),
-      defMin:Math.round(st.defMin*mult),defMax:Math.round(st.defMax*mult),spd:st.spd,crit:st.crit,luk:st.luk
+      hp:Math.round(base.hp*m*factor),
+      atkMin:Math.round(base.atkMin*m*factor),
+      atkMax:Math.round(base.atkMax*m*factor),
+      defMin:Math.round(base.defMin*m),defMax:Math.round(base.defMax*m),
+      spd:base.spd,crit:base.crit,luk:base.luk
     };
     const c=nextCell();
     entities.push({uid:uid++,kind:'monster',x:c.x,y:c.y,rewardFloor:srcFloor,mon:{
-      name:skin.name,sprite:skin.sprite,tier:0,level:st.hp?Math.max(1,Math.round(srcFloor*0.9)):srcFloor,
-      stats,gold:Math.round((6+srcFloor*1.2)*0.8),drop:isInst?instDrops[instIdx]:'drop:dungeon',
-      diamondChance:isInst?0:8,diamondMin:1,diamondMax:1,equipChance:isInst?0:30,theme:themeOf(srcFloor)
+      name:skin.name,sprite:skin.sprite,tier:0,level:Math.max(1,Math.round(srcFloor*0.9)),
+      stats,gold:Math.round((10+srcFloor*3.4)*(isInst?1.2:1)),drop:isInst?instDrops[instIdx]:'drop:dungeon',
+      diamondChance:isInst?0:8,diamondMin:1,diamondMax:1,equipChance:isInst?0:30,theme:theme
     }});
   }
-  // BOSS
+  // BOSS：优先复用本层区域 BOSS 的数值基准
+  const bossEnt=floorDef.entities.find(e=>e.kind==='monster'&&(e.tier||0)>=2);
+  const bossBase=bossEnt?monsterStatsFromEntity(bossEnt):{
+    hp:Math.round(base.hp*3.2),atkMin:Math.round(base.atkMin*1.35),atkMax:Math.round(base.atkMax*1.35),
+    defMin:Math.round(base.defMin*1.3),defMax:Math.round(base.defMax*1.3),spd:base.spd,crit:base.crit,luk:base.luk
+  };
   const big=pick(DB.monsters.skins.big);
-  const bst=big.stats;
   const bossStats={
-    hp:Math.round(bst.hp*mult*(isInst?2.2:1.6)),
-    atkMin:Math.round(bst.atkMin*mult*(isInst?1.2:1.05)),
-    atkMax:Math.round(bst.atkMax*mult*(isInst?1.2:1.05)),
-    defMin:Math.round(bst.defMin*mult),defMax:Math.round(bst.defMax*mult),
-    spd:bst.spd,crit:bst.crit,luk:bst.luk
+    hp:Math.round(bossBase.hp*(isInst?1.5:1.25)),
+    atkMin:Math.round(bossBase.atkMin*(isInst?1.12:1.05)),
+    atkMax:Math.round(bossBase.atkMax*(isInst?1.12:1.05)),
+    defMin:Math.round(bossBase.defMin*(isInst?1.1:1.05)),defMax:Math.round(bossBase.defMax*(isInst?1.1:1.05)),
+    spd:bossBase.spd,crit:bossBase.crit,luk:bossBase.luk
   };
   const bc=nextCell();
   entities.push({uid:uid++,kind:'monster',x:bc.x,y:bc.y,rewardFloor:srcFloor,mon:{
     name:big.name,sprite:big.sprite,tier:2,bossLabel:isInst?'副本 BOSS':'洞窟 BOSS',
-    level:Math.round(srcFloor*1.2),stats:bossStats,gold:Math.round((6+srcFloor*1.2)*2),
-    drop:isInst?instDrops[instIdx]:'drop:t2',diamondChance:100,diamondMin:2,diamondMax:6,equipChance:100,theme:themeOf(srcFloor)
+    level:Math.round(srcFloor*1.2),stats:bossStats,gold:Math.round((10+srcFloor*3.4)*3.2),
+    drop:isInst?instDrops[instIdx]:'drop:t2',diamondChance:100,diamondMin:2,diamondMax:6,equipChance:100,theme:theme
   },boss:true});
   // 物资
   const piles=isInst?rand(3,5):rand(2,4);
@@ -402,7 +422,7 @@ function buildMapDOM(){
   });
   // 点击地图：整屏兜底绑定（#world 被 #ui 覆盖，直接绑 canvas 收不到事件）
   root.addEventListener('pointerdown',e=>{
-    if(e.target.closest('[data-act],.hud-panel,.map-top,#guideBox')) return;
+    if(e.target.closest('[data-act],.hud-panel,.map-top,.map-bottom,#guideBox')) return;
     onWorldTap(e);
   });
   window.HUDRefresh=updateHUD;
@@ -1021,7 +1041,18 @@ function findPath(sx,sy,tx,ty){
 }
 
 /* ---------- 点击 ---------- */
+/* 兜底自检：异常路径可能留下「遮罩已消失但 UI 仍被锁定」的脏状态，
+   表现就是整张地图点不动。每次点击/开战前自检并恢复。 */
+function clearStaleUI(){
+  const masks=document.querySelectorAll('.modal-mask,.dlg-mask,.comic-mask');
+  const overlayLost=Screens.overlay&&!document.body.contains(Screens.overlay);
+  if(overlayLost){ Screens.overlay=null; }
+  if(Screens.blockers>0 && !masks.length && !Screens.overlay){ Screens.blockers=0; }
+  if(MapScreen.dialogOpen && !document.querySelector('.dlg-mask')) MapScreen.dialogOpen=false;
+  if(BattleScreen.active && (!BattleScreen.root||BattleScreen.ended)){ BattleScreen.active=false; BattleScreen.ended=true; }
+}
 function onWorldTap(e){
+  clearStaleUI();
   if(MapScreen.dialogOpen||Screens.modalOpen) return;
   const cvs=document.getElementById('world');
   const r=cvs.getBoundingClientRect();
@@ -1040,15 +1071,9 @@ function onWorldTap(e){
     if(ent.kind==='monster'){
       const st=playerStats();
       const threat=threatOf(st,ent.mon,hpNow());
-      if(threat.key==='red'||threat.key==='orange'){
-        Screens.confirm({
-          title:'危险警告',
-          sub:ent.mon.name+' · '+threat.label,
-          body:'<div style="text-align:center;font-size:27px;line-height:1.7;color:#e8d8bd">此战可能致命。<br>是否仍要挑战？</div>',
-          ok:'挑战',cancel:'取消',
-          onOk:()=>walkToAndFight(tx,ty)
-        });
-      }else walkToAndFight(tx,ty);
+      // 点击即开战，不再弹二次确认（确认框会让玩家误以为「点了没反应」）；致命只提示
+      if(threat.key==='red') toast('致命威胁 · 开战后可随时撤退','#f0463a');
+      walkToAndFight(tx,ty);
       return;
     }
   }
@@ -1401,32 +1426,41 @@ function scrollName(id){
 
 /* ---------- 战斗 ---------- */
 function goBattle(ent){
+  clearStaleUI();
   if(MapScreen.dialogOpen||BattleScreen.active) return;
   // 塔锁：未开锁不能打最终 BOSS
   if(ent.mon&&ent.mon.tier===3&&!MapScreen.fd.isDungeon&&!S.lock100Open){
-    toast('塔顶之锁未开，先集齐十块石板','#e0aa3c');
+    toast('塔顶之门被锁住了：集齐 10 块石板才能挑战最终 BOSS（当前 '+countTablets()+'/10）','#e0aa3c');
     return;
   }
   clearFlush();
   save();
-  BattleScreen.open({
-    monster:ent.mon, uid:ent.uid, mapKey:MapScreen.mapKey,
-    rewardFloor:ent.rewardFloor||MapScreen.floorNum,
-    isBoss:!!ent.boss, dungeonDoor:MapScreen.fd.isDungeon,
-    onDone:(win)=>{
-      if(win){
-        markMonsterDead(MapScreen.mapKey,ent.uid);
-        save();
-        if(S.floor===1&&!MapScreen.fd.isDungeon) guideAdvance(1);
-        if(MapScreen.fd.isDungeon){
-          const left=liveMonsters().length;
-          if(left===0){ S.inDungeon.wave=(S.inDungeon.wave||0)+1; save(); }
+  // 兜底：战斗初始化若抛错，必须把 active 复位，否则整局点击都会被判定为「战斗中」
+  try{
+    BattleScreen.open({
+      monster:ent.mon, uid:ent.uid, mapKey:MapScreen.mapKey,
+      rewardFloor:ent.rewardFloor||MapScreen.floorNum,
+      isBoss:!!ent.boss, dungeonDoor:MapScreen.fd.isDungeon,
+      onDone:(win)=>{
+        if(win){
+          markMonsterDead(MapScreen.mapKey,ent.uid);
+          save();
+          if(S.floor===1&&!MapScreen.fd.isDungeon) guideAdvance(1);
+          if(MapScreen.fd.isDungeon){
+            const left=liveMonsters().length;
+            if(left===0){ S.inDungeon.wave=(S.inDungeon.wave||0)+1; save(); }
+          }
+          burst(ent.x*TILE+60,ent.y*TILE+60,'#ffd590',18);
         }
-        burst(ent.x*TILE+60,ent.y*TILE+60,'#ffd590',18);
+        updateHUD();
       }
-      updateHUD();
-    }
-  });
+    });
+  }catch(err){
+    BattleScreen.active=false;
+    BattleScreen.ended=true;
+    console.error('战斗初始化失败',err);
+    toast('战斗初始化失败，请再点一次','#f0463a');
+  }
 }
 
 /* ---------- 自动探索（三策略：稳健 / 速通 / 贪拾） ---------- */
@@ -1472,6 +1506,7 @@ function toggleAuto(){
 }
 function updateAuto(dt){
   if(!MapScreen.auto) return;
+  clearStaleUI();
   if(Screens.modalOpen||MapScreen.dialogOpen||BattleScreen.active) return;
   MapScreen.autoTimer-=dt;
   if(MapScreen.autoTimer>0) return;

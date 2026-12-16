@@ -134,7 +134,7 @@ function spend(gold,diamond){
 
 /* ---------- 背包 ---------- */
 function stackKey(it){
-  if(it.kind==='equip') return 'e:'+it.tplId+':'+JSON.stringify(it.stats);
+  if(it.kind==='equip') return 'e:'+it.tplId+':'+(it.enh||0)+':'+JSON.stringify(it.stats);
   if(it.kind==='chest') return 'c:'+(it.id||1);
   return it.kind+':'+(it.id||0);
 }
@@ -223,8 +223,8 @@ function equipFromBag(i){
   const tpl=eqTpl(b.tplId);
   const took=removeOneAt(i); if(!took) return false;
   const old=S.equipped[tpl.type];
-  S.equipped[tpl.type]={kind:'equip',tplId:took.tplId,stats:took.stats,count:1};
-  if(old) addStack({kind:'equip',tplId:old.tplId,stats:old.stats,count:1});
+  S.equipped[tpl.type]={kind:'equip',tplId:took.tplId,stats:took.stats,enh:took.enh||0,count:1};
+  if(old) addStack({kind:'equip',tplId:old.tplId,stats:old.stats,enh:old.enh||0,count:1});
   S.hp=Math.min(S.hp,playerStats().hpMax);
   touch(); return true;
 }
@@ -233,7 +233,7 @@ function unequip(slot){
   if(!it) return false;
   if(S.bag.length>=999) return false;
   S.equipped[slot]=null;
-  addStack({kind:'equip',tplId:it.tplId,stats:it.stats,count:1});
+  addStack({kind:'equip',tplId:it.tplId,stats:it.stats,enh:it.enh||0,count:1});
   S.hp=Math.min(S.hp,playerStats().hpMax);
   touch(); return true;
 }

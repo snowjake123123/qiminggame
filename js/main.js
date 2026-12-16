@@ -67,6 +67,12 @@ async function boot(){
 document.addEventListener('pointerdown',()=>{ try{ Audio2.start(); }catch(e){} },{once:true});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('keydown',e=>{
+  // Esc：战斗中先停战斗与挂机；地图上停自动探索；覆盖层则关闭
+  if(e.key==='Escape'){
+    if(BattleScreen.active){ e.preventDefault(); stopBattle(true); return; }
+    if(MapScreen.auto){ e.preventDefault(); MapScreen.auto=false; BattleScreen.autoAfter=false; updateHUD(); toast('自动探索：关闭'); return; }
+    if(Screens.overlay){ e.preventDefault(); Screens.popOverlay(); return; }
+  }
   if(!MapScreen.running||Screens.modalOpen||MapScreen.dialogOpen||BattleScreen.active) return;
   const map={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],w:[0,-1],s:[0,1],a:[-1,0],d:[1,0],W:[0,-1],S:[0,1],A:[-1,0],D:[1,0]};
   const d=map[e.key];

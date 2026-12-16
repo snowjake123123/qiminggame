@@ -1,0 +1,1 @@
+{"comment":"钥匙表，id 1~6 对应洞窟颜色档（白/绿/蓝/紫/橙/彩），哪种钥匙开哪种洞窟（名称即机制名）","items":[{"id":1,"name":"白色洞窟","color":"#d8d8dc"},{"id":2,"name":"绿色洞窟","color":"#3fd05f"},{"id":3,"name":"蓝色洞窟","color":"#3a9cff"},{"id":4,"name":"紫色洞窟","color":"#b45cf0"},{"id":5,"name":"橙色洞窟","color":"#ff8a2b"},{"id":6,"name":"彩虹洞窟","color":"#ff5ec8"}]}

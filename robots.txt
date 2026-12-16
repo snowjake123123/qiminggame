@@ -1,0 +1,5 @@
+# surge.sh subdomains are not indexed by search engines.
+# Publish to a custom domain to serve this project's own robots.txt.
+# https://surge.sh/docs/platform/search-indexing
+User-agent: *
+Disallow: /

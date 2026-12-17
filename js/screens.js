@@ -250,6 +250,8 @@ Screens.bag=function(fromHome){
   const slotBox=wrap.querySelector('#slots');
   const list=wrap.querySelector('#bagList');
   const tabBar=wrap.querySelector('#bagTabs');
+  const bagSub=wrap.querySelector('.gold-text')?wrap.querySelector('.gold-text').nextElementSibling:null;
+  function refreshPower(){ if(bagSub) bagSub.textContent='背 包 与 装 备 · 战 力 '+fmt(power()); }
   tabBar.innerHTML=tabs.map(t=>'<div class="tab'+(t[0]===tab?' on':'')+'" data-tab="'+t[0]+'">'+t[1]+'</div>').join('');
   tabBar.onclick=e=>{
     const t=e.target.closest('[data-tab]'); if(!t) return;
@@ -277,6 +279,7 @@ Screens.bag=function(fromHome){
       }
       slotBox.appendChild(d);
     });
+    refreshPower();
   }
   function renderBagSort(){
     const box=wrap.querySelector('#bagSort');

@@ -1,6 +1,7 @@
 /* 战斗：实时 Canvas 演出（挥砍 / 受击 / 雷电大招 / 粒子 / 飘字） */
 const BattleScreen = {
   active:false, root:null, raf:0, last:0, t:0,
+  serial:0, uid:null,
   hero:null, heroMax:1, mon:null, monMax:1, monInfo:null,
   accH:0, accM:0, rage:0, elapsed:0, ready:false, ended:false,
   heroX:0, heroY:0, monX:0, monY:0, heroDir:1,
@@ -15,6 +16,10 @@ const ULT={name:'五雷轰顶',bolts:6,mult:3.2};
 BattleScreen.open=function(opt){
   BattleScreen.opt=opt;
   BattleScreen.active=true;
+  // 每场战斗一个自增序号：所有延时器都绑定到本场，跨场/换层后自动失效
+  BattleScreen.serial=(BattleScreen.serial||0)+1;
+  const mySerial=BattleScreen.serial;
+  BattleScreen.uid=opt.uid!=null?opt.uid:null;
   BattleScreen.ended=false;
   BattleScreen.ready=false;
   BattleScreen.elapsed=0;
@@ -41,14 +46,20 @@ BattleScreen.open=function(opt){
   BattleScreen.t=0; BattleScreen.last=performance.now();
   BattleScreen.caption=(opt.monster.bossLabel?'遭遇 '+opt.monster.bossLabel+'！':(opt.monster.tier>0?'遭遇 '+tierLabel(opt.monster.tier)+'！':'遭遇 Lv.'+opt.monster.level+' '+opt.monster.name+'！'));
   BattleScreen.capT=1.6;
-  const intro=(opt.monster.tier>=2)?playBossIntro():false;
-  setTimeout(()=>{ if(BattleScreen.active&&!intro) BattleScreen.ready=true; },900);
+  const intro=(opt.monster.tier>=2)?playBossIntro(mySerial):false;
+  setTimeout(()=>{ if(BattleScreen.active&&BattleScreen.serial===mySerial&&!intro) BattleScreen.ready=true; },900);
   if(!BattleScreen.raf) BattleScreen.raf=requestAnimationFrame(battleLoop);
 };
 /* 胜负预估：按双方 DPS 推演，给玩家一个直观的强弱参照 */
 function battleEstimate(h,m,heroMax){
-  const dps=heroDps(h), mdps=monDps(m);
-  const ttk=m.hp/Math.max(0.01,dps);
+  const hRate=Math.max(0.1,h.spd/6.2), mRate=Math.max(0.1,m.spd/6.2);
+  const hAtk=(h.atkMin+h.atkMax)/2, mAtk=(m.atkMin+m.atkMax)/2;
+  const mDef=(m.defMin+m.defMax)/2, hDef=(h.defMin+h.defMax)/2;
+  // 伤害要先扣对方防御；满套装的大招「五雷轰顶」会显著加快击杀
+  let dps=Math.max(1,hAtk-mDef)*(1+(h.crit||0)/100)*(1+(h.luk||0)/150)*hRate;
+  if(ultimateSet()) dps*=1.5;
+  const mdps=Math.max(0,mAtk-hDef)*(1+(m.crit||0)/100)*mRate;
+  const ttk=m.hp/Math.max(0.01,dps)*0.62;
   const take=mdps*ttk;
   const remain=clamp(1-take/Math.max(1,heroMax),0,1);
   return {
@@ -60,7 +71,7 @@ function battleEstimate(h,m,heroMax){
   };
 }
 /* 区域 BOSS 专属入场演出 */
-function playBossIntro(){
+function playBossIntro(mySerial){
   const B=BattleScreen, mi=B.monInfo;
   if(!B.root) return false;
   const ts=themeStyle(MapScreen.floorNum);
@@ -81,7 +92,8 @@ function playBossIntro(){
     '<div class="bi-flash"></div>';
   B.root.appendChild(div);
   B.root.classList.add('intro');
-  setTimeout(()=>{ if(B.root) B.root.classList.remove('intro'); },2050);
+  const introRoot=B.root;
+  setTimeout(()=>{ if(introRoot&&BattleScreen.root===introRoot) introRoot.classList.remove('intro'); },2050);
   const cv=div.querySelector('.bi-cv');
   try{
     // 先画到离屏画布，再整体压暗成剪影：比直接显示彩色小怪更有压迫感
@@ -107,9 +119,9 @@ function playBossIntro(){
   B.screenShake=12;
   setTimeout(()=>{ div.classList.add('out'); setTimeout(()=>div.remove(),520); },1750);
   const wait=2100;
-  setTimeout(()=>{ if(BattleScreen.active) BattleScreen.ready=true; },wait);
+  setTimeout(()=>{ if(BattleScreen.active&&BattleScreen.serial===mySerial) BattleScreen.ready=true; },wait);
   setTimeout(()=>{
-    if(!BattleScreen.active) return;
+    if(!BattleScreen.active||BattleScreen.serial!==mySerial) return;
     BattleScreen.introActive=false;
     BattleScreen.capT=1.3;
   },wait+60);
@@ -167,7 +179,12 @@ function buildBattleDOM(){
     else toast('没有可用药水');
     refreshBattleBars();
   };
-  root.querySelector('#bAuto').onclick=()=>{ BattleScreen.autoAfter=!BattleScreen.autoAfter; toast(BattleScreen.autoAfter?'战斗后继续自动探索':'战斗后停止'); };
+  root.querySelector('#bAuto').onclick=()=>{
+    BattleScreen.autoAfter=!BattleScreen.autoAfter;
+    MapScreen.auto=BattleScreen.autoAfter;
+    toast(BattleScreen.autoAfter?'战斗后继续自动探索':'战斗后停止自动探索');
+    updateHUD();
+  };
   BattleScreen.ctx=document.getElementById('battleCanvas').getContext('2d');
   refreshBattleBars();
 }
@@ -247,13 +264,13 @@ function updateBattle(dt){
   if(B.ultSet) B.rage=Math.min(RAGE_MAX,B.rage+RAGE_REGEN*dt);
   refreshBattleBars();
   if(B.hero.spd>0){
-    const gap=10/Math.max(1,B.hero.spd);
+    const gap=6.2/Math.max(1,B.hero.spd);
     B.accH+=dt;
     let guard=0;
     while(B.accH>=gap&&!B.ended&&guard++<10){ B.accH-=gap; strike(true); }
   }
   if(!B.ended&&B.mon.spd>0&&B.mon.hp>0){
-    const gap=10/Math.max(1,B.mon.spd);
+    const gap=6.2/Math.max(1,B.mon.spd);
     B.accM+=dt;
     let guard=0;
     while(B.accM>=gap&&!B.ended&&guard++<10){ B.accM-=gap; strike(false); }
@@ -326,7 +343,9 @@ function checkEnd(){
       const a=Math.random()*Math.PI*2, sp=40+Math.random()*180;
       B.particles.push({x:B.monX,y:B.monY,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-40,life:0.7+Math.random()*0.6,max:1.2,size:2+Math.random()*4,color:'rgba(255,200,140,.9)'});
     }
-    setTimeout(()=>{ if(BattleScreen.active) finishBattle(true); },760);
+    // 结算延时绑定本场战斗：换层/新战斗后旧定时器自动作废
+    const my=B.serial;
+    setTimeout(()=>{ if(BattleScreen.active&&BattleScreen.serial===my) finishBattle(true); },760);
   }else if(B.hero.hp<=0){
     B.hero.hp=0; refreshBattleBars(); finishBattle(false);
   }
@@ -351,8 +370,9 @@ function castUltimate(){
     B.bolts.push({x:B.monX+off,y:B.monY,delay:i*0.06,t:0,dur:0.42,seed:Math.random()*1000});
   }
   B.monHurt=1;
+  const ultSerial=B.serial;
   setTimeout(()=>{
-    if(!BattleScreen.active) return;
+    if(!BattleScreen.active||BattleScreen.serial!==ultSerial) return;
     dmgResults.forEach((res,i)=>{
       const off=(i-(ULT.bolts-1)/2)*54;
       if(res.heal>0) addFloat(BattleScreen.monX+off,BattleScreen.monY-40,'+'+fmt(res.heal),'#8ee67e',40);
@@ -528,7 +548,10 @@ function stopBattle(manual){
   S.hp=Math.max(1,Math.ceil(B.hero.hp));
   save();
   if(manual){
-    toast('已停止战斗，回到地图');
+    // 手动停止＝立即结束战斗并停掉自动探索，避免战斗结束后又自动开下一场
+    MapScreen.auto=false;
+    B.autoAfter=false;
+    toast('已停止战斗与自动探索，回到地图');
     updateHUD();
   }
 }
@@ -536,6 +559,8 @@ function finishBattle(win){
   const B=BattleScreen;
   if(B.ended) return;
   B.ended=true; B.active=false;
+  B.serial++;              // 作废本场所有延时器
+  B.uid=null;
   B.killing=false;
   B.pendingFinish=false;
   if(B.raf) cancelAnimationFrame(B.raf);

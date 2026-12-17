@@ -19,6 +19,7 @@
 6. **角色表现**：地图和战斗都不再用盔甲小人，改用所选角色的立绘切图/帧动画；地图增加材质、光影、装饰层；先做 Phase A 视觉升级，可独立发布。
 7. **单机保留**：不登录也能玩；单机存档、单机实时战斗、全部原有功能不变；联机是增量模式；视觉升级单机同步生效。
 8. **迁移**：保留 `hello`/档案/物品 `uid`/楼层种子/移动同步/重连/存储；废弃 `room.*` 房间消息；`Room` 拆成 `Lobby + FloorInstance + Party`；即时战斗消息改为回合制消息。
+9. **社交同期**：世界/队伍/私聊、未读、屏蔽/举报/轻量禁言、敏感词；点击玩家弹资料卡，提供私聊/组队/交易入口；公开字段白名单，聊天纯文本渲染，防 XSS 与存档泄露。
 
 ### Phase 1 → v2 变化总表
 
@@ -33,6 +34,7 @@
 | 战斗 | 即时制 | 回合制组队 | 重写 |
 | 组队 | 房间即队伍 | 独立队伍，可跨层跟随 | 重写 |
 | 交易 | 无 | 交易/给予 | 新增 |
+| 社交 | 无 | 世界/队伍/私聊 + 资料卡 | 新增 |
 | 角色表现 | 盔甲小人 | 角色立绘帧动画 | 替换 |
 | 单机 | 完整 | 完整，视觉升级 | 保留 |
 
@@ -737,6 +739,15 @@ art/characters/
 | `party.leave` | — | 一次 | 是 | 退队 |
 | `party.kick` | targetId | 一次 | msgId | 队长踢人 |
 | `party.disband` | — | 一次 | msgId | 队长解散 |
+| `chat.subscribe` | channelType, channelId? | 一次 | msgId | 订阅世界/队伍/私聊 |
+| `chat.unsubscribe` | channelType, channelId? | 一次 | 是 | 取消订阅 |
+| `chat.send` | channelType, channelId?, text, clientMsgId | 限频 | clientMsgId | 发送消息 |
+| `chat.history` | channelType, channelId?, beforeSeq?, limit? | 按需 | 是 | 拉历史 |
+| `chat.read` | channelType, channelId?, upToSeq | 变化 | 是 | 清除未读 |
+| `chat.block` / `chat.unblock` | targetId | 一次 | msgId | 屏蔽/解除 |
+| `chat.report` | messageId?, targetId?, reasonCode, note? | 限频 | msgId | 举报消息/玩家 |
+| `profile.get` | targetId | 限频 | 是 | 打开资料卡 |
+| `profile.close` | targetId | 一次 | 是 | 关闭资料卡 |
 | `move.to` | tx,ty | ≤10/s | 否 | 沿用 |
 | `move.step` | dx,dy | ≤10/s | 否 | 沿用 |
 | `move.stop` | — | 停止 | 否 | 沿用 |
@@ -772,6 +783,16 @@ art/characters/
 | `world.item.remove` | dropId, reason | 事件 | 被捡/过期 |
 | `party.state` | party | 变化/重连 | 队伍快照 |
 | `party.invited` | partyId, inviter | 事件 | 邀请 |
+| `chat.subscribed` | channelType, channelId, epoch, lastSeq, unread | 一次 | 订阅成功 |
+| `chat.message` | message | 事件 | 新消息（按订阅/未读路由） |
+| `chat.history` | channel, messages[], lastSeq, hasMore | 一次 | 历史消息 |
+| `chat.unread` | world, party, private{peerId:count}, total | 变化 | 未读数 |
+| `chat.blocked` | blockedPlayerIds[] | 变化 | 屏蔽列表 |
+| `chat.report.received` | reportId, status | 一次 | 举报受理 |
+| `chat.muted` | muteUntil, reason | 事件 | 被禁言 |
+| `profile.card` | card | 一次 | 资料卡快照 |
+| `profile.card.updated` | targetId, card, version | 变化 | 资料卡刷新 |
+| `profile.error` | code, message | 事件 | 资料卡错误 |
 | `trade.requested` | tradeId, from | 事件 | 交易请求 |
 | `trade.state` | tradeId, state, offers, confirms, deadline | 变化 | 交易面板 |
 | `trade.result` | tradeId, ok, reason | 一次 | 交易结果 |
@@ -792,8 +813,8 @@ art/characters/
 
 **S2C 幂等**
 
-- 战斗事件带 `eventId`；掉落带 `dropId`/`grantId`；交易带 `tradeId`；客户端按 ID 去重。
-- `floor.state`/`party.state`/`battle.state` 是全量快照，重复收到可安全重建。
+- 战斗事件带 `eventId`；掉落带 `dropId`/`grantId`；交易带 `tradeId`；聊天带 `msgId/seq`；资料卡带 `version`；客户端按 ID 去重。
+- `floor.state`/`party.state`/`battle.state`/`chat.history`/`profile.card` 是全量/可重建快照，重复收到可安全重建。
 
 ### 7.4 状态机
 
@@ -840,6 +861,24 @@ IDLE → REQUESTED → OPEN → LOCKED → BOTH_CONFIRMED → COMMITTING → DON
   └────────────── CANCELLED / TIMEOUT ─────────────────────────────┘
 ```
 
+**聊天**
+
+```text
+CLOSED → SUBSCRIBING → SUBSCRIBED → READ_ONLY/MUTED
+  SUBSCRIBED → SENDING → SENT
+  SUBSCRIBED → SENDING → REJECTED（限频/重复/敏感词/屏蔽）
+  SUBSCRIBED → CLOSED（退队/关闭私聊/断线）
+```
+
+**资料卡**
+
+```text
+CLOSED → LOADING → OPEN
+OPEN → ACTION_PENDING（私聊/邀请/交易/屏蔽/举报）
+ACTION_PENDING → OPEN（成功/失败/目标状态变化）
+OPEN → CLOSED
+```
+
 ### 7.5 服务端数据结构
 
 ```text
@@ -868,9 +907,26 @@ Encounter
 ItemRegistry
   uid → {ownerId, location, lockedBy, bound}
 
+ChatChannel
+  type: world|party|private, id, epoch, seq
+  messages: ring[200–300], subscribers: Set<playerId>
+
+ChatState
+  playerId, lastRead{worldSeq, partySeq, private{peerId:seq}},
+  blockedPlayerIds[], muteUntil, reportCountToday
+
+PrivateConversation
+  pairId（minPid:maxPid）, seq, messages[200], updatedAt
+
+ChatReport
+  reportId, messageId, reporterId, targetId, reasonCode, snapshot, status, createdAt
+
+ProfileCard
+  targetId, version, public{}, partyOnly{}, updatedAt
+
 PlayerSession
   playerId, ws, status, instanceId, partyId, x,y,dir, appearance,
-  encounterId, tradeId, lastInputAt, resumeToken
+  encounterId, tradeId, lastInputAt, resumeToken, chatSubs[]
 ```
 
 ### 7.6 从 Phase 1 房间制迁移
@@ -883,9 +939,9 @@ PlayerSession
 
 **步骤**
 
-1. **协议版本升到 v2**：新增 `lobby.*`/`floor.*`/`party.*`/`trade.*`/`battle.*`；旧客户端返回 `VERSION_MISMATCH` 并提示刷新。
+1. **协议版本升到 v2**：新增 `lobby.*`/`floor.*`/`party.*`/`trade.*`/`battle.*`/`chat.*`/`profile.*`；旧客户端返回 `VERSION_MISMATCH` 并提示刷新。
 2. **服务端拆分**：
-   - `RoomManager` → `LobbyManager` + `FloorManager` + `PartyManager`。
+   - `RoomManager` → `LobbyManager` + `FloorManager` + `PartyManager` + `ChatManager` + `ProfileCardService`。
    - `Room` → `FloorInstance`：保留 floor/seed/entities/players；删除 code/ready/start。
    - `Encounter` 从即时制改为回合制状态机；保留怪物数值/楼层数据。
    - `ProfileStore`、`RoomStore`（改 `FloorStore`）、`ledger` 保留。
@@ -893,13 +949,15 @@ PlayerSession
    - 上线窗口内 `room.create` 返回 `DEPRECATED`；已有房间允许打完/自然结束。
    - 房间空后关闭；房间快照不再恢复。
 4. **前端切换**：
-   - 删除房间码/准备/房间列表 UI；新增大厅楼层列表/楼层人数/队伍/交易/回合战斗 UI。
-   - `room-client.js` 替换为 `lobby-client.js` + `party-client.js`。
+   - 删除房间码/准备/房间列表 UI；新增大厅楼层列表/楼层人数/队伍/交易/回合战斗/聊天/资料卡 UI。
+   - `room-client.js` 替换为 `lobby-client.js` + `party-client.js` + `chat-client.js` + `profile-card.js`。
    - `map.js` 从 `room state` 改读 `floor.state`；共享实体与掉落。
    - `battle.js` 增加回合制模式；单机保留原即时制。
 5. **数据迁移**：
    - 个人档案不变；新增 `dailyEquipDrops`、`lootLocks`（按 `cycleId`）、`charId` 已有则沿用。
    - 物品 `uid`/registry 若 Phase 1 已有则复用；没有则先补唯一化。
+   - 新增 `server/storage/chat/private/`、`chat-state/`、`reports.jsonl`；Phase 1 无聊天，不做历史迁移，初始化空目录即可。
+   - 资料卡不落盘，按档案/会话实时组装；新增 `ProfileCardService` 白名单 DTO。
 6. **回滚**：
    - Phase B 灰度期保留 `LEGACY_ROOMS=1` 开关，可短期回滚到房间制。
    - Phase C 后旧房间代码删除；回滚只回滚静态资源/镜像，不回滚协议。
@@ -916,9 +974,341 @@ PlayerSession
 | 本地 JSON 存储、Nginx `/ws`、无 Redis | 个人掉落/个人怪物 HP |
 | 单机存档/单机战斗 | 房间内“全员同意楼梯” |
 
+> 社交为 v2 新增，无旧消息需要废弃；`chat.*`/`profile.*` 从 v2 起生效。单机不连接聊天服务，不产生聊天/资料卡数据。
+
 ---
 
-## 8. 分阶段落地
+## 8. 社交：聊天与资料卡
+
+与大厅/共享楼层同一期（Phase B）交付。社交只依赖大厅、楼层、队伍、交易，不依赖回合制战斗。
+
+### 8.1 频道模型与订阅
+
+| 频道 | channelId | 可见/可发 | 订阅方式 | 说明 |
+|---|---|---|---|---|
+| 世界 | `world` | 所有在线玩家 | 进入大厅自动订阅 | 全服一个频道；战斗内只读 |
+| 队伍 | `partyId` | 当前队伍成员 | 入队自动订阅，退队自动取消 | 队伍解散即消失 |
+| 私聊 | `pairId`（两玩家 ID 排序拼接） | 仅双方 | 打开私聊面板时订阅 | 支持离线消息 |
+
+- 每个连接最多 1 个世界、1 个队伍、8 个私聊订阅；超过返回 `CHAT_SUB_LIMIT`。
+- 世界频道在 `lobby.enter` 自动订阅；队伍频道在 `party.state` 入队时自动订阅；私聊需 `chat.subscribe`。
+- 进入战斗后世界频道**只读**（仍收消息、不能发）；队伍/私聊可正常收发。
+- 交易中可私聊，但不能发世界；避免交易面板被刷屏。
+- 换层/回大厅不取消世界订阅；退队取消队伍订阅；断线清空所有订阅，重连后重新订阅。
+- 同一玩家重复登录：新连接替换旧连接（沿用 Phase 1），旧连接的订阅全部失效，避免双份消息。
+- 客户端同一时间只打开一个聊天面板；未打开时仍累计未读。
+
+### 8.2 消息模型
+
+```json
+{
+  "msgId": "msg_01J8Z3K4",
+  "channelType": "party",
+  "channelId": "party_1",
+  "epoch": 3,
+  "seq": 42,
+  "fromId": "p1",
+  "fromName": "旅人-7F3A",
+  "fromCharId": "sheng",
+  "kind": "text",
+  "text": "上楼前等我 10 秒",
+  "ts": 1766000000000,
+  "clientMsgId": "c_8f2a",
+  "replyTo": null
+}
+```
+
+- `msgId`、`seq`、`ts`、`fromId` 全部由服务端生成；客户端自报一律忽略。
+- `clientMsgId` 用于重试幂等：同一玩家同一频道 30 秒内重复 `clientMsgId` 返回原消息，不重复广播。
+- `seq` 在频道内单调递增；`epoch` 在频道重建（世界重启、队伍重建、私聊清理）时递增，客户端按 `epoch` 重置本地历史。
+- `text` 为纯文本：服务端过滤控制字符、敏感词、长度；客户端只用 `textContent` 渲染。
+- `kind`：`text` / `system`；系统消息（入队/退队/禁言提示）只走内存，不写私聊 JSON。
+- 不支持图片、语音、文件、链接预览、Markdown；URL 不自动转可点击链接。
+
+### 8.3 历史保留与未读
+
+**保留策略**
+
+| 频道 | 内存 | 磁盘 | 保留 | 重启后 |
+|---|---|---|---|---|
+| 世界 | 200 条环形 | 不落盘 | 24 小时或 200 条 | 清空，`worldEpoch++` |
+| 队伍 | 300 条/队 | 不落盘 | 队伍生命周期 | 队伍不恢复，历史消失 |
+| 私聊 | 200 条/会话 | `server/storage/chat/private/<pairId>.json` | 7 天 | 加载，保留最后 200 条 |
+| 离线私聊 | 50 条/对方 | 同上，标记 `pending` | 7 天 | 上线后推送 |
+| 举报 | 内存 + JSONL | `server/storage/chat/reports.jsonl` | 90 天 | 保留 |
+| 禁言/屏蔽 | 内存 | `server/storage/chat-state/<playerId>.json` | 持久 | 保留 |
+
+- 私聊 JSON 每次追加后 5 秒防抖落盘；写入用临时文件 + rename，避免半文件。
+- 每日 05:00（Asia/Shanghai）清理超过 7 天的私聊/离线消息与 90 天举报。
+- 世界/队伍历史只在内存；服务端重启后世界 `epoch` 变化，客户端清空本地世界历史并重新拉取；`lastReadWorldSeq` 按 0 处理。
+- 玩家删除私聊会话：只删本地显示；服务端保留至过期（举报取证需要）。不做“撤回”。
+
+**未读数**
+
+- 服务端按玩家维护 `lastReadSeq`：世界 1 个、队伍 1 个、私聊每个 peer 1 个。
+- 新消息到达时：
+  - 若玩家已订阅且面板在前台 → 自动 `chat.read`，未读不增加；
+  - 若未订阅/面板在后台/战斗中 → 未读 +1。
+- `chat.unread {world, party, private{peerId:count}, total}` 在变化时推送；客户端角标显示，超过 99 显示 `99+`。
+- `chat.read {channelType, channelId?, upToSeq}` 只允许读到当前 `seq`；服务端取 `max(lastReadSeq, upToSeq)`，不回退。
+- 重连：`chat.subscribed` 带 `lastSeq/unread`；私聊补发未读；世界只发当前环形缓冲。
+- 屏蔽玩家的消息在进入未读统计前就被过滤，不增加未读。
+
+### 8.4 限频、重复、敏感词、屏蔽、举报、禁言
+
+**限频（每玩家）**
+
+| 频道 | 稳态 | 突发 | 额外限制 |
+|---|---|---|---|
+| 世界 | 1 条/2 秒 | 3 条/10 秒 | 战斗内只读 |
+| 队伍 | 1 条/1 秒 | 5 条/10 秒 | 无 |
+| 私聊 | 1 条/1 秒 | 5 条/10 秒 | 20 条/分钟/对方 |
+| 全局 | — | 5 条/5 秒 | 所有频道合计 |
+
+- 超限返回 `CHAT_RATE_LIMITED`，带 `retryAfterMs`；客户端倒计时，不自动重发。
+- 消息长度 1–200 个 Unicode 码点；空消息/全空白 `CHAT_EMPTY`；超长 `CHAT_TOO_LONG`；整个 JSON 帧 ≤4KB。
+- 重复拦截：同一玩家同一频道，规范化后文本（去首尾空白、合并连续空白、转小写）在 10 秒内相同 → `CHAT_DUPLICATE`。
+- 30 秒内重复 3 次 → 自动禁言 30 秒；解除后再次重复 → 5 分钟；自动禁言只影响聊天，不影响游戏。
+- 发送失败不进入历史、不计未读。
+
+**敏感词（轻量）**
+
+- 词表 `server/data/chat-filter.json`：`words[]`、`patterns[]`、`severeWords[]`。
+- 规范化：NFKC、转小写、去零宽字符、合并空白；命中普通词替换为等长 `*`；命中 `severeWords` 直接拒绝 `CHAT_CONTENT_BLOCKED`。
+- 服务端过滤后才存储/广播；不记录原文；举报快照也是过滤后文本。
+- 词表支持热加载（文件变更后 30 秒内生效或 `admin.reloadFilter`）；不做机器学习/语义审核。
+- 误伤处理：玩家可申诉（举报/客服），管理员调整词表；首版不自动封号。
+
+**屏蔽**
+
+- `chat.block {targetId}` 加入个人屏蔽列表，最多 50 人；`chat.unblock` 移除。
+- 屏蔽后：
+  - 世界/队伍/私聊中对方消息不再下发给你；你的消息也不再下发给对方（双向隐藏）。
+  - 对方不能私聊你、不能从资料卡邀请你组队/交易/给予；返回 `PLAYER_BLOCKED`。
+  - 已在同一队伍：不自动踢人，但双方聊天互相隐藏；队伍系统消息仍可见。
+- 屏蔽列表持久化到 `server/storage/chat-state/<playerId>.json`；重连/换层保持。
+- 被屏蔽方不会收到“你被屏蔽”的明确提示，只看到通用失败/按钮不可用，减少冲突。
+
+**举报**
+
+- `chat.report {messageId?, targetId?, reasonCode, note?}`；`reasonCode`：`spam/abuse/cheat/ad/other`；`note` ≤200 字；`messageId` 与 `targetId` 至少一个。
+- 服务端按 `messageId` 从世界环形/队伍环形/私聊 JSON 查找；过期返回 `MESSAGE_NOT_FOUND`；只有 `targetId` 时举报玩家资料/行为，目标不存在返回 `TARGET_NOT_FOUND`。
+- 生成 `ChatReport` 写 `reports.jsonl`：举报人、被举报人、消息快照、原因、时间、状态 `open`。
+- 每人每天最多 5 次举报；同一消息重复举报返回 `REPORT_DUPLICATE`；超限 `REPORT_RATE_LIMITED`。
+- 首版不自动处罚；管理员线下审核。恶意举报可被记录，暂不做自动反制。
+
+**管理员禁言（轻量）**
+
+- 管理员通过服务端本地 CLI 或环境变量 `ADMIN_PLAYER_IDS` 指定；不提供客户端管理员 UI。
+- 命令示例：`node admin.js mute <playerId> <minutes> <reason>`；写 `muteUntil` 到档案/`server/storage/chat-state`，记录审计日志。
+- 被禁言玩家发送任意频道返回 `CHAT_MUTED`，带 `muteUntil`；仍可读、可游戏、可交易。
+- 解除：`node admin.js unmute <playerId>`；禁言到期自动解除。
+- 管理员操作日志保留 90 天；不做角色权限系统、不做游戏内举报工单。
+
+### 8.5 玩家资料卡
+
+**打开方式**
+
+- 点击地图上的玩家、玩家列表、队伍成员、聊天头像/名字 → `profile.get {targetId}`。
+- 目标必须在线；离线返回 `TARGET_OFFLINE`。自己点击自己打开个人面板（self），不复用公开资料卡 DTO；公开资料卡只用于其他玩家。
+- 资料卡打开期间订阅 `profile.card.updated`；关闭 `profile.close`。
+
+**字段与可见性**
+
+| 字段 | 公开 | 仅队友 | 仅自己 | 说明 |
+|---|---|---|---|---|
+| 显示名/角色/等级 | 是 | — | — | 等级取现有成长等级；无独立等级时用 `maxFloor` 展示，不新增养成线 |
+| 当前层 | 是 | — | — | 只显示层数，不显示坐标/种子 |
+| 在线状态 | 是 | — | — | `lobby/floor/battle/trade/offline` |
+| 战力 | 是 | — | — | 服务端计算 |
+| 基础属性 | 是 | — | — | HP/ATK/DEF/SPD/CRIT，取最终面板整数 |
+| 装备概览 | 是 | — | — | 6 槽位：图标、名称、品质、强化等级；不含 uid/词条数值 |
+| 装备详细词条 | 否 | 是 | 是 | 队友可见完整属性 |
+| 天赋/技能配置 | 否 | 是 | 是 | 队友可见摘要，不显示未解锁 |
+| 当前 HP/HP 上限 | 否 | 是 | 是 | 公开只显示“战斗中/健康”状态 |
+| 背包/金币/材料 | 否 | 否 | 是 | 永不公开 |
+| 任务/进度/每日上限 | 否 | 否 | 是 | 永不公开 |
+| 邮件/交易记录/举报记录 | 否 | 否 | 否 | 服务端内部 |
+| `playerSecret`/`resumeToken`/IP/会话 | 否 | 否 | 否 | 绝不返回 |
+
+- 公开资料卡示例：
+
+```json
+{
+  "targetId": "p2",
+  "version": 17,
+  "public": {
+    "name": "旅人-2B1C",
+    "charId": "wu",
+    "level": 24,
+    "floor": 10,
+    "activity": "floor",
+    "power": 3180,
+    "stats": {"hpMax": 478, "atk": 96, "def": 42, "spd": 18, "crit": 0.12},
+    "equipment": [
+      {"slot": "weapon", "tplId": 12, "name": "裂骨短刃", "rarity": "rare", "enhance": 3, "icon": "equip_12"},
+      {"slot": "armor", "tplId": 31, "name": "朽木皮甲", "rarity": "fine", "enhance": 2, "icon": "equip_31"}
+    ],
+    "inParty": true
+  },
+  "partyOnly": null
+}
+```
+
+- 资料卡只返回白名单 DTO，不返回档案原对象；服务端组装，客户端不能指定字段。
+- 装备概览不返回 `itemUid`、随机词条、耐久、附魔、锁定时长；避免通过资料卡反推存档。
+- 队友查看时 `partyOnly` 才有值；非队友为 `null`。退出队伍后立即失效。
+- 资料卡 `version` 在装备/等级/状态变化时递增；打开中的客户端收到 `profile.card.updated`，按版本替换；推送最多 1 次/秒，避免刷屏。
+- 资料卡数据 10 秒 TTL；服务端不可用时显示“资料不可用”，不缓存到本地存档。
+
+**入口按钮**
+
+| 按钮 | 可用条件 | 失败提示 |
+|---|---|---|
+| 私聊 | 对方在线、未被屏蔽 | `PLAYER_BLOCKED` |
+| 邀请组队 | 双方同层或同在大厅；对方未在队伍/战斗/交易；未被屏蔽 | `TARGET_BUSY`/`ALREADY_IN_PARTY`/`PLAYER_BLOCKED` |
+| 交易 | 同层、距离 ≤4 格、双方不在战斗/交易、未被屏蔽 | `TRADE_TOO_FAR`/`TARGET_BUSY` |
+| 屏蔽/解除 | 任何在线玩家 | 无 |
+| 举报 | 有可追溯消息或资料卡 | `MESSAGE_NOT_FOUND` |
+
+- 按钮不可用时置灰并显示原因，不静默失败。
+- 资料卡不提供“查看装备详情”给非队友，避免配装被完整抄走。
+
+### 8.6 协议字段、频率与错误码
+
+**C2S**
+
+| type | 字段 | 频率 | 错误码 |
+|---|---|---|---|
+| `chat.subscribe` | channelType, channelId? | 10/分钟 | `CHAT_CHANNEL_DENIED`、`CHAT_SUB_LIMIT` |
+| `chat.unsubscribe` | channelType, channelId? | 10/分钟 | `CHAT_NOT_SUBSCRIBED` |
+| `chat.send` | channelType, channelId?, text, clientMsgId | 见 8.4 | `CHAT_RATE_LIMITED`、`CHAT_DUPLICATE`、`CHAT_EMPTY`、`CHAT_TOO_LONG`、`CHAT_MUTED`、`CHAT_CONTENT_BLOCKED`、`CHAT_READONLY`、`CHAT_CHANNEL_DENIED` |
+| `chat.history` | channelType, channelId?, beforeSeq?, limit? | 20/分钟 | `CHAT_CHANNEL_DENIED` |
+| `chat.read` | channelType, channelId?, upToSeq | 30/分钟 | `CHAT_CHANNEL_DENIED` |
+| `chat.block` / `chat.unblock` | targetId | 10/分钟 | `TARGET_NOT_FOUND`、`BLOCK_LIST_FULL` |
+| `chat.report` | messageId?, targetId?, reasonCode, note? | 5/天 | `MESSAGE_NOT_FOUND`、`TARGET_NOT_FOUND`、`REPORT_DUPLICATE`、`REPORT_RATE_LIMITED` |
+| `profile.get` | targetId | 10/分钟 | `TARGET_OFFLINE`、`TARGET_NOT_FOUND`、`PLAYER_BLOCKED`、`PROFILE_RATE_LIMITED` |
+| `profile.close` | targetId | 30/分钟 | — |
+
+**S2C**
+
+| type | 字段 | 频率 |
+|---|---|---|
+| `chat.subscribed` | channelType, channelId, epoch, lastSeq, unread | 订阅时 |
+| `chat.message` | message | 新消息 |
+| `chat.history` | channel, messages[], lastSeq, hasMore | 请求时 |
+| `chat.unread` | world, party, private{}, total | 变化时 |
+| `chat.blocked` | blockedPlayerIds[] | 变化时 |
+| `chat.report.received` | reportId, status | 举报时 |
+| `chat.muted` | muteUntil, reason | 禁言时 |
+| `profile.card` | card | 请求时 |
+| `profile.card.updated` | targetId, card, version | 变化时 |
+| `profile.error` | code, message | 失败时 |
+
+**错误码**
+
+| code | 含义 | 客户端处理 |
+|---|---|---|
+| `CHAT_RATE_LIMITED` | 发送过快 | 显示 `retryAfterMs` 倒计时 |
+| `CHAT_DUPLICATE` | 重复发言 | 不重发，提示稍后 |
+| `CHAT_EMPTY` / `CHAT_TOO_LONG` | 空/超长 | 保留输入，提示长度 |
+| `CHAT_MUTED` | 被禁言 | 显示 `muteUntil` |
+| `CHAT_CONTENT_BLOCKED` | 敏感词/严重违规 | 提示内容不可发送 |
+| `CHAT_READONLY` | 战斗内世界频道只读 | 提示切到队伍/私聊 |
+| `CHAT_CHANNEL_DENIED` | 非成员/无权限 | 关闭面板或回大厅 |
+| `CHAT_SUB_LIMIT` | 私聊订阅过多 | 关闭旧会话 |
+| `CHAT_NOT_SUBSCRIBED` | 未订阅发送 | 自动重订阅一次 |
+| `TARGET_OFFLINE` | 资料卡目标离线 | 关闭资料卡 |
+| `PLAYER_BLOCKED` | 被对方屏蔽 | 按钮置灰，不解释 |
+| `PROFILE_RATE_LIMITED` | 资料卡查询过快 | 1 秒后重试 |
+| `MESSAGE_NOT_FOUND` | 举报消息已过期 | 提示无法举报 |
+| `TARGET_NOT_FOUND` | 目标不存在 | 刷新列表 |
+| `TARGET_BUSY` | 对方在战斗/交易/队伍 | 按钮置灰 |
+| `ALREADY_IN_PARTY` | 已在队伍 | 提示先退队 |
+| `PARTY_FULL` | 队伍已满 | 提示 4 人上限 |
+| `TRADE_TOO_FAR` | 交易距离过远 | 靠近到 4 格内 |
+| `BLOCK_LIST_FULL` | 屏蔽列表已满 | 提示先解除 |
+| `REPORT_RATE_LIMITED` / `REPORT_DUPLICATE` | 举报超限/重复 | 提示已受理 |
+
+### 8.7 与交易/组队/私聊的衔接
+
+**从资料卡发起**
+
+```text
+CARD_OPEN
+  ├─ 私聊 → PRIVATE_CHAT_OPEN（订阅 + 拉历史 + 清未读）
+  ├─ 邀请组队 → INVITE_PENDING
+  │     ├─ 目标接受 → PARTY_JOINED → CARD_OPEN
+  │     ├─ 拒绝/30s 超时 → CARD_OPEN
+  │     └─ 目标忙/被屏蔽 → CARD_OPEN（按钮置灰）
+  └─ 交易 → TRADE_PENDING
+        ├─ 目标接受 → TRADE_OPEN → 双方确认 → DONE → CARD_OPEN
+        ├─ 拒绝/30s 超时 → CARD_OPEN
+        └─ 距离/状态不满足 → CARD_OPEN（按钮置灰）
+```
+
+- **邀请组队**：
+  - 自己无队伍时，服务端先创建队伍；目标收到 `party.invited`。
+  - 双方同层：接受后直接入队；双方同在大厅：接受后入队，队长再选层。
+  - 目标已在队伍/战斗/交易 → `TARGET_BUSY`；已满 → `PARTY_FULL`。
+  - 被屏蔽 → `PLAYER_BLOCKED`；不暴露屏蔽关系，只显示“无法邀请”。
+- **交易**：
+  - 复用第 4 章流程；资料卡只是入口，不改变交易状态机。
+  - 打开交易面板后资料卡保持但按钮置灰；交易结束回到资料卡。
+  - 距离 >4 格、换层、进入战斗 → 交易取消，资料卡恢复。
+- **私聊**：
+  - 打开私聊即订阅 `private:pairId`；拉最近 50 条；`chat.read` 清未读。
+  - 私聊与组队/交易互不阻塞；交易中可私聊，但世界只读。
+- **屏蔽**：
+  - 资料卡点屏蔽 → 立即隐藏对方聊天、禁用邀请/交易/私聊；若正在交易且未进入 `COMMITTING`，交易取消并解锁物品；已提交则交易完成，不回滚。
+  - 解除屏蔽后恢复入口，但不恢复未读和历史显示（历史仍可拉取）。
+- **举报**：
+  - 从消息右键/长按或资料卡举报；跳转举报原因选择；提交后不阻塞对方，除非管理员后续禁言。
+
+### 8.8 隐私与安全
+
+- **XSS**：
+  - 客户端所有聊天/名字/资料卡文本用 `textContent` 或 DOM 文本节点，禁止 `innerHTML`、`insertAdjacentHTML`、模板字符串拼 HTML。
+  - 服务端把 `<`/`>` 替换为全角 `＜`/`＞`，去除控制字符与零宽字符；即使客户端误用 HTML 也不会形成标签。
+  - 不自动识别 URL、不渲染 Markdown、不执行表情代码；链接只显示为纯文本。
+  - 显示名在创建时同样过滤；资料卡字段全部纯文本。
+- **长度与载荷**：
+  - 聊天 1–200 码点；举报备注 ≤200；资料卡查询只有 targetId；单帧 ≤4KB。
+  - 服务端拒绝额外字段/未知字段，防止夹带 HTML 或超大对象。
+- **数据最小化**：
+  - 资料卡白名单 DTO；不返回背包、金币、材料、任务、天赋点、每日上限、掉落锁、邮件、交易记录、举报记录、`itemUid`、IP、secret/token。
+  - 装备概览只给图标/名称/品质/强化，不给词条数值；队友才给详细词条。
+  - 聊天历史按频道鉴权：世界公开、队伍仅成员、私聊仅双方；举报快照仅管理员可读。
+- **日志**：
+  - 聊天原文不写普通日志；举报快照写 `reports.jsonl`，保留 90 天；管理员操作单独审计。
+  - 错误日志不打印 `playerSecret`/`resumeToken`/完整聊天内容。
+- **管理员**：
+  - 仅本地 CLI/环境变量白名单；无客户端管理员入口；禁言/解禁/词表重载都写审计日志。
+  - 首版不做角色权限、工单、自动封号。
+
+### 8.9 验收标准
+
+| 用例 | 预期 |
+|---|---|
+| 世界/队伍/私聊互通 | 世界消息只进世界；队伍消息只进队伍；私聊只进双方，不串频 |
+| 未读 | 关闭面板后新消息未读 +1；打开并 `chat.read` 后归零；重连后未读正确 |
+| 屏蔽 | 对方消息不显示、不增加未读；私聊/邀请/交易返回 `PLAYER_BLOCKED` |
+| 限频 | 超过稳态/突发返回 `CHAT_RATE_LIMITED` 且带 `retryAfterMs`；不重复广播 |
+| 重复 | 10 秒内同文返回 `CHAT_DUPLICATE`；连续重复触发短禁言 |
+| 敏感词 | 普通词替换 `*`；严重词拒绝；客户端显示过滤后文本 |
+| 管理员禁言 | 禁言期间任意频道发送返回 `CHAT_MUTED`；到期恢复 |
+| 举报 | 生成 `reports.jsonl`；重复/超限有对应错误码 |
+| 资料卡 | 字段与服务端一致；无背包/金币/uid/词条；队友才见详细词条 |
+| 资料卡状态 | 目标进战斗/交易/换层/离线时按钮置灰或关闭；版本更新 |
+| 从资料卡组队 | 邀请→接受→入队；拒绝/超时/忙碌/屏蔽均有明确状态 |
+| 从资料卡交易 | 请求→接受→报价→双方确认→完成；距离/换层/战斗取消 |
+| XSS | `<img onerror>`、`<script>`、`&lt;script&gt;` 均只显示文本，不执行、不弹窗 |
+| 历史保留 | 世界 200 条/24h；队伍 300 条；私聊 JSON 7 天、重启恢复 |
+| 单机回归 | 不登录、不连接聊天服务，单机全流程正常 |
+
+---
+
+## 9. 分阶段落地
 
 ### Phase A：视觉升级（可先发）
 
@@ -943,13 +1333,14 @@ PlayerSession
 - 图集内存：按需加载、2048 图集、低端降级。
 - 风格不统一：先定角色三视图/色板，再批量生产。
 
-### Phase B：大厅 / 共享楼层 / 交易
+### Phase B：大厅 / 共享楼层 / 交易 / 社交
 
 **范围**
 
 - 取消房间号；大厅、楼层列表、楼层进入、排队、空闲回收。
 - 同层共享怪物/宝箱/掉落/门/楼梯；怪物锁定；掉落保护期；防刷规则。
 - 组队、交易、给予；物品 registry/账本/并发处理。
+- 社交：世界/队伍/私聊、未读、屏蔽/举报、敏感词、轻量禁言；玩家资料卡（私聊/组队/交易入口）。
 - 战斗暂时沿用现有即时制：点怪者 1v1 进入，怪物锁定；队友不参战；Phase C 替换为回合制。
 - 单机保持不变。
 
@@ -960,6 +1351,9 @@ PlayerSession
 - 掉落被捡走对所有人消失；保护期内非队伍不能捡；过期消失。
 - 宝箱/门/楼梯共享；清层后楼梯解锁；队伍整体上楼。
 - 交易双方确认后物品/金币正确交换；并发/重复/掉线不复制。
+- 世界/队伍/私聊不串频；未读数正确；屏蔽后消息/私聊/邀请/交易均被拦截。
+- 聊天限频、重复发言、敏感词、管理员禁言生效；XSS 注入只显示文本。
+- 资料卡字段与服务端一致，无背包/金币/uid/词条泄露；从资料卡可完成私聊/邀请/交易。
 - 楼层空 5 分钟回收；4 小时重置；玩家空闲回大厅。
 - 单机入口、存档、战斗完全可用。
 
@@ -967,6 +1361,9 @@ PlayerSession
 
 - 共享世界抢怪/抢掉落：锁定 + 保护期 + 每日上限。
 - 交易复制：registry + 锁 + journal；必须做崩溃恢复测试。
+- 聊天刷屏/骚扰：限频 + 重复拦截 + 屏蔽 + 举报 + 轻量禁言。
+- 资料卡泄露：白名单 DTO；绝不返回档案原对象。
+- XSS/钓鱼：纯文本渲染、不自动链接、服务端替换尖括号。
 - 楼层内存：30 人/层 × 多楼层；快照/实体裁剪；4 小时重置。
 - 中途战斗仍是即时制：体验割裂，Phase C 尽快替换。
 
@@ -999,9 +1396,9 @@ PlayerSession
 
 ---
 
-## 9. 测试与验收矩阵
+## 10. 测试与验收矩阵
 
-### 9.1 Phase A
+### 10.1 Phase A
 
 | 用例 | 预期 |
 |---|---|
@@ -1011,7 +1408,7 @@ PlayerSession
 | 旧存档加载 | 默认笙，不丢装备 |
 | 中端机 60fps | 无明显掉帧/内存超限 |
 
-### 9.2 Phase B
+### 10.2 Phase B
 
 | 用例 | 预期 |
 |---|---|
@@ -1023,10 +1420,19 @@ PlayerSession
 | 宝箱并发 | 只开一次；掉落不复制 |
 | 交易并发 | 同一物品不能同时交易；失败回滚 |
 | 交易掉线 | 未提交取消；已提交完成；无复制 |
+| 聊天隔离 | 世界/队伍/私聊不串频；非成员收不到队伍消息 |
+| 未读 | 关闭面板 +1；打开并已读归零；重连后正确 |
+| 屏蔽 | 消息/未读/私聊/邀请/交易均被拦截 |
+| 限频/重复 | 超限 `CHAT_RATE_LIMITED`；同文 `CHAT_DUPLICATE` |
+| 敏感词/禁言 | 普通词替换；严重词拒绝；禁言 `CHAT_MUTED` |
+| 资料卡隐私 | 无背包/金币/uid/词条；队友才见详细词条 |
+| 资料卡操作 | 私聊/邀请/交易从卡片完成；状态变化正确置灰 |
+| XSS | `<img onerror>`/`<script>` 只显示文本、不执行 |
+| 私聊持久化 | 重启后 7 天内历史恢复；离线消息上线补发 |
 | 楼层回收/重置 | 世界重置；玩家回大厅/新楼层 |
 | 单机回归 | 全流程可玩 |
 
-### 9.3 Phase C
+### 10.3 Phase C
 
 | 用例 | 预期 |
 |---|---|
@@ -1041,7 +1447,7 @@ PlayerSession
 | 失败 | 回入口 HP=1；怪物重置 |
 | 并发 | 同一怪不能双开；掉落不复制 |
 
-### 9.4 通用
+### 10.4 通用
 
 - 延迟/丢包：100/200/300ms，1%/5%；移动插值、回合不卡死。
 - 30 人/层 × 10 层 + 200 大厅压测；tick/内存/文件句柄。
@@ -1051,7 +1457,7 @@ PlayerSession
 
 ---
 
-## 10. 风险与不做
+## 11. 风险与不做
 
 | 风险 | 影响 | 规避 |
 |---|---|---|
@@ -1064,6 +1470,10 @@ PlayerSession
 | 单机被联机改动破坏 | 口碑 | 单机独立入口/存档/战斗；每阶段回归 |
 | 旧房间迁移 | 玩家流失 | 排空旧房 + 版本提示 + 灰度回滚 |
 | 交易 RMT/诈骗 | 合规/口碑 | 日志、限制、无现金交易；后续风控 |
+| 聊天刷屏/骚扰 | 体验/口碑 | 限频 + 重复拦截 + 屏蔽 + 举报 + 轻量禁言 |
+| 资料卡泄露存档 | 公平/安全 | 白名单 DTO + 队友分级 + 不返回 uid/背包 |
+| 聊天 XSS/钓鱼 | 安全 | textContent、尖括号替换、不自动链接 |
+| 聊天存储膨胀 | 磁盘/内存 | 世界/队伍环形；私聊 7 天；每日清理 |
 
 **明确不做**
 
@@ -1074,9 +1484,11 @@ PlayerSession
 - 不做自由走位实时战斗；联机是回合制。
 - 不做客户端反作弊内核；安全边界在服务端。
 - 不引入 Redis/数据库/多进程。
+- 不做语音、图片、文件、表情商店、好友系统、邮件社交、动态/朋友圈。
+- 不做完整管理员后台/工单系统；首版只有 CLI 禁言与举报落盘。
 
 ---
 
-## 11. 一句话总结
+## 12. 一句话总结
 
-**把“房间”拆成“大厅 + 楼层实例 + 队伍”，把“个人掉落”改成“共享世界 + 保护期”，把“即时战斗”改成“回合制队伍战斗”，把“盔甲小人”换成“角色立绘”。** 单机保持原样，联机按 Phase A 视觉、Phase B 大厅/共享/交易、Phase C 回合制逐步替换，每一步都能独立验收。
+**把“房间”拆成“大厅 + 楼层实例 + 队伍”，把“个人掉落”改成“共享世界 + 保护期”，把“即时战斗”改成“回合制队伍战斗”，把“盔甲小人”换成“角色立绘”，并补齐世界/队伍/私聊与资料卡。** 单机保持原样，联机按 Phase A 视觉、Phase B 大厅/共享/交易/社交、Phase C 回合制逐步替换，每一步都能独立验收。

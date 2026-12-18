@@ -222,9 +222,10 @@ const Forge = {
   },
 
   /* ---------- 页面 ---------- */
-  open(fromHome) {
+  open(fromHome, fromBag) {
     if (typeof Screens === 'undefined') return;
-    Screens.clearUI();
+    /* p57：锻造是覆盖层，不能再 clearUI ——否则会清掉底下的行囊/地图 HUD，
+       关闭时无界面可回，直接黑屏 */
     const state = this.ensure();
     const cfg = this.cfg() || { materials: { iron: { name: '精铁' }, soul: { name: '魂屑' } } };
     const body =
@@ -236,7 +237,8 @@ const Forge = {
       '<div id="forgeBody" style="flex:1;min-height:0;overflow:auto;padding-right:6px"></div>';
     const wrap = sheet('锻 造', '精 铁 与 魂 屑 · 重 铸 词 条', body, {
       parent: fromHome ? 'home' : '',
-      onClose: () => { if (!fromHome) Screens.bag(false); }
+      /* p57：从行囊进入时只弹掉锻造层，行囊原样保留（覆盖层栈），避免重复渲染或黑屏 */
+      onClose: fromBag ? () => {} : () => { if (!fromHome) Screens.bag(false); }
     });
     const mats = wrap.querySelector('#forgeMats');
     const bodyEl = wrap.querySelector('#forgeBody');
@@ -309,6 +311,24 @@ const Forge = {
         row.appendChild(out);
         list.appendChild(row);
       });
+      /* p57：全选 / 取消全选（只勾可熔炼装备），底部计数随勾选实时同步 */
+      const okItems = items.filter(it => self.canSmelt(it).ok);
+      const allSel = okItems.length > 0 && okItems.every(it => self.checks.has(String(it.uid)));
+      const bar = el('div', '');
+      bar.style.cssText = 'display:flex;align-items:center;gap:14px;margin-bottom:10px;font-size:20px;color:#b69c78';
+      bar.innerHTML = '<span style="flex:1">可熔炼 <b style="color:#f0c478">' + okItems.length + '</b> 件 · 已选 <b style="color:#f0c478">' + self.checks.size + '</b> 件</span>';
+      const sa = el('button', 'btn sm ghost', allSel ? '取 消 全 选' : '全 选 可 熔 炼');
+      sa.id = 'forgeSelAll';
+      sa.style.minWidth = '196px';
+      sa.disabled = !okItems.length;
+      sa.onclick = () => {
+        Audio2.click();
+        if (allSel) self.checks.clear();
+        else okItems.forEach(it => self.checks.add(String(it.uid)));
+        render();
+      };
+      bar.appendChild(sa);
+      bodyEl.appendChild(bar);
       bodyEl.appendChild(list);
       let iron = 0, soul = 0, n = 0;
       for (const uid of self.checks) {

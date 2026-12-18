@@ -6,7 +6,7 @@
    说明：不改变寻路 / 战斗 / 组队 / 洞窟逻辑，仅替换绘制与面板样式。 */
 const P55 = {
   key: null, fg: [], promptEl: null, threatEl: null, promptTxt: '', threatTxt: '',
-  sold: {}, texReady: {}, version: '20261219p56'
+  sold: {}, texReady: {}, version: '20261219p57'
 };
 
 /* ---------- 主题：四档样板（1/20/40/60 层）与其余六层 ---------- */
@@ -763,7 +763,7 @@ buildMapDOM = function () {
         '<button class="hbtn" data-act="skills">技能</button>' +
         /* p56：联机共享楼层不可自动探索，直接移除该按钮；单机保留 */
         (mpOn ? '' : '<button class="hbtn auto" data-act="auto" id="autoBtn">自动探索</button>') +
-        (mpOn ? '' : '<button class="hbtn" data-act="set">设置</button>') +
+        /* p57：设置已在顶栏保留一个入口，底栏不再重复 */
       '</div>' +
     '</div></div>';
   document.getElementById('ui').appendChild(root);
@@ -1043,6 +1043,8 @@ Screens.shop = function (fromHome) {
   let tab = 'shop';
   let page = 0;
   const PAGE = 6;
+  /* p57：货架刷新批次 —— 每次刷新重排货架顺序、清空售罄并重置分页 */
+  let shelfSeq = 0;
   /* p56：兑换页恢复筛选/搜索/排序（对齐 p48 前商店） */
   let fType = 'all', fRarity = -1, fSort = 'rarity', fKey = '';
   wrap.innerHTML =
@@ -1061,7 +1063,7 @@ Screens.shop = function (fromHome) {
         '<button class="p55-tab" data-tab="exchange">兑 换</button>' +
       '</div>' +
       '<div class="p55-cur">持有 <b id="p55ShopGold">' + fmt(S.gold) + '</b> 金币 <b style="color:#7fe8ff" id="p55ShopDia">' + S.diamond + '</b> 钻石' +
-        '<span class="sp"></span><span>常驻货架 · 离开后刷新售罄</span></div>' +
+        '<span class="sp"></span><span class="shelf-tip">常驻货架 · 离开后刷新售罄</span></div>' +
       '<div class="p55-filter" id="p55Filter"></div>' +
       '<div class="p55-task" id="p55Task"></div>' +
       '<div class="p55-list" id="p55List"></div>' +
@@ -1076,7 +1078,10 @@ Screens.shop = function (fromHome) {
   const tabs = wrap.querySelector('#p55Tabs');
   const filterBox = wrap.querySelector('#p55Filter');
   const escFn = Screens.pushEsc(function () { close(); return true; });
+  let shopClosed = false;
   function close() {
+    if (shopClosed) return;
+    shopClosed = true;
     Screens.removeEsc(escFn);
     Screens.popOverlay();
     if (fromHome) Screens.home(); else if (MapScreen.running) updateHUD();
@@ -1086,7 +1091,12 @@ Screens.shop = function (fromHome) {
     Audio2.click();
     if (typeof Sys !== 'undefined' && Sys.rollCommissions) Sys.rollCommissions(true);
     P55.sold = {};
-    render(); toast('货架已刷新', '#f0c478');
+    shelfSeq++;
+    page = 0;
+    const tip = wrap.querySelector('.p55-cur .shelf-tip');
+    if (tip) tip.textContent = '第 ' + shelfSeq + ' 次刷新 · 售罄已重置';
+    render();
+    toast('货架已刷新 · 售罄状态已重置', '#f0c478');
   };
   tabs.onclick = function (e) {
     const b = e.target.closest('[data-tab]');
@@ -1317,6 +1327,15 @@ Screens.shop = function (fromHome) {
       DB.potions.items.forEach(function (p) { goods.push({ type: 'potion', v: p }); });
       DB.keys.items.forEach(function (k) { goods.push({ type: 'key', v: k }); });
       INST_DUNGEONS.forEach(function (d, i) { goods.push({ type: 'scroll', v: d, idx: i + 1 }); });
+      /* p57：刷新后重排货架，保证「刷新货架」有可见变化（价格仍以服务端/配置为准） */
+      if (shelfSeq) {
+        let s = shelfSeq * 9301 + 49297;
+        const rnd = function () { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+        for (let i = goods.length - 1; i > 0; i--) {
+          const j = Math.floor(rnd() * (i + 1));
+          const t = goods[i]; goods[i] = goods[j]; goods[j] = t;
+        }
+      }
       pagerRender(goods.length);
       goods.slice(page * PAGE, page * PAGE + PAGE).forEach(function (g) {
         if (g.type === 'potion') {

@@ -37,6 +37,7 @@ Screens.clearUI=function(){
   const ui=document.getElementById('ui');
   ui.innerHTML='';
   Screens.overlay=null;
+  Screens.overlayStack=[];
   Screens.blockers=0;
   // 整屏重建时清空 ESC 栈，避免已销毁面板的关闭函数残留
   if(Screens.escStack) Screens.escStack.length=0;
@@ -49,14 +50,21 @@ Screens.show=function(node,opts){
   ui.appendChild(node);
   Screens.current=node;
 };
+/* p57：覆盖层改为栈式管理。行囊 → 锻造这类嵌套面板必须逐层关闭，
+   否则 popOverlay 只能清掉最后一层，关闭后底层丢失变成黑屏 */
+Screens.overlayStack=[];
 Screens.pushOverlay=function(node){
   const ui=document.getElementById('ui');
   ui.appendChild(node);
+  Screens.overlayStack.push(node);
   Screens.overlay=node;
   lockUI();
 };
 Screens.popOverlay=function(){
-  if(Screens.overlay){ hideLayer(Screens.overlay); Screens.overlay=null; unlockUI(); }
+  const node=Screens.overlayStack.pop()||Screens.overlay;
+  if(node) hideLayer(node);
+  unlockUI();
+  Screens.overlay=Screens.overlayStack[Screens.overlayStack.length-1]||null;
 };
 /* ESC 关闭栈：弹窗/面板打开时入栈，ESC 按后进先出逐个关闭
    —— 解决“打开了关不掉”：× 按钮、点遮罩、ESC 三条路都走同一个 close */
@@ -845,7 +853,7 @@ Screens.bag=function(fromHome){
   };
   wrap.querySelector('#openForge').onclick=()=>{
     Audio2.click();
-    if(typeof Forge!=='undefined') Forge.open(fromHome);
+    if(typeof Forge!=='undefined') Forge.open(fromHome, true);
   };
   renderSlots(); renderList();
 };

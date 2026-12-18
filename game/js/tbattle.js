@@ -686,8 +686,9 @@ TBB.onEnd = function (m) {
   /* p53：竞技结算按服务端回大厅血量（失败 50%）同步，避免面板关掉后只剩 1 血 */
   if (m.arena && Number(m.hpAfter) > 0) {
     S.hp = Math.max(1, Math.round(Number(m.hpAfter)));
-    /* p57：同步刷新前残血缓存，重连时上报同一数值 */
+    /* p57：同步刷新前残血缓存并立即落盘，刷新后仍按结算残血恢复 */
     if (typeof MP !== 'undefined' && MP.rememberHp) MP.rememberHp();
+    if (typeof save === 'function') save();
     if (typeof updateHUD === 'function') updateHUD();
   } else if (mine) { S.hp = mine.down ? 0 : Math.max(1, Math.round(mine.hp)); }
   const r = m.rewards || {};

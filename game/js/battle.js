@@ -10,10 +10,21 @@ const BattleScreen = {
   ctx:null, opt:null, autoRun:false, baseY:0, stopBtn:null,
   hitFlash:0, screenShake:0, ultCount:0,
   fxT:99, fxDur:0, fxCrit:false, killT:99, killDur:0, dying:false,
-  low:false, attackRate:4.4
+  low:false, attackRate:4.4,
+  /* p58：视觉层状态（弹道 / 闪白 / 蓄力 / 死亡溶解），全部只影响画面 */
+  projs:[], hitWhite:0, heroWhite:0, hitCrit:false,
+  ultCharge:0, monDeadT:-1, monDeadDur:0.95
 };
 const RAGE_MAX=100, RAGE_REGEN=11, RAGE_ON_ATTACK=1.6, RAGE_ON_HURT=3.4;
 const ULT={name:'五雷轰顶',bolts:6,mult:3.2};
+/* p58：攻击演出风格 —— 笙/砺近战突进+刀光，烬/芜远程弹道+拖尾 */
+const P58_ATK_STYLE={
+  sheng:{s:'melee',rgb:'150,215,255'},
+  jin:{s:'ranged',rgb:'255,150,70'},
+  wu:{s:'ranged',rgb:'190,140,255'},
+  li:{s:'melee',rgb:'255,200,120'}
+};
+function p58AtkStyle(){ return P58_ATK_STYLE[S.hero]||P58_ATK_STYLE.sheng; }
 
 BattleScreen.open=function(opt){
   BattleScreen.opt=opt;
@@ -30,6 +41,8 @@ BattleScreen.open=function(opt){
   BattleScreen.hitFlash=0; BattleScreen.screenShake=0; BattleScreen.ultCount=0;
   BattleScreen.fxT=99; BattleScreen.fxDur=0; BattleScreen.fxCrit=false;
   BattleScreen.killT=99; BattleScreen.killDur=0; BattleScreen.dying=false;
+  BattleScreen.projs=[]; BattleScreen.hitWhite=0; BattleScreen.heroWhite=0; BattleScreen.hitCrit=false;
+  BattleScreen.ultCharge=0; BattleScreen.monDeadT=-1;
   // 各角色攻击动作节奏：笙快、烬中、芜中、砺重
   BattleScreen.attackRate={sheng:6.0,jin:4.6,wu:4.8,li:3.4}[S.hero]||4.4;
   BattleScreen.low=(window.innerWidth||1080)<900;
@@ -299,10 +312,24 @@ function updateBattle(dt){
   B.hitFlash=Math.max(0,B.hitFlash-dt*4);
   B.screenShake=Math.max(0,B.screenShake-dt*26);
   B.fxT+=dt; B.killT+=dt;
+  /* p58：视觉层推进（闪白 / 死亡溶解 / 弹道），与战斗数值完全解耦 */
+  if(B.hitWhite>0) B.hitWhite=Math.max(0,B.hitWhite-dt*4.4);
+  if(B.heroWhite>0) B.heroWhite=Math.max(0,B.heroWhite-dt*4.4);
+  if(B.ultCharge>0) B.ultCharge=Math.max(0,B.ultCharge-dt);
+  if(B.monDeadT>=0) B.monDeadT+=dt;
+  for(let i=B.projs.length-1;i>=0;i--){
+    const pr=B.projs[i];
+    if(typeof P58!=='undefined'&&P58.stepProj(pr,dt)){
+      if(typeof P58!=='undefined') P58.spark(B.particles,pr.x1,pr.y1,9,pr.rgb,190);
+      B.hitWhite=1; B.hitCrit=!!pr.crit;
+      B.projs.splice(i,1);
+    }
+  }
   if(B.capT>0) B.capT-=dt;
+  if(typeof P58!=='undefined'&&B.particles.length>P58.MAXP) B.particles.splice(0,B.particles.length-P58.MAXP);
   for(let i=B.particles.length-1;i>=0;i--){
     const p=B.particles[i];
-    p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=260*dt; p.life-=dt;
+    p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=(p.grav==null?260:p.grav)*dt; p.life-=dt;
     if(p.life<=0) B.particles.splice(i,1);
   }
   for(let i=B.floats.length-1;i>=0;i--){
@@ -352,7 +379,9 @@ function updateBattle(dt){
   if(typeof Skills!=='undefined') Skills.tick(dt);
   B.elapsed+=dt;
   if(B.ultSet) B.rage=Math.min(RAGE_MAX,B.rage+RAGE_REGEN*dt);
-  refreshBattleBars();
+  /* p58：血条 / Buff 条最多 10fps 刷新一次，避免每帧大量 DOM 读写拖慢战斗帧 */
+  B.barT=(B.barT||0)+dt;
+  if(B.barT>=0.1){ B.barT=0; refreshBattleBars(); }
   if(B.hero.spd>0){
     const gap=6.2/Math.max(1,B.hero.spd);
     B.accH+=dt;
@@ -442,7 +471,19 @@ function strike(isHero){
         B.fxDur=Art.heroFxDur(S.hero)*(res.crit?1.25:1);
         addFloat(B.monX+(Math.random()-0.5)*70,B.monY-40,res.crit?fmt(res.dmg)+'!':fmt(res.dmg),res.crit?'#ffd850':(res.luck==='up'?'#ffa040':'#ff6a4a'),res.crit?54:42);
         slashFx(B.monX,B.monY,res.crit,Art.heroFxColor(S.hero));
-        if(res.crit){ Audio2.crit(); B.screenShake=Math.max(B.screenShake,8); } else Audio2.hit();
+        /* p58：命中闪白 + 火花 + 远程弹道；只做表现，不影响伤害结算 */
+        B.hitWhite=1; B.hitCrit=!!res.crit;
+        if(typeof P58!=='undefined'){
+          const st=p58AtkStyle();
+          P58.spark(B.particles,B.monX,B.monY+60,res.crit?12:7,st.rgb,210);
+          if(st.s==='ranged'){
+            B.projs.push(P58.proj({
+              x0:B.heroX+110,y0:B.heroY+250,x1:B.monX-20,y1:B.monY+150,
+              dur:0.15,arc:24,rgb:st.rgb,kind:S.hero==='wu'?'soul':'fire',crit:res.crit
+            }));
+          }
+        }
+        if(res.crit){ Audio2.crit(); B.screenShake=Math.max(B.screenShake,12); } else Audio2.hit();
         // 命中后按词条触发中毒 / 隐身 / 护盾
         rollBuffProcs();
       }else{
@@ -464,7 +505,8 @@ function strike(isHero){
         if(absorbed>0) addFloat(B.heroX,B.heroY-84,'护盾 -'+fmt(absorbed),'#ffd36a',32);
       }
       def.hp-=dmg;
-      if(dmg>0){ B.heroHurt=1; B.hitFlash=1; }
+      if(dmg>0){ B.heroHurt=1; B.hitFlash=1; B.heroWhite=1; }
+      if(typeof P58!=='undefined'&&dmg>0) P58.spark(B.particles,B.heroX,B.heroY+300,6,'255,140,90',170);
       if(B.ultSet&&dmg>0) B.rage=Math.min(RAGE_MAX,B.rage+RAGE_ON_HURT);
       if(dmg>0){
         addFloat(B.heroX+(Math.random()-0.5)*70,B.heroY-40,fmt(dmg),res.crit?'#ffd850':'#ff8a70',res.crit?50:40);
@@ -524,9 +566,22 @@ function checkEnd(){
     B.caption='恶念散 了'; B.capT=1.2;
     // 击杀强化反馈：本角色特效放大一档
     B.killT=0; B.killDur=1.0;
+    /* p58：死亡溶解 —— 保留怪物身形 0.95s 渐隐并升起余烬 */
+    B.monDeadT=0;
     for(let i=0;i<24;i++){
       const a=Math.random()*Math.PI*2, sp=40+Math.random()*180;
       B.particles.push({x:B.monX,y:B.monY,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-40,life:0.7+Math.random()*0.6,max:1.2,size:2+Math.random()*4,color:'rgba(255,200,140,.9)'});
+    }
+    if(typeof P58!=='undefined'){
+      // 上升余烬：扩散慢、上浮快，读起来像「烧尽」
+      for(let i=0;i<18;i++){
+        P58.push(B.particles,{
+          x:B.monX+(Math.random()-0.5)*180,y:B.monY+120+Math.random()*180,
+          vx:(Math.random()-0.5)*40,vy:-40-Math.random()*80,
+          life:0.7+Math.random()*0.6,max:1.3,size:2+Math.random()*3,
+          color:'rgba(255,214,150,.85)',grav:-30
+        });
+      }
     }
     // 结算延时绑定本场战斗：换层/新战斗后旧定时器自动作废
     const my=B.serial;
@@ -546,6 +601,18 @@ function castUltimate(){
   B.caption=ULT.name.split('').join(' ')+' ！'; B.capT=1.7;
   Audio2.thunder();
   B.screenShake=12;
+  /* p58：技能蓄力光效 —— 光点向角色收束（纯表现，不延时结算） */
+  B.ultCharge=0.42;
+  if(typeof P58!=='undefined'){
+    for(let i=0;i<14;i++){
+      const a=(i/14)*Math.PI*2, r=180+(i%3)*40;
+      P58.push(B.particles,{
+        x:B.heroX+Math.cos(a)*r,y:B.heroY+300+Math.sin(a)*r*0.6,
+        vx:-Math.cos(a)*r*2.4,vy:-Math.sin(a)*r*1.6-60,
+        life:0.34,max:0.42,size:2.4,color:'rgba(180,225,255,.9)',grav:0
+      });
+    }
+  }
   const dmgResults=[];
   for(let i=0;i<ULT.bolts;i++){
     const res=rollHit(B.hero,B.mon,ULT.mult,'hero');
@@ -581,30 +648,28 @@ function renderBattle(dt){
   ctx.clearRect(0,0,W,H);
   const shake=B.screenShake>0?(Math.random()-0.5)*B.screenShake:0;
   ctx.translate(shake,(Math.random()-0.5)*B.screenShake*0.6);
-  // 背景
-  const bg=Art.imgs[(B.monInfo.tier>=3?'boss':'battle_bg')];
-  if(bg){
-    const scale=Math.max(W/bg.width, H/bg.height)*1.06;
-    const dw=bg.width*scale, dh=bg.height*scale;
-    const t=B.t;
-    ctx.globalAlpha=0.95;
-    ctx.drawImage(bg,(W-dw)/2+Math.sin(t*0.13)*12,(H-dh)/2+Math.cos(t*0.1)*10,dw,dh);
-    ctx.globalAlpha=1;
-    if(B.monInfo.tier>=3){
-      ctx.fillStyle='rgba(10,4,4,.42)'; ctx.fillRect(0,0,W,H);
-    }
+  // p58：主题分层背景（远景 / 中景 / 地面 / 前景剪影 + 视差 + 雾气 + 环境粒子）
+  // 优先画到战斗层里的独立背景画布（低频重绘），主画布只保留角色与特效
+  if(typeof P58!=='undefined'&&P58.bgDom&&P58.bgDom(B.root,{floor:MapScreen.floorNum,t:B.t,arena:false,low:B.low})){
+    if(B.monInfo.tier>=3){ ctx.fillStyle='rgba(12,4,4,.24)'; ctx.fillRect(0,0,W,H); }
+  }else if(typeof P58!=='undefined'){
+    P58.bg(ctx,W,H,{floor:MapScreen.floorNum,t:B.t,arena:false,low:B.low});
+    if(B.monInfo.tier>=3){ ctx.fillStyle='rgba(12,4,4,.24)'; ctx.fillRect(0,0,W,H); }
   }else{
-    const g=ctx.createLinearGradient(0,0,0,H);
-    g.addColorStop(0,'#1a0f0a'); g.addColorStop(.5,'#2a1a12'); g.addColorStop(1,'#0a0605');
-    ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+    const g0=ctx.createLinearGradient(0,0,0,H);
+    g0.addColorStop(0,'#1a0f0a'); g0.addColorStop(.5,'#2a1a12'); g0.addColorStop(1,'#0a0605');
+    ctx.fillStyle=g0; ctx.fillRect(0,0,W,H);
   }
-  // 顶部 & 底部渐隐
-  let g=ctx.createLinearGradient(0,0,0,460);
-  g.addColorStop(0,'rgba(4,3,2,.92)'); g.addColorStop(1,'rgba(4,3,2,0)');
-  ctx.fillStyle=g; ctx.fillRect(0,0,W,460);
-  g=ctx.createLinearGradient(0,H-560,0,H);
-  g.addColorStop(0,'rgba(4,3,2,0)'); g.addColorStop(1,'rgba(4,3,2,.95)');
-  ctx.fillStyle=g; ctx.fillRect(0,H-560,W,560);
+  // 顶部 & 底部渐隐：保证 HUD 可读（p58：渐变对象缓存，避免每帧重建）
+  if(!B.gradTop||B.gradH!==H){
+    B.gradH=H;
+    B.gradTop=ctx.createLinearGradient(0,0,0,460);
+    B.gradTop.addColorStop(0,'rgba(4,3,2,.92)'); B.gradTop.addColorStop(1,'rgba(4,3,2,0)');
+    B.gradBot=ctx.createLinearGradient(0,H-560,0,H);
+    B.gradBot.addColorStop(0,'rgba(4,3,2,0)'); B.gradBot.addColorStop(1,'rgba(4,3,2,.95)');
+  }
+  ctx.fillStyle=B.gradTop; ctx.fillRect(0,0,W,460);
+  ctx.fillStyle=B.gradBot; ctx.fillRect(0,H-560,W,560);
   // 台面光
   const stageY=1260;
   const rg=ctx.createRadialGradient(W/2,stageY,20,W/2,stageY,700);
@@ -617,27 +682,37 @@ function renderBattle(dt){
   const heroH=620;
   B.monY=stageY+34-monH;
   B.heroY=stageY+46-heroH;
-  // 地面阴影
-  const sh1=ctx.createRadialGradient(B.heroX,stageY+44,8,B.heroX,stageY+44,170);
-  sh1.addColorStop(0,'rgba(0,0,0,.6)'); sh1.addColorStop(1,'rgba(0,0,0,0)');
-  ctx.fillStyle=sh1; ctx.beginPath(); ctx.ellipse(B.heroX,stageY+44,160,30,0,0,7); ctx.fill();
-  const sh2=ctx.createRadialGradient(B.monX,stageY+32,10,B.monX,stageY+32,220);
-  sh2.addColorStop(0,'rgba(0,0,0,.62)'); sh2.addColorStop(1,'rgba(0,0,0,0)');
-  ctx.fillStyle=sh2; ctx.beginPath(); ctx.ellipse(B.monX,stageY+32,210,36,0,0,7); ctx.fill();
+  // 脚底：柔和阴影 + 主题光环灵纹（p58 不再使用硬边圆圈）
+  const runeRgb=(typeof P58!=='undefined'?P58.cfg(MapScreen.floorNum,false).rune:'255,180,110');
+  const heroRgb=(typeof ART_HERO_FX!=='undefined'&&ART_HERO_FX[S.hero])?ART_HERO_FX[S.hero].color:'255,200,140';
+  if(typeof P58!=='undefined'){
+    P58.shadow(ctx,B.heroX,stageY+46,168,34,0.85);
+    P58.shadow(ctx,B.monX,stageY+34,220,38,0.9);
+    P58.aura(ctx,B.heroX,stageY+44,124,32,heroRgb,B.t,{low:B.low});
+    P58.aura(ctx,B.monX,stageY+32,170,40,tier>=2?'255,110,80':runeRgb,B.t,{low:B.low});
+  }else{
+    const sh1=ctx.createRadialGradient(B.heroX,stageY+44,8,B.heroX,stageY+44,170);
+    sh1.addColorStop(0,'rgba(0,0,0,.6)'); sh1.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=sh1; ctx.beginPath(); ctx.ellipse(B.heroX,stageY+44,160,30,0,0,7); ctx.fill();
+  }
   // 怪物
   const monShake=B.monHurt>0?(Math.random()-0.5)*12:0;
-  if(B.mon.hp>0||B.bolts.length){
+  const deathK=B.monDeadT>=0?clamp(B.monDeadT/B.monDeadDur,0,1):0;
+  if(B.mon.hp>0||B.bolts.length||B.monDeadT>=0){
     const mk=Art.monImageKey(B.monInfo);
+    if(deathK>0) ctx.globalAlpha=1-deathK*0.92;
     glow(ctx,B.monX,B.monY+monH*0.45,monH*0.46,tier>=2?'rgba(255,70,50,ALPHA)':'rgba(255,110,70,ALPHA)',tier>=2?0.34:0.2);
     const drew=Art.drawCutout(ctx,mk,B.monX-B.monLunge*42+monShake,stageY+34,monH,B.t,{flip:true,seed:7});
     if(!drew) Art.drawMonster(ctx,B.monX-B.monLunge*38+monShake,B.monY+monH*0.5,monH*0.9,BattleScreen.monInfo,B.t,{});
+    ctx.globalAlpha=1;
+    // p58：死亡溶解 + 余烬
+    if(deathK>0&&typeof P58!=='undefined'){
+      P58.embers(ctx,B.monX,B.monY+monH*0.55,monH*0.55,monH*0.75,deathK,runeRgb);
+    }
   }
-  // 角色攻击特效：落在怪物身上的命中演出（四角色各不相同）
+  // 角色攻击特效：仅保留击杀时的大特效（常规命中由 p58 刀光 / 弹道 / 闪白承担）
   const fxId=S.hero;
   const fxY=stageY+34-monH*0.42;
-  if(B.fxT<B.fxDur&&!B.dying){
-    Art.heroFx(ctx,fxId,B.monX,fxY,monH*0.55,B.fxT/B.fxDur,{crit:B.fxCrit,low:B.low});
-  }
   if(B.killT<B.killDur){
     Art.heroFx(ctx,fxId,B.monX,fxY,monH*0.62,B.killT/B.killDur,{kill:true,low:B.low});
   }
@@ -647,23 +722,18 @@ function renderBattle(dt){
   glow(ctx,B.heroX,B.heroY+heroH*0.5,300,auraCol+'ALPHA)',0.15);
   const hstate=B.dying?'down':(B.heroAttack>0.15?'attack':'idle');
   const hdrew=Art.drawHeroFigure(ctx,Art.heroCutoutKey(S.hero),B.heroX+heroShake,stageY+48,heroH,B.t,
-    {dir:'right',state:hstate,attackK:B.heroAttack,hurt:B.heroHurt,seed:2,low:B.low,fxColor:auraCol});
+    {dir:'right',state:hstate,attackK:B.heroAttack,hurt:B.heroHurt,seed:2,low:B.low,fxColor:auraCol,noSlash:true});
   if(!hdrew) Art.drawHero(ctx,B.heroX-B.heroLunge*36+heroShake,B.heroY+heroH*0.55,320,B.t,'right',{attack:B.heroAttack>0.2});
-  // 挥砍弧光：颜色跟随角色
-  if(B.heroAttack>0.35){
-    const cx=B.heroX+150, cy=B.heroY+330;
-    ctx.save();
-    ctx.globalCompositeOperation='lighter';
-    ctx.strokeStyle=auraCol+(B.heroAttack*0.8)+')';
-    ctx.lineWidth=16*B.heroAttack;
-    ctx.beginPath();
-    const a0=-0.9+B.heroAttack*0.9, a1=0.9;
-    ctx.arc(cx,cy,150,a0,a1);
-    ctx.stroke();
-    ctx.strokeStyle='rgba(255,255,255,'+(B.heroAttack*0.5)+')';
-    ctx.lineWidth=5*B.heroAttack;
-    ctx.beginPath(); ctx.arc(cx,cy,150,a0,a1); ctx.stroke();
-    ctx.restore();
+  // p58：近战突进刀光弧 / 远程弹道拖尾 / 技能蓄力 / 命中闪白
+  const atkStyle=p58AtkStyle();
+  if(typeof P58!=='undefined'){
+    if(atkStyle.s==='melee'&&B.heroAttack>0.05&&!B.dying){
+      P58.slashArc(ctx,B.monX-20,fxY,monH*0.33,1-B.heroAttack,atkStyle.rgb,B.fxCrit,1);
+    }
+    for(const pr of B.projs) P58.drawProj(ctx,pr);
+    if(B.hitWhite>0&&B.monDeadT<0) P58.hitBurst(ctx,B.monX,fxY+monH*0.10,monH*0.36,1-B.hitWhite,atkStyle.rgb,B.hitCrit);
+    if(B.heroWhite>0) P58.hitBurst(ctx,B.heroX,B.heroY+heroH*0.46,150,1-B.heroWhite,'255,130,90',false);
+    if(B.ultCharge>0) P58.charge(ctx,B.heroX,B.heroY+heroH*0.40,200,1-B.ultCharge/0.42,'170,220,255');
   }
   // 雷电
   for(const b of B.bolts){

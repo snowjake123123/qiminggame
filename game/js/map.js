@@ -1019,13 +1019,19 @@ function renderMap(dt){
     const state=attacking?'attack':(MapScreen.walking?'walk':'idle');
     const attackK=attacking?1-MapScreen.attackT/Math.max(0.1,MapScreen.attackDur):0;
     const dir=attacking?MapScreen.attackDir:MapScreen.dir;
-    // 脚下角色色光环：与魔物的红光区分
-    ctx.save();
-    ctx.globalAlpha=0.5;
-    ctx.strokeStyle=hexA(hd.tone,0.62);
-    ctx.lineWidth=2.5;
-    ctx.beginPath(); ctx.ellipse(MapScreen.hx,MapScreen.hy+38,30,11,0,0,7); ctx.stroke();
-    ctx.restore();
+    // p58：脚底柔和阴影 + 角色色灵纹（替换原先的硬边圆圈）
+    if(typeof P58!=='undefined'){
+      const rgb=(typeof ART_HERO_FX!=='undefined'&&ART_HERO_FX[S.hero])?ART_HERO_FX[S.hero].color:'255,200,140';
+      P58.shadow(ctx,MapScreen.hx,MapScreen.hy+38,42,13,0.8);
+      P58.aura(ctx,MapScreen.hx,MapScreen.hy+36,32,10,rgb,MapScreen.t,{low:MapScreen.mobile});
+    }else{
+      ctx.save();
+      ctx.globalAlpha=0.5;
+      ctx.strokeStyle=hexA(hd.tone,0.62);
+      ctx.lineWidth=2.5;
+      ctx.beginPath(); ctx.ellipse(MapScreen.hx,MapScreen.hy+38,30,11,0,0,7); ctx.stroke();
+      ctx.restore();
+    }
     const drew=Art.drawHeroFigure(ctx,key,MapScreen.hx,MapScreen.hy+40,168,MapScreen.t,
       {dir:dir,state:state,phase:MapScreen.walkPhase,attackK:attackK,seed:1,low:MapScreen.mobile,fxColor:Art.heroFxColor(S.hero)});
     if(!drew){

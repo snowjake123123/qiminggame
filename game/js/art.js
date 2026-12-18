@@ -1079,8 +1079,8 @@ Art.drawHeroFigure = function (ctx, key, cx, baseY, h, t, opt) {
   ctx.scale(sx, sy);
   drawBody(ctx);
   ctx.restore();
-  // 挥砍弧光：颜色跟随角色
-  if (state === 'attack' && attackK > 0.15) {
+  // 挥砍弧光：颜色跟随角色（p58：战斗层改由 P58 统一演出，可用 noSlash 关闭）
+  if (state === 'attack' && attackK > 0.15 && !opt.noSlash) {
     const p = Math.sin(attackK * Math.PI);
     ctx.save();
     ctx.translate(cx + dx, baseY + bob);

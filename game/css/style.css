@@ -2134,3 +2134,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .p55-sds{margin-top:16px;display:flex;flex-direction:column;gap:8px}
 .p55-sds-row{display:flex;justify-content:space-between;font-size:22px;color:#b69c78;padding:6px 2px;border-bottom:1px solid rgba(206,154,80,.12)}
 .p55-sds-row b{color:#ffe0a0;font-weight:500}
+
+/* p58：战斗背景独立画布（低频重绘，主画布只画角色与特效） */
+.p58-bgcv{position:absolute;left:0;top:0;width:1080px;height:1920px;pointer-events:none;z-index:0}
+#battleLayer .battle-canvas,.tbx-layer #tbxCv{z-index:1}

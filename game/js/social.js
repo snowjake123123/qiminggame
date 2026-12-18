@@ -135,6 +135,7 @@ Social.renderCard = function () {
       '</div>' +
       '<div class="sc-power"><span>战力</span><b>' + fmt(c.power || 0) + '</b><span>等级</span><b>' + (c.level || 1) + '</b>' +
         '<span>在线</span><b style="color:' + (c.online ? '#7fe0b0' : '#8a7356') + '">' + (c.online ? '在线' : '离线') + '</b></div>' +
+      '<div class="sc-lvbar"><span>经验</span><i><em style="width:' + Math.max(0, Math.min(100, (c.exp || 0) / Math.max(1, c.expNeed || 100) * 100)) + '%"></em></i><b>' + (c.exp || 0) + ' / ' + (c.expNeed || 100) + '</b></div>' +
       '<div class="sc-sec-t">基础属性</div>' +
       '<div class="sc-stats">' +
         '<div><i>生命上限</i><b>' + fmt(st.hpMax || 0) + '</b></div>' +

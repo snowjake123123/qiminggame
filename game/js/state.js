@@ -8,7 +8,7 @@ const S = {
   relicExchanged:false, lock100Open:false,
   inDungeon:null, muted:false, started:false, clearedGame:false,
   talents:{atk:0,def:0,hp:0}, guideStep:0, autoMode:'steady',
-  hero:'sheng', finalChoice:null,
+  hero:'sheng', finalChoice:null, level:1, exp:0,
   statsCache:null,
   sys:{ver:1,uid:0,commissions:{cycle:0,list:[]},contract:null,party:1}
 };
@@ -625,7 +625,8 @@ function save(){
       storyDone:S.storyDone,votes:S.votes,relicExchanged:S.relicExchanged,
       lock100Open:S.lock100Open,inDungeon:solo?solo.inDungeon:S.inDungeon,muted:S.muted,
       started:S.started,clearedGame:S.clearedGame,
-      talents:S.talents,guideStep:S.guideStep,autoMode:S.autoMode,sys:S.sys,hero:S.hero,ver:5,
+      talents:S.talents,guideStep:S.guideStep,autoMode:S.autoMode,sys:S.sys,hero:S.hero,
+      level:S.level||1,exp:S.exp||0,ver:5,
       playSeconds:Math.round(S.playSeconds||0),
       finalChoice:S.finalChoice||null
     };
@@ -659,6 +660,7 @@ function load(){
     S.playSeconds=Math.max(0,Math.round(Number(d.playSeconds)||0));
     // 旧档没有角色字段：默认第一个角色「笙」
     S.hero=HERO_DEF[d.hero]?d.hero:'sheng';
+    S.level=clamp(Math.round(Number(d.level)||1),1,100); S.exp=Math.max(0,Math.round(Number(d.exp)||0));
     // 终局选择：旧档没有该字段时视为尚未选择
     S.finalChoice=d.finalChoice&&typeof d.finalChoice==='object'?d.finalChoice:null;
     // 存档升级：S.sys 命名空间 + 装备 uid/词条补齐（旧档直接可读）
@@ -680,7 +682,7 @@ function resetGame(){
   S.relicExchanged=false; S.lock100Open=false; S.inDungeon=null;
   S.talents={atk:0,def:0,hp:0}; S.guideStep=0; S.autoMode='steady';
   S.playSeconds=0;
-  S.hero='sheng';
+  S.hero='sheng'; S.level=1; S.exp=0;
   S.sys=defaultSys();
   S.finalChoice=null;
   S.started=true; S.clearedGame=false;

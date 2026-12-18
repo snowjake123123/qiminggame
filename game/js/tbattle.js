@@ -549,7 +549,7 @@ TBB.onEnd = function (m) {
   if (typeof MP !== 'undefined' && (r.gold || r.exp)) {
     const items = [];
     if (r.gold) items.push({ kind: 'gold', count: r.gold });
-    if (r.exp) items.push({ kind: 'exp', count: r.exp });
+    // p47：经验由服务端 levelState 结算入账，避免客户端重复加经验
     try { MP.applyLoot(items, 'teambattle'); } catch (e) {}
   }
   try { save(); } catch (e) {}
@@ -588,6 +588,11 @@ TBB.showResult = function (m) {
   const items = (r.items || []).map(TBB.itemLabel).filter(Boolean);
   const gold = r.gold || 0;
   const exp = r.exp || 0;
+  // p47：当前等级与经验进度（服务端权威，升级后回包）
+  const meInfo = m.me || (mine ? { level: mine.level, exp: mine.exp, need: mine.expNeed, gain: exp, up: 0 } : null);
+  const lvNow = meInfo ? (meInfo.level || 1) : (typeof MP !== 'undefined' ? MP.level || 1 : 1);
+  const expNow = meInfo ? (meInfo.exp || 0) : (typeof MP !== 'undefined' ? MP.exp || 0 : 0);
+  const expNeed = meInfo ? (meInfo.need || 100) : 100;
   const memberHtml = (m.members || []).map(function (mm) {
     const ratio = Math.max(0, Math.min(1, (mm.hp || 0) / Math.max(1, mm.hpMax || 1)));
     return '<div class="tbx-rmem' + (mm.down ? ' down' : '') + '"><span style="color:' + TBB.heroTone(mm.hero) + '">' + TBB.esc(mm.name || TBB.heroName(mm.hero)) + (mm.downBeforeEnd ? ' · 已被扶起' : '') + '</span>' +
@@ -617,7 +622,9 @@ TBB.showResult = function (m) {
       '<div class="tbx-rsub">' + TBB.esc(sub) + '</div>' +
       '<div class="tbx-rrew">' +
         '<div class="row"><span>金币</span><b>+' + gold + '</b></div>' +
-        '<div class="row"><span>经验</span><b>+' + exp + '</b></div>' +
+        '<div class="row"><span>经验</span><b>+' + exp + ' <em>' + expNow + ' / ' + expNeed + '</em></b></div>' +
+        '<div class="row"><span>等级</span><b>Lv.' + lvNow + (meInfo && meInfo.up > 0 ? ' · 升 级 ！' : '') + '</b></div>' +
+        '<div class="tbx-lvhint">击杀怪物获得经验 · 经验满自动升级</div>' +
         (pvp ? '<div class="row"><span>钻石</span><b>+' + (r.diamond || 0) + '</b></div>' +
           '<div class="row"><span>今日场次</span><b>' + (r.daily || 0) + ' / 3 全额</b></div>' +
           (r.decayed ? '<div class="drop warn"><span>每日奖励</span><b>今日前 3 场已用完，本场金币与钻石 ×0.2</b></div>' : '') : '') +

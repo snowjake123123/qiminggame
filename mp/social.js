@@ -198,7 +198,10 @@ class Social {
     const st = target.stats || {};
     const card = {
       name: target.name, hero: target.hero,
-      level: target.bot ? (target.level || target.maxFloor || 1) : (target.maxFloor || 1),
+      // p47：等级取真实成长等级；经验进度用于角色面板展示
+      level: target.level || target.maxFloor || 1,
+      exp: Math.max(0, Math.round(Number(target.exp) || 0)),
+      expNeed: 100 + ((Math.max(1, Math.round(Number(target.level) || 1))) - 1) * 80,
       floor: target.floor && target.floor.floor ? target.floor.floor : 0,
       online: target.bot ? true : !!target.ws,
       bot: !!target.bot,

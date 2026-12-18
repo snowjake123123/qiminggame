@@ -81,6 +81,8 @@ function cleanName(v, fallback) {
   return s || fallback || '无名旅人';
 }
 
+/* p47：联机角色等级曲线，客户端与服务端保持同一公式（经验满自动升级） */
+function expNeed(level) { return 100 + (Math.max(1, Math.round(Number(level) || 1)) - 1) * 80; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function rndInt(a, b) { a = Math.round(a); b = Math.round(b); if (b <= a) return a; return a + Math.floor(Math.random() * (b - a + 1)); }
 function nowFloor(v) { return clamp(Math.round(Number(v) || 1), 1, 99); }
@@ -123,6 +125,8 @@ class Floor {
     this.items = new Map();
     this.drops = new Map();
     this.stairsOpen = false;
+    // p47：楼层实例内保留 AI 位置/状态，玩家暂离后回来不重新出生；换层周期或新实例才清空
+    this.botArchive = new Map();
     for (const e of (this.layout.entities || [])) {
       if (e.kind === 'monster') {
         this.mons.set(e.id, {
@@ -162,7 +166,8 @@ class Floor {
       // p34：从落盘档案恢复等级 / 装备 / 钱包 / 态度；没有档案时按层生成
       const prof = aiProfiles.get(pid) || aiProfiles.save(pid, {}) || {};
       aiProfiles.save(pid, { floor: this.floor });
-      const level = Math.max(1, prof.level || this.floor * 3);
+      const arch = this.botArchive.get(pid) || null;
+      const level = Math.max(1, (arch && arch.level) || prof.level || this.floor * 3);
       const st = aiProfiles.levelStats(level);
       const botName = cleanName(prof.name || BOT_NAMES[(this.floor + i * 3) % BOT_NAMES.length], BOT_NAMES[(this.floor + i * 3) % BOT_NAMES.length]);
       const gear = (prof.gear && prof.gear.length ? prof.gear : aiProfiles.gearFor(this.floor, level)).map(g => ({
@@ -188,8 +193,44 @@ class Floor {
       };
       this.players.set(pid, bot);
       this.hall.players.set(pid, bot);
-      this.placeBot(bot);
+      if (arch) {
+        // p47：恢复上次离开本层时的位置 / 血量 / 等级状态
+        bot.hpMax = Math.max(1, Math.round(arch.hpMax || bot.hpMax));
+        bot.hp = Math.max(1, Math.min(bot.hpMax, Math.round(arch.hp || bot.hp)));
+        bot.exp = Math.max(0, Math.round(arch.exp || bot.exp || 0));
+        bot.kills = Math.max(0, Math.round(arch.kills || bot.kills || 0));
+        bot.wallet = Math.max(0, Math.round(arch.wallet || bot.wallet || 0));
+        bot.down = !!arch.down;
+        bot.downUntil = Math.max(0, Number(arch.downUntil) || 0);
+        bot.restUntil = Math.max(0, Number(arch.restUntil) || 0);
+        bot.restBlockUntil = Math.max(0, Number(arch.restBlockUntil) || 0);
+        bot.dir = arch.dir || 'down';
+        bot.botThinkAt = Date.now() + 700 + i * 350;
+        this.restoreBotSpot(bot, arch.x, arch.y);
+      } else {
+        this.placeBot(bot);
+      }
     }
+  }
+  /* p47：优先回到离开时的格子；被占用时在附近找空位，实在没有才回出生点 */
+  restoreBotSpot(bot, x, y) {
+    const free = (nx, ny) => this.walkableCell(nx, ny) && !this.playerAt(nx, ny) && !this.monsterAt(nx, ny);
+    if (Number.isFinite(x) && Number.isFinite(y) && free(x, y)) {
+      bot.x = x; bot.y = y;
+      return;
+    }
+    for (let r = 1; r <= 5; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const nx = Math.round(x) + dx, ny = Math.round(y) + dy;
+          if (!free(nx, ny)) continue;
+          bot.x = nx; bot.y = ny;
+          return;
+        }
+      }
+    }
+    this.placeBot(bot);
   }
   /* p33：AI 出生点离楼梯 3 格以上，避免把入口堵死导致真人无法移动 */
   placeBot(bot) {
@@ -220,6 +261,13 @@ class Floor {
         floor: p.floor ? p.floor.floor : this.floor, maxFloor: p.maxFloor || this.floor,
         attitude: p.attitude || '平静',
         gear: (p.card && p.card.gear) || undefined
+      });
+      // p47：保留本层 AI 的位置与状态，玩家再次进入时原地恢复
+      this.botArchive.set(p.pid, {
+        x: p.x, y: p.y, dir: p.dir || 'down', hp: p.hp, hpMax: p.hpMax,
+        level: p.level, exp: p.exp || 0, kills: p.kills || 0, wallet: p.wallet || 0,
+        down: !!p.down, downUntil: p.downUntil || 0,
+        restUntil: p.restUntil || 0, restBlockUntil: p.restBlockUntil || 0
       });
       this.players.delete(p.pid);
       this.hall.players.delete(p.pid);
@@ -685,7 +733,8 @@ class Floor {
       pid: p.pid, name: p.name, hero: p.hero, host: false, team: p.teamId || null,
       hp: Math.round(p.hp), hpMax: Math.round(p.hpMax), down: !!p.down, battle: !!p.battleId,
       x: p.x, y: p.y, dir: p.dir, maxFloor: p.maxFloor || 1,
-      bot: !!p.bot, level: p.level || p.maxFloor || 1
+      bot: !!p.bot, level: p.level || p.maxFloor || 1,
+      exp: Math.max(0, Math.round(p.exp || 0)), expNeed: expNeed(p.level || 1)
     };
   }
   /* ---------- 地图工具 ---------- */
@@ -1054,6 +1103,8 @@ class Floor {
       this.checkStairsOpen();
       return;
     }
+    // p47：真人击杀获得经验，服务端结算升级并回包
+    if (killer) this.hall.grantExp(killer, Math.round((m.mon.level || 1) * 6 + (m.mon.tier || 0) * 40 + this.floor * 2));
     // p46：洞窟每次进入都是独立实例，怪物一次性掉落，不占用主塔首杀额度
     const first = this.cave ? true : (!respawned && store.markFirstKill(killerPid, this.floor, this.cycle));
     const roller = G.rollMonsterDrop(m.mon, this.floor);
@@ -1343,10 +1394,19 @@ class Hall {
     msg = msg || {};
     const build = msg.build || session.build || {};
     const calc = computeStats(build, msg.hero || session.hero);
+    // p47：等级/经验同时读取账号档案与本次单人存档，取较高者，避免本地清档导致回退
+    const prof = store.profile(session.pid) || {};
+    const msgLv = Math.max(1, Math.round(Number(msg.level) || 1));
+    const profLv = Math.max(1, Math.round(Number(prof.level) || 1));
+    const level = clamp(Math.max(msgLv, profLv), 1, 100);
+    const msgExp = Math.max(0, Math.round(Number(msg.exp) || 0));
+    const profExp = Math.max(0, Math.round(Number(prof.exp) || 0));
     const p = {
       pid: session.pid,
       name: cleanName(msg.name || session.name, '游侠' + String(session.pid).slice(-3)),
       hero: calc.hero,
+      level: level,
+      exp: msgLv > profLv ? msgExp : Math.max(msgExp, profExp),
       maxFloor: Math.max(1, Math.min(100, Math.round(Number(msg.maxFloor) || session.maxFloor || 1))),
       stats: calc.stats,
       // p26：战技加成（战力 + 装配的伤害战技倍率）随单人存档一起带入联机
@@ -1370,6 +1430,8 @@ class Hall {
     if (msg.build) store.updateProfile(p.pid, { build: msg.build, hero: p.hero });
     if (statsMismatch(msg.stats, p.stats)) p.send({ t: 'notice', msg: '属性与服务端模板不符，已按角色与装备重新核算' });
     p.send({ t: 'statsAck', hero: p.hero, stats: p.stats });
+    p.send({ t: 'levelState', level: p.level, exp: p.exp, need: expNeed(p.level), gain: 0, up: 0, synced: true });
+    store.updateProfile(p.pid, { level: p.level, exp: p.exp, hero: p.hero });
     this.players.set(p.pid, p);
     this.social.syncInv(p.pid, msg.card);
     return p;
@@ -1388,10 +1450,18 @@ class Hall {
       p.procBonusByBuff = calc.stats.procBonusByBuff || {};
       p.send({ t: 'statsAck', hero: p.hero, stats: p.stats });
     }
+    // p47：重连不 downgrade 等级；经验同等级取较大值，升级后按新等级重置
+    const prof = store.profile(p.pid) || {};
+    const oldLevel = Math.max(1, Math.round(Number(p.level) || 1));
+    const newLevel = clamp(Math.max(oldLevel, Number(msg.level) || 0, Number(prof.level) || 0), 1, 100);
+    if (newLevel > oldLevel) p.exp = Math.max(0, Math.round(Number(msg.exp != null ? msg.exp : prof.exp) || 0));
+    else p.exp = Math.max(Number(p.exp) || 0, Number(msg.exp) || 0, Number(prof.exp) || 0);
+    p.level = newLevel;
     p.session = session;
     p.ws = session.conn;
     p.offlineSince = 0;
     if (msg.card) p.card = msg.card;
+    p.send({ t: 'levelState', level: p.level, exp: p.exp, need: expNeed(p.level), gain: 0, up: 0, synced: true });
     this.social.syncInv(p.pid, msg.card);
     if (p.offlineTimer) { clearTimeout(p.offlineTimer); p.offlineTimer = null; }
     this.players.set(p.pid, p);
@@ -2287,6 +2357,25 @@ class Hall {
       this.cleanup();
     }
   }
+  /* p47：真人击杀经验与升级。服务端权威，经验只增不减，满经验自动升级 */
+  grantExp(p, amount) {
+    if (!p || p.bot) return null;
+    const gain = Math.max(0, Math.round(Number(amount) || 0));
+    p.level = clamp(Math.round(Number(p.level) || 1), 1, 100);
+    let exp = Math.max(0, Math.round(Number(p.exp) || 0)) + gain;
+    let up = 0;
+    while (p.level < 100 && exp >= expNeed(p.level)) {
+      exp -= expNeed(p.level);
+      p.level++;
+      up++;
+    }
+    if (p.level >= 100) exp = Math.min(exp, expNeed(100) - 1);
+    p.exp = exp;
+    store.updateProfile(p.pid, { level: p.level, exp: p.exp });
+    p.send({ t: 'levelState', level: p.level, exp: p.exp, need: expNeed(p.level), gain: gain, up: up });
+    if (up) console.log('[level] ' + p.name + ' -> Lv.' + p.level + ' exp=' + p.exp + '/' + expNeed(p.level));
+    return { level: p.level, exp: p.exp, need: expNeed(p.level), gain: gain, up: up };
+  }
   counts() {
     const out = {};
     for (const [key, inst] of this.floors) {
@@ -2332,5 +2421,5 @@ class Hall {
   }
 }
 
-module.exports = { Hall, Floor, TEAM_MAX, LOCK_MS, PROTECT_MS, DROP_KEEP_MS, DEFAULT_CAP, respawnCalc, __respawnCalc, respawnPolicy };
+module.exports = { Hall, Floor, TEAM_MAX, LOCK_MS, PROTECT_MS, DROP_KEEP_MS, DEFAULT_CAP, respawnCalc, __respawnCalc, respawnPolicy, expNeed };
 if (typeof global !== 'undefined') global.__respawnCalc = __respawnCalc;

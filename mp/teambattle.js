@@ -115,6 +115,9 @@ class TeamBattle {
         pid: p.pid, name: p.name, hero: p.hero, stats: st,
         hp: Math.max(1, Math.round(p.hp || st.hpMax)),
         hpMax: Math.max(1, Math.round(p.hpMax || st.hpMax)),
+        level: Math.max(1, Math.round(Number(p.level) || 1)),
+        exp: Math.max(0, Math.round(Number(p.exp) || 0)),
+        expNeed: 100 + (Math.max(1, Math.round(Number(p.level) || 1)) - 1) * 80,
         power: powerOf(st) + (Number(skill.power) || 0), spd: st.spd || 6, row: 'front', col: 0, slot: 0,
         skillPower: Number(skill.power) || 0,
         skills: skills,
@@ -719,6 +722,13 @@ class TeamBattle {
           level: bp.level, floor: bp.floor ? bp.floor.floor : null
         });
       }
+      // p47：真人按均分经验结算升级，再下发 tbEnd，保证结算面板拿到最新等级
+      for (const mm of this.members) {
+        if (mm.left) continue;
+        const bp = this.hall.players.get(mm.pid);
+        if (!bp || bp.bot) continue;
+        mm.levelGain = this.hall.grantExp(bp, mm.reward ? mm.reward.exp || 0 : 0);
+      }
       if (items.length) drop = floor.spawnDrop(m, this.initiator, this.teamId, items);
       floor.broadcast({
         t: 'kill', id: m.id, x: m.x, y: m.y, by: this.initiator, owner: this.initiator,
@@ -790,6 +800,13 @@ class TeamBattle {
       const payload = {
         t: 'tbEnd', battleId: this.id, result: result, reason: reason || '',
         kind: this.kind, pvp: false,
+        // p47：结算面板展示当前等级与经验进度
+        me: p ? {
+          level: p.level || 1, exp: p.exp || 0,
+          need: 100 + ((p.level || 1) - 1) * 80,
+          gain: mm.levelGain ? mm.levelGain.gain : 0,
+          up: mm.levelGain ? mm.levelGain.up : 0
+        } : null,
         rewards: {
           gold: mm.reward ? mm.reward.gold : 0,
           exp: mm.reward ? mm.reward.exp : 0,
@@ -854,6 +871,7 @@ class TeamBattle {
       return {
         pid: mm.pid, name: mm.name, hero: mm.hero,
         hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax),
+        level: mm.level || 1, exp: mm.exp || 0, expNeed: mm.expNeed || 100,
         row: mm.row, col: mm.col, slot: mm.slot, power: mm.power, spd: mm.spd,
         down: !!mm.down, guard: !!mm.guard,
         downAt: mm.downAt || 0, downRound: mm.downRound || 0,

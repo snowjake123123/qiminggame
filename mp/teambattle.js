@@ -3,7 +3,11 @@
    - 胜利写 deadAt/respawnAt；失败/逃跑/超时怪物满血并短暂 restoring
    - 回合状态机 phase/turn.seq/serverNow；客户端只提交动作意图
    - 普攻/技能/防御/药水/逃跑（PvP 认输）、15 秒超时自动普攻
-   - 组队最多 4 人、前后排承伤、倒地 8 秒复起、全员离线/无进展看门狗 */
+   - 组队最多 4 人、前后排承伤、全员离线/无进展看门狗
+   p45：倒地不再 8 秒自动复起。倒地者不能行动/不能被选中，
+        只能由队友治疗技能（25%，距离 2，CD 3 回合）或还魂丹（35%，任意距离，每场 1 个）救起；
+        全队倒地立即判负；单人 PvE 首次倒地护心 20% 一次；PvP（竞技场）倒地直接判负。
+        新增保护、逃跑仅队长、结算统计/MVP、自动战斗。 */
 const G = require('./gamedata');
 const store = require('./store');
 const aiProfiles = require('./aiprofiles');
@@ -16,11 +20,25 @@ const TBC = require('./tbconfig');
 
 const TURN_MS = TBC.TURN_MS;
 const ACT_DELAY = TBC.ACT_DELAY;
-const REVIVE_MS = TBC.REVIVE_MS;
 const MAX_ROUNDS = TBC.MAX_ROUNDS_PVE;
 const POTION_LIMIT = TBC.POTION_LIMIT_PVE;
 const SKILL_MULT = 2.4;
 const START_RANGE = TBC.START_RANGE;
+/* p45：倒地/救援/保护 */
+const REVIVE_HP_SKILL = TBC.REVIVE_HP_SKILL;
+const REVIVE_HP_ITEM = TBC.REVIVE_HP_ITEM;
+const REVIVE_ITEM_LIMIT = TBC.REVIVE_ITEM_PVE;
+const HEAL_RANGE = TBC.HEAL_SKILL_RANGE;
+const ITEM_RANGE = TBC.REVIVE_ITEM_RANGE;
+const RESCUE_IMMUNITY_MS = TBC.RESCUE_IMMUNITY_MS;
+const PROTECT_RANGE = TBC.PROTECT_RANGE;
+const PROTECT_TRANSFER = TBC.PROTECT_TRANSFER;
+const PROTECT_REDUCE = TBC.PROTECT_REDUCE;
+const SOLO_LAST_STAND_HP = TBC.SOLO_LAST_STAND_HP;
+/* 4 人站位：前排 F1/F2，后排 B1/B2；1 人 F1，2 人 F1+B1，3 人 F1+F2+B1 */
+const SLOT_MAP = { 1: [0], 2: [0, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3] };
+/* 复活技能：本作没有治疗系战技，统一给每名成员一个内置「回春诀」（带 revive） */
+const RESCUE_SKILL = { id: 'sk_revive', name: '回春诀', revive: true, cdMax: TBC.HEAL_SKILL_CD };
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function rndInt(a, b) {
@@ -38,6 +56,12 @@ function powerOf(st) {
   );
 }
 function cheb(a, b) { return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)); }
+/* p45：战斗站位距离 = |前排/后排差|*2 + |列差| */
+function slotDistance(a, b) {
+  if (!a || !b) return 9;
+  const ra = a.row === 'front' ? 0 : 1, rb = b.row === 'front' ? 0 : 1;
+  return Math.abs(ra - rb) * 2 + Math.abs((a.col || 0) - (b.col || 0));
+}
 function nowMs() { return Date.now(); }
 
 class TeamBattle {
@@ -91,14 +115,20 @@ class TeamBattle {
         pid: p.pid, name: p.name, hero: p.hero, stats: st,
         hp: Math.max(1, Math.round(p.hp || st.hpMax)),
         hpMax: Math.max(1, Math.round(p.hpMax || st.hpMax)),
-        power: powerOf(st) + (Number(skill.power) || 0), spd: st.spd || 6, row: 'front',
+        power: powerOf(st) + (Number(skill.power) || 0), spd: st.spd || 6, row: 'front', col: 0, slot: 0,
         skillPower: Number(skill.power) || 0,
         skills: skills,
         skillMult: first.mult,
         skillName: first.name,
         skillCdRounds: first.cdMax,
-        down: false, downAt: 0, guard: false, guardUsed: false,
+        down: false, downAt: 0, downRound: 0, guard: false, guardUsed: false,
         potions: POTION_LIMIT, skillCd: 0,
+        /* p45：救援资源与状态 */
+        reviveItems: REVIVE_ITEM_LIMIT, reviveCount: 0, rescueCd: 0,
+        rescueImmuneUntil: 0, lastRescueBy: null, lastStandUsed: false,
+        protectPid: null, protectedBy: null,
+        afkCount: 0, afk: false, autoRounds: 0,
+        stat: { damage: 0, heal: 0, rescue: 0, damageTaken: 0 },
         offline: !p.ws, ai: !p.ws, left: false, acted: false, reward: null,
         buffs: BuffEngine.newState(),
         hotAcc: 0,
@@ -107,8 +137,15 @@ class TeamBattle {
         procBonusByBuff: p.procBonusByBuff || {}
       };
     }).sort((a, b) => b.power - a.power);
-    const frontCount = Math.ceil(this.members.length / 2);
-    this.members.forEach((mm, i) => { mm.row = i < frontCount ? 'front' : 'back'; });
+    /* p45：按战力从高到低分配站位，1/2/3/4 人分别占 F1 / F1+B1 / F1+F2+B1 / F1+F2+B1+B2 */
+    const slots = SLOT_MAP[clamp(this.members.length, 1, 4)] || SLOT_MAP[4];
+    this.members.forEach((mm, i) => {
+      mm.slot = slots[i] != null ? slots[i] : i;
+      mm.row = mm.slot < 2 ? 'front' : 'back';
+      mm.col = mm.slot % 2;
+    });
+    this.leaderPid = initiator.pid;
+    this.lastFleeAt = 0;
   }
 
   member(pid) { for (const mm of this.members) if (mm.pid === pid) return mm; return null; }
@@ -160,13 +197,20 @@ class TeamBattle {
         if (!mm || mm.down || mm.left || mm.hp <= 0) continue;
         mm.guard = false;
         mm.acted = false;
+        /* p45：保护持续到保护者下一次回合开始 */
+        if (mm.protectPid) {
+          const ward = this.member(mm.protectPid);
+          if (ward && ward.protectedBy === mm.pid) ward.protectedBy = null;
+          mm.protectPid = null;
+        }
         for (const s of (mm.skills || [])) if (s.cd > 0) s.cd--;
+        if (mm.rescueCd > 0) mm.rescueCd--;
         if (mm.offline) mm.ai = true;
         this.cur = a;
         this.turnSeq++;
         this.phase = 'turn';
         this.deadline = now + TURN_MS;
-        this.nextAt = mm.ai ? now + ACT_DELAY : 0;
+        this.nextAt = (mm.ai || mm.autoRounds > 0) ? now + ACT_DELAY : 0;
         this.broadcastState();
         return;
       }
@@ -224,19 +268,7 @@ class TeamBattle {
       }
       if (healed) this.broadcastState();
     }
-    let revived = false;
-    for (const mm of this.members) {
-      if (mm.down && !mm.left && now - mm.downAt >= REVIVE_MS) {
-        mm.down = false;
-        mm.hp = Math.max(1, Math.round(mm.hpMax * 0.35));
-        mm.acted = false;
-        this.logLine(null, mm.name + ' 自行站稳，恢复了部分生命');
-        this.setFx({ kind: 'revive', pid: mm.pid });
-        revived = true;
-      }
-    }
     if (this.ended) return;
-    if (revived) this.broadcastState();
     // 全员离线 / 长时间无进展看门狗
     const online = this.members.filter(mm => !mm.left && !mm.offline);
     if (!online.length) {
@@ -248,7 +280,8 @@ class TeamBattle {
     if (this.cur.kind === 'p') {
       const mm = this.member(this.cur.pid);
       if (!mm || mm.down || mm.left) { this.nextTurn(now); return; }
-      if (mm.ai) { if (now >= this.nextAt) this.doAction(mm, 'attack', { auto: true }); return; }
+      if (mm.ai) { if (now >= this.nextAt) this.aiAct(mm); return; }
+      if (mm.autoRounds > 0) { if (now >= this.nextAt) this.autoAct(mm); return; }
       if (this.deadline && now >= this.deadline) this.doAction(mm, 'attack', { auto: true, timeout: true });
       return;
     }
@@ -269,13 +302,22 @@ class TeamBattle {
     }
     if (mm.acted) return this.deny(pid, 'NOT_YOUR_TURN', '本回合已经行动');
     const action = String(msg.action || 'attack');
-    if (['attack', 'skill', 'defend', 'potion', 'flee', 'forfeit'].indexOf(action) < 0) {
+    if (['attack', 'skill', 'defend', 'potion', 'flee', 'forfeit', 'rescue', 'protect'].indexOf(action) < 0) {
       return this.deny(pid, 'TARGET_INVALID', '未知动作');
     }
-    if (msg.target && msg.target.kind && msg.target.kind !== 'monster') {
+    const needMember = action === 'rescue' || action === 'protect';
+    if (needMember) {
+      if (!msg.target || msg.target.kind !== 'member' || !msg.target.pid) {
+        return this.deny(pid, 'TARGET_INVALID', '请选择目标队友');
+      }
+    } else if (msg.target && msg.target.kind && msg.target.kind !== 'monster') {
       return this.deny(pid, 'TARGET_INVALID', '目标无效');
     }
-    this.doAction(mm, action, { skillId: msg.skillId, turnSeq: msg.turnSeq });
+    this.doAction(mm, action, {
+      skillId: msg.skillId, turnSeq: msg.turnSeq,
+      method: msg.method, itemId: msg.itemId,
+      targetPid: needMember && msg.target ? String(msg.target.pid) : ''
+    });
   }
   doAction(mm, action, opt) {
     opt = opt || {};
@@ -283,8 +325,17 @@ class TeamBattle {
     if (!this.cur || this.cur.kind !== 'p' || this.cur.pid !== mm.pid) {
       if (!opt.auto) return;
     }
+    if (mm.down || mm.left) return this.deny(mm.pid, 'RESCUER_DOWN', '你已倒地，无法行动');
     const now = nowMs();
     const st = mm.stats || computeStats({ hero: mm.hero }).stats;
+    /* p45：连续超时自动普攻 3 次标记暂离；真人/AI 正常行动清除 */
+    if (opt.timeout) {
+      mm.afkCount = (mm.afkCount || 0) + 1;
+      if (mm.afkCount >= TBC.AFK_AUTO_COUNT) mm.afk = true;
+    } else {
+      mm.afkCount = 0;
+      mm.afk = false;
+    }
     if (action === 'potion') {
       if (mm.hp >= mm.hpMax) return this.deny(mm.pid, 'HP_FULL', '生命已满，无需用药');
       if (mm.potions <= 0) return this.deny(mm.pid, 'NO_POTION', '本场药水已用完');
@@ -292,6 +343,7 @@ class TeamBattle {
       const heal = Math.max(1, Math.round(mm.hpMax * 0.32));
       mm.hp = Math.min(mm.hpMax, mm.hp + heal);
       mm.acted = true;
+      mm.stat.heal += heal;
       this.logLine(mm, '饮下药水，恢复 ' + heal + ' 生命');
       this.setFx({ kind: 'heal', pid: mm.pid, dmg: heal });
       this.lastProgressAt = now;
@@ -306,14 +358,87 @@ class TeamBattle {
       this.broadcastState();
       return this.nextTurn(now);
     }
+    /* p45：救援（治疗技能 / 还魂丹） */
+    if (action === 'rescue') {
+      const method = opt.method === 'item' ? 'item' : 'skill';
+      const target = this.member(opt.targetPid);
+      if (!target || target.left) return this.deny(mm.pid, 'TARGET_NOT_MEMBER', '目标不在战斗中');
+      if (target.pid === mm.pid) return this.deny(mm.pid, 'TARGET_INVALID', '倒地时无法自救');
+      if (!target.down) return this.deny(mm.pid, 'TARGET_NOT_DOWN', '目标未倒地，无需复活');
+      if (target.rescueImmuneUntil && now < target.rescueImmuneUntil) {
+        return this.deny(mm.pid, 'RESCUE_LOCKED', '目标刚被救起，稍后再试');
+      }
+      let ratio = REVIVE_HP_SKILL, label = '施展「' + RESCUE_SKILL.name + '」';
+      if (method === 'skill') {
+        if (mm.rescueCd > 0) return this.deny(mm.pid, 'SKILL_COOLDOWN', '回春诀冷却中（' + mm.rescueCd + ' 回合）');
+        if (slotDistance(mm, target) > HEAL_RANGE) return this.deny(mm.pid, 'RESCUE_OUT_OF_RANGE', '站位距离过远，回春诀够不到目标');
+        mm.rescueCd = RESCUE_SKILL.cdMax + 1;
+      } else {
+        if (mm.reviveItems <= 0) return this.deny(mm.pid, 'NO_REVIVE_ITEM', '本场还魂丹已用完');
+        if (slotDistance(mm, target) > ITEM_RANGE) return this.deny(mm.pid, 'RESCUE_OUT_OF_RANGE', '距离过远，还魂丹投掷不到');
+        mm.reviveItems--;
+        ratio = REVIVE_HP_ITEM;
+        label = '掷出还魂丹';
+      }
+      const gain = Math.max(1, Math.round(target.hpMax * ratio));
+      target.down = false;
+      target.hp = gain;
+      target.downAt = 0;
+      target.downRound = 0;
+      target.reviveCount = (target.reviveCount || 0) + 1;
+      target.rescueImmuneUntil = now + RESCUE_IMMUNITY_MS;
+      target.lastRescueBy = mm.pid;
+      target.acted = false;
+      BuffEngine.clear(target.buffs);
+      mm.acted = true;
+      mm.stat.rescue += 1;
+      mm.stat.heal += gain;
+      this.lastProgressAt = now;
+      this.logLine(mm, label + '，' + target.name + ' 重新站起（恢复 ' + gain + ' 生命）');
+      this.setFx({ kind: 'revive', pid: target.pid, by: mm.pid, dmg: gain });
+      this.broadcastState();
+      return this.nextTurn(now);
+    }
+    /* p45：保护（转移 50% 单体伤害，保护者再减 30%，持续到保护者下次回合） */
+    if (action === 'protect') {
+      const target = this.member(opt.targetPid);
+      if (!target || target.left) return this.deny(mm.pid, 'TARGET_NOT_MEMBER', '目标不在战斗中');
+      if (target.pid === mm.pid) return this.deny(mm.pid, 'TARGET_INVALID', '不能保护自己');
+      if (target.down) return this.deny(mm.pid, 'TARGET_ALIVE', '目标已倒地，无法保护');
+      if (slotDistance(mm, target) > PROTECT_RANGE) return this.deny(mm.pid, 'RESCUE_OUT_OF_RANGE', '站位距离过远，无法保护');
+      if (mm.protectPid) {
+        const old = this.member(mm.protectPid);
+        if (old && old.protectedBy === mm.pid) old.protectedBy = null;
+      }
+      mm.protectPid = target.pid;
+      target.protectedBy = mm.pid;
+      mm.acted = true;
+      this.lastProgressAt = now;
+      this.logLine(mm, '挡在 ' + target.name + ' 身前，替他承受半数伤害');
+      this.setFx({ kind: 'guard', pid: target.pid, by: mm.pid });
+      this.broadcastState();
+      return this.nextTurn(now);
+    }
     if (action === 'flee' || action === 'forfeit') {
       if (action === 'forfeit') {
         this.logLine(mm, '选择认输，退出了战斗');
         return this.finish('flee', 'forfeit');
       }
+      /* p45：逃跑仅队长发起；队长倒地/掉线时由战力最高的在线队友代行 */
+      if (this.leaderPid && mm.pid !== this.leaderPid) {
+        const lead = this.member(this.leaderPid);
+        const leadAble = lead && !lead.down && !lead.left && !lead.offline;
+        if (leadAble) return this.deny(mm.pid, 'NOT_LEADER', '只有队长可以发起逃跑');
+      }
+      if (this.lastFleeAt && now - this.lastFleeAt < TBC.FLEE_COOLDOWN_MS) {
+        return this.deny(mm.pid, 'FLEE_COOLDOWN', '队伍 10 秒内只能尝试一次逃跑');
+      }
+      this.lastFleeAt = now;
       const alive = this.aliveMembers();
+      const total = this.members.filter(x => !x.left).length;
+      const allAlive = alive.length >= total;
       const avgSpd = alive.reduce((a, x) => a + x.spd, 0) / Math.max(1, alive.length);
-      const chance = clamp(0.38 + (avgSpd - (this.mon.stats.spd || 6)) * 0.03 + (alive.length - 1) * 0.06, 0.2, 0.9);
+      const chance = clamp(0.38 + (avgSpd - (this.mon.stats.spd || 6)) * 0.03 + (alive.length - 1) * 0.06 + (allAlive ? 0.10 : -0.10), 0.2, 0.9);
       if (Rng.next() < chance) {
         this.logLine(mm, '带队撤离成功，全队脱离了战斗');
         return this.finish('flee', 'flee');
@@ -356,9 +481,10 @@ class TeamBattle {
     if (diff > 0 && Rng.chance(diff)) { luck = 'up'; dmg *= 2; }
     else if (diff < 0 && Rng.chance(-diff)) { luck = 'heal'; dmg = 0; }
     dmg = Math.round(dmg);
-    if (opt.auto && opt.timeout) label = '久未操作，自动普攻';
+    if (opt.timeout) label = '久未操作，自动普攻';
     this.hp = Math.max(0, this.hp - dmg);
     mm.acted = true;
+    mm.stat.damage += dmg;
     this.lastProgressAt = now;
     this.logLine(mm, label + '，造成 ' + dmg + ' 伤害' + (crit ? '（暴击）' : '') + (luck === 'up' ? '（幸运一击）' : ''));
     this.setFx({ kind: action === 'skill' ? 'skill' : 'hit', by: mm.pid, dmg: dmg, crit: crit, luck: luck });
@@ -366,6 +492,40 @@ class TeamBattle {
     this.broadcastState();
     if (this.hp <= 0) return this.finish('win', 'kill');
     this.nextTurn(now);
+  }
+
+  /* p45：AI 队友决策 —— 技能救援 > 道具救援 > 低血治疗 > 攻击 */
+  aiAct(mm) {
+    if (this.ended || !mm) return;
+    const downs = this.members.filter(x => x.down && !x.left)
+      .sort((a, b) => (a.downAt - b.downAt) || (a.hpMax - b.hpMax) || String(a.pid).localeCompare(String(b.pid)));
+    if (downs.length) {
+      if (mm.rescueCd <= 0) {
+        const t = downs.find(x => slotDistance(mm, x) <= HEAL_RANGE);
+        if (t) return this.doAction(mm, 'rescue', { auto: true, method: 'skill', targetPid: t.pid });
+      }
+      if (mm.reviveItems > 0) {
+        const t = downs.find(x => slotDistance(mm, x) <= ITEM_RANGE);
+        if (t) return this.doAction(mm, 'rescue', { auto: true, method: 'item', targetPid: t.pid });
+      }
+    }
+    const ready = (mm.skills || []).find(s => s.cd <= 0);
+    if (ready) return this.doAction(mm, 'skill', { auto: true, skillId: ready.id });
+    return this.doAction(mm, 'attack', { auto: true });
+  }
+
+  /* p45：自动战斗（最多 5 回合，不使用还魂丹，倒地自动取消） */
+  autoAct(mm) {
+    if (this.ended || !mm) return;
+    if (mm.down || mm.left || mm.hp <= 0) { mm.autoRounds = 0; return; }
+    mm.autoRounds = Math.max(0, mm.autoRounds - 1);
+    if (mm.rescueCd <= 0) {
+      const t = this.members.find(x => x.down && !x.left && slotDistance(mm, x) <= HEAL_RANGE);
+      if (t) return this.doAction(mm, 'rescue', { auto: true, method: 'skill', targetPid: t.pid });
+    }
+    const ready = (mm.skills || []).find(s => s.cd <= 0);
+    if (ready) return this.doAction(mm, 'skill', { auto: true, skillId: ready.id });
+    return this.doAction(mm, 'attack', { auto: true });
   }
 
   procBuffs(mm) {
@@ -429,23 +589,34 @@ class TeamBattle {
     let mul = 1;
     if (passive.reduce) mul *= (1 - passive.reduce);
     if (passive.firstHitReduce && !target.guardUsed) { mul *= (1 - passive.firstHitReduce); target.guardUsed = true; }
-    if (target.guard) mul *= 0.5;
     dmg = Math.max(1, Math.round(dmg * mul));
+    /* p45：保护转移 50% 单体伤害，保护者承担部分再减 30%；目标份额仍受防御减半 */
+    let guardText = '';
+    const ward = target.protectedBy ? this.member(target.protectedBy) : null;
+    if (ward && ward !== target && !ward.down && !ward.left && ward.hp > 0) {
+      const transfer = Math.max(1, Math.round(dmg * PROTECT_TRANSFER));
+      dmg = Math.max(1, Math.round(dmg * (1 - PROTECT_TRANSFER) * (target.guard ? 0.5 : 1)));
+      const wardDmg = Math.max(1, Math.round(transfer * (1 - PROTECT_REDUCE)));
+      ward.hp = Math.max(0, ward.hp - wardDmg);
+      ward.stat.damageTaken += wardDmg;
+      this.logLine(null, ward.name + ' 替 ' + target.name + ' 挡下 ' + wardDmg + ' 点伤害');
+      this.setFx({ kind: 'hurt', pid: ward.pid, dmg: wardDmg });
+      if (ward.hp <= 0) this.applyDown(ward, now);
+    } else if (target.guard) {
+      dmg = Math.max(1, Math.round(dmg * 0.5));
+      guardText = '（防御减半）';
+    }
     const ab = BuffEngine.absorb(target.buffs, dmg);
     if (ab.absorbed > 0) {
       dmg = ab.dmg;
       this.logLine(null, '护盾替 ' + target.name + ' 挡下 ' + ab.absorbed + ' 点伤害');
     }
     target.hp = Math.max(0, target.hp - dmg);
+    target.stat.damageTaken += dmg;
     if (target.hp <= 0) {
-      target.down = true;
-      target.downAt = now;
-      target.guard = false;
-      BuffEngine.clear(target.buffs);
-      this.logLine(null, this.mon.name + ' 击倒了 ' + target.name + '（8 秒后自动复起）');
-      this.setFx({ kind: 'down', pid: target.pid });
+      this.applyDown(target, now);
     } else {
-      this.logLine(null, this.mon.name + ' 攻击 ' + target.name + '，造成 ' + dmg + ' 伤害' + (crit ? '（暴击）' : '') + (target.guard ? '（防御减半）' : ''));
+      this.logLine(null, this.mon.name + ' 攻击 ' + target.name + '，造成 ' + dmg + ' 伤害' + (crit ? '（暴击）' : '') + guardText);
       this.setFx({ kind: 'hurt', pid: target.pid, dmg: dmg, crit: crit });
     }
     this.lastProgressAt = now;
@@ -454,6 +625,47 @@ class TeamBattle {
     this.nextTurn(now);
   }
 
+  /* p45：倒地处理 —— 保留 down 等待救援；单人 PvE 首次倒地触发护心；全队倒地立即判负 */
+  applyDown(mm, now) {
+    if (!mm || mm.down || mm.left) return 'already';
+    /* 复起后 1 秒免疫：不会被同帧 DOT 再次击倒 */
+    if (mm.rescueImmuneUntil && now < mm.rescueImmuneUntil) {
+      mm.hp = Math.max(1, mm.hp);
+      return 'immune';
+    }
+    mm.hp = 0;
+    mm.down = true;
+    mm.downAt = now;
+    mm.downRound = this.round;
+    mm.rescueImmuneUntil = 0;
+    mm.guard = false;
+    mm.protectPid = null;
+    if (mm.protectedBy) {
+      const g = this.member(mm.protectedBy);
+      if (g && g.protectPid === mm.pid) g.protectPid = null;
+      mm.protectedBy = null;
+    }
+    BuffEngine.clear(mm.buffs);
+    this.logLine(null, mm.name + ' 倒下了，等待队友救援（回春诀 / 还魂丹）');
+    this.setFx({ kind: 'down', pid: mm.pid });
+    /* 单人 PvE：每场一次「护心」，以 20% 生命重新站起；第二次倒地判负 */
+    if (this.members.length === 1 && !mm.lastStandUsed) {
+      mm.lastStandUsed = true;
+      mm.down = false;
+      mm.downAt = 0;
+      mm.hp = Math.max(1, Math.round(mm.hpMax * SOLO_LAST_STAND_HP));
+      mm.rescueImmuneUntil = now + RESCUE_IMMUNITY_MS;
+      this.logLine(null, mm.name + ' 触发「护心」，以 ' + Math.round(SOLO_LAST_STAND_HP * 100) + '% 生命重新站起（每场一次）');
+      this.setFx({ kind: 'revive', pid: mm.pid, dmg: mm.hp });
+      return 'stand';
+    }
+    if (!this.aliveMembers().length) {
+      /* 任何时刻全队倒地都立即判负，不等待救援 */
+      this.finish('lose', 'down');
+      return 'wipe';
+    }
+    return 'down';
+  }
   /* ---------- 结束与结算 ---------- */
   finish(result, reason) {
     if (this.ended) return;
@@ -533,11 +745,18 @@ class TeamBattle {
       Claim.markRestore(m, now);
     }
 
+    /* p45：先记录结算前倒地状态，再按胜负扶起 */
+    const downBeforeEnd = {};
+    for (const mm of this.members) downBeforeEnd[mm.pid] = !!mm.down;
     for (const mm of this.members) {
       if (mm.down || mm.hp <= 0) {
         mm.down = false;
+        mm.downAt = 0;
         mm.hp = Math.max(1, Math.round(mm.hpMax * (result === 'lose' ? 0.5 : 0.3)));
       }
+    }
+    if (result === 'win' && this.members.some(x => downBeforeEnd[x.pid])) {
+      this.logLine(null, '战斗结束，倒地的队友被扶起（恢复 30% 生命）');
     }
     for (const mm of this.members) {
       const p = this.hall.players.get(mm.pid);
@@ -557,6 +776,13 @@ class TeamBattle {
     }
     this.cur = null;
     this.phase = 'settled';
+    /* p45：战斗结束恢复队伍状态，避免队伍被永久标记为战斗中 */
+    const teamObj = this.teamId ? this.hall.teams.get(this.teamId) : null;
+    if (teamObj) {
+      teamObj.state = teamObj.members.size <= 1 ? 'solo' : 'idle';
+      teamObj.revision = (teamObj.revision || 0) + 1;
+      this.hall.broadcastTeam(teamObj.id);
+    }
     const members = this.publicMembers();
     for (const mm of this.members) {
       const p = this.hall.players.get(mm.pid);
@@ -571,7 +797,9 @@ class TeamBattle {
           dropId: rewards ? rewards.dropId : null,
           first: rewards ? rewards.first : false
         },
-        members: members,
+        members: members.map(x => Object.assign({}, x, { downBeforeEnd: !!downBeforeEnd[x.pid] })),
+        stats: this.statPayload(),
+        leaderPid: this.leaderPid,
         monster: {
           id: this.monsterId, name: this.mon.name, level: this.mon.level || 1,
           tier: this.mon.tier || 0, dead: !!(m && m.dead),
@@ -602,16 +830,40 @@ class TeamBattle {
     else this.broadcastState();
   }
 
+  /* p45：结算统计（伤害/治疗/救援/承伤 + MVP） */
+  statPayload() {
+    const damage = {}, heal = {}, rescue = {}, damageTaken = {};
+    let mvp = null, best = -1;
+    for (const mm of this.members) {
+      const s = mm.stat || { damage: 0, heal: 0, rescue: 0, damageTaken: 0 };
+      damage[mm.pid] = Math.round(s.damage);
+      heal[mm.pid] = Math.round(s.heal);
+      rescue[mm.pid] = Math.round(s.rescue);
+      damageTaken[mm.pid] = Math.round(s.damageTaken);
+      const score = s.damage + s.heal * 0.8 + s.rescue * 300;
+      if (!mm.left && score > best) { best = score; mvp = mm.pid; }
+    }
+    return { damage: damage, heal: heal, rescue: rescue, damageTaken: damageTaken, mvp: mvp };
+  }
   publicMembers() {
     return this.members.map(mm => {
       const skills = mm.skills || [];
       const ready = skills.find(s => s.cd <= 0);
       const cd = ready ? 0 : Math.min.apply(null, skills.map(s => s.cd));
+      const rescuers = this.members.filter(x => x.pid !== mm.pid && !x.down && !x.left && x.hp > 0).map(x => x.pid);
       return {
         pid: mm.pid, name: mm.name, hero: mm.hero,
         hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax),
-        row: mm.row, power: mm.power, spd: mm.spd,
+        row: mm.row, col: mm.col, slot: mm.slot, power: mm.power, spd: mm.spd,
         down: !!mm.down, guard: !!mm.guard,
+        downAt: mm.downAt || 0, downRound: mm.downRound || 0,
+        reviveCount: mm.reviveCount || 0, reviveItems: mm.reviveItems || 0,
+        rescueCd: mm.rescueCd || 0,
+        rescueImmuneUntil: mm.rescueImmuneUntil || 0,
+        lastRescueBy: mm.lastRescueBy || null,
+        canBeRescuedBy: mm.down ? rescuers : [],
+        protectPid: mm.protectPid || null, protectedBy: mm.protectedBy || null,
+        afk: !!mm.afk, autoRounds: mm.autoRounds || 0,
         skillCd: cd, skillName: (ready || skills[0] || {}).name || mm.skillName,
         skillReady: !!ready,
         skills: skills.map(s => ({ id: s.id, name: s.name, cd: s.cd, cdMax: s.cdMax, mult: s.mult, ready: s.cd <= 0 })),
@@ -629,6 +881,7 @@ class TeamBattle {
       battle: {
         id: this.id, kind: this.kind, pvp: false, phase: this.phase,
         floor: this.floor, round: this.round, maxRounds: this.maxRounds,
+        leaderPid: this.leaderPid,
         monster: {
           id: this.monsterId, name: this.mon.name, level: this.mon.level || 1,
           tier: this.mon.tier || 0, sprite: this.mon.sprite, hp: this.hp, maxHp: this.maxHp,
@@ -644,12 +897,20 @@ class TeamBattle {
         remain: this.deadline ? Math.max(0, this.deadline - now) : 0,
         deadlineAt: this.deadline || 0,
         members: this.publicMembers(),
+        stats: this.statPayload(),
         fx: this.fx,
         log: this.log.slice(-12),
         // p43：PvE 快照此前只下发 canAct，客户端取 b.me.skills 恒为空 -> 战技永远提示冷却
         me: {
           canAct: canAct,
+          down: !!(mm && mm.down),
           potions: mm ? mm.potions : 0,
+          reviveItems: mm ? mm.reviveItems : 0,
+          rescueCd: mm ? mm.rescueCd : 0,
+          rescueRange: HEAL_RANGE,
+          itemRange: ITEM_RANGE,
+          rescueImmuneUntil: mm ? (mm.rescueImmuneUntil || 0) : 0,
+          autoRounds: mm ? (mm.autoRounds || 0) : 0,
           guard: !!(mm && mm.guard),
           skillReady: !!(mm && (mm.skills || []).some(s => s.cd <= 0)),
           skills: mm ? (mm.skills || []).map(s => ({
@@ -793,6 +1054,7 @@ class BattleManager {
     let battle = null;
     try {
       battle = new TeamBattle(this, floor, info.id, mates, m, p);
+      battle.leaderPid = info.leaderPid || p.pid;
       this.battles.set(battle.id, battle);
     } catch (e) {
       console.error('[tb] create failed', e);
@@ -805,6 +1067,7 @@ class BattleManager {
       this.byPid.set(q.pid, battle);
     }
     Claim.markInBattle(m, battle.id, now);
+    if (info.team) { info.team.state = 'battle'; info.team.revision = (info.team.revision || 0) + 1; }
     battle.begin();
     if (opts.ticket) {
       opts.ticket.state = 'closed';
@@ -939,6 +1202,18 @@ class BattleManager {
     }
     b.action(session.pid, msg || {});
   }
+  /* p45：自动战斗开关（最多 5 回合，可随时取消） */
+  auto(session, msg) {
+    msg = msg || {};
+    const b = this.byPid.get(session.pid);
+    if (!b) return this.deny(null, 'BATTLE_ENDED', '战斗已结束');
+    const mm = b.member(session.pid);
+    if (!mm) return;
+    const on = !!msg.enabled;
+    mm.autoRounds = on ? clamp(Math.round(Number(msg.rounds) || TBC.AUTO_BATTLE_ROUNDS), 1, TBC.AUTO_BATTLE_ROUNDS) : 0;
+    b.logLine(null, mm.name + (on ? ' 开启自动战斗（最多 ' + mm.autoRounds + ' 回合）' : ' 取消自动战斗'));
+    b.broadcastState();
+  }
   resync(session) {
     const b = this.byPid.get(session.pid);
     if (b) {
@@ -1009,5 +1284,5 @@ class BattleManager {
 }
 
 module.exports = {
-  TeamBattle, BattleManager, TURN_MS, REVIVE_MS, POTION_LIMIT, powerOf
+  TeamBattle, BattleManager, TURN_MS, POTION_LIMIT, powerOf, slotDistance
 };

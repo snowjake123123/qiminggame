@@ -180,6 +180,9 @@ function handleMessage(session, msg) {
         if (p) hall.leaveTeam(p, false);
         return;
       }
+      case 'teamKick':
+        hall.kick(session, String(msg.targetPid || msg.pid || ''), msg);
+        return;
       /* ---- Phase C：回合制组队战斗 ---- */
       case 'tbStart':
         hall.battles.start(session, String(msg.target || ''), { tbVer: msg.tbVer, clientSeq: msg.clientSeq });
@@ -199,6 +202,10 @@ function handleMessage(session, msg) {
       case 'tbState':
         if (hall.arena && hall.arena.inBattle(session.pid)) conn.send(hall.arena.state(hall.arena.byPid.get(session.pid), session.pid));
         else hall.battles.resync(session);
+        return;
+      case 'tbAuto':
+        if (hall.arena && hall.arena.inBattle(session.pid)) return;
+        hall.battles.auto(session, msg);
         return;
       /* ---- p35：竞技场 1v1 ---- */
       case 'arenaList':

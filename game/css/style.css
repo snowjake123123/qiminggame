@@ -1490,3 +1490,53 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .tbx-rmem .b em{display:block;height:100%;background:linear-gradient(90deg,#2e8a54,#6fd08a)}
 .tbx-rmem b{width:130px;text-align:right;color:rgba(232,216,189,.7);font-weight:400;font-size:15px}
 .tbx-rback{display:block;width:100%;margin-top:26px;height:82px;font-size:24px}
+
+/* ---------- p45：队伍管理 / 请离 ---------- */
+.mp-team-manage{background:none;border:1px solid rgba(255,205,130,.35);border-radius:8px;color:#ffd88f;font-family:var(--serif);font-size:15px;padding:2px 8px;cursor:pointer;pointer-events:auto;margin-left:auto;margin-right:6px}
+.mp-team-manage:hover{color:#ffe0a0;border-color:rgba(255,205,130,.65)}
+.mp-tm-layer{position:fixed;inset:0;z-index:12000;background:rgba(6,5,8,.72);display:flex;align-items:center;justify-content:center;font-family:var(--serif)}
+.mp-tm-panel{width:min(760px,88vw);max-height:80vh;overflow:auto;padding:30px 32px 26px;border-radius:18px;border:1px solid rgba(255,205,130,.3);background:linear-gradient(180deg,rgba(34,25,24,.98),rgba(12,10,12,.99));box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.mp-tm-head{display:flex;justify-content:space-between;align-items:baseline;font-size:26px;color:#ffd88f;letter-spacing:.14em}
+.mp-tm-head span{font-size:18px;color:rgba(232,216,189,.55);letter-spacing:0}
+.mp-tm-warn{margin-top:12px;padding:10px 12px;border-radius:8px;background:rgba(255,90,60,.12);color:#ff9a80;font-size:16px}
+.mp-tm-list{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+.mp-tm-row{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:10px;border:1px solid rgba(205,190,165,.18);background:rgba(20,15,16,.7)}
+.mp-tm-row.self{border-color:rgba(255,205,120,.4)}
+.mp-tm-av{width:30px;text-align:center;font-size:19px}
+.mp-tm-name{flex:1;min-width:0;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-tm-tag{font-style:normal;font-size:13px;padding:2px 7px;border-radius:4px;background:rgba(140,180,255,.16);color:#a8c8ff}
+.mp-tm-tag.off{background:rgba(255,255,255,.08);color:rgba(232,216,189,.55)}
+.mp-tm-tag.lead{background:rgba(255,205,130,.16);color:#ffd88f}
+.mp-tm-kick{border:1px solid rgba(240,110,80,.55);border-radius:8px;background:rgba(120,30,20,.35);color:#ff9a80;font-family:var(--serif);font-size:16px;padding:6px 14px;cursor:pointer}
+.mp-tm-kick[disabled]{opacity:.4;cursor:not-allowed}
+.mp-tm-cant{font-size:15px;color:rgba(232,216,189,.4)}
+.mp-tm-tip{margin-top:16px;font-size:15px;line-height:1.7;color:rgba(232,216,189,.5)}
+.mp-tm-panel .btn{width:100%;margin-top:18px;height:64px;font-size:20px}
+.mp-tm-cf{width:min(680px,88vw);padding:32px;border-radius:18px;border:1px solid rgba(255,130,90,.45);background:linear-gradient(180deg,rgba(42,22,20,.99),rgba(14,10,10,.99));text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.65)}
+.mp-tm-cf b{font-size:26px;color:#ffb08a;letter-spacing:.08em}
+.mp-tm-cf p{margin:18px 0 6px;font-size:19px;line-height:1.8;color:rgba(232,216,189,.78)}
+.mp-tm-cf-btns{display:flex;gap:14px;margin-top:26px}
+.mp-tm-cf-btns .btn{flex:1;height:70px;font-size:20px}
+.btn.danger{background:linear-gradient(180deg,#8a2a1e,#4a120c);border-color:rgba(255,120,90,.6);color:#ffe0d0}
+
+/* ---------- p45：倒地救援 / 保护 / 暂离 ---------- */
+.tbx-mem .tag.afk{background:rgba(255,180,90,.16);color:#ffb45a}
+.tbx-mem .tag.prot{background:rgba(140,200,255,.16);color:#a8d8ff}
+.tbx-mem .rescue{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap}
+.tbx-mem .rescue button{border:1px solid rgba(120,255,180,.45);border-radius:7px;background:rgba(20,70,44,.45);color:#9ff0c0;font-family:var(--serif);font-size:13px;padding:4px 8px;cursor:pointer}
+.tbx-mem .rescue button.item{border-color:rgba(255,205,130,.5);background:rgba(90,60,20,.45);color:#ffd88f}
+.tbx-mem .rescue button[disabled]{opacity:.4;cursor:not-allowed}
+.tbx-mem .rescue .far{font-size:12px;color:rgba(255,140,120,.8);align-self:center}
+.tbx-mem .protect-chip{border:1px solid rgba(140,200,255,.4);border-radius:7px;background:rgba(20,44,70,.4);color:#a8d8ff;font-family:var(--serif);font-size:13px;padding:4px 8px;cursor:pointer;margin-top:6px}
+.tbx-mem .protect-chip[disabled]{opacity:.35;cursor:not-allowed}
+.tbx-rstats{margin-top:14px;border-top:1px solid rgba(255,255,255,.08);padding-top:12px;display:flex;flex-direction:column;gap:6px}
+.tbx-rstats .row{display:flex;justify-content:space-between;font-size:16px;color:rgba(232,216,189,.62)}
+.tbx-rstats .row b{color:#ffe6bd;font-weight:400}
+.tbx-rstats .mvp{color:#ffd27a;font-size:17px}
+
+/* ---------- p45：最后 5 秒强化 / 自动战斗 ---------- */
+.tbx-timer.urgent{animation:tbxUrgent .8s ease-in-out infinite}
+.tbx-timer.urgent #tbxClock{color:#ff6a5a;text-shadow:0 0 14px rgba(255,70,50,.85)}
+@keyframes tbxUrgent{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+.tbx-auto{position:absolute;right:150px;top:6px;height:56px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,205,130,.35);background:rgba(24,18,16,.8);color:#ffe0a0;font-family:var(--serif);font-size:18px;letter-spacing:.08em;cursor:pointer;z-index:5}
+.tbx-auto.on{border-color:rgba(120,255,180,.6);color:#9ff0c0;background:rgba(20,70,44,.5)}

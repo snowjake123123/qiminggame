@@ -19,6 +19,12 @@ TBB.themeOf = function (b) {
   try { return themeOf((b && b.floor) || S.floor || 1); } catch (e) { return 0; }
 };
 TBB.now = function () { return Date.now() + TBB.offset; };
+/* p45：站位距离（前排/后排差 *2 + 列差），与服务端一致 */
+TBB.slotDistance = function (a, b) {
+  if (!a || !b) return 9;
+  const ra = a.row === 'front' ? 0 : 1, rb = b.row === 'front' ? 0 : 1;
+  return Math.abs(ra - rb) * 2 + Math.abs((a.col || 0) - (b.col || 0));
+};
 TBB.itemLabel = function (it) {
   if (!it) return '';
   if (it.kind === 'equip') { try { return '装备「' + eqTpl(it.tplId).name + '」'; } catch (e) { return '装备'; } }
@@ -66,6 +72,7 @@ TBB.open = function (b) {
       '<div class="tbx-head"><b id="tbxTitle"></b><i id="tbxSub"></i></div>' +
       '<div class="tbx-round" id="tbxRound"></div>' +
       '<div class="tbx-timer" id="tbxTimer"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="tbx-ring-bg"/><circle cx="60" cy="60" r="50" class="tbx-ring" id="tbxRing"/></svg><span id="tbxClock">15</span></div>' +
+      '<button class="tbx-auto" id="tbxAuto" title="自动战斗（最多 5 回合，可随时取消）">自动</button>' +
     '</div>' +
     '<div class="tbx-order" id="tbxOrder"></div>' +
     '<div class="tbx-moninfo" id="tbxMonInfo">' +
@@ -117,6 +124,22 @@ TBB.open = function (b) {
     TBB.target = true;
     TBB.render(b);
     TBB.pulseTarget();
+  };
+  /* p45：倒地队友救援 / 存活队友保护（点卡片按钮） */
+  const teamNode = root.querySelector('#tbxTeam');
+  if (teamNode) teamNode.onclick = function (e) {
+    const rb = e.target.closest('[data-rescue]');
+    if (rb && !rb.disabled) { TBB.actRescue(rb.dataset.pid, rb.dataset.rescue); return; }
+    const pb = e.target.closest('[data-protect]');
+    if (pb && !pb.disabled) { TBB.actProtect(pb.dataset.protect); return; }
+  };
+  const autoBtn = root.querySelector('#tbxAuto');
+  if (autoBtn) autoBtn.onclick = function (e) {
+    e.stopPropagation();
+    const on = !(TBB.battle && TBB.battle.me && TBB.battle.me.autoRounds > 0);
+    Net.send({ t: 'tbAuto', enabled: on, rounds: 5 });
+    autoBtn.textContent = on ? '自动 5' : '自动';
+    autoBtn.classList.toggle('on', on);
   };
   if (TBB.raf) cancelAnimationFrame(TBB.raf);
   const loop = function (ts) {
@@ -188,20 +211,42 @@ TBB.render = function (b) {
       (i < (b.order || []).length - 1 ? '<em>›</em>' : '');
   }).join('');
 
+  const canAct = !!(b.me && b.me.canAct) && myTurn && TBB.target;
+  const myDead = !!(b.me && b.me.down);
+  const rescueRange = (b.me && b.me.rescueRange) || 2;
   root.querySelector('#tbxTeam').innerHTML = (b.members || []).map(function (mm) {
     const ratio = Math.max(0, Math.min(1, (mm.hp || 0) / Math.max(1, mm.hpMax || 1)));
     const cur = b.turn && b.turn.kind === 'p' && b.turn.pid === mm.pid;
+    const slotLabel = mm.slot != null ? ((mm.row === 'front' ? '前' : '后') + ((mm.slot % 2) + 1)) : (mm.row === 'front' ? '前' : '后');
     const tags = [];
     if (mm.down) tags.push('<i class="tag down">倒地</i>');
+    if (mm.afk) tags.push('<i class="tag afk">暂离</i>');
     if (mm.ai || mm.offline) tags.push('<i class="tag ai">AI 托管</i>');
     if (mm.guard) tags.push('<i class="tag def">防御</i>');
+    if (mm.protectedBy) tags.push('<i class="tag prot">被保护</i>');
     if (mm.potions > 0) tags.push('<i class="tag pot">药 ' + mm.potions + '</i>');
+    let extra = '';
+    if (mm.down && mm.pid !== TBB.myPid && !myDead && canAct) {
+      const dist = TBB.slotDistance(me, mm);
+      const skillOk = (b.me.rescueCd || 0) <= 0 && dist <= rescueRange;
+      const itemOk = (b.me.reviveItems || 0) > 0;
+      extra = '<div class="rescue">' +
+        '<button data-rescue="skill" data-pid="' + mm.pid + '"' + (skillOk ? '' : ' disabled') + '>回春诀' +
+          ((b.me.rescueCd || 0) > 0 ? '（CD ' + b.me.rescueCd + '）' : (dist > rescueRange ? '（距离 ' + dist + '）' : '')) + '</button>' +
+        '<button class="item" data-rescue="item" data-pid="' + mm.pid + '"' + (itemOk ? '' : ' disabled') + '>还魂丹 ' + (mm.reviveItems || 0) + '</button>' +
+        (dist > rescueRange && !itemOk ? '<span class="far">距离过远</span>' : '') +
+        '</div>';
+    } else if (!mm.down && mm.pid !== TBB.myPid && canAct) {
+      const dist = TBB.slotDistance(me, mm);
+      extra = '<button class="protect-chip" data-protect="' + mm.pid + '"' + (dist <= 2 ? '' : ' disabled') + '>' +
+        (mm.protectedBy === TBB.myPid ? '保护中' : (dist <= 2 ? '保护他' : '距离 ' + dist)) + '</button>';
+    }
     return '<div class="tbx-mem' + (cur ? ' on' : '') + (mm.down ? ' down' : '') + (mm.pid === TBB.myPid ? ' me' : '') + '">' +
-      '<div class="face"><img src="art/hero_' + mm.hero + '_down.jpg?v=' + (typeof ART_VER !== 'undefined' ? ART_VER : 'p20') + '" alt="" onerror="this.style.display=\'none\'"><span>' + (mm.row === 'front' ? '前' : '后') + '</span></div>' +
+      '<div class="face"><img src="art/hero_' + mm.hero + '_down.jpg?v=' + (typeof ART_VER !== 'undefined' ? ART_VER : 'p20') + '" alt="" onerror="this.style.display=\'none\'"><span>' + slotLabel + '</span></div>' +
       '<div class="body"><div class="nm"><b style="color:' + (mm.pid === TBB.myPid ? '#ffe0a0' : TBB.heroTone(mm.hero)) + '">' + TBB.esc(mm.name || TBB.heroName(mm.hero)) + '</b><i>战力 ' + mm.power + '</i></div>' +
         '<div class="hp"><i style="width:' + (ratio * 100) + '%"></i><span>' + Math.round(mm.hp || 0) + ' / ' + Math.round(mm.hpMax || 0) + '</span></div>' +
         TBB.buffHtml(mm.buffs) +
-        '<div class="tags">' + tags.join('') + '</div></div></div>';
+        '<div class="tags">' + tags.join('') + '</div>' + extra + '</div></div>';
   }).join('');
 
   const logNode = root.querySelector('#tbxLog');
@@ -210,7 +255,6 @@ TBB.render = function (b) {
     return '<div class="tbx-logline' + (i === lines.length - 1 ? ' new' : '') + '">' + TBB.esc(l.text) + '</div>';
   }).join('');
 
-  const canAct = !!(b.me && b.me.canAct) && myTurn && TBB.target;
   const meSkills = (me && me.skills && me.skills.length) ? me.skills : ((b.me && b.me.skills) || []);
   root.querySelectorAll('.tbx-act').forEach(function (btn) {
     const act = btn.dataset.a;
@@ -236,14 +280,30 @@ TBB.render = function (b) {
     }
     if (act === 'flee') {
       btn.querySelector('b').textContent = pvp ? '认 输' : '逃 跑';
-      btn.querySelector('i').textContent = pvp ? '判负离场' : '全队撤离';
+      const isLeader = !b.leaderPid || b.leaderPid === TBB.myPid;
+      const lead = (b.members || []).find(function (x) { return x.pid === b.leaderPid; });
+      const leadAble = !!(lead && !lead.down && !lead.offline);
+      if (!pvp && !isLeader && leadAble) {
+        btn.querySelector('i').textContent = '仅队长可发起';
+        off = true;
+      } else {
+        btn.querySelector('i').textContent = pvp ? '判负离场' : '全队撤离';
+      }
     }
     btn.disabled = !!off;
     btn.classList.toggle('armed', !off);
   });
+  const autoBtn = root.querySelector('#tbxAuto');
+  if (autoBtn) {
+    const ar = (b.me && b.me.autoRounds) || 0;
+    autoBtn.textContent = ar > 0 ? ('自动 ' + ar) : '自动';
+    autoBtn.classList.toggle('on', ar > 0);
+  }
   const hint = root.querySelector('#tbxHint');
-  if (me && me.down) hint.innerHTML = '<b class="warn">你已倒地</b> · 8 秒后自动复起';
-  else if (myTurn && TBB.target) hint.innerHTML = '<b class="gold">轮到你行动</b> · <span id="tbxClock2">15</span> 秒后自动普攻';
+  if (me && me.down) {
+    const helpers = (me.canBeRescuedBy || []).length;
+    hint.innerHTML = '<b class="warn">你已倒地</b> · 等待队友救援' + (helpers ? '（' + helpers + ' 人可救援）' : '');
+  } else if (myTurn && TBB.target) hint.innerHTML = '<b class="gold">轮到你行动</b> · <span id="tbxClock2">15</span> 秒后自动普攻';
   else if (myTurn && !TBB.target) hint.innerHTML = '请先选择目标';
   else if (b.turn && b.turn.kind === 'm') hint.innerHTML = '<b class="warn">' + TBB.esc(mon.name || '魔物') + '</b> 正在行动…';
   else if (b.turn && b.turn.kind === 'p') {
@@ -252,7 +312,7 @@ TBB.render = function (b) {
   } else hint.textContent = '回合推进中…';
   root.querySelector('#tbxTip').textContent = pvp
     ? '最多 20 回合 · 每人 1 瓶药水 · 15 秒不操作自动普攻 · 认输判负'
-    : '每人 15 秒操作时间 · 超时自动普攻 · 掉线 AI 托管 · 胜利写入怪物刷新时间';
+    : '倒地只能由队友回春诀/还魂丹救起 · 全队倒地判负 · 15 秒超时自动普攻';
   TBB.tickClock(true);
   if (b.fx && b.fx.seq && b.fx.seq !== TBB.lastFx) {
     TBB.lastFx = b.fx.seq;
@@ -285,6 +345,8 @@ TBB.tickClock = function (silent) {
   }
   const left = Math.max(0, Math.ceil((TBB.deadlineAt - Date.now()) / 1000));
   clock.textContent = left > 0 ? String(left) : '0';
+  const timer = TBB.root && TBB.root.querySelector('#tbxTimer');
+  if (timer) timer.classList.toggle('urgent', left <= 5);
   if (ring) {
     const ratio = Math.max(0, Math.min(1, (TBB.deadlineAt - Date.now()) / Math.max(1, (b.turnMs || 15000))));
     ring.style.strokeDashoffset = String(314 * (1 - ratio));
@@ -322,6 +384,40 @@ TBB.act = function (action, skillIdx) {
     hint.innerHTML = '已选择 <b class="gold">' + labels[action] + '</b> · 等待服务端结算…';
   }
 };
+/* p45：救援倒地的队友（回春诀 / 还魂丹），服务端校验距离、CD 与配额 */
+TBB.actRescue = function (pid, method) {
+  if (!TBB.active || !TBB.battle || TBB.result) return;
+  const b = TBB.battle;
+  if (!b.turn || b.turn.kind !== 'p' || b.turn.pid !== TBB.myPid || !b.me || !b.me.canAct) {
+    toast('还没轮到你行动', '#ff8a6a'); return;
+  }
+  const seq = b.turnSeq || (b.turn && b.turn.seq) || 0;
+  if (TBB.sentTurn === seq) return;
+  TBB.sentTurn = seq;
+  try { Audio2.click(); } catch (e) {}
+  Net.send({
+    t: 'tbAct', action: 'rescue', method: method === 'item' ? 'item' : 'skill',
+    itemId: method === 'item' ? 'revive_pill' : null, turnSeq: seq,
+    target: { kind: 'member', pid: pid }
+  });
+  const hint = TBB.root && TBB.root.querySelector('#tbxHint');
+  if (hint) hint.innerHTML = '正在' + (method === 'item' ? '投掷还魂丹' : '施展回春诀') + ' · 等待服务端结算…';
+};
+/* p45：保护队友，转移 50% 单体伤害 */
+TBB.actProtect = function (pid) {
+  if (!TBB.active || !TBB.battle || TBB.result) return;
+  const b = TBB.battle;
+  if (!b.turn || b.turn.kind !== 'p' || b.turn.pid !== TBB.myPid || !b.me || !b.me.canAct) {
+    toast('还没轮到你行动', '#ff8a6a'); return;
+  }
+  const seq = b.turnSeq || (b.turn && b.turn.seq) || 0;
+  if (TBB.sentTurn === seq) return;
+  TBB.sentTurn = seq;
+  try { Audio2.click(); } catch (e) {}
+  Net.send({ t: 'tbAct', action: 'protect', turnSeq: seq, target: { kind: 'member', pid: pid } });
+  const hint = TBB.root && TBB.root.querySelector('#tbxHint');
+  if (hint) hint.innerHTML = '已选择 <b class="gold">保护</b> · 等待服务端结算…';
+};
 TBB.onDenied = function (m) {
   if (!m) return;
   const map = {
@@ -338,7 +434,17 @@ TBB.onDenied = function (m) {
     TOO_FAR: '距离太远，先靠近魔物',
     QUEUE_FULL: '排队队伍已满，请稍后再试',
     MODE_MISMATCH: '请先切换到回合制模式',
-    ALREADY_IN_BATTLE: '你已在战斗中'
+    ALREADY_IN_BATTLE: '你已在战斗中',
+    NOT_LEADER: '只有队长可以发起逃跑',
+    FLEE_COOLDOWN: '队伍 10 秒内只能尝试一次逃跑',
+    TARGET_NOT_DOWN: '目标未倒地，无需复活',
+    TARGET_ALIVE: '目标已倒地，无法保护',
+    TARGET_NOT_MEMBER: '目标不在战斗中',
+    RESCUE_OUT_OF_RANGE: '站位距离过远',
+    NO_REVIVE_ITEM: '本场还魂丹已用完',
+    RESCUE_LOCKED: '目标刚被救起，稍后再试',
+    RESCUER_DOWN: '你已倒地，无法行动',
+    SOLO_LAST_STAND_USED: '护心本场已触发过'
   };
   toast(map[m.code] || m.msg || '操作未生效', '#ff8a6a');
   TBB.sentTurn = 0;
@@ -484,9 +590,25 @@ TBB.showResult = function (m) {
   const exp = r.exp || 0;
   const memberHtml = (m.members || []).map(function (mm) {
     const ratio = Math.max(0, Math.min(1, (mm.hp || 0) / Math.max(1, mm.hpMax || 1)));
-    return '<div class="tbx-rmem' + (mm.down ? ' down' : '') + '"><span style="color:' + TBB.heroTone(mm.hero) + '">' + TBB.esc(mm.name || TBB.heroName(mm.hero)) + '</span>' +
+    return '<div class="tbx-rmem' + (mm.down ? ' down' : '') + '"><span style="color:' + TBB.heroTone(mm.hero) + '">' + TBB.esc(mm.name || TBB.heroName(mm.hero)) + (mm.downBeforeEnd ? ' · 已被扶起' : '') + '</span>' +
       '<i class="b"><em style="width:' + (ratio * 100) + '%"></em></i><b>' + Math.round(mm.hp || 0) + ' / ' + Math.round(mm.hpMax || 0) + '</b></div>';
   }).join('');
+  /* p45：结算统计（伤害 / 治疗 / 救援 / 承伤 / MVP） */
+  const st = m.stats || {};
+  const myDamage = (st.damage || {})[TBB.myPid] || 0;
+  const myHeal = (st.heal || {})[TBB.myPid] || 0;
+  const myRescue = (st.rescue || {})[TBB.myPid] || 0;
+  const myTaken = (st.damageTaken || {})[TBB.myPid] || 0;
+  const mvpMember = (m.members || []).find(function (x) { return x.pid === st.mvp; });
+  const statsHtml = st.damage
+    ? '<div class="tbx-rstats">' +
+      '<div class="row"><span>造成伤害</span><b>' + myDamage + '</b></div>' +
+      '<div class="row"><span>治疗量</span><b>' + myHeal + '</b></div>' +
+      '<div class="row"><span>救援次数</span><b>' + myRescue + ' 次</b></div>' +
+      '<div class="row"><span>承受伤害</span><b>' + myTaken + '</b></div>' +
+      (mvpMember ? '<div class="row mvp"><span>本场 MVP</span><b>' + TBB.esc(mvpMember.name || TBB.heroName(mvpMember.hero)) + '</b></div>' : '') +
+      '</div>'
+    : '';
   box.style.display = 'flex';
   box.innerHTML =
     '<div class="tbx-respanel ' + (result === 'win' ? 'win' : result === 'lose' ? 'lose' : 'flee') + '">' +
@@ -504,6 +626,7 @@ TBB.showResult = function (m) {
             (r.respawned ? '<div class="drop warn"><span>重复击杀</span><b>金币 ×0.6 · 不再产生首杀掉落</b></div>' : '')) +
       '</div>' +
       '<div class="tbx-rmems">' + memberHtml + '</div>' +
+      statsHtml +
       '<button class="btn gold tbx-rback" id="tbxResBack">' + (pvp ? '返 回 大 厅' : '返 回 地 图') + '</button>' +
     '</div>';
   const btn = box.querySelector('#tbxResBack');

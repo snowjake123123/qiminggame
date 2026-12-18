@@ -314,6 +314,38 @@ Net.on('teamInviteResult', function (m) {
   if (!m || m.ok !== false) return;
   toast((m.name || '对方') + ' 拒绝了你的组队邀请', '#ffb08a');
 });
+/* p45：队长请离队伍 */
+Net.on('teamKicked', function (m) {
+  if (!m) return;
+  const isMe = m.targetPid === MP.pid;
+  if (isMe) {
+    MP.team = null;
+    MP.followLeader = null;
+    toast('你已被请离队伍', '#ff8a6a');
+  } else {
+    if (m.team) MP.team = m.team;
+    toast((m.targetName || '成员') + ' 已被请离队伍', '#ffb45a');
+  }
+  const layer = document.getElementById('mpTeamManage');
+  if (layer) layer.remove();
+  if (MP.active) MP.updateHud();
+  if (typeof Social !== 'undefined' && Social.renderFoot) { try { Social.renderFoot(); } catch (e) {} }
+});
+Net.on('teamKickResult', function (m) {
+  if (!m || m.ok) return;
+  const map = {
+    NOT_IN_TEAM: '你不在队伍中',
+    NOT_LEADER: '只有队长可以请离成员',
+    KICK_SELF: '不能请离自己',
+    BATTLE_ACTIVE: '战斗中不可请离，请先结束战斗',
+    ARENA_ACTIVE: '竞技场中不可管理队伍',
+    KICK_COOLDOWN: '刚请离过该成员，请 30 秒后再试',
+    RATE_LIMIT: '操作过于频繁，请稍后再试'
+  };
+  toast(map[m.code] || m.msg || '请离失败', '#ff8a6a');
+  const cf = document.getElementById('mpTeamConfirm');
+  if (cf) cf.remove();
+});
 
 /* ---------- B2：资料卡 / 交易 / 聊天 ---------- */
 Net.on('profileCard', function (m) { if (typeof Social !== 'undefined') Social.onProfileCard(m); });
@@ -1533,6 +1565,11 @@ MP.attachHud = function () {
   if (sw) sw.onclick = function (e) { e.stopPropagation(); MP.openFloorSwitch(); };
   const teamNode = hud.querySelector('#mpHudTeam');
   if (teamNode) teamNode.onclick = function (e) {
+    if (e.target.closest('[data-teammanage]')) {
+      Audio2.click();
+      MP.openTeamManage();
+      return;
+    }
     if (e.target.closest('[data-teamleave]')) {
       Audio2.click();
       Net.send({ t: 'teamLeave' });
@@ -1575,6 +1612,7 @@ MP.updateHud = function () {
     if (MP.mode === 'hall' && MP.team) {
       const members = MP.team.members || [];
       teamNode.innerHTML = '<div class="mp-team-head"><span>队伍 ' + members.length + '/4</span>' +
+        (MP.team.leader === MP.pid ? '<button class="mp-team-manage" data-teammanage>队伍管理</button>' : '') +
         '<button class="mp-team-leave" data-teamleave>退出队伍</button></div>' +
         members.map(function (m) {
           const peer = MP.peers[m.pid];
@@ -1649,6 +1687,68 @@ MP.updateHud = function () {
     else if (vote.length) { btn.textContent = '已同意 · 等待房主'; btn.disabled = true; }
     else { btn.textContent = '等待房主发起'; btn.disabled = true; }
   }
+};
+/* p45：队伍管理抽屉 —— 队长可请离真人/AI 成员（战斗外），二次确认 */
+MP.openTeamManage = function () {
+  const team = MP.team;
+  if (!team) { toast('你还没有队伍', '#e0aa3c'); return; }
+  const isLeader = team.leader === MP.pid;
+  const inBattle = team.state === 'battle' || (typeof TBB !== 'undefined' && TBB.active);
+  let layer = document.getElementById('mpTeamManage');
+  if (layer) layer.remove();
+  layer = document.createElement('div');
+  layer.id = 'mpTeamManage';
+  layer.className = 'mp-tm-layer';
+  const rows = (team.members || []).map(function (m) {
+    const hd = heroDef(m.hero);
+    const self = m.pid === MP.pid;
+    const canKick = isLeader && !self && !inBattle;
+    return '<div class="mp-tm-row' + (self ? ' self' : '') + '">' +
+      '<span class="mp-tm-av" style="color:' + hd.tone + '">' + (m.leader ? '★' : '侠') + '</span>' +
+      '<span class="mp-tm-name" style="color:' + (self ? '#ffe0a0' : hd.tone) + '">' + MP.escName(m.name || '队友') + '</span>' +
+      (m.bot ? '<i class="mp-tm-tag">AI</i>' : '') +
+      (m.online === false ? '<i class="mp-tm-tag off">离线</i>' : '') +
+      (m.leader ? '<i class="mp-tm-tag lead">队长</i>' : '') +
+      (isLeader && !self
+        ? '<button class="mp-tm-kick" data-kick="' + m.pid + '" data-name="' + MP.escName(m.name || '队友') + '"' + (canKick ? '' : ' disabled') + '>' + (inBattle ? '战斗中' : '请离') + '</button>'
+        : '<span class="mp-tm-cant">' + (isLeader ? '' : '仅队长可管理') + '</span>') +
+      '</div>';
+  }).join('');
+  layer.innerHTML =
+    '<div class="mp-tm-panel">' +
+      '<div class="mp-tm-head"><b>队 伍 管 理</b><span>' + (team.members || []).length + ' / ' + (team.maxSize || 4) + ' 人</span></div>' +
+      (inBattle ? '<div class="mp-tm-warn">战斗中不可请离，请先结束战斗</div>' : '') +
+      '<div class="mp-tm-list">' + rows + '</div>' +
+      '<div class="mp-tm-tip">请离后被请离者原地停止跟随；若队伍正在排队，排队将被取消。</div>' +
+      '<button class="btn ghost" id="mpTmClose">关 闭</button>' +
+    '</div>';
+  document.getElementById('ui').appendChild(layer);
+  layer.onclick = function (e) {
+    if (e.target === layer) layer.remove();
+    const kb = e.target.closest('[data-kick]');
+    if (kb && !kb.disabled) MP.confirmKick(kb.dataset.kick, kb.dataset.name || '队友');
+  };
+  layer.querySelector('#mpTmClose').onclick = function () { layer.remove(); };
+};
+MP.confirmKick = function (pid, name) {
+  let cf = document.getElementById('mpTeamConfirm');
+  if (cf) cf.remove();
+  cf = document.createElement('div');
+  cf.id = 'mpTeamConfirm';
+  cf.className = 'mp-tm-layer confirm';
+  cf.innerHTML =
+    '<div class="mp-tm-cf">' +
+      '<b>请离「' + (name || '队友') + '」</b>' +
+      '<p>请离后该成员将停止跟随，队伍恢复为 ' + Math.max(1, ((MP.team && MP.team.members) || []).length - 1) + ' 人；<br>若队伍正在排队，排队将被取消。</p>' +
+      '<div class="mp-tm-cf-btns"><button class="btn ghost" id="mpTmNo">取 消</button><button class="btn danger" id="mpTmYes">确认请离</button></div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(cf);
+  cf.querySelector('#mpTmNo').onclick = function () { cf.remove(); };
+  cf.querySelector('#mpTmYes').onclick = function () {
+    Net.send({ t: 'teamKick', targetPid: pid });
+    cf.remove();
+    toast('正在请离…', '#e0aa3c');
+  };
 };
 MP.onStairsButton = function () { MP.tryStairs(); };
 /* p26：清层后踩楼梯直接上楼。

@@ -1658,6 +1658,15 @@ class Hall {
   /* ---------- 队伍 ---------- */
   teamKey(p) { return p.teamId || ('solo:' + p.pid); }
   playerOf(pid) { return this.players.get(pid); }
+  /* p45：统一建队，补 state/revision/lastKickAt 供请离与冷却使用 */
+  newTeam(leaderPid) {
+    const team = {
+      id: 'T' + (++this.teamSeq), leader: leaderPid, members: new Set([leaderPid]),
+      createdAt: Date.now(), state: 'idle', revision: 0, lastKickAt: {}
+    };
+    this.teams.set(team.id, team);
+    return team;
+  }
   teamState(team) {
     const members = [];
     for (const pid of team.members) {
@@ -1666,10 +1675,15 @@ class Hall {
       members.push({
         pid: p.pid, name: p.name, hero: p.hero, leader: p.pid === team.leader,
         floor: p.floor ? p.floor.floor : 0, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax),
-        down: !!p.down, online: !!p.ws || !!p.bot, bot: !!p.bot
+        down: !!p.down, online: !!p.ws || !!p.bot, bot: !!p.bot,
+        kind: p.bot ? 'bot' : 'human', ai: !!(p.bot || !p.ws),
+        follow: !!p.follow
       });
     }
-    return { id: team.id, leader: team.leader, members: members };
+    return {
+      id: team.id, leader: team.leader, members: members,
+      state: team.state || 'idle', revision: team.revision || 0, maxSize: TEAM_MAX
+    };
   }
   broadcastTeam(teamId) {
     if (!teamId) return;
@@ -1708,18 +1722,23 @@ class Hall {
       if (!t) return;
       if (t.leader !== from.pid) return from.send({ t: 'notice', msg: '只有队长可以邀请' });
       if (t.members.size >= TEAM_MAX) return from.send({ t: 'notice', msg: '队伍已满（' + TEAM_MAX + ' 人）' });
+      /* p45：同队长-目标 30 秒内被请离过，不再允许立刻拉回，避免踢了又邀骚扰 */
+      const kickedAt = t.lastKickAt && t.lastKickAt[to.pid];
+      if (kickedAt && Date.now() - kickedAt < TBC.KICK_REINVITE_CD) {
+        return from.send({ t: 'notice', msg: '刚请离过该成员，请 30 秒后再邀请' });
+      }
     }
     // p33：AI 玩家自动接受组队（服务端直接建队/入队）
     if (to.bot) {
       let team = from.teamId ? this.teams.get(from.teamId) : null;
       if (!team) {
-        team = { id: 'T' + (++this.teamSeq), leader: from.pid, members: new Set([from.pid]), createdAt: Date.now() };
-        this.teams.set(team.id, team);
+        team = this.newTeam(from.pid);
         from.teamId = team.id;
       }
       if (team.leader !== from.pid) return from.send({ t: 'notice', msg: '只有队长可以邀请' });
       if (team.members.size >= TEAM_MAX) return from.send({ t: 'notice', msg: '队伍已满（' + TEAM_MAX + ' 人）' });
       team.members.add(to.pid);
+      team.revision = (team.revision || 0) + 1;
       to.teamId = team.id;
       this.broadcastTeam(team.id);
       from.send({ t: 'teamInviteResult', ok: true, name: to.name, pid: to.pid });
@@ -1755,13 +1774,17 @@ class Hall {
     if (to.teamId) return session.conn.send({ t: 'notice', msg: '你已有队伍' });
     let team = from.teamId ? this.teams.get(from.teamId) : null;
     if (!team) {
-      team = { id: 'T' + (++this.teamSeq), leader: from.pid, members: new Set([from.pid]), createdAt: Date.now() };
-      this.teams.set(team.id, team);
+      team = this.newTeam(from.pid);
       from.teamId = team.id;
     }
     if (team.leader !== from.pid) return session.conn.send({ t: 'notice', msg: '只有队长可以邀请' });
     if (team.members.size >= TEAM_MAX) return session.conn.send({ t: 'notice', msg: '队伍已满' });
+    const kickedAt = team.lastKickAt && team.lastKickAt[to.pid];
+    if (kickedAt && Date.now() - kickedAt < TBC.KICK_REINVITE_CD) {
+      return session.conn.send({ t: 'notice', msg: '刚请离过该成员，请 30 秒后再邀请' });
+    }
     team.members.add(to.pid);
+    team.revision = (team.revision || 0) + 1;
     to.teamId = team.id;
     this.broadcastTeam(team.id);
     this.notify();
@@ -1775,6 +1798,80 @@ class Hall {
     if (from && to) {
       from.send({ t: 'teamInviteResult', ok: false, name: to.name, pid: to.pid });
     }
+  }
+  /* p45：队长请离队伍（真人与 AI 同一套逻辑，默认仅战斗外可用）
+     校验顺序：在队 -> 队长 -> 不能踢自己 -> 目标在队(幂等) -> 战斗/竞技场 -> 30 秒冷却 -> 限流
+     执行：解除跟随并原地保留、取消排队票据、仅剩队长转 solo、广播 teamKicked、写审计日志 */
+  kick(session, targetPid, msg) {
+    const from = session ? this.players.get(session.pid) : null;
+    if (!from) return false;
+    const now = Date.now();
+    const tid = String(targetPid || '');
+    const fail = (code, text) => {
+      from.send({ t: 'teamKickResult', ok: false, code: code, msg: text, targetPid: tid });
+      return false;
+    };
+    if (!from.teamId) return fail('NOT_IN_TEAM', '你不在队伍中');
+    const team = this.teams.get(from.teamId);
+    if (!team) return fail('NOT_IN_TEAM', '队伍已解散');
+    if (team.leader !== from.pid) return fail('NOT_LEADER', '只有队长可以请离成员');
+    if (tid === from.pid) return fail('KICK_SELF', '不能请离自己');
+    if (from.lastKickMsgAt && now - from.lastKickMsgAt < 500) return fail('RATE_LIMIT', '操作过于频繁，请稍后再试');
+    from.lastKickMsgAt = now;
+    // 目标已不在队：幂等成功，不重复广播
+    if (!tid || !team.members.has(tid)) {
+      from.send({ t: 'teamKickResult', ok: true, targetPid: tid, name: '', msg: '该成员已不在队伍中' });
+      return true;
+    }
+    const target = this.players.get(tid);
+    // 战斗中默认禁止（会改变参战名单/奖励/仇恨）
+    if (!TBC.KICK_IN_BATTLE) {
+      let inBattle = !!this.battles.byPid.get(from.pid) || !!this.battles.byPid.get(tid) || team.state === 'battle';
+      if (!inBattle) {
+        for (const pid of team.members) if (this.battles.byPid.get(pid)) { inBattle = true; break; }
+      }
+      if (inBattle) return fail('BATTLE_ACTIVE', '战斗中不可请离，请先结束战斗');
+    }
+    if (this.arena && (this.arena.inBattle(from.pid) || this.arena.inBattle(tid))) {
+      return fail('ARENA_ACTIVE', '竞技场中不可管理队伍');
+    }
+    const last = team.lastKickAt && team.lastKickAt[tid];
+    if (last && now - last < TBC.KICK_REINVITE_CD) return fail('KICK_COOLDOWN', '刚请离过该成员，请 30 秒后再试');
+    // ---- 执行 ----
+    const fromState = team.state || 'idle';
+    team.members.delete(tid);
+    team.revision = (team.revision || 0) + 1;
+    if (!team.lastKickAt) team.lastKickAt = {};
+    team.lastKickAt[tid] = now;
+    if (target) {
+      target.teamId = null;
+      target.follow = false;
+      target.followLeader = null;
+      // 被踢者原地保留、不传送；停止跟随即可
+    }
+    // 排队中踢人：整队票据取消
+    this.battles.cancelWaitByTeam(team.id, 'kick');
+    if (team.members.size <= 1) team.state = 'solo';
+    const payload = {
+      t: 'teamKicked', teamId: team.id, byPid: from.pid, targetPid: tid,
+      targetName: target ? target.name : '', targetKind: target && target.bot ? 'bot' : 'human',
+      reason: 'kick', team: this.teamState(team)
+    };
+    if (target && typeof target.send === 'function') target.send(payload);
+    for (const pid of team.members) {
+      const q = this.players.get(pid);
+      if (q) q.send(payload);
+    }
+    from.send({ t: 'teamKickResult', ok: true, targetPid: tid, name: target ? target.name : '', msg: '已请离队伍' });
+    // 审计日志
+    const audit = { teamId: team.id, by: from.pid, target: tid, at: now, reason: 'kick', fromState: fromState };
+    if (!Array.isArray(this.kickAudit)) this.kickAudit = [];
+    this.kickAudit.push(audit);
+    if (this.kickAudit.length > 200) this.kickAudit.shift();
+    console.log('[team][kick]', JSON.stringify(audit));
+    this.broadcastTeam(team.id);
+    this.notify();
+    return true;
   }
   /* p40：判断 AI 是否仍需留在队伍中（队长为在线真人）。
      用于空层清理时保留组队 AI，避免队长上楼/回大厅的瞬间被误清退队。 */
@@ -1792,6 +1889,7 @@ class Hall {
     if (!team) return;
     this.battles.cancelWaitByTeam(team.id, 'team');
     team.members.delete(p.pid);
+    team.revision = (team.revision || 0) + 1;
     if (!team.members.size) {
       this.teams.delete(team.id);
       if (!silent) p.send({ t: 'team', team: null });
@@ -1818,6 +1916,7 @@ class Hall {
       }
       team.leader = next;
     }
+    if (team.members.size <= 1) team.state = 'solo';
     if (!silent) p.send({ t: 'team', team: null });
     this.broadcastTeam(team.id);
     this.notify();

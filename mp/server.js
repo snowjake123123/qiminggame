@@ -1,0 +1,476 @@
+/* 千层魔塔 · 联机服务端（单进程，仅监听 127.0.0.1:18082 的 /ws）
+   运行：node server.js  （环境变量：QM_PORT / QM_HOST / QM_DATA_DIR / QM_GAME_DATA） */
+const http = require('http');
+const { attach } = require('./ws');
+const { Room, makeCode, MAX_PLAYERS } = require('./room');
+const { Hall } = require('./hall');
+const { computeStats, statsMismatch } = require('./heroes');
+const store = require('./store');
+
+const PORT = parseInt(process.env.QM_PORT || '18082', 10);
+const HOST = process.env.QM_HOST || '127.0.0.1';
+const startedAt = Date.now();
+const LEGACY_ROOMS = process.env.LEGACY_ROOMS === '1';
+
+const rooms = new Map();       // code -> Room（房间制兼容）
+const sessions = new Set();    // 连接会话
+const PLAYER_TIMEOUT = 25000;  // 掉线保留 25s，支持刷新/短暂断网重连
+
+let hallTimer = null;
+const hall = new Hall({ notify() { scheduleHallBroadcast(); } });
+hall.social.attachSessions(function () { return sessions; });
+
+function log(...args) {
+  const t = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  console.log('[' + t + ']', ...args);
+}
+function nowFloor(v) { return Math.max(1, Math.min(99, Math.round(Number(v) || 1))); }
+
+function hallPayload() {
+  const counts = hall.counts();
+  let inHall = 0;
+  for (const s of sessions) if (s.pid && !s.floorRef) inHall++;
+  return {
+    t: 'hall', mode: 'hall', total: sessions.size, hall: inHall,
+    floors: counts, queues: hall.queueCounts(), cap: hall.cap,
+    cycleEndsAt: hall.cycleEndsAt()
+  };
+}
+let hallBroadcastTimer = null;
+function scheduleHallBroadcast() {
+  if (hallBroadcastTimer) return;
+  hallBroadcastTimer = setTimeout(() => {
+    hallBroadcastTimer = null;
+    broadcastHall();
+  }, 160);
+}
+function broadcastHall() {
+  const payload = hallPayload();
+  for (const s of sessions) {
+    if (s.pid && s.conn) s.conn.send(payload);
+  }
+}
+
+const server = http.createServer((req, res) => {
+  const url = (req.url || '/').split('?')[0];
+  if (url === '/health' || url === '/') {
+    const body = JSON.stringify({
+      ok: true, uptime: Math.round((Date.now() - startedAt) / 1000),
+      mode: LEGACY_ROOMS ? 'legacy' : 'hall',
+      rooms: rooms.size, sessions: sessions.size,
+      players: LEGACY_ROOMS
+        ? [...rooms.values()].reduce((a, r) => a + r.players.size, 0)
+        : hall.stats().players,
+      hall: LEGACY_ROOMS ? null : hall.stats(),
+      store: store.stats()
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(body);
+  }
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('404');
+});
+
+function findRoomOf(session) {
+  if (session.room && rooms.get(session.room) === session.roomRef) return session.roomRef;
+  return null;
+}
+
+function newPlayer(session, msg) {
+  const calc = computeStats(msg.build, msg.hero || session.hero);
+  const p = {
+    pid: session.pid,
+    name: String(msg.name || session.name || ('游侠' + session.pid.slice(-3))).slice(0, 12),
+    hero: calc.hero,
+    maxFloor: Math.max(1, Math.min(100, Math.round(Number(msg.maxFloor) || session.maxFloor || 1))),
+    stats: calc.stats,
+    hp: 0, hpMax: 1, x: -1, y: -1, dir: 'down',
+    down: false, downUntil: 0, lastAttack: 0, guardUsed: false,
+    host: false, ws: session.conn, offlineSince: 0,
+    send(obj) { if (this.ws) this.ws.send(obj); }
+  };
+  p.hpMax = p.stats.hpMax;
+  const hp = Number(msg.hp);
+  p.hp = Math.max(1, Math.min(p.hpMax, Number.isFinite(hp) && hp > 0 ? hp : p.hpMax));
+  if (statsMismatch(msg.stats, p.stats)) p.send({ t: 'notice', msg: '属性与服务端模板不符，已按角色与装备重新核算' });
+  p.send({ t: 'statsAck', hero: p.hero, stats: p.stats });
+  return p;
+}
+
+function updateStats(player, msg) {
+  const calc = computeStats(msg.build, msg.hero || player.hero);
+  const ratio = player.hpMax > 0 ? player.hp / player.hpMax : 1;
+  if (statsMismatch(msg.stats, calc.stats)) {
+    player.send({ t: 'notice', msg: '属性校验未通过，已按角色模板与装备重新核算' });
+  }
+  player.hero = calc.hero;
+  player.stats = calc.stats;
+  player.hpMax = calc.stats.hpMax;
+  const hp = Number(msg.hp);
+  player.hp = Number.isFinite(hp) && hp > 0
+    ? Math.min(calc.stats.hpMax, Math.max(1, hp))
+    : Math.max(1, Math.min(calc.stats.hpMax, Math.round(calc.stats.hpMax * ratio)));
+  player.send({ t: 'statsAck', hero: player.hero, stats: player.stats });
+}
+
+function handleMessage(session, msg) {
+  const conn = session.conn;
+  const t = msg.t;
+  const hallMode = !LEGACY_ROOMS;
+
+  // 大厅模式消息
+  if (hallMode) {
+    switch (t) {
+      case 'hall':
+        conn.send(hallPayload());
+        return;
+      case 'enterFloor':
+        hall.enterFloor(session, msg.floor, msg);
+        log('enterFloor', session.pid, 'floor', msg.floor);
+        return;
+      case 'leaveFloor':
+        hall.leaveFloor(session);
+        return;
+      case 'leaveQueue':
+        hall.cancelQueue(session);
+        return;
+      case 'step': {
+        const f = session.floorRef;
+        if (f) f.step(session.pid, msg.x, msg.y);
+        return;
+      }
+      case 'attack': {
+        const f = session.floorRef;
+        if (f) f.attack(session.pid, String(msg.target || ''));
+        return;
+      }
+      case 'take': {
+        const f = session.floorRef;
+        if (f) f.take(session.pid, String(msg.id || ''));
+        return;
+      }
+      case 'stairs': {
+        const f = session.floorRef;
+        if (f) f.stairs(session.pid);
+        return;
+      }
+      case 'teamInvite':
+        hall.invite(session, String(msg.pid || ''));
+        return;
+      case 'teamAccept':
+        hall.accept(session, String(msg.fromPid || ''));
+        return;
+      case 'teamDecline':
+        hall.decline(session, String(msg.fromPid || ''));
+        return;
+      case 'teamLeave': {
+        const p = hall.players.get(session.pid);
+        if (p) hall.leaveTeam(p, false);
+        return;
+      }
+      /* ---- Phase C：回合制组队战斗 ---- */
+      case 'tbStart':
+        hall.battles.start(session, String(msg.target || ''));
+        return;
+      case 'tbAct':
+        hall.battles.act(session, msg);
+        return;
+      case 'tbState':
+        hall.battles.resync(session);
+        return;
+      case 'leave':
+        hall.leaveHall(session);
+        session.room = null; session.roomRef = null;
+        hall.cancelQueue(session, true);
+        conn.send({ t: 'left' });
+        scheduleHallBroadcast();
+        return;
+      case 'create': case 'join': case 'start': case 'kick': case 'stairsVote':
+        conn.send({ t: 'notice', msg: '当前为共享大厅模式，不再使用房间码' });
+        return;
+      case 'stats': {
+        const p = hall.players.get(session.pid);
+        if (p) {
+          updateStats(p, msg);
+          if (msg.card) { p.card = msg.card; hall.social.syncInv(p.pid, msg.card); }
+        }
+        return;
+      }
+      /* ---- B2：资料卡 / 交易 / 聊天 ---- */
+      case 'profileGet':
+        hall.social.card(session, msg.pid);
+        return;
+      case 'tradeAsk':
+        if (msg.card) hall.social.syncInv(session.pid, msg.card);
+        hall.social.ask(session, msg.pid);
+        return;
+      case 'tradeAnswer':
+        if (msg.card) hall.social.syncInv(session.pid, msg.card);
+        hall.social.answer(session, msg.fromPid, !!msg.ok);
+        return;
+      case 'tradeOffer':
+        if (msg.card) hall.social.syncInv(session.pid, msg.card);
+        hall.social.offer(session, msg.items, msg.gold);
+        return;
+      case 'tradeReady':
+        if (msg.card) hall.social.syncInv(session.pid, msg.card);
+        hall.social.ready(session, !!msg.ready);
+        return;
+      case 'tradeCancel':
+        hall.social.cancelBy(session.pid, 'cancel', true);
+        hall.social.notice(session, '交易已取消');
+        return;
+      case 'chatSend':
+        hall.social.chatSend(session, msg);
+        return;
+      case 'chatHistory':
+        hall.social.history(session, msg);
+        return;
+      case 'chatRead':
+        hall.social.chatRead(session, msg);
+        return;
+      case 'blockSet':
+        hall.social.setBlock(session, msg.pid, !!msg.on);
+        return;
+      case 'blockList':
+        hall.social.blockList(session);
+        return;
+      case 'reportSend':
+        hall.social.report(session, msg);
+        return;
+      case 'cardSync': {
+        const p = hall.players.get(session.pid);
+        if (p && msg.card) { p.card = msg.card; hall.social.syncInv(p.pid, msg.card); }
+        return;
+      }
+      case 'ping': conn.send({ t: 'pong', ts: Date.now() }); return;
+      default: break;
+    }
+  }
+
+  // 房间制（LEGACY_ROOMS=1）或公共消息
+  switch (t) {
+    case 'hello': {
+      const pid = String(msg.pid || '').slice(0, 40) || ('p' + Math.random().toString(36).slice(2, 10));
+      session.pid = pid;
+      session.name = msg.name ? String(msg.name).slice(0, 12) : session.name;
+      session.hero = msg.hero || session.hero;
+      session.maxFloor = Math.max(1, Math.min(100, Math.round(Number(msg.maxFloor) || 1)));
+      session.stats = computeStats(msg.build, msg.hero).stats;
+      session.build = msg.build || session.build;
+      const prof = store.updateProfile(pid, { name: session.name || '', hero: session.hero || 'sheng' });
+      store.raiseMaxFloor(pid, session.maxFloor);
+      conn.send({ t: 'hello', pid, profile: prof, mode: LEGACY_ROOMS ? 'legacy' : 'hall' });
+      if (!LEGACY_ROOMS) {
+        conn.send(hallPayload());
+        hall.social.onHello(session);
+      }
+      log('hello', pid, session.name || '', LEGACY_ROOMS ? 'legacy' : 'hall');
+      break;
+    }
+    case 'create': {
+      if (session.room) return conn.send({ t: 'notice', msg: '你已在房间中' });
+      const floor = nowFloor(msg.floor || session.maxFloor || 1);
+      const player = newPlayer(session, msg);
+      const code = makeCode(rooms);
+      const room = new Room(code, player);
+      room.floor = floor;
+      rooms.set(code, room);
+      session.room = code; session.roomRef = room;
+      store.raiseMaxFloor(player.pid, Math.max(floor, player.maxFloor));
+      player.send({ t: 'room', room: room.publicState(), you: player.pid, code });
+      log('create room', code, 'by', player.pid, player.name, 'floor', floor);
+      break;
+    }
+    case 'join': {
+      const code = String(msg.code || '').trim().toUpperCase();
+      const room = rooms.get(code);
+      if (!room) return conn.send({ t: 'notice', msg: '房间不存在：' + code });
+      const existing = room.players.get(session.pid);
+      if (existing) {
+        existing.ws = conn; existing.offlineSince = 0;
+        const calc = computeStats(msg.build, msg.hero || existing.hero);
+        existing.hero = calc.hero;
+        existing.stats = calc.stats;
+        existing.hpMax = existing.stats.hpMax;
+        existing.hp = Math.min(existing.hpMax, Math.max(1, existing.hp));
+        if (session.room && session.room !== code && session.roomRef) session.roomRef.removePlayer(session.pid, 'left');
+        session.room = code; session.roomRef = room;
+        conn.send({ t: 'room', room: room.publicState(), you: existing.pid, code });
+        room.sendLayout(existing);
+        room.broadcast({ t: 'room', room: room.publicState() });
+        log('rejoin', code, existing.pid);
+        return;
+      }
+      if (room.players.size >= MAX_PLAYERS) return conn.send({ t: 'notice', msg: '房间已满（2 人）' });
+      if (room.state !== 'lobby') return conn.send({ t: 'notice', msg: '这一局已经开始，请等下一局' });
+      const player = newPlayer(session, msg);
+      room.addPlayer(player);
+      session.room = code; session.roomRef = room;
+      store.raiseMaxFloor(player.pid, player.maxFloor);
+      room.broadcast({ t: 'room', room: room.publicState() });
+      log('join room', code, player.pid, player.name);
+      break;
+    }
+    case 'pick': {
+      const room = findRoomOf(session);
+      if (!room) return;
+      const p = room.players.get(session.pid);
+      if (!p) return;
+      const calc = computeStats(msg.build, msg.hero || p.hero);
+      p.hero = calc.hero;
+      p.stats = calc.stats;
+      p.hpMax = p.stats.hpMax;
+      p.hp = Math.min(p.hpMax, Math.max(1, p.hp));
+      p.send({ t: 'statsAck', hero: p.hero, stats: p.stats });
+      room.broadcast({ t: 'room', room: room.publicState() });
+      break;
+    }
+    case 'stats': {
+      const room = findRoomOf(session);
+      if (!room) return;
+      const p = room.players.get(session.pid);
+      if (!p) return;
+      updateStats(p, msg);
+      break;
+    }
+    case 'start': {
+      const room = findRoomOf(session);
+      if (!room) return conn.send({ t: 'notice', msg: '先创建房间' });
+      if (room.hostPid !== session.pid) return conn.send({ t: 'notice', msg: '只有房主可以开始' });
+      const floor = nowFloor(msg.floor || room.floor || 1);
+      if (floor >= 100) return conn.send({ t: 'notice', msg: '第 100 层为最终 BOSS，仅支持单机' });
+      room.start(floor);
+      log('start room', room.code, 'floor', floor, 'players', room.players.size);
+      break;
+    }
+    case 'step': {
+      const room = findRoomOf(session);
+      if (room) room.step(session.pid, msg.x, msg.y);
+      break;
+    }
+    case 'attack': {
+      const room = findRoomOf(session);
+      if (room) room.attack(session.pid, String(msg.target || ''));
+      break;
+    }
+    case 'take': {
+      const room = findRoomOf(session);
+      if (room) room.take(session.pid, String(msg.id || ''));
+      break;
+    }
+    case 'stairs': {
+      const room = findRoomOf(session);
+      if (room) room.stairs(session.pid);
+      break;
+    }
+    case 'stairsVote': {
+      const room = findRoomOf(session);
+      if (room) room.stairsVoteCast(session.pid, !!msg.agree);
+      break;
+    }
+    case 'kick': {
+      const room = findRoomOf(session);
+      if (!room) return;
+      if (room.hostPid !== session.pid) return conn.send({ t: 'notice', msg: '只有房主可以踢人' });
+      const target = room.players.get(String(msg.pid || ''));
+      if (!target || target.pid === session.pid) return;
+      target.send({ t: 'kicked' });
+      room.removePlayer(target.pid, 'kick');
+      for (const s of sessions) {
+        if (s.pid === target.pid && s.room === room.code) { s.room = null; s.roomRef = null; }
+      }
+      log('kick', target.pid, 'from', room.code);
+      break;
+    }
+    case 'leave': {
+      const room = findRoomOf(session);
+      if (room) room.removePlayer(session.pid, 'left');
+      session.room = null; session.roomRef = null;
+      conn.send({ t: 'left' });
+      break;
+    }
+    case 'ping': conn.send({ t: 'pong', ts: Date.now() }); break;
+    default: break;
+  }
+}
+
+const conns = attach(server, '/ws', (conn) => {
+  const session = {
+    conn, pid: '', name: '', hero: 'sheng', maxFloor: 1, stats: null, build: null,
+    room: null, roomRef: null, floorRef: null, floorNum: 0, queueFloor: 0, inHall: false
+  };
+  sessions.add(session);
+  conn.onmessage = (text) => {
+    let msg;
+    try { msg = JSON.parse(text); } catch (e) { return; }
+    if (!msg || typeof msg.t !== 'string') return;
+    try { handleMessage(session, msg); }
+    catch (e) { console.error('[ws] message error', msg.t, e); conn.send({ t: 'notice', msg: '服务端处理异常：' + msg.t }); }
+  };
+  conn.onclose = () => {
+    sessions.delete(session);
+    if (!LEGACY_ROOMS) {
+      hall.markOffline(session);
+      scheduleHallBroadcast();
+    } else {
+      const room = findRoomOf(session);
+      if (room) {
+        const p = room.players.get(session.pid);
+        if (p) {
+          p.ws = null;
+          p.offlineSince = Date.now();
+          room.broadcast({ t: 'room', room: room.publicState() });
+          setTimeout(() => {
+            const r = rooms.get(room.code);
+            if (!r) return;
+            const pp = r.players.get(p.pid);
+            if (pp && !pp.ws && Date.now() - (pp.offlineSince || 0) >= PLAYER_TIMEOUT - 500) {
+              r.removePlayer(p.pid, 'timeout');
+              if (r.players.size === 0) closeRoom(r.code);
+            }
+          }, PLAYER_TIMEOUT);
+        }
+      }
+    }
+    log('disconnect', session.pid || '(未握手)');
+  };
+  conn.send({ t: 'welcome', ts: Date.now(), ttl: 0 });
+});
+
+function closeRoom(code) {
+  const r = rooms.get(code);
+  if (!r) return;
+  r.destroy();
+  rooms.delete(code);
+  log('room closed', code);
+}
+
+/* 心跳：25s 一次 ping，两轮无响应断开 */
+setInterval(() => {
+  for (const c of conns) {
+    if (!c.alive) { c.close(1001, 'heartbeat'); continue; }
+    c.alive = false;
+    c.ping();
+  }
+}, 25000).unref?.();
+
+/* 大厅：共享楼层 10Hz 快照；大厅计数 3s 广播；15s 清理空层/过期层 */
+if (!LEGACY_ROOMS) {
+  const tick = setInterval(() => hall.tick(), 100);
+  if (tick.unref) tick.unref();
+  const hb = setInterval(() => broadcastHall(), 3000);
+  if (hb.unref) hb.unref();
+}
+
+process.on('SIGTERM', () => { log('SIGTERM, flush & exit'); store.flush(); process.exit(0); });
+process.on('SIGINT', () => { log('SIGINT, flush & exit'); store.flush(); process.exit(0); });
+process.on('uncaughtException', (e) => { console.error('[fatal]', e); });
+process.on('unhandledRejection', (e) => { console.error('[rejection]', e); });
+
+store.load();
+server.listen(PORT, HOST, () => {
+  log('千层魔塔联机服务启动 ws://' + HOST + ':' + PORT + '/ws');
+  log('模式', LEGACY_ROOMS ? 'LEGACY_ROOMS 房间制' : '共享大厅（每层上限 ' + hall.cap + ' 人）');
+  log('数据目录', store.DATA_DIR);
+});

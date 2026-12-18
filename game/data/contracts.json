@@ -1,0 +1,70 @@
+{
+  "contracts": [
+    {
+      "id": "fury",
+      "name": "狂 血 契",
+      "tags": ["fury"],
+      "excludes": ["calm"],
+      "risk": "怪物生命 +40% · 攻击 +25%",
+      "gain": "金币 +60%",
+      "mods": { "monster": { "hp": 1.4, "atk": 1.25 }, "drop": { "gold": 1.6 }, "flags": { "rewardBudget": 1.2 } },
+      "goal": { "type": "kill", "target": 5, "text": "击杀 5 只魔物" },
+      "reward": { "gold": 160, "diamond": 0, "chest": 0 }
+    },
+    {
+      "id": "aegis",
+      "name": "铁 壁 契",
+      "tags": ["aegis"],
+      "excludes": ["allin"],
+      "risk": "怪物防御 +70% · 生命 +15%",
+      "gain": "装备掉率 +80%",
+      "mods": { "monster": { "hp": 1.15, "def": 1.7 }, "drop": { "equipChance": 1.8 }, "flags": { "rewardBudget": 1.0 } },
+      "goal": { "type": "kill", "target": 4, "text": "击杀 4 只魔物" },
+      "reward": { "gold": 120, "diamond": 0, "chest": 1 }
+    },
+    {
+      "id": "gale",
+      "name": "疾 风 契",
+      "tags": ["gale"],
+      "excludes": ["bounty"],
+      "risk": "怪物攻速 +30% · 攻击 +10%",
+      "gain": "钻石掉率 ×2",
+      "mods": { "monster": { "spd": 1.3, "atk": 1.1 }, "drop": { "diamondChance": 2 }, "flags": { "rewardBudget": 1.1 } },
+      "goal": { "type": "clear", "target": 1, "text": "清空本层" },
+      "reward": { "gold": 100, "diamond": 1, "chest": 0 }
+    },
+    {
+      "id": "calm",
+      "name": "静 默 契",
+      "tags": ["calm"],
+      "excludes": ["fury"],
+      "risk": "怪物生命 +25% · 攻击 -15%",
+      "gain": "金币 +25%",
+      "mods": { "monster": { "hp": 1.25, "atk": 0.85 }, "drop": { "gold": 1.25 }, "flags": { "rewardBudget": 1.05 } },
+      "goal": { "type": "clear", "target": 1, "text": "清空本层" },
+      "reward": { "gold": 110, "diamond": 1, "chest": 0 }
+    },
+    {
+      "id": "allin",
+      "name": "孤 注 契",
+      "tags": ["allin"],
+      "excludes": ["aegis"],
+      "risk": "怪物攻击 +60% · 生命 -25%",
+      "gain": "金币 ×2",
+      "mods": { "monster": { "hp": 0.75, "atk": 1.6 }, "drop": { "gold": 2 }, "flags": { "rewardBudget": 1.5 } },
+      "goal": { "type": "kill", "target": 6, "text": "击杀 6 只魔物" },
+      "reward": { "gold": 240, "diamond": 0, "chest": 0 }
+    },
+    {
+      "id": "bounty",
+      "name": "丰 饶 契",
+      "tags": ["bounty"],
+      "excludes": ["gale"],
+      "risk": "怪物生命 -20% · 金币 -30%",
+      "gain": "装备掉率 +60% · 钻石掉率 +50%",
+      "mods": { "monster": { "hp": 0.8 }, "drop": { "gold": 0.7, "equipChance": 1.6, "diamondChance": 1.5 }, "flags": { "rewardBudget": 0.8 } },
+      "goal": { "type": "kill", "target": 3, "text": "击杀 3 只魔物" },
+      "reward": { "gold": 80, "diamond": 0, "chest": 1 }
+    }
+  ]
+}

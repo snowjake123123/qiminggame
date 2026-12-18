@@ -1,0 +1,24 @@
+{
+  "comment": "p28 锻造：熔炼产出精铁/魂屑（不出金币）；重铸消耗精铁=20+16×品质+12×锁定数，锁定上限按品质 0/0/1/1/2/2，连续放弃 10 次触发保底，放弃退还 50% 精铁。",
+  "ver": 1,
+  "materials": {
+    "iron": { "name": "精铁", "color": "#cfd8e4" },
+    "soul": { "name": "魂屑", "color": "#b98cff" }
+  },
+  "smelt": {
+    "ironBase": [2, 4, 6, 8, 10, 13],
+    "ironPerEnh": 0.5,
+    "ironPerAffix": 1,
+    "soulBase": [0, 0, 1, 1, 2, 3],
+    "soulPerAffix": 1,
+    "soulPerEnh": 0.25
+  },
+  "reforge": {
+    "base": 20,
+    "perRarity": 16,
+    "perLock": 12,
+    "lockMax": [0, 0, 1, 1, 2, 2],
+    "pity": 10,
+    "refundPct": 0.5
+  }
+}

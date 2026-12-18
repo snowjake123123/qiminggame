@@ -1,0 +1,36 @@
+{
+  "templates": [
+    {
+      "id": "hunt",
+      "type": "kill",
+      "name": "猎 杀 令",
+      "desc": "击杀 {n} 只魔物",
+      "targets": [6, 9, 12],
+      "reward": { "goldBase": 60, "goldPerFloor": 5, "diamond": 0 }
+    },
+    {
+      "id": "sweep",
+      "type": "clear",
+      "name": "清 扫 令",
+      "desc": "清空 {n} 层楼层",
+      "targets": [1, 1, 2],
+      "reward": { "goldBase": 120, "goldPerFloor": 9, "diamond": 0 }
+    },
+    {
+      "id": "chest",
+      "type": "chest",
+      "name": "开 箱 令",
+      "desc": "开启 {n} 个宝箱",
+      "targets": [2, 3, 4],
+      "reward": { "goldBase": 100, "goldPerFloor": 6, "diamond": 0 }
+    },
+    {
+      "id": "elite",
+      "type": "elite",
+      "name": "斩 首 令",
+      "desc": "击杀 {n} 只精英 / BOSS",
+      "targets": [1, 2, 2],
+      "reward": { "goldBase": 160, "goldPerFloor": 11, "diamond": 1 }
+    }
+  ]
+}

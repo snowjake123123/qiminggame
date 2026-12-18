@@ -1,0 +1,62 @@
+{
+  "comment": "战技（单机）：8 个技能分伤害/增益/回复/净化四类，无控制技；解锁条件为击败对应层区域 BOSS，金币学习与升级，冷却秒数见下",
+  "version": 1,
+  "maxLevel": 5,
+  "slots": 3,
+  "buffs": [
+    { "id": "skAtk", "name": "战意", "icon": "⚔", "color": "#ffb066", "kind": "buff", "target": "self", "duration": 10, "stackMode": "refresh", "maxStacks": 1, "atkUp": 0.25, "desc": "攻击提升（战技）" },
+    { "id": "skDef", "name": "铁壁", "icon": "◈", "color": "#8cc0ff", "kind": "buff", "target": "self", "duration": 8, "stackMode": "refresh", "maxStacks": 1, "defUp": 0.3, "desc": "受到伤害降低（战技）" },
+    { "id": "skRegen", "name": "生生不息", "icon": "✚", "color": "#8ed178", "kind": "hot", "target": "self", "duration": 8, "stackMode": "refresh", "maxStacks": 1, "healPct": 0.03, "desc": "每秒回复最大生命（战技）" },
+    { "id": "skShield", "name": "明镜", "icon": "◉", "color": "#b9d4ff", "kind": "shield", "target": "self", "duration": 10, "stackMode": "refresh", "maxStacks": 1, "absorbPct": 0.12, "desc": "护盾吸收伤害（战技）" }
+  ],
+  "skills": [
+    {
+      "id": "stonecleave", "name": "裂石斩", "cat": "dmg", "icon": "⚔",
+      "unlockFloor": 10, "cd": 12, "learnCost": 600, "upCost": [900, 1500, 2400, 3600],
+      "dmgPct": 1.8, "dmgPctPer": 0.25, "power": 300, "powerPer": 90,
+      "desc": "对当前目标造成攻击力百分比伤害"
+    },
+    {
+      "id": "ironwall", "name": "铁壁", "cat": "buff", "icon": "◈",
+      "unlockFloor": 20, "cd": 24, "learnCost": 900, "upCost": [1200, 2000, 3200, 4800],
+      "buffId": "skDef", "buffPct": 0.3, "buffPctPer": 0.05, "power": 260, "powerPer": 70,
+      "desc": "数秒内降低自身受到的伤害"
+    },
+    {
+      "id": "springmend", "name": "回春", "cat": "heal", "icon": "✚",
+      "unlockFloor": 30, "cd": 18, "learnCost": 1200, "upCost": [1600, 2600, 4000, 6000],
+      "healPct": 0.22, "healPctPer": 0.04, "power": 280, "powerPer": 75,
+      "desc": "立即回复最大生命百分比"
+    },
+    {
+      "id": "warcry", "name": "战意", "cat": "buff", "icon": "⚔",
+      "unlockFloor": 40, "cd": 24, "learnCost": 1600, "upCost": [2000, 3200, 5000, 7000],
+      "buffId": "skAtk", "buffPct": 0.25, "buffPctPer": 0.04, "power": 300, "powerPer": 80,
+      "desc": "数秒内提升自身攻击"
+    },
+    {
+      "id": "flamefall", "name": "焚天击", "cat": "dmg", "icon": "✦",
+      "unlockFloor": 50, "cd": 20, "learnCost": 2400, "upCost": [3000, 4600, 6800, 9000],
+      "dmgPct": 3.0, "dmgPctPer": 0.3, "applyBuff": "burn", "power": 420, "powerPer": 120,
+      "desc": "高倍率攻击伤害，并必定附加灼烧"
+    },
+    {
+      "id": "purifymind", "name": "净心", "cat": "clean", "icon": "◇",
+      "unlockFloor": 60, "cd": 18, "cdPer": -1, "learnCost": 3000, "upCost": [3600, 5200, 7200, 9600],
+      "healPct": 0.08, "healPctPer": 0.01, "power": 220, "powerPer": 60,
+      "desc": "清除自身全部减益与持续伤害，并回复少量生命"
+    },
+    {
+      "id": "everbloom", "name": "生生不息", "cat": "heal", "icon": "✚",
+      "unlockFloor": 70, "cd": 30, "learnCost": 4200, "upCost": [5000, 7000, 9500, 12000],
+      "buffId": "skRegen", "buffPct": 0.03, "buffPctPer": 0.005, "power": 400, "powerPer": 110,
+      "desc": "数秒内每秒回复最大生命"
+    },
+    {
+      "id": "mirrorheart", "name": "明镜", "cat": "clean", "icon": "◉",
+      "unlockFloor": 80, "cd": 26, "learnCost": 6000, "upCost": [7000, 9500, 12500, 16000],
+      "buffId": "skShield", "buffPct": 0.12, "buffPctPer": 0.02, "power": 460, "powerPer": 130,
+      "desc": "清除自身全部减益与持续伤害，并获得护盾"
+    }
+  ]
+}

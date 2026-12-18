@@ -128,6 +128,10 @@ Guide.show = function (k, st) {
   clearInterval(P59.guideGuard);
   P59.guideGuard = setInterval(function () {
     if (!Guide.box) { clearInterval(P59.guideGuard); return; }
+    /* 联机队伍 HUD 可能比引导卡晚挂上：每拍复核一次，有 HUD 就收窄靠左 */
+    const hud = document.querySelector('.mp-hud');
+    if (hud) Guide.box.classList.add('p59-guide-narrow');
+    else Guide.box.classList.remove('p59-guide-narrow');
     if (document.querySelector('.modal-mask,.mp-tm-layer,.mp-switch,.sheet,.comic-mask,.dlg-mask,.sc-card')) {
       Guide.clear();
       clearInterval(P59.guideGuard);

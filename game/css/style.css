@@ -2444,3 +2444,7 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 .mp-status,.mp-status span,.mp-status b{font-size:22px}
 .mp-topbar .k{font-size:20px}
 .fnum{font-size:20px}
+
+/* p59 补 8：楼层牌副标题不再把「探索 0%」挤到第二行 */
+.p55-map .floor-tag{width:500px}
+.p55-map .floor-tag .fl-t{font-size:22px;letter-spacing:.02em;white-space:nowrap}

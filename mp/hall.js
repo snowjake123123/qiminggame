@@ -721,6 +721,7 @@ class Floor {
     // p33：AI 不占真人名额
     if (!p.bot && this.humanCount() >= this.cap) return false;
     p.floor = this;
+    p.safeUntil = Date.now() + 3000;
     this.players.set(p.pid, p);
     this.placePlayer(p);
     this.emptySince = 0;
@@ -733,6 +734,7 @@ class Floor {
   }
   reattach(p) {
     p.floor = this;
+    p.safeUntil = Date.now() + 3000;
     this.players.set(p.pid, p);
     this.updatedAt = Date.now();
     this.emptySince = 0;
@@ -812,36 +814,61 @@ class Floor {
     for (const m of this.mons.values()) if (!m.dead) out.push(m);
     return out;
   }
-  placePlayer(p) {
+  /* p53：判断某格附近 2 格内有没有活着的魔物，用于挑安全落点 */
+  calmCell(x, y) {
+    for (const m of this.mons.values()) {
+      if (m.dead) continue;
+      if (Math.max(Math.abs(m.x - x), Math.abs(m.y - y)) <= 2) return false;
+    }
+    return true;
+  }
+  /* p53：优先挑「可走、无人、无怪、且 2 格内无活怪」的落点，找不到再退回普通空格 */
+  safeCellNear() {
     const base = (this.cave && this.layout.spawn)
       ? this.layout.spawn
       : (this.layout.stairDown || this.layout.stairUp || { x: 1, y: 1 });
     const free = (x, y) => this.walkableCell(x, y) && !this.playerAt(x, y) && !this.monsterAt(x, y);
-    let cell = null;
-    if (free(base.x, base.y)) cell = { x: base.x, y: base.y };
-    for (let r = 1; r <= 10 && !cell; r++) {
-      for (let dy = -r; dy <= r && !cell; dy++) {
-        for (let dx = -r; dx <= r && !cell; dx++) {
+    let calm = null, any = null;
+    for (let r = 0; r <= 12 && !calm; r++) {
+      for (let dy = -r; dy <= r && !calm; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
           const x = base.x + dx, y = base.y + dy;
-          if (free(x, y)) cell = { x, y };
-        }
-      }
-    }
-    if (!cell) {
-      let bd = 1e9;
-      for (let y = 1; y < this.layout.rows - 1; y++) {
-        for (let x = 1; x < this.layout.cols - 1; x++) {
           if (!free(x, y)) continue;
-          const d = Math.abs(x - base.x) + Math.abs(y - base.y);
-          if (d < bd) { bd = d; cell = { x, y }; }
+          if (!any) any = { x: x, y: y };
+          if (this.calmCell(x, y)) { calm = { x: x, y: y }; break; }
         }
       }
     }
-    if (!cell) cell = { x: base.x, y: base.y };
+    if (calm) return calm;
+    if (any) return any;
+    let bd = 1e9, cell = null;
+    for (let y = 1; y < this.layout.rows - 1; y++) {
+      for (let x = 1; x < this.layout.cols - 1; x++) {
+        if (!free(x, y)) continue;
+        const d = Math.abs(x - base.x) + Math.abs(y - base.y);
+        if (d < bd) { bd = d; cell = { x, y }; }
+      }
+    }
+    return cell || { x: base.x, y: base.y };
+  }
+  placePlayer(p) {
+    const cell = this.safeCellNear();
     p.x = cell.x; p.y = cell.y; p.dir = 'down';
     p.down = false; p.downUntil = 0;
     if (!(p.hp > 0)) p.hp = p.hpMax;
+  }
+  /* p53：F5 回层 / 复活时把玩家从怪堆里挪到附近安全格，避免刚满血又被围杀 */
+  relocateSafe(p) {
+    if (!p || p.bot || !this.layout) return false;
+    p.safeUntil = Date.now() + 4000;
+    if (this.calmCell(p.x, p.y) && this.walkableCell(p.x, p.y)) return false;
+    const cell = this.safeCellNear();
+    if (!cell) return false;
+    p.x = cell.x; p.y = cell.y; p.dir = 'down';
+    this.updatedAt = Date.now();
+    this.sendLayout(p);
+    return true;
   }
   broadcastLayout() {
     for (const p of this.players.values()) this.sendLayout(p);
@@ -1359,6 +1386,8 @@ class Floor {
         // p37：AI 的承伤改由「攻击后反击」结算，怪物不再额外追打 AI
         if (p.bot) continue;
         if (p.down || p.hp <= 0 || p.battleId) continue;
+        /* p53：进层/复活后 3 秒出生保护，避免刚落地就被相邻怪物秒掉 */
+        if (p.safeUntil && p.safeUntil > now) continue;
         if (Math.abs(p.x - m.x) <= 1 && Math.abs(p.y - m.y) <= 1) adj.push(p);
       }
       if (!adj.length) continue;
@@ -1650,6 +1679,8 @@ class Hall {
     if (inst.players.has(p.pid)) inst.reattach(p);
     else inst.addPlayer(p);
     // p49 hotfix：不在战斗中的倒地状态在进层时恢复，避免 1 血进层即倒
+    // p53：战斗已不存在但还挂着 battleId 时先自愈，再做复活
+    if (p.battleId && !this.battles.byPid.get(p.pid) && !(this.arena && this.arena.inBattle(p.pid))) p.battleId = null;
     this.reviveIfIdle(p);
     // p44：跟队进层后收拢到队长身后，避免队员散落在全图各处
     if (opts && opts.followLeader && opts.leaderPid && !p.bot) {
@@ -1945,6 +1976,9 @@ class Hall {
     p.down = false;
     p.downUntil = 0;
     p.hp = Math.max(1, Math.round(p.hpMax || 1));
+    p.safeUntil = Date.now() + 4000;
+    /* p53：在原地复活后若身边有活怪，先挪到附近安全格，否则满血也会立刻再倒 */
+    if (p.floor && typeof p.floor.relocateSafe === 'function') p.floor.relocateSafe(p);
     p.send({ t: 'revive', self: true, pid: p.pid, hp: p.hp, hpMax: p.hpMax });
     return true;
   }

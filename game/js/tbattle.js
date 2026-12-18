@@ -636,7 +636,11 @@ TBB.onEnd = function (m) {
     TBB.endClosed = false;
   }
   const mine = (m.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
-  if (mine) { S.hp = mine.down ? 0 : Math.max(1, Math.round(mine.hp)); }
+  /* p53：竞技结算按服务端回大厅血量（失败 50%）同步，避免面板关掉后只剩 1 血 */
+  if (m.arena && Number(m.hpAfter) > 0) {
+    S.hp = Math.max(1, Math.round(Number(m.hpAfter)));
+    if (typeof updateHUD === 'function') updateHUD();
+  } else if (mine) { S.hp = mine.down ? 0 : Math.max(1, Math.round(mine.hp)); }
   const r = m.rewards || {};
   // p49 G2：金币由服务端钱包结算并通过 walletState 推送，这里只展示结算面板
   try { save(); } catch (e) {}

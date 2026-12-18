@@ -569,14 +569,26 @@ class Arena {
         } catch (e) { console.error('[mail] arena report failed', e && e.message); }
       }
     }
+    /* p53：回大厅血量 —— 胜者回满，失败者按规格 50% 扶起（不再 1 血） */
+    for (const mm of battle.members) {
+      const p = this.player(mm.pid);
+      if (!p) continue;
+      p.down = false;
+      p.downUntil = 0;
+      p.battleId = null;
+      p.hp = winnerPid === mm.pid ? p.hpMax : Math.max(1, Math.round(p.hpMax * 0.5));
+    }
     const payload = (pid) => {
       const mm = this.member(battle, pid);
       const op = this.opponent(battle, pid);
       const result = winnerPid ? (winnerPid === pid ? 'win' : 'lose') : 'draw';
+      const pp = this.player(pid);
       return {
         t: 'tbEnd', you: pid, arena: true, result: result, reason: reason,
         reasonText: reasonText,
         me: levelRes[pid] || null,
+        hpAfter: pp ? pp.hp : 0,
+        hpMaxAfter: pp ? pp.hpMax : 0,
         rewards: result === 'win' ? rewards : { gold: 0, diamond: 0, decayed: false, daily: rewards.daily },
         members: battle.members.map(x => ({ pid: x.pid, name: x.name, hero: x.hero, hp: x.hp, hpMax: x.hpMax, power: x.power, level: x.level })),
         op: op ? { name: op.name, power: op.power, level: op.level } : null,
@@ -588,13 +600,6 @@ class Arena {
       this.byPid.delete(mm.pid);
     }
     this.battles.delete(battle.id);
-    // 战斗结束后双方回满，回到大厅等待
-    for (const mm of battle.members) {
-      const p = this.player(mm.pid);
-      if (!p) continue;
-      p.hp = p.hpMax;
-      p.battleId = null;
-    }
     this.hall.notify();
   }
 

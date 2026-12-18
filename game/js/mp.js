@@ -855,7 +855,25 @@ Net.on('mailNew', function (m) {
   toast('收到新邮件 · ' + (m.mail.title || '邮件') + (m.mail.attach ? '（含附件）' : ''), '#ffe0a0');
   if (MP.mail.open) MP.renderMail();
 });
+Net.on('chatAck', function (m) {
+  if (m && !m.ok) toast(m.msg || (m.code === 'MAIL_FULL' ? '对方邮箱已满，消息未送达' : '消息未送达'), '#ffb08a');
+});
 Net.on('mailAck', function (m) { MP.applyMailAck(m); });
+/* p53：商品价格以服务端为准，避免界面价格与实际扣费不一致 */
+Net.on('shopPrices', function (m) {
+  if (!m) return;
+  if (Array.isArray(m.keys)) {
+    for (let i = 0; i < m.keys.length; i++) {
+      const v = Math.max(0, Math.round(Number(m.keys[i]) || 0));
+      if (typeof KEY_PRICES !== 'undefined') KEY_PRICES[i] = v;
+    }
+  }
+  if (Array.isArray(m.keyDiamond)) {
+    for (let i = 0; i < m.keyDiamond.length; i++) {
+      if (typeof KEY_DIAMOND !== 'undefined') KEY_DIAMOND[i] = !!m.keyDiamond[i];
+    }
+  }
+});
 /* p52：钥匙以服务端账本为准，客户端按服务端数量重建本地背包（仅展示与单机逻辑用） */
 MP.applyServerKeys = function (keys) {
   if (!keys) return;

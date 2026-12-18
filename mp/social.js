@@ -717,10 +717,11 @@ class Social {
     }
   }
   deliver(m, team, to) {
-    const self = this;
-    const seen = {};
+    /* p53：同一账号可能同时存在多个连接（多标签/重连残留），消息要发给该账号的每个在线会话；
+       仅对未读计数去重，避免 B 账号因旧会话排在前而收不到世界频道与回显 */
+    const bumped = {};
     for (const s of this.sessions()) {
-      if (!s || !s.pid || !s.conn || seen[s.pid]) continue;
+      if (!s || !s.pid || !s.conn) continue;
       const pid = s.pid;
       if (m.ch === 'dm') {
         if (pid !== m.from.pid && pid !== to) continue;
@@ -731,10 +732,9 @@ class Social {
       } else {
         if (this.isBlocked(pid, m.from.pid)) continue;
       }
-      seen[pid] = 1;
       s.conn.send({ t: 'chat', ch: m.ch, id: m.id, from: m.from, to: m.to, text: m.text, ts: m.ts });
       this.lastSeen.set(pid, m.ts || Date.now());
-      if (pid !== m.from.pid) this.bump(pid, m.ch, m.from.pid);
+      if (pid !== m.from.pid && !bumped[pid]) { bumped[pid] = 1; this.bump(pid, m.ch, m.from.pid); }
     }
   }
   chatSend(session, msg) {
@@ -778,12 +778,24 @@ class Social {
     if (ch === 'dm') m.to = to;
     this.record(m, team, to);
     this.deliver(m, team, to);
-    /* p51 G3：私聊对象离线时转入邮箱，上线后补发 */
+    /* p51 G3/p53：私聊对象离线时转入邮箱；邮箱满必须明确告知发送方，不能静默丢弃 */
     if (ch === 'dm') {
       const online = this.sessions().some(function (s) { return s && s.pid === to && s.conn; });
       if (!online) {
         const r = this.hall.mail.pm(to, m.from, text);
-        session.conn.send({ t: 'notice', msg: r.ok ? '对方离线，消息已存入其邮箱' : '对方邮箱已满，消息未送达' });
+        if (r.ok) {
+          session.conn.send({ t: 'chatAck', ok: true, offline: true, to: to });
+          session.conn.send({ t: 'notice', msg: '对方离线，消息已存入其邮箱' });
+        } else {
+          const code = r.code || 'MAIL_FULL';
+          session.conn.send({
+            t: 'chatAck', ok: false, code: code, to: to,
+            msg: code === 'MAIL_FULL' ? '对方邮箱已满，消息未送达' : '消息未送达'
+          });
+          this.notice(session, code === 'MAIL_FULL' ? '对方邮箱已满，消息未送达' : '消息未送达');
+        }
+      } else {
+        session.conn.send({ t: 'chatAck', ok: true, to: to });
       }
     }
   }

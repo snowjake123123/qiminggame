@@ -626,6 +626,8 @@ function handleMessage(session, msg) {
         conn.send(hallPayload());
         hall.social.onHello(session);
         conn.send({ t: 'mailState', unread: hall.mail.state(pid).unread, total: hall.mail.state(pid).total, cap: hall.mail.state(pid).cap });
+        /* p53：下发服务端商品价格，客户端展示与扣费从此保持同一份数据 */
+        conn.send({ t: 'shopPrices', keys: shop.KEY_PRICES, keyDiamond: shop.KEY_DIAMOND });
       }
       log('hello', pid, session.name || '', LEGACY_ROOMS ? 'legacy' : 'hall');
       // p35：断线重连回到竞技场战斗（30 秒内）
@@ -634,8 +636,9 @@ function handleMessage(session, msg) {
         if (ap) {
           ap.ws = conn; ap.session = session; ap.offlineSince = 0;
           if (ap.offlineTimer) { clearTimeout(ap.offlineTimer); ap.offlineTimer = null; }
-          /* p51：战斗引用自愈 —— 战斗已不存在但玩家仍挂着 battleId 时清掉，再按非战斗状态复活 */
-          if (ap.battleId && !hall.battles.byPid.get(pid) && !(hall.arena && hall.arena.inBattle(pid))) {
+          /* p51/p52：战斗引用自愈 —— 战斗已不存在/已结算但玩家仍挂着 battleId 时清掉，再按非战斗状态复活 */
+          const ab = ap.battleId ? hall.battles.byPid.get(pid) : null;
+          if (ap.battleId && (!ab || ab.phase === 'settled' || ab.ended) && !(hall.arena && hall.arena.inBattle(pid))) {
             ap.battleId = null;
           }
           /* p51/p52：刷新重连回原层时解除倒地并回血；hp<=1 的卡血也一并修复 */

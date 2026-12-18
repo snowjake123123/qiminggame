@@ -283,6 +283,21 @@ function handleMessage(session, msg) {
       case 'blockSet':
         hall.social.setBlock(session, msg.pid, !!msg.on);
         return;
+      case 'friendList':
+        hall.social.friendList(session);
+        return;
+      case 'friendAdd':
+        hall.social.friendAdd(session, String(msg.pid || ''));
+        return;
+      case 'friendAccept':
+        hall.social.friendAccept(session, String(msg.pid || msg.fromPid || ''));
+        return;
+      case 'friendReject':
+        hall.social.friendReject(session, String(msg.pid || msg.fromPid || ''));
+        return;
+      case 'friendDel':
+        hall.social.friendDel(session, String(msg.pid || ''));
+        return;
       case 'blockList':
         hall.social.blockList(session);
         return;

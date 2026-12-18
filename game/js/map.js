@@ -787,7 +787,8 @@ function updateWalk(dt){
   const tx=(step.x+0.5)*TILE, ty=(step.y+0.5)*TILE;
   const dx=tx-MapScreen.hx, dy=ty-MapScreen.hy;
   const dist=Math.hypot(dx,dy);
-  const speed=680;
+  // p48：联机移动与 AI 同速（约 1.1 秒/格），单机保持原来的跟手速度
+  const speed=(typeof MP!=='undefined'&&MP.active)?(TILE/1.1):680;
   if(dist<=speed*dt+1){
     MapScreen.hx=tx; MapScreen.hy=ty;
     MapScreen.px=step.x; MapScreen.py=step.y; S.px=step.x; S.py=step.y;
@@ -1164,6 +1165,32 @@ function drawEntity(ctx,e){
     ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.8)';
     ctx.strokeText(def?def.name:'囚笼',px+60,py+2+bob);
     ctx.fillStyle='#c58cff'; ctx.fillText(def?def.name:'囚笼',px+60,py+2+bob);
+    return;
+  }
+  if(e.kind==='caveGate'){
+    // p48：联机洞窟入口，与单机洞窟门一致地摆在地图上
+    const cx=px+60, cy=py+64;
+    const pulse=0.5+Math.sin(t*2.2)*0.16;
+    glow(ctx,cx,cy,72,'rgba(120,200,255,'+pulse.toFixed(2)+')',0.5);
+    ctx.save();
+    ctx.fillStyle='#0c0f16';
+    ctx.beginPath();
+    ctx.moveTo(cx-38,cy+30);
+    ctx.quadraticCurveTo(cx-40,cy-44,cx,cy-44);
+    ctx.quadraticCurveTo(cx+40,cy-44,cx+38,cy+30);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle='rgba(160,215,255,.75)'; ctx.lineWidth=3;
+    ctx.stroke();
+    const g=ctx.createRadialGradient(cx,cy-4,3,cx,cy-4,30);
+    g.addColorStop(0,'rgba(210,240,255,.9)'); g.addColorStop(.45,'rgba(90,170,240,.5)'); g.addColorStop(1,'rgba(20,40,80,0)');
+    ctx.fillStyle=g;
+    ctx.beginPath(); ctx.ellipse(cx,cy-4,24,28,0,0,7); ctx.fill();
+    ctx.restore();
+    ctx.font='bold 18px "Noto Serif CJK SC",serif'; ctx.textAlign='center';
+    ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.8)';
+    ctx.strokeText('洞窟入口',cx,py+118);
+    ctx.fillStyle='#b9e4ff'; ctx.fillText('洞窟入口',cx,py+118);
     return;
   }
   if(e.kind==='door'||e.kind==='trialGate') return;
@@ -1633,6 +1660,7 @@ function onWorldTap(e){
   const ent=liveEntityAt(tx,ty);
   if(ent){
     if(typeof MP!=='undefined'&&MP.active){
+      if(ent.kind==='caveGate'){ MP.walkToCaveGate(ent); return; }
       if(ent.kind==='monster'||ent.kind==='warden'){ MP.walkAndEngage(ent); return; }
       if(ent.kind==='mpdrop'){ MP.walkToDrop(ent); return; }
       if(['gold','diamond','potion','key','equip','chest','tablet','scroll'].includes(ent.kind)){ walkTo(tx,ty,()=>arriveAt(tx,ty)); return; }

@@ -181,10 +181,6 @@ MP.updateModeUI = function () {
   document.querySelectorAll('[data-cmode]').forEach(function (b) {
     b.classList.toggle('on', b.dataset.cmode === MP.combatMode);
   });
-  document.querySelectorAll('#mpHudMode').forEach(function (b) {
-    b.textContent = MP.hudModeLabel();
-    b.dataset.mode = MP.combatMode;
-  });
   const note = document.querySelector('#mpModeNote');
   if (note) {
     note.textContent = MP.combatMode === 'turn'
@@ -404,6 +400,8 @@ Net.on('chatUnread', function (m) { if (typeof Social !== 'undefined') Social.on
 Net.on('chatErr', function (m) { if (typeof Social !== 'undefined') Social.onChatErr(m); });
 Net.on('blockState', function (m) { if (typeof Social !== 'undefined') Social.onBlockState(m); });
 Net.on('blockList', function (m) { if (typeof Social !== 'undefined') Social.onBlockList(m); });
+/* p48：好友列表 / 申请 / 在线状态 */
+Net.on('friendList', function (m) { if (typeof Social !== 'undefined') Social.onFriendList(m); });
 Net.on('drop', function (m) {
   if (m.drop) MP.addDrop(m.drop);
 });
@@ -508,7 +506,7 @@ Net.on('caveResult', function (m) {
   if (!m.ok) { toast(m.msg || '无法开启洞窟', '#ffb08a'); return; }
   // 服务端已扣钥匙，客户端同步扣一次，避免双扣
   if (m.keyLevel && countKey(m.keyLevel) > 0) { consumeKey(m.keyLevel); save(); }
-  toast('洞窟已开启 · 消耗' + keyLabel(m.keyLevel || 1) + '钥匙 ×1', '#ffe0a0');
+  toast('洞窟已开启 · 消耗' + keyLabel(m.keyLevel || 1) + ' ×1', '#ffe0a0');
   MP.closeCaveDialog();
 });
 Net.on('caveEntered', function (m) {
@@ -610,11 +608,14 @@ MP.renderHall = function () {
         '<div class="mp-tb-title"><span class="k">CO-OP · SHARED FLOORS</span><b>联 机 · 千 层 大 厅</b></div>' +
         '<div class="mp-tb-status"><i></i><span>在线</span><b id="mpTotal">--</b></div>' +
       '</div>' +
-      '<div class="mp-tb-row2">' +
+      '<div class="mp-tb-row2 mp-tb-four">' +
         '<button class="mp-fn" id="mpArenaBtn"><span class="fni red">剑</span>' +
           '<span class="fnt">竞 技 场<em>1v1 · 回合制 · 今日前 3 场全额</em></span><span class="fchev">›</span></button>' +
         '<button class="mp-fn" id="mpRankBtn"><span class="fni">榜</span>' +
           '<span class="fnt">排 行 榜<em>全服 · 战力 / 层数</em></span><span class="fchev">›</span></button>' +
+        '<button class="mp-fn" id="mpFriendBtn"><span class="fni jade">友</span>' +
+          '<span class="fnt">好 友<em>在线 / 所在层 · 私聊</em></span><span class="fchev">›</span>' +
+          '<i class="fnum" id="mpFriendBadge" style="display:none">0</i></button>' +
         '<button class="mp-fn" id="mpChatBtn"><span class="fni jade">聊</span>' +
           '<span class="fnt">大 厅 聊 天<em>世界频道 · 队伍招募</em></span><span class="fchev">›</span>' +
           '<i class="fnum" id="mpChatBadge" style="display:none">0</i></button>' +
@@ -698,6 +699,14 @@ MP.renderHall = function () {
     Audio2.click();
     MP.openRank('real');
   };
+  const friendBtn = wrap.querySelector('#mpFriendBtn');
+  if (friendBtn) friendBtn.onclick = function (e) {
+    e.stopPropagation();
+    Audio2.click();
+    if (typeof Social !== 'undefined') Social.openFriends();
+  };
+  // p48：进入大厅即拉取好友与申请，顶部功能带显示待处理数量
+  if (typeof Social !== 'undefined') Net.send({ t: 'friendList' });
 };
 /* p35：竞技场（回合制 1v1）
    - 大厅入口 + 资料卡挑战；对方 30 秒内接受/拒绝
@@ -1181,6 +1190,8 @@ MP.gone = function (e) {
   if (e.kind === 'monster') return MP.dead.has(e.id);
   if (e.kind === 'mpdrop') return MP.taken.has(e.id) || !MP.dropEnts.has(e.id);
   if (e.kind === 'spawn' || e.kind === 'stair_up' || e.kind === 'stair_down') return false;
+  // p48：洞窟入口始终显示，靠近后点击进入
+  if (e.kind === 'caveGate') return false;
   if (e.kind === 'door' || e.kind === 'warden' || e.kind === 'npc' || e.kind === 'storyNpc' || e.kind === 'instDoor') return true;
   return MP.taken.has(e.id);
 };
@@ -1646,9 +1657,7 @@ MP.attachHud = function () {
     '<div class="mp-hud-team" id="mpHudTeam"></div>' +
     '<div class="mp-hud-peer" id="mpHudPeer"></div>' +
     '<div class="mp-hud-btns">' +
-      '<button class="btn sm ghost" id="mpHudMode" data-mode="' + MP.combatMode + '" title="' + MP.modeLabel() + '">' + MP.hudModeLabel() + '</button>' +
       (MP.mode === 'hall' ? '<button class="btn sm ghost" id="mpHudSwitch">换层</button>' : '') +
-      (MP.mode === 'hall' ? '<button class="btn sm ghost" id="mpHudCave">洞窟</button>' : '') +
       '<button class="btn sm" id="mpHudStairs">' + (MP.mode === 'hall' ? '上楼' : '发起上楼') + '</button>' +
       '<button class="btn sm ghost" id="mpHudLeave">' + (MP.mode === 'hall' ? '回大厅' : '离开') + '</button>' +
     '</div>';
@@ -1666,18 +1675,6 @@ MP.attachHud = function () {
     if (MP.mode === 'hall') MP.leaveFloorToHall(); else MP.leave();
   };
   hud.querySelector('#mpHudStairs').onclick = function (e) { e.stopPropagation(); MP.onStairsButton(); };
-  const caveBtn = hud.querySelector('#mpHudCave');
-  if (caveBtn) caveBtn.onclick = function (e) {
-    e.stopPropagation();
-    Audio2.click();
-    MP.openCaveDialog();
-  };
-  const modeBtn = hud.querySelector('#mpHudMode');
-  if (modeBtn) modeBtn.onclick = function (e) {
-    e.stopPropagation();
-    Audio2.click();
-    MP.setCombatMode(MP.combatMode === 'turn' ? 'click' : 'turn');
-  };
   const sw = hud.querySelector('#mpHudSwitch');
   if (sw) sw.onclick = function (e) { e.stopPropagation(); MP.openFloorSwitch(); };
   const teamNode = hud.querySelector('#mpHudTeam');
@@ -1714,21 +1711,14 @@ MP.updateHud = function () {
     else if (MP.mode === 'hall') countNode.textContent = '本层 ' + (MP.floorCount || 1) + ' 人';
     else countNode.innerHTML = '房间 <b>' + (MP.room ? MP.room.code : (MP.code || '----')) + '</b>';
   }
-  // p46：洞窟内不能换层 / 切换模式，入口一并隐藏
+  // p48：洞窟与模式切换按钮已从层人数卡片移除，洞窟改走地图入口
   const swNode = hud.querySelector('#mpHudSwitch');
   if (swNode) swNode.style.display = MP.cave ? 'none' : '';
-  const modeNode = hud.querySelector('#mpHudMode');
-  if (modeNode) modeNode.style.display = MP.cave ? 'none' : '';
-  const modeBtn = hud.querySelector('#mpHudMode');
-  if (modeBtn) {
-    modeBtn.textContent = MP.hudModeLabel();
-    modeBtn.dataset.mode = MP.combatMode;
-    modeBtn.title = MP.combatMode === 'turn' ? '回合制模式：点怪进入回合战斗' : '点击模式：贴身 1 格互殴，怪物会反击';
-  }
   // 折叠态窄条也要有信息量：队伍人数 / 本层人数 / 房间码
   const tabTxt = hud.querySelector('#mpHudTabTxt');
   if (tabTxt) {
-    if (MP.mode === 'hall' && MP.team) tabTxt.textContent = '队伍' + (MP.team.members || []).length + '/4';
+    if (MP.cave) tabTxt.textContent = '洞窟·' + ((MP.team && MP.team.members ? MP.team.members.length : 1)) + '人';
+    else if (MP.mode === 'hall' && MP.team) tabTxt.textContent = '队伍' + (MP.team.members || []).length + '/4';
     else if (MP.mode === 'hall') tabTxt.textContent = '第' + (MP.layout ? MP.layout.floor : (S.floor || 1)) + '层·' + (MP.floorCount || 1) + '人';
     else tabTxt.textContent = '房间' + (MP.room ? MP.room.code : (MP.code || '----'));
   }
@@ -1790,16 +1780,6 @@ MP.updateHud = function () {
             '<span class="mp-hud-num">' + fmt(p.hp || 0) + '</span></div>';
         }).join('');
       }
-    }
-  }
-  const caveBtn = hud.querySelector('#mpHudCave');
-  if (caveBtn) {
-    if (MP.cave || MP.mode !== 'hall') caveBtn.style.display = 'none';
-    else {
-      caveBtn.style.display = '';
-      const isLead = !MP.team || MP.team.leader === MP.pid;
-      caveBtn.textContent = isLead ? '洞窟' : '洞窟 · 队长';
-      caveBtn.title = isLead ? '使用洞窟钥匙开启队伍洞窟' : '只有队长可以开启洞窟';
     }
   }
   const btn = hud.querySelector('#mpHudStairs');
@@ -2104,6 +2084,17 @@ MP.canReachMonster = function (st) {
   if (!st) return false;
   const me = MP.selfCell();
   return Math.max(Math.abs(me.x - st.x), Math.abs(me.y - st.y)) <= MP.attackRange;
+};
+/* p48：点击地图上的洞窟入口，寻路到旁边后打开开洞面板。
+   队长消耗钥匙；非队长/没钥匙由 openCaveDialog 与服务端给出提示 */
+MP.walkToCaveGate = function (ent) {
+  if (!ent) return;
+  if (MP.cave) { toast('你已经在洞窟中', '#c8b89a'); return; }
+  const me = MP.selfCell();
+  if (Math.abs(me.x - ent.x) + Math.abs(me.y - ent.y) <= 1) { MP.openCaveDialog(); return; }
+  const spot = MP.adjacentSpot(ent);
+  if (!spot) { toast('洞窟入口被挡住了', '#e0aa3c'); return; }
+  walkTo(spot.x, spot.y, function () { MP.openCaveDialog(); });
 };
 MP.walkToDrop = function (ent) {
   if (!ent) return;

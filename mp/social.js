@@ -217,7 +217,11 @@ class Social {
       gear: ((target.card && target.card.gear) || []).map(function (g) {
         return { slot: g.slot, name: g.name || '', rarity: g.rarity || 0, enh: g.enh || 0 };
       }),
-      mate: mate
+      mate: mate,
+      // p48：好友关系（viewer 视角）
+      friend: (Array.isArray(store.profile(session.pid).friends) ? store.profile(session.pid).friends.map(String) : []).includes(target.pid),
+      friendIn: (Array.isArray(store.profile(target.pid).friendReq) ? store.profile(target.pid).friendReq.map(String) : []).includes(session.pid),
+      friendReq: (Array.isArray(store.profile(session.pid).friendReq) ? store.profile(session.pid).friendReq.map(String) : []).includes(target.pid)
     };
     // 详细词条 / 天赋 / 当前血量：仅同队可见
     if (mate) {
@@ -490,6 +494,150 @@ class Social {
     this.blocks.delete(pid);
     // 未读与最后阅读时间跨重连保留，重连后才能补发并显示角标
     this.rate.delete(pid);
+  }
+
+  /* ---------- 好友 ---------- */
+  /* p48：在线 = 楼层内仍有连接（含 AI），或仍保持大厅会话；掉线保留期内视为离线 */
+  isOnline(pid) {
+    const p = this.playerOf(pid);
+    if (p) return !!(p.bot || p.ws);
+    return this.sessions().some(s => s && s.pid === pid && s.conn);
+  }
+  friendRows(pid) {
+    const prof = store.profile(pid);
+    const ids = Array.isArray(prof.friends) ? prof.friends.map(String) : [];
+    const un = this.unreadOf(pid);
+    const friends = ids.map(tpid => {
+      const p = this.playerOf(tpid);
+      const pp = store.profile(tpid);
+      return {
+        pid: tpid,
+        name: p ? p.name : (pp.name || '玩家'),
+        hero: p ? p.hero : (pp.hero || 'sheng'),
+        level: p ? (p.level || 1) : (pp.level || 1),
+        online: this.isOnline(tpid),
+        bot: !!(p && p.bot),
+        floor: p && p.floor ? p.floor.floor : 0,
+        unread: (un.dm && un.dm.get(tpid)) || 0
+      };
+    });
+    friends.sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
+    const reqIds = Array.isArray(prof.friendReq) ? prof.friendReq.map(String) : [];
+    const requests = reqIds.map(tpid => {
+      const p = this.playerOf(tpid);
+      const pp = store.profile(tpid);
+      return {
+        pid: tpid, name: p ? p.name : (pp.name || '玩家'),
+        hero: p ? p.hero : (pp.hero || 'sheng'),
+        online: this.isOnline(tpid),
+        floor: p && p.floor ? p.floor.floor : 0
+      };
+    });
+    return { friends, requests };
+  }
+  /* p48：好友上下线 / 进出楼层时，把最新状态推给双方，弹窗无需手动刷新 */
+  broadcastFriendPresence(pid) {
+    if (!pid) return;
+    const prof = store.profile(pid);
+    const ids = Array.isArray(prof.friends) ? prof.friends.map(String) : [];
+    for (const f of ids) if (this.playerOf(f)) this.sendFriendState(f);
+    if (this.playerOf(pid)) this.sendFriendState(pid);
+  }
+  sendFriendState(pid) {
+    if (!pid) return;
+    const d = this.friendRows(pid);
+    this.sendPid(pid, { t: 'friendList', friends: d.friends, requests: d.requests });
+  }
+  friendList(session) {
+    if (!session || !session.pid) return;
+    const d = this.friendRows(session.pid);
+    session.conn.send({ t: 'friendList', friends: d.friends, requests: d.requests });
+  }
+  friendAdd(session, targetPid) {
+    const pid = session && session.pid;
+    if (!pid) return;
+    const tid = String(targetPid || '');
+    if (!tid || tid === pid) return this.notice(session, '不能添加自己为好友');
+    if (this.isBlocked(pid, tid) || this.isBlocked(tid, pid)) return this.notice(session, '存在屏蔽关系，无法添加好友');
+    const all = store.allProfiles();
+    if (!this.playerOf(tid) && !all[tid]) return this.notice(session, '该玩家不存在或已离开');
+    const me = store.profile(pid);
+    me.friends = Array.isArray(me.friends) ? me.friends.map(String) : [];
+    if (me.friends.includes(tid)) return this.notice(session, '你们已经是好友');
+    if (me.friends.length >= 100) return this.notice(session, '好友数量已达上限（100）');
+    const now = Date.now();
+    this._friendAt = this._friendAt || new Map();
+    if (now - (this._friendAt.get(pid) || 0) < 800) return this.notice(session, '操作过于频繁，请稍后再试');
+    this._friendAt.set(pid, now);
+    const target = this.playerOf(tid);
+    // AI 没有客户端可确认，直接互加，避免好友申请永远悬空
+    if (target && target.bot) {
+      me.friends.push(tid);
+      const them = store.profile(tid);
+      them.friends = Array.isArray(them.friends) ? them.friends.map(String) : [];
+      if (!them.friends.includes(pid)) them.friends.push(pid);
+      store.updateProfile(pid, { friends: me.friends });
+      store.updateProfile(tid, { friends: them.friends });
+      this.notice(session, '已添加好友：' + target.name);
+      this.sendFriendState(pid); this.sendFriendState(tid);
+      return;
+    }
+    const them = store.profile(tid);
+    them.friendReq = Array.isArray(them.friendReq) ? them.friendReq.map(String) : [];
+    if (!them.friendReq.includes(pid)) {
+      if (them.friendReq.length >= 50) return this.notice(session, '对方的好友申请已满');
+      them.friendReq.push(pid);
+      store.updateProfile(tid, { friendReq: them.friendReq });
+    }
+    store.updateProfile(pid, { friends: me.friends });
+    this.notice(session, '好友申请已发送');
+    this.noticePid(tid, (session.name || '玩家') + ' 请求添加你为好友', '#7fe0b0');
+    this.sendFriendState(pid); this.sendFriendState(tid);
+  }
+  friendAccept(session, fromPid) {
+    const pid = session && session.pid;
+    if (!pid) return;
+    const fid = String(fromPid || '');
+    const me = store.profile(pid);
+    me.friendReq = Array.isArray(me.friendReq) ? me.friendReq.map(String) : [];
+    if (!fid || !me.friendReq.includes(fid)) return this.notice(session, '好友申请不存在或已失效');
+    me.friendReq = me.friendReq.filter(x => x !== fid);
+    me.friends = Array.isArray(me.friends) ? me.friends.map(String) : [];
+    if (!me.friends.includes(fid) && me.friends.length < 100) me.friends.push(fid);
+    const other = store.profile(fid);
+    other.friends = Array.isArray(other.friends) ? other.friends.map(String) : [];
+    if (!other.friends.includes(pid)) other.friends.push(pid);
+    other.friendReq = Array.isArray(other.friendReq) ? other.friendReq.filter(x => x !== pid) : [];
+    store.updateProfile(pid, { friendReq: me.friendReq, friends: me.friends });
+    store.updateProfile(fid, { friends: other.friends, friendReq: other.friendReq });
+    this.notice(session, '已添加好友');
+    this.noticePid(fid, (session.name || '玩家') + ' 已通过你的好友申请', '#7fe0b0');
+    this.sendFriendState(pid); this.sendFriendState(fid);
+  }
+  friendReject(session, fromPid) {
+    const pid = session && session.pid;
+    if (!pid) return;
+    const fid = String(fromPid || '');
+    const me = store.profile(pid);
+    me.friendReq = Array.isArray(me.friendReq) ? me.friendReq.filter(x => String(x) !== fid) : [];
+    store.updateProfile(pid, { friendReq: me.friendReq });
+    this.sendFriendState(pid);
+  }
+  friendDel(session, targetPid) {
+    const pid = session && session.pid;
+    if (!pid) return;
+    const tid = String(targetPid || '');
+    if (!tid) return;
+    const me = store.profile(pid);
+    me.friends = Array.isArray(me.friends) ? me.friends.filter(x => String(x) !== tid) : [];
+    store.updateProfile(pid, { friends: me.friends });
+    const other = store.profile(tid);
+    if (Array.isArray(other.friends)) {
+      other.friends = other.friends.filter(x => String(x) !== pid);
+      store.updateProfile(tid, { friends: other.friends });
+    }
+    this.notice(session, '已删除好友');
+    this.sendFriendState(pid); this.sendFriendState(tid);
   }
 
   /* ---------- 聊天 ---------- */

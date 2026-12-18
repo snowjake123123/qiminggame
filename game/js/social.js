@@ -6,6 +6,8 @@ const Social = {
   cardPid: '', card: null, cardNode: null,
   trade: null, tradeNode: null, pick: null, goldInput: 0, tradeWanted: false,
   blocked: new Set(),
+  friends: { list: [], reqs: [], loaded: false },
+  friendNode: null,
   chat: {
     open: false, node: null, tab: 'world', cur: '', unread: { world: 0, team: 0, dm: {} },
     msgs: { world: [], team: [], dm: {} }, contacts: {}, seen: {}
@@ -151,6 +153,7 @@ Social.renderCard = function () {
       '<div class="sc-card-btns">' +
         '<button class="btn sm gold" id="scArena">发起挑战</button>' +
         '<button class="btn sm ghost" id="scDm">私聊</button>' +
+        '<button class="btn sm ghost" id="scFriend">' + (c.friend ? '删除好友' : (c.friendReq ? '接受好友' : (c.friendIn ? '已申请' : '加好友'))) + '</button>' +
         '<button class="btn sm ghost" id="scTeam">邀请组队</button>' +
         '<button class="btn sm gold" id="scTrade">交易</button>' +
         '<button class="btn sm ghost" id="scBlock">' + (blocked ? '取消屏蔽' : '屏蔽') + '</button>' +
@@ -174,6 +177,25 @@ Social.renderCard = function () {
     const pid = Social.cardPid;
     Social.closeCard();
     Social.openChat('dm', pid, c.name);
+  };
+  mask.querySelector('#scFriend').onclick = function () {
+    Audio2.click();
+    const pid = Social.cardPid;
+    const name = c.name || '玩家';
+    if (c.friend) {
+      Screens.confirm({
+        title: '删除好友',
+        sub: name,
+        body: '<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">删除后双方好友关系同时解除，<br>历史私聊记录仍会保留。</div>',
+        ok: '删除好友', cancel: '再想想',
+        onOk: function () { Net.send({ t: 'friendDel', pid: pid }); }
+      });
+      return;
+    }
+    if (c.friendReq) { Net.send({ t: 'friendAccept', fromPid: pid }); Social.closeCard(); return; }
+    if (c.friendIn) { toast('好友申请已发送，等待对方通过', '#e0aa3c'); return; }
+    Net.send({ t: 'friendAdd', pid: pid });
+    Social.closeCard();
   };
   mask.querySelector('#scTeam').onclick = function () {
     Audio2.click();
@@ -591,6 +613,126 @@ Social.sendLobbyChat = function () {
 };
 Social.unmountLobbyChat = function () {
   if (Social.lobbyChat) { Social.lobbyChat.remove(); Social.lobbyChat = null; }
+};
+
+/* ---------- 好友 ---------- */
+Social.heroTone = function (hero) {
+  try { return heroDef(hero).tone; } catch (e) { return '#e8d8bd'; }
+};
+/* 在线状态与所在层：大厅候场显示「大厅」，楼层内显示层数，离线只显示离线 */
+Social.friendWhere = function (f) {
+  if (!f || !f.online) return '离线';
+  if (f.bot) return 'AI · ' + (f.floor ? '第 ' + f.floor + ' 层' : '大厅');
+  return f.floor ? '在线 · 第 ' + f.floor + ' 层' : '在线 · 大厅';
+};
+Social.updateFriendBadge = function () {
+  const n = (Social.friends.reqs || []).length;
+  const b = document.getElementById('mpFriendBadge');
+  if (b) {
+    b.style.display = n > 0 ? 'flex' : 'none';
+    b.textContent = n > 99 ? '99+' : String(n);
+  }
+};
+Social.onFriendList = function (m) {
+  if (!m) return;
+  Social.friends.list = Array.isArray(m.friends) ? m.friends : [];
+  Social.friends.reqs = Array.isArray(m.requests) ? m.requests : [];
+  Social.friends.loaded = true;
+  Social.updateFriendBadge();
+  // 面板已打开时热更新，好友上下线 / 进层无需手动刷新
+  if (Social.friendNode && Social.friendNode.isConnected) Social.renderFriends();
+};
+Social.openFriends = function () {
+  if (typeof Net === 'undefined' || !Net.connected) { toast('未连接服务器，暂时无法使用好友', '#ffb08a'); return; }
+  Net.send({ t: 'friendList' });
+  Social.renderFriends();
+};
+Social.closeFriends = function () {
+  if (Social.friendNode) { Social.friendNode.remove(); Social.friendNode = null; }
+  if (Social._friendEsc) { Screens.removeEsc(Social._friendEsc); Social._friendEsc = null; }
+};
+Social.renderFriends = function () {
+  if (!document.getElementById('ui')) return;
+  if (Social.friendNode) Social.friendNode.remove();
+  const list = Social.friends.list || [];
+  const reqs = Social.friends.reqs || [];
+  const online = list.filter(function (f) { return f.online; }).length;
+  const rowHTML = function (f) {
+    const nm = Social.esc(f.name || '玩家');
+    return '<div class="sc-fr-row">' +
+      '<i class="sc-fr-dot' + (f.online ? ' on' : '') + '"></i>' +
+      '<div class="sc-fr-id"><b style="color:' + Social.heroTone(f.hero) + '">' + nm +
+        (f.bot ? '<em class="sc-fr-ai">AI</em>' : '') + '</b>' +
+        '<span>' + Social.esc(Social.friendWhere(f)) + '</span></div>' +
+      ((f.unread || 0) > 0 ? '<i class="sc-fr-unread">' + f.unread + '</i>' : '') +
+      '<button class="btn sm ghost sc-fr-act" data-dm="' + Social.esc(f.pid) + '" data-name="' + nm + '">私聊</button>' +
+      '<button class="btn sm red sc-fr-act" data-del="' + Social.esc(f.pid) + '" data-name="' + nm + '">删除</button>' +
+    '</div>';
+  };
+  const reqHTML = function (f) {
+    const nm = Social.esc(f.name || '玩家');
+    return '<div class="sc-fr-row req">' +
+      '<i class="sc-fr-dot on"></i>' +
+      '<div class="sc-fr-id"><b style="color:' + Social.heroTone(f.hero) + '">' + nm + '</b>' +
+        '<span>请求添加你为好友 · ' + Social.esc(Social.friendWhere(f)) + '</span></div>' +
+      '<button class="btn sm gold sc-fr-act" data-acc="' + Social.esc(f.pid) + '">接受</button>' +
+      '<button class="btn sm ghost sc-fr-act" data-rej="' + Social.esc(f.pid) + '">拒绝</button>' +
+    '</div>';
+  };
+  const body =
+    (reqs.length
+      ? '<div class="sc-fr-sec">好友申请 <b>' + reqs.length + '</b></div><div class="sc-fr-list">' + reqs.map(reqHTML).join('') + '</div>'
+      : '') +
+    '<div class="sc-fr-sec">我的好友 <b>' + list.length + '</b><span>在线 ' + online + '</span></div>' +
+    (list.length
+      ? '<div class="sc-fr-list">' + list.map(rowHTML).join('') + '</div>'
+      : '<div class="sc-fr-empty">还没有好友。<br>在同层点击玩家打开资料卡，或在大厅邀请后点「加好友」。</div>') +
+    '<div class="mp-tm-tip">好友关系与在线状态由服务端保存；删除好友对双方同时生效。</div>';
+  const layer = document.createElement('div');
+  layer.id = 'scFriendDlg';
+  layer.className = 'mp-tm-layer';
+  layer.innerHTML =
+    '<div class="mp-tm-panel mp-friend-panel">' +
+      '<div class="mp-tm-head"><b>好 友</b><span>在线 ' + online + ' / 共 ' + list.length + ' 人' +
+        (reqs.length ? ' · 待处理 ' + reqs.length : '') + '</span>' +
+        '<button class="mp-tm-x" id="scFrX" title="关闭">×</button></div>' +
+      '<div class="mp-tm-body sc-fr-body">' + body + '</div>' +
+      '<div class="mp-tm-foot"><button class="btn ghost" id="scFrClose">关 闭</button></div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(layer);
+  Social.friendNode = layer;
+  // 与其它弹窗一致：× / ESC / 点遮罩 都能关闭
+  Social._friendEsc = Screens.pushEsc(function () { Social.closeFriends(); return true; });
+  layer.onclick = function (e) {
+    if (e.target === layer) { Social.closeFriends(); return; }
+    const dm = e.target.closest('[data-dm]');
+    if (dm) {
+      Audio2.click();
+      const pid = dm.dataset.dm, name = dm.dataset.name || '';
+      Social.closeFriends();
+      Social.openChat('dm', pid, name);
+      return;
+    }
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      Audio2.click();
+      const pid = del.dataset.del, name = del.dataset.name || '好友';
+      Screens.confirm({
+        title: '删除好友',
+        sub: name,
+        body: '<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">删除后双方好友关系同时解除，<br>历史私聊记录仍会保留。</div>',
+        ok: '删除好友', cancel: '再想想',
+        onOk: function () { Net.send({ t: 'friendDel', pid: pid }); }
+      });
+      return;
+    }
+    const acc = e.target.closest('[data-acc]');
+    if (acc) { Audio2.click(); Net.send({ t: 'friendAccept', fromPid: acc.dataset.acc }); return; }
+    const rej = e.target.closest('[data-rej]');
+    if (rej) { Audio2.click(); Net.send({ t: 'friendReject', fromPid: rej.dataset.rej }); return; }
+  };
+  layer.querySelector('#scFrX').onclick = function () { Audio2.click(); Social.closeFriends(); };
+  layer.querySelector('#scFrClose').onclick = function () { Audio2.click(); Social.closeFriends(); };
 };
 
 /* ---------- 聊天 ---------- */

@@ -685,7 +685,8 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
   .mp-team-leave{font-size:24px;padding:3px 9px;}
   .mp-other-floor{font-size:20px;}
   .mp-hud-empty{font-size:24px;}
-  .mp-hud-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
+  /* p48：按钮数量变为 2–3 个，用 flex 均分，不再固定三列留空 */
+  .mp-hud-btns{display:flex;gap:6px;}
   .mp-hud-btns .btn{font-size:24px;padding:10px 2px;border-radius:10px;letter-spacing:0;white-space:nowrap;}
 }
 
@@ -1701,6 +1702,13 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .mp-fn .fchev{font-size:34px;color:rgba(240,200,140,.5)}
 .mp-fn .fnum{position:absolute;top:-9px;right:-8px;min-width:34px;height:34px;padding:0 8px;border-radius:99px;
   background:linear-gradient(180deg,#ef8a5c,#a33a22);color:#fff6e8;font-size:17px;font-style:normal;display:flex;align-items:center;justify-content:center}
+/* p48：功能带增加「好友」后共 4 张卡，整体收紧避免文字溢出 */
+.mp-tb-four{gap:14px}
+.mp-tb-four .mp-fn{gap:8px;padding:0 10px}
+.mp-tb-four .mp-fn .fni{width:50px;height:50px;font-size:23px}
+.mp-tb-four .mp-fn .fnt{font-size:22px;letter-spacing:.02em}
+.mp-tb-four .mp-fn .fnt em{font-size:13px}
+.mp-tb-four .mp-fn .fchev{font-size:24px}
 .mp-hall-card{position:absolute;left:48px;top:312px;width:984px;height:1400px;max-height:none;margin:0;padding:26px 32px 18px;
   display:flex;flex-direction:column;overflow:hidden}
 .mp-hall-top{flex:0 0 auto}
@@ -1766,4 +1774,36 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .mp-cave-row b{flex:0 0 150px;font-size:25px;font-weight:500;letter-spacing:.08em}
 .mp-cave-row span{flex:1;font-size:21px;color:#b69c78}
 .mp-cave-row .btn{min-width:150px}
+
+/* p48：好友面板（沿用 960 宽弹窗与 ×/ESC/遮罩关闭） */
+.mp-friend-panel{width:960px;max-width:none}
+.sc-fr-body{max-height:980px}
+.sc-fr-sec{display:flex;align-items:baseline;gap:10px;margin:6px 0 10px;font-size:22px;color:#ffd88f;letter-spacing:.08em}
+.sc-fr-sec:not(:first-child){margin-top:22px}
+.sc-fr-sec b{font-size:20px;font-weight:400;color:#ffe9bd}
+.sc-fr-sec span{margin-left:auto;font-size:16px;color:rgba(232,216,189,.55);letter-spacing:0}
+.sc-fr-list{display:flex;flex-direction:column;gap:10px}
+.sc-fr-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:12px;
+  border:1px solid rgba(206,154,80,.22);background:rgba(16,12,10,.7)}
+.sc-fr-row.req{border-color:rgba(240,196,120,.45);background:rgba(58,42,20,.5)}
+.sc-fr-dot{flex:0 0 auto;width:12px;height:12px;border-radius:50%;background:#5a4a38;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.sc-fr-dot.on{background:#68d391;box-shadow:0 0 10px rgba(104,211,145,.8)}
+.sc-fr-id{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sc-fr-id b{font-size:22px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-fr-id span{font-size:16px;color:rgba(232,216,189,.62)}
+.sc-fr-ai{font-style:normal;margin-left:8px;font-size:13px;padding:1px 6px;border-radius:4px;
+  background:rgba(140,180,255,.16);color:#a8c8ff;vertical-align:middle}
+.sc-fr-unread{flex:0 0 auto;font-style:normal;font-size:16px;color:#fff;background:#c0392b;border-radius:99px;padding:1px 8px}
+.sc-fr-act{flex:0 0 auto;min-width:112px;height:52px;font-size:18px;padding:0 12px}
+.sc-fr-empty{margin:10px 0;padding:30px 20px;text-align:center;font-size:19px;line-height:1.9;
+  color:rgba(232,216,189,.55);border:1px dashed rgba(206,154,80,.26);border-radius:12px}
+
+@media (max-width:640px){
+  .sc-fr-body{max-height:1180px}
+  .sc-fr-sec{font-size:26px}
+  .sc-fr-id b{font-size:26px}
+  .sc-fr-id span{font-size:19px}
+  .sc-fr-act{min-width:150px;height:76px;font-size:23px}
+  .sc-fr-empty{font-size:22px}
+}
 .mp-cave-row.off{opacity:.55}

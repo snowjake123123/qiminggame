@@ -98,6 +98,7 @@ class Floor {
     this.cave = opts && opts.cave ? opts.cave : null;
     this.cap = hall.cap;
     this.layout = null;
+    this.caveGate = null;
     this.players = new Map();
     this.mons = new Map();
     this.items = new Map();
@@ -113,7 +114,29 @@ class Floor {
     this.buildRuntime();
   }
   get cycleEndsAt() { return (this.cycle + 1) * this.hall.cycleMs; }
+  /* p48：选一个离入口 4–14 格、可走且无怪无物品的格子作为洞窟入口 */
+  pickCaveGate() {
+    const spawn = this.layout.spawn || this.layout.stairDown || { x: 1, y: 1 };
+    const cands = [];
+    for (let y = 1; y < this.layout.rows - 1; y++) {
+      for (let x = 1; x < this.layout.cols - 1; x++) {
+        if (!this.walkableCell(x, y)) continue;
+        if (this.monsterAt(x, y) || this.itemAt(x, y)) continue;
+        if (this.layout.stairUp && this.layout.stairUp.x === x && this.layout.stairUp.y === y) continue;
+        if (this.layout.stairDown && this.layout.stairDown.x === x && this.layout.stairDown.y === y) continue;
+        const d = Math.abs(x - spawn.x) + Math.abs(y - spawn.y);
+        if (d < 4 || d > 14) continue;
+        cands.push({ x, y });
+      }
+    }
+    if (!cands.length) return null;
+    // 按种子稳定选择，同一层所有玩家看到同一个入口
+    let h = this.seed >>> 0;
+    h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+    return cands[h % cands.length];
+  }
   buildRuntime() {
+    this.caveGate = null;
     // p46：洞窟按队伍与本次开启序号取种子，同一队伍每次进入都是新实例
     this.seed = this.cave
       ? G.hashSeed('cave:' + this.cave.keyLevel + ':' + this.floor + ':' + this.cave.seed)
@@ -144,6 +167,15 @@ class Floor {
         });
       } else {
         this.items.set(e.id, { def: e, taken: false });
+      }
+    }
+    if (!this.cave) {
+      // p48：洞窟入口像单机一样生成在地图上，队长走到入口再消耗钥匙开启
+      const gate = this.pickCaveGate();
+      if (gate) {
+        this.caveGate = gate;
+        this.layout.entities = this.layout.entities || [];
+        this.layout.entities.push({ id: 'cavegate', kind: 'caveGate', x: gate.x, y: gate.y });
       }
     }
     if (this.cave) {
@@ -720,6 +752,8 @@ class Floor {
     this.hall.social.onPlayerGone(pid, reason === 'timeout' ? 'offline' : 'leave');
     this.hall.promoteQueue(this.key);
     this.hall.notify();
+    // p48：离层 / 掉线后好友列表同步离线状态
+    this.hall.social.broadcastFriendPresence(pid);
     return p;
   }
   broadcast(obj, exceptPid) {
@@ -1564,6 +1598,8 @@ class Hall {
     this.notify();
     this.broadcastTeam(p.teamId);
     this.broadcastQueueAll();
+    // p48：好友列表里的在线状态与所在层随进层实时更新
+    this.social.broadcastFriendPresence(p.pid);
   }
   ensureFloor(floor, mode) {
     floor = nowFloor(floor); mode = modeOf(mode);
@@ -1589,6 +1625,11 @@ class Hall {
     };
     if (!p || !p.floor) return fail('NOT_READY', '请先进入楼层再开启洞窟');
     if (p.floor.cave) return fail('IN_CAVE', '你已经在洞窟中');
+    // p48：必须走到地图上的洞窟入口附近才能开启
+    const gate = p.floor.caveGate;
+    if (gate && Math.max(Math.abs(p.x - gate.x), Math.abs(p.y - gate.y)) > 2) {
+      return fail('TOO_FAR', '请走到洞窟入口再开启');
+    }
     if (p.battleId) return fail('BATTLE_ACTIVE', '战斗中无法开启洞窟');
     if (this.arena && this.arena.inBattle(p.pid)) return fail('BATTLE_ACTIVE', '竞技场中无法开启洞窟');
     const team = p.teamId ? this.teams.get(p.teamId) : null;
@@ -1808,6 +1849,7 @@ class Hall {
     this.notify();
     if (p) this.broadcastTeam(p.teamId);
     this.broadcastQueueAll();
+    if (p) this.social.broadcastFriendPresence(p.pid);
   }
   leaveHall(session) {
     if (!session || !session.pid) return;
@@ -1833,6 +1875,8 @@ class Hall {
     }
     session.inHall = false;
     this.notify();
+    // p48：离线状态同步给好友
+    this.social.broadcastFriendPresence(session.pid);
   }
 
   /* ---------- 排队 ---------- */
@@ -2172,6 +2216,7 @@ class Hall {
     if (this.arena.inBattle(session.pid)) {
       p.ws = null;
       p.offlineSince = Date.now();
+      this.social.broadcastFriendPresence(p.pid);
       this.notify();
       if (p.offlineTimer) clearTimeout(p.offlineTimer);
       p.offlineTimer = setTimeout(() => {
@@ -2188,6 +2233,7 @@ class Hall {
     if (inst) {
       p.ws = null;
       p.offlineSince = Date.now();
+      this.social.broadcastFriendPresence(p.pid);
       this.notify();
       if (p.offlineTimer) clearTimeout(p.offlineTimer);
       p.offlineTimer = setTimeout(() => {

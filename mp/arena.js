@@ -145,7 +145,8 @@ class Arena {
       const prof = arenaProfile(p.pid);
       rows.push({
         pid: p.pid, name: p.name, hero: p.hero,
-        power: powerOf(p.stats), level: Math.max(1, Math.round(p.maxFloor || 1)),
+        power: powerOf(p.stats), level: Math.max(1, Math.round(p.level || 1)),
+        floor: Math.max(1, Math.round(p.maxFloor || 1)),
         wins: Math.max(0, Number(prof.arenaWins) || 0),
         cdLeft: me ? this.cooldownLeft(me, p.pid) : 0,
         busy: this.inBattle(p.pid) || !!p.battleId,
@@ -160,7 +161,8 @@ class Arena {
       const prof = arenaProfile(p.pid);
       rows.push({
         pid: p.pid, name: p.name, hero: p.hero,
-        power: powerOf(p.stats), level: Math.max(1, Math.round(p.maxFloor || 1)),
+        power: powerOf(p.stats), level: Math.max(1, Math.round(p.level || 1)),
+        floor: Math.max(1, Math.round(p.maxFloor || 1)),
         wins: Math.max(0, Number(prof.arenaWins) || 0),
         cdLeft: me ? this.cooldownLeft(me, p.pid) : 0,
         busy: this.inBattle(p.pid) || !!p.battleId,
@@ -230,7 +232,8 @@ class Arena {
     this.pending.set(target.pid, { fromPid: sid, at: Date.now() });
     this.send(target.pid, {
       t: 'arenaAsk', fromPid: sid, fromName: me.name, hero: me.hero,
-      power: powerOf(me.stats), level: Math.max(1, Math.round(me.maxFloor || 1)),
+      power: powerOf(me.stats), level: Math.max(1, Math.round(me.level || 1)),
+      floor: Math.max(1, Math.round(me.maxFloor || 1)),
       ttl: CHALLENGE_MS
     });
     this.notice(sid, '挑战已发出 · 等待对方回应（30 秒）');
@@ -310,7 +313,7 @@ class Arena {
     // p48：build 可能来自登录时的旧快照，角色以当前玩家对象为准，避免立绘/属性回落成第一位角色
     const srcBuild = Object.assign({}, prof.build || {});
     if (p.hero) srcBuild.hero = p.hero;
-    const calc = computeStats(srcBuild, p.hero || prof.hero);
+    const calc = computeStats(srcBuild, p.hero || prof.hero, p.level);
     const st = calc.stats;
     const skill = G.skillBuild((prof.build && prof.build.skills) || {});
     const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list : [skill];
@@ -323,7 +326,7 @@ class Arena {
     return {
       pid: p.pid, name: p.name, hero: calc.hero,
       stats: st, hp: Math.max(1, Math.round(st.hpMax)), hpMax: Math.max(1, Math.round(st.hpMax)),
-      power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.maxFloor || 1)),
+      power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.level || 1)),
       skills: skills, skillCd: 0, skillName: skills[0] ? skills[0].name : '五雷轰顶',
       potions: POTION_LIMIT, down: false, guard: false, guardUsed: false,
       row: 'front', ai: !!p.bot, left: false
@@ -513,6 +516,7 @@ class Arena {
     const now = Date.now();
     const day = dayKey();
     const rewards = { gold: 0, diamond: 0, decayed: false, daily: 0 };
+    const levelRes = {};
     for (const mm of battle.members) {
       const prof = arenaProfile(mm.pid);
       const patch = {};
@@ -527,7 +531,15 @@ class Arena {
         rewards.diamond = diamond;
         rewards.decayed = !full;
         rewards.daily = used + 1;
+        // p49 G2：竞技奖励直接进服务端钱包，客户端只展示
+        this.hall.wallet.credit(mm.pid, { gold: gold, diamond: diamond }, 'arena', battle.id);
         store.addLedger({ type: 'arena', pid: mm.pid, op: (this.opponent(battle, mm.pid) || {}).pid || '', gold: gold, diamond: diamond, at: now });
+      }
+      // p49 G1：竞技同样给经验（胜负不同），升级按服务端档案结算
+      const p = this.player(mm.pid);
+      if (p && !p.bot) {
+        const gain = winnerPid === mm.pid ? (60 + 8 * Math.max(1, mm.level || 1)) : (20 + 3 * Math.max(1, mm.level || 1));
+        levelRes[mm.pid] = this.hall.grantExp(p, gain);
       }
       const last = Object.assign({}, prof.arenaLast || {});
       const op = this.opponent(battle, mm.pid);
@@ -547,6 +559,7 @@ class Arena {
       return {
         t: 'tbEnd', you: pid, arena: true, result: result, reason: reason,
         reasonText: reasonText,
+        me: levelRes[pid] || null,
         rewards: result === 'win' ? rewards : { gold: 0, diamond: 0, decayed: false, daily: rewards.daily },
         members: battle.members.map(x => ({ pid: x.pid, name: x.name, hero: x.hero, hp: x.hp, hpMax: x.hpMax, power: x.power, level: x.level })),
         op: op ? { name: op.name, power: op.power, level: op.level } : null,

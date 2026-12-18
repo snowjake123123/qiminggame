@@ -11,7 +11,9 @@ const MP = {
   mode: 'hall', floor: 0, hall: null, team: null, queued: null,
   combatMode: 'click', serverMode: 'click', lastModeSwitchAt: 0, diff: null, serverOffset: 0,
   bubbles: {},
-  dropEnts: new Map(), dropUid: 1, pendingFloor: 0, floorCount: 0, helloDone: false
+  dropEnts: new Map(), dropUid: 1, pendingFloor: 0, floorCount: 0, helloDone: false,
+  // p49 G2：服务端钱包展示缓存（金币/钻石的唯一来源）
+  wallet: { gold: 0, diamond: 0, version: 0, imported: false, ready: false }
 };
 
 MP.storageKey = 'qianceng_mota_mp_v1';
@@ -58,7 +60,8 @@ MP.cardInfo = function () {
     hp: Math.round(S.hp || 0), hpMax: playerStats().hpMax,
     power: (typeof power === 'function') ? power() : 0,
     skillPower: (typeof Skills !== 'undefined' && Skills.powerBonus) ? Skills.powerBonus() : 0,
-    gold: Math.max(0, Math.round(S.gold || 0)), bagCount: (S.bag || []).length,
+    gold: Math.max(0, Math.round(S.gold || 0)), diamond: Math.max(0, Math.round(S.diamond || 0)),
+    bagCount: (S.bag || []).length,
     uids: uids, equippedUids: equippedUids, gear: gear, items: items,
     talents: { atk: (S.talents && S.talents.atk) || 0, def: (S.talents && S.talents.def) || 0, hp: (S.talents && S.talents.hp) || 0 }
   };
@@ -74,10 +77,10 @@ MP.loadIdentity = function () {
   const soloLv = (typeof S !== 'undefined' && Number(S.level)) ? Number(S.level) : 1;
   const soloExp = (typeof S !== 'undefined' && Number(S.exp)) ? Number(S.exp) : 0;
   if ((Number(d.level) || 1) >= soloLv) {
-    MP.level = Math.max(1, Math.min(100, Math.round(Number(d.level) || 1)));
+    MP.level = Math.max(1, Math.min(60, Math.round(Number(d.level) || 1)));
     MP.exp = Math.max(0, Math.round(Number(d.exp) || 0));
   } else {
-    MP.level = Math.max(1, Math.min(100, Math.round(soloLv)));
+    MP.level = Math.max(1, Math.min(60, Math.round(soloLv)));
     MP.exp = Math.max(0, Math.round(soloExp));
   }
   if (typeof S !== 'undefined') { S.level = MP.level; S.exp = MP.exp; }
@@ -93,8 +96,12 @@ MP.saveIdentity = function () {
     localStorage.setItem(MP.storageKey, JSON.stringify({ pid: MP.pid, name: MP.name, hero: MP.hero, combat: MP.combatMode, level: MP.level || 1, exp: MP.exp || 0 }));
   } catch (e) {}
 };
-/* p47：等级曲线与服务端一致（100 + (等级-1)×80），击杀怪物获得经验、满经验自动升级 */
-MP.expNeed = function (level) { return 100 + (Math.max(1, Math.round(Number(level) || 1)) - 1) * 80; };
+/* p49 G1：等级曲线与服务端一致（round(80*lv^1.6+120*lv)，上限 60） */
+MP.MAX_LEVEL = 60;
+MP.expNeed = function (level) {
+  const lv = Math.max(1, Math.min(MP.MAX_LEVEL, Math.round(Number(level) || 1)));
+  return Math.round(80 * Math.pow(lv, 1.6) + 120 * lv);
+};
 MP.level = MP.level || 1;
 MP.exp = MP.exp || 0;
 MP.updateLevelUI = function () {
@@ -109,15 +116,145 @@ MP.updateLevelUI = function () {
 };
 MP.applyLevelState = function (m) {
   if (!m) return;
-  const lv = Math.max(1, Math.min(100, Math.round(Number(m.level) || 1)));
+  // p49 G1：等级与经验以服务端为唯一来源，客户端上报值不再参与
+  const lv = Math.max(1, Math.min(MP.MAX_LEVEL, Math.round(Number(m.level) || 1)));
   const exp = Math.max(0, Math.round(Number(m.exp) || 0));
-  if (lv > (MP.level || 1)) { MP.level = lv; MP.exp = exp; }
-  else if (lv === (MP.level || 1)) MP.exp = Math.max(MP.exp || 0, exp);
+  MP.level = lv;
+  MP.exp = exp;
   if (typeof S !== 'undefined') { S.level = MP.level; S.exp = MP.exp; try { save(); } catch (e) {} }
   MP.saveIdentity();
   MP.updateLevelUI();
-  if (m.up > 0) toast('升级！Lv.' + MP.level + ' · 经验已满，继续挑战更高层', '#ffe0a0');
+  if (m.up > 0) toast('升级！Lv.' + MP.level + ' · 生命/攻击/防御提升', '#ffe0a0');
   else if (m.gain > 0) toast('经验 +' + m.gain + ' · ' + MP.exp + '/' + MP.expNeed(MP.level), '#b8d98a');
+};
+/* ---------- p49 G2：服务端钱包 ---------- */
+MP.WALLET_LABEL = {
+  import: '资产迁移', kill: '击杀', chest: '宝箱', arena: '竞技', trade: '交易',
+  shop: '商店', talent: '天赋', cave: '洞窟', admin: '管理', compensate: '补偿'
+};
+MP.walletActive = function () {
+  return !!(MP.wallet && MP.wallet.ready && typeof Net !== 'undefined' && Net.connected);
+};
+MP.refreshWalletUI = function () {
+  const g = document.querySelector('#shopGold');
+  if (g) g.textContent = fmt(S.gold || 0);
+  const d = document.querySelector('#shopDiamond');
+  if (d) d.textContent = String(S.diamond || 0);
+  const tg = document.querySelector('#talGold');
+  if (tg) tg.textContent = fmt(S.gold || 0);
+};
+MP.applyWallet = function (m) {
+  if (!m) return;
+  const had = MP.wallet.ready;
+  MP.wallet.gold = Math.max(0, Math.round(Number(m.gold) || 0));
+  MP.wallet.diamond = Math.max(0, Math.round(Number(m.diamond) || 0));
+  MP.wallet.version = Math.max(0, Math.round(Number(m.version) || 0));
+  MP.wallet.imported = !!m.imported;
+  MP.wallet.ready = true;
+  // 客户端只做展示缓存：本地金币/钻石完全以服务端为准
+  S.gold = MP.wallet.gold;
+  S.diamond = MP.wallet.diamond;
+  try { save(); } catch (e) {}
+  if (typeof updateHUD === 'function') updateHUD();
+  MP.refreshWalletUI();
+  if (m.imported && !m.tx) {
+    toast('资产已迁移到服务端 · 金币 ' + fmt(MP.wallet.gold) + ' · 钻石 ' + MP.wallet.diamond, '#ffe0a0');
+  }
+  if (m.capped && (m.capped.gold || m.capped.diamond)) {
+    toast('本地资产超出迁移上限，已按上限导入（金币 100 万 / 钻石 1 万）', '#ffb08a');
+  }
+  if (m.tx) {
+    const tx = m.tx;
+    const parts = [];
+    if (tx.gold) parts.push('金币 ' + (tx.gold > 0 ? '+' : '') + fmt(tx.gold));
+    if (tx.diamond) parts.push('钻石 ' + (tx.diamond > 0 ? '+' : '') + tx.diamond);
+    if (parts.length) {
+      const label = MP.WALLET_LABEL[tx.type] || '钱包';
+      toast(label + ' · ' + parts.join(' · ') + ' · 余 ' + fmt(MP.wallet.gold), tx.gold < 0 || tx.diamond < 0 ? '#ffb08a' : '#ffd88a');
+    }
+  }
+};
+/* 商店购买意图：客户端只发“买什么”，价格与扣款在服务端 */
+MP.buy = function (kind, id, count, cb) {
+  if (!MP.wallet.ready) { toast('钱包同步中，请稍候', '#ffb08a'); return false; }
+  MP._shopCb = MP._shopCb || [];
+  MP._shopCb.push(cb || null);
+  Net.send({ t: 'shopBuy', kind: kind, id: id, count: count || 1 });
+  return true;
+};
+MP.talentBuy = function (key, cb) {
+  if (!MP.wallet.ready) { toast('钱包同步中，请稍候', '#ffb08a'); return false; }
+  MP._talentCb = cb || null;
+  Net.send({ t: 'talentBuy', key: key });
+  return true;
+};
+MP.openLedger = function () {
+  if (!Net.connected) { toast('请先连接联机服务', '#ffb08a'); return; }
+  Net.send({ t: 'walletLedger' });
+};
+MP.renderLedger = function (rows) {
+  rows = rows || [];
+  const body = rows.length
+    ? '<div style="max-height:56vh;overflow:auto;font-size:21px;line-height:1.75;color:#d8c8ad">' + rows.map(function (r) {
+      const d = new Date(r.at || Date.now());
+      const hh = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      const delta = [];
+      if (r.gold) delta.push((r.gold > 0 ? '+' : '') + fmt(r.gold) + ' 金');
+      if (r.diamond) delta.push((r.diamond > 0 ? '+' : '') + r.diamond + ' 钻');
+      return '<div style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid rgba(255,255,255,.06);padding:6px 0">' +
+        '<span style="color:#8a7356">' + hh + '</span>' +
+        '<span style="flex:1;margin-left:8px">' + (MP.WALLET_LABEL[r.type] || '钱包') + '</span>' +
+        '<b style="color:' + ((r.gold || 0) + (r.diamond || 0) >= 0 ? '#8ed178' : '#ef5f42') + '">' + (delta.join(' · ') || '—') + '</b>' +
+        '<span style="color:#8a7356;min-width:92px;text-align:right">余 ' + fmt(r.balanceGold || 0) + '</span></div>';
+    }).join('') + '</div>'
+    : '<div style="text-align:center;color:#8a7356;font-size:23px;padding:30px 0">暂无流水</div>';
+  Screens.modal({ title: '钱 包 账 单', sub: '最近 50 条 · 服务端权威', body: body, buttons: [{ label: '关 闭' }] });
+};
+MP.chestOpen = function (stacks, cb) {
+  stacks = (stacks || []).filter(function (s) { return s && s.level && s.count > 0; });
+  if (!stacks.length) { toast('没有可开启的宝箱'); return false; }
+  if (!Net.connected) { toast('请先连接联机服务', '#ffb08a'); return false; }
+  MP._chestCb = cb || null;
+  Net.send({ t: 'chestOpen', stacks: stacks });
+  toast('正在向服务端开启 ' + stacks.reduce(function (a, s) { return a + (s.count || 0); }, 0) + ' 个宝箱…', '#ffe0a0');
+  return true;
+};
+MP.applyChestAck = function (m) {
+  if (!m || !m.ok) {
+    toast((m && m.msg) || '宝箱开启失败', '#ffb08a');
+    if (MP._chestCb) { const cb = MP._chestCb; MP._chestCb = null; try { cb(m); } catch (e) {} }
+    return;
+  }
+  const usedTotal = (m.stacks || []).reduce(function (a, s) { return a + (s.count || 0); }, 0);
+  // 只扣除服务端确认的宝箱数量
+  (m.stacks || []).forEach(function (st) {
+    let remain = st.count || 0;
+    for (let i = S.bag.length - 1; i >= 0 && remain > 0; i--) {
+      const b = S.bag[i];
+      if (!b || b.kind !== 'chest' || clamp(b.id || 1, 1, 99) !== st.level) continue;
+      const take = Math.min(b.count || 0, remain);
+      b.count -= take; remain -= take;
+      if (b.count <= 0) S.bag.splice(i, 1);
+    }
+  });
+  const lines = [];
+  if (m.gold) lines.push('金币 +' + fmt(m.gold));
+  if (m.diamond) lines.push('钻石 +' + m.diamond);
+  (m.items || []).forEach(function (it) {
+    if (it.kind === 'potion') { addPotion(it.id || 0, it.count || 1); lines.push(potionDef(it.id || 0).name + ' ×' + (it.count || 1)); }
+    else if (it.kind === 'key') { addKey(it.id || 1, it.count || 1); lines.push(keyLabel(it.id || 1) + ' ×' + (it.count || 1)); }
+    else if (it.kind === 'equip') { addEquip(it.tplId); lines.push('装备「' + eqTpl(it.tplId).name + '」'); }
+  });
+  try { save(); } catch (e) {}
+  if (typeof updateHUD === 'function') updateHUD();
+  MP.sendStats(false);
+  Audio2.coin();
+  Screens.modal({
+    title: '宝箱开启', sub: '服务端结算 · ' + usedTotal + ' 个',
+    body: '<div style="font-size:25px;line-height:1.9;text-align:center;color:#e8d8bd">' + (lines.join('<br>') || '只有灰尘…') + '</div>',
+    buttons: [{ label: '收下' }]
+  });
+  if (MP._chestCb) { const cb = MP._chestCb; MP._chestCb = null; try { cb(m); } catch (e) {} }
 };
 /* p32：切换模式必须回大厅、5 秒冷却、战斗中禁止；服务端二次校验 */
 MP.setCombatMode = function (mode, silent) {
@@ -500,6 +637,29 @@ Net.on('notice', function (m) {
 });
 /* p47：服务端权威等级/经验，升级后同步本地存档与大厅展示 */
 Net.on('levelState', function (m) { MP.applyLevelState(m); });
+/* p49 G2：钱包 / 商店 / 宝箱 / 天赋回包 */
+Net.on('walletState', function (m) { MP.applyWallet(m); });
+Net.on('walletLedger', function (m) { MP.renderLedger(m.rows || []); });
+Net.on('shopAck', function (m) {
+  const cb = MP._shopCb && MP._shopCb.length ? MP._shopCb.shift() : null;
+  if (!m || !m.ok) toast((m && m.msg) || '购买失败', '#ffb08a');
+  else toast('购得 ' + (m.name || '商品'), '#ffe0a0');
+  MP.refreshWalletUI();
+  if (cb) { try { cb(m); } catch (e) {} }
+});
+Net.on('talentAck', function (m) {
+  if (m && m.ok && m.talents && typeof S !== 'undefined') {
+    S.talents = Object.assign({}, S.talents, m.talents);
+    try { save(); } catch (e) {}
+    MP.sendStats(true);
+    toast('天赋提升 · ' + m.key.toUpperCase() + ' Lv.' + m.level, '#8ed178');
+  } else if (m && !m.ok) {
+    toast(m.msg || '天赋提升失败', '#ffb08a');
+  }
+  const cb = MP._talentCb; MP._talentCb = null;
+  if (cb) { try { cb(m); } catch (e) {} }
+});
+Net.on('chestAck', function (m) { MP.applyChestAck(m); });
 /* p46：队伍洞窟。服务端负责队长/钥匙/实例隔离校验，客户端只做表现与本地钥匙扣减 */
 Net.on('caveResult', function (m) {
   if (!m) return;
@@ -735,7 +895,7 @@ MP.arenaRow = function (r) {
   return '<div class="arena-row' + (r.self ? ' me' : '') + '">' +
     '<i class="arena-dot" style="background:' + hd.tone + '"></i>' +
     '<div class="arena-id"><div class="arena-name">' + MP.escName(r.name || '玩家') + '</div>' +
-      '<div class="arena-sub">' + hd.name + ' · 最高 ' + (r.level || 1) + ' 层 · 胜场 ' + (r.wins || 0) + '</div></div>' +
+      '<div class="arena-sub">' + hd.name + ' · Lv.' + (r.level || 1) + (r.floor ? ' · 最高 ' + r.floor + ' 层' : '') + ' · 胜场 ' + (r.wins || 0) + '</div></div>' +
     '<div class="arena-pw"><span>战力</span><b>' + fmt(r.power || 0) + '</b></div>' +
     '<div class="arena-state">' + tag + '</div>' +
     '<button class="btn sm gold arena-go" data-pid="' + MP.escName(r.pid) + '"' + (dis ? ' disabled' : '') + '>挑 战</button>' +
@@ -782,7 +942,7 @@ MP.showArenaAsk = function (m) {
     '<div class="panel modal arena-ask">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
       '<h3>竞 技 场 挑 战</h3>' +
-      '<div class="msub">' + MP.escName(m.fromName || '玩家') + ' · 战力 ' + fmt(m.power || 0) + ' · 最高 ' + (m.level || 1) + ' 层</div>' +
+      '<div class="msub">' + MP.escName(m.fromName || '玩家') + ' · 战力 ' + fmt(m.power || 0) + ' · Lv.' + (m.level || 1) + (m.floor ? ' · 最高 ' + m.floor + ' 层' : '') + '</div>' +
       '<div class="arena-ask-clock"><b id="arAskLeft">' + left + '</b> 秒后自动拒绝</div>' +
       '<div class="mfoot"><button class="btn ghost" id="arReject">拒 绝</button>' +
         '<button class="btn gold" id="arAccept">接 受</button></div>' +
@@ -847,7 +1007,7 @@ MP.rankRow = function (r, me) {
     '<b class="rk-no">' + (r.rank || '-') + '</b>' +
     '<div class="rk-mid"><div class="rk-name">' + MP.escName(r.name || '无名') +
       (r.unranked ? '<em class="rk-unranked">第 ' + r.rank + ' 名 · 未上榜</em>' : '') +
-      '<em>最高 ' + (r.maxFloor || 1) + ' 层</em>' +
+      '<em>Lv.' + (r.level || 1) + ' · 最高 ' + (r.maxFloor || 1) + ' 层</em>' +
       '<em class="rk-wins">竞技胜场 ' + (r.arenaWins || 0) + '</em></div>' +
       '<div class="rk-gear">' + MP.rankGear(r.gear) + '</div></div>' +
     '<div class="rk-pw"><span>战力</span><b>' + fmt(r.power || 0) + '</b></div></div>';
@@ -2323,8 +2483,9 @@ MP.applyLoot = function (items, from) {
   if (!items || !items.length) return;
   const names = [];
   for (const it of items) {
-    if (it.kind === 'gold') { addGold(it.count || 0); names.push('金币 +' + fmt(it.count || 0)); }
-    else if (it.kind === 'diamond') { addDiamond(it.count || 0); names.push('钻石 +' + (it.count || 0)); }
+    // p49 G2：联机钱包在线时货币由服务端结算并单独推送，物品清单里不再本地加钱
+    if (it.kind === 'gold') { if (!MP.walletActive()) { addGold(it.count || 0); names.push('金币 +' + fmt(it.count || 0)); } continue; }
+    if (it.kind === 'diamond') { if (!MP.walletActive()) { addDiamond(it.count || 0); names.push('钻石 +' + (it.count || 0)); } continue; }
     else if (it.kind === 'potion') { addPotion(it.id || 0, it.count || 1); names.push(potionDef(it.id || 0).name + ' ×' + (it.count || 1)); }
     else if (it.kind === 'key') { addKey(it.id || 1, it.count || 1); names.push(keyLabel(it.id || 1) + ' ×' + (it.count || 1)); }
     else if (it.kind === 'equip') { addEquip(it.tplId); names.push('装备「' + eqTpl(it.tplId).name + '」'); }

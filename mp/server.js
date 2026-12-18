@@ -10,6 +10,9 @@ const aiProfiles = require('./aiprofiles');
 const rank = require('./rank');
 const soloRank = require('./solorank');
 const llm = require('./llm');
+const leveling = require('./leveling');
+const shop = require('./shop');
+const G = require('./gamedata');
 
 const PORT = parseInt(process.env.QM_PORT || '18082', 10);
 const HOST = process.env.QM_HOST || '127.0.0.1';
@@ -23,6 +26,14 @@ const PLAYER_TIMEOUT = 25000;  // 掉线保留 25s，支持刷新/短暂断网�
 let hallTimer = null;
 const hall = new Hall({ notify() { scheduleHallBroadcast(); } });
 hall.social.attachSessions(function () { return sessions; });
+/* p49 G2：钱包变动实时推送在线玩家；离线玩家上线时由 hello 拉取快照 */
+hall.wallet.attachNotifier(function (pid, payload) {
+  for (const s of sessions) {
+    if (s.pid === pid && s.conn) s.conn.send(payload);
+  }
+});
+/* 管理/补偿入口：需配置 QM_ADMIN_TOKEN；未配置时接口关闭 */
+const ADMIN_TOKEN = process.env.QM_ADMIN_TOKEN || '';
 
 function log(...args) {
   const t = new Date().toISOString().replace('T', ' ').slice(0, 19);
@@ -68,15 +79,60 @@ const server = http.createServer((req, res) => {
         : hall.stats().players,
       hall: LEGACY_ROOMS ? null : hall.stats(),
       store: store.stats(),
+      wallet: store.walletTotals(),
       ai: aiProfiles.stats(),
       llm: llm.status()
     });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(body);
   }
+  // p49 G2：钱包查询 / 补偿（管理入口）
+  if (url === '/admin/wallet') return handleAdminWallet(req, res);
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('404');
 });
+
+function adminTokenOf(req, parsed) {
+  const h = req.headers['x-admin-token'] || req.headers['authorization'] || '';
+  const token = String(h || '').replace(/^Bearer\s+/i, '') || (parsed && parsed.searchParams.get('token')) || '';
+  return token;
+}
+function sendJSON(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+function handleAdminWallet(req, res) {
+  if (!ADMIN_TOKEN) return sendJSON(res, 503, { ok: false, error: '未配置 QM_ADMIN_TOKEN，管理入口已关闭' });
+  const parsed = new URL(req.url || '/', 'http://localhost');
+  if (adminTokenOf(req, parsed) !== ADMIN_TOKEN) return sendJSON(res, 401, { ok: false, error: 'token 无效' });
+  if (req.method === 'GET') {
+    const pid = String(parsed.searchParams.get('pid') || '');
+    if (!pid) return sendJSON(res, 400, { ok: false, error: '缺少 pid' });
+    return sendJSON(res, 200, {
+      ok: true, pid: pid, wallet: hall.wallet.state(pid),
+      recent: hall.wallet.recent(pid, 50), chestEnt: hall.wallet.chestEntOf(pid)
+    });
+  }
+  if (req.method !== 'POST') return sendJSON(res, 405, { ok: false, error: 'method not allowed' });
+  let raw = '';
+  req.on('data', chunk => { raw += chunk; if (raw.length > 8192) req.destroy(); });
+  req.on('end', () => {
+    let body = null;
+    try { body = JSON.parse(raw || '{}'); } catch (e) { return sendJSON(res, 400, { ok: false, error: 'JSON 解析失败' }); }
+    const pid = String(body.pid || '');
+    if (!pid) return sendJSON(res, 400, { ok: false, error: '缺少 pid' });
+    const gold = Math.round(Number(body.gold) || 0);
+    const diamond = Math.round(Number(body.diamond) || 0);
+    const reason = String(body.reason || 'manual').slice(0, 120);
+    const type = body.type === 'compensate' ? 'compensate' : 'admin';
+    if (!gold && !diamond) return sendJSON(res, 400, { ok: false, error: 'gold/diamond 至少一项非 0' });
+    leveling.ensureProfile(pid);
+    const r = hall.wallet.adjust(pid, gold, diamond, reason, type);
+    console.log('[admin] wallet pid=' + pid + ' gold=' + gold + ' diamond=' + diamond + ' reason=' + reason + ' ok=' + r.ok);
+    if (!r.ok) return sendJSON(res, 409, { ok: false, error: r.code, state: r.state });
+    return sendJSON(res, 200, { ok: true, state: r.state, tx: r.tx });
+  });
+}
 
 function findRoomOf(session) {
   if (session.room && rooms.get(session.room) === session.roomRef) return session.roomRef;
@@ -120,6 +176,82 @@ function updateStats(player, msg) {
   player.send({ t: 'statsAck', hero: player.hero, stats: player.stats });
 }
 
+/* ---------- p49 G2：钱包 / 商店 / 宝箱 / 天赋意图 ---------- */
+function handleShopBuy(session, msg) {
+  const pid = session.pid;
+  const conn = session.conn;
+  if (!pid) return conn.send({ t: 'shopAck', ok: false, code: 'NO_LOGIN', msg: '请先登录' });
+  const q = shop.quote(msg.kind, msg.id, msg.count);
+  if (!q) return conn.send({ t: 'shopAck', ok: false, code: 'BAD_ITEM', msg: '商品不存在' });
+  const r = hall.wallet.debit(pid, q.price, 'shop', q.kind + ':' + q.id);
+  if (!r.ok) {
+    return conn.send({ t: 'shopAck', ok: false, code: r.code, msg: r.code === 'NO_DIAMOND' ? '钻石不足' : '金币不足' });
+  }
+  conn.send({ t: 'loot', from: 'shop', items: shop.goodsOf(q) });
+  conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name });
+}
+
+function handleTalentBuy(session, msg) {
+  const pid = session.pid;
+  const conn = session.conn;
+  const key = String(msg.key || '');
+  if (!pid || ['atk', 'def', 'hp'].indexOf(key) < 0) return conn.send({ t: 'talentAck', ok: false, code: 'BAD_KEY', msg: '天赋不存在' });
+  const prof = store.profile(pid);
+  const build = Object.assign({}, prof.build || {});
+  const talents = Object.assign({}, build.talents || {});
+  const lv = Math.max(0, Math.min(10, Math.round(Number(talents[key]) || 0)));
+  if (lv >= 10) return conn.send({ t: 'talentAck', ok: false, code: 'MAX', msg: '已满级' });
+  const cost = 300 + lv * lv * 260 + lv * 240;
+  const r = hall.wallet.debit(pid, { gold: cost }, 'talent', key);
+  if (!r.ok) return conn.send({ t: 'talentAck', ok: false, code: r.code, msg: '金币不足' });
+  talents[key] = lv + 1;
+  build.talents = talents;
+  store.updateProfile(pid, { build: build });
+  const p = hall.players.get(pid);
+  if (p) {
+    const calc = computeStats(build, p.hero, p.level);
+    const oldMax = p.hpMax || 0;
+    p.stats = calc.stats;
+    p.hpMax = calc.stats.hpMax;
+    p.hp = Math.min(p.hpMax, Math.max(1, (p.hp || 1) + Math.max(0, p.hpMax - oldMax)));
+    p.send({ t: 'statsAck', hero: p.hero, stats: p.stats });
+  }
+  conn.send({ t: 'talentAck', ok: true, key: key, level: talents[key], talents: talents, cost: cost });
+}
+
+/* 开箱：只认服务端发放的宝箱凭据，金币/钻石直接入钱包 */
+function handleChestOpen(session, msg) {
+  const pid = session.pid;
+  const conn = session.conn;
+  if (!pid) return;
+  const stacks = Array.isArray(msg.stacks) ? msg.stacks.slice(0, 40) : [];
+  const used = [];
+  let total = 0;
+  for (const s of stacks) {
+    const lv = Math.max(1, Math.min(99, Math.round(Number(s && s.level) || 1)));
+    const want = Math.max(1, Math.min(50, Math.round(Number(s && s.count) || 1)));
+    const take = hall.wallet.takeChestEnt(pid, lv, want);
+    if (take > 0) { used.push({ level: lv, count: take }); total += take; }
+  }
+  if (!total) {
+    return conn.send({ t: 'chestAck', ok: false, code: 'NO_CHEST', msg: '联机宝箱凭据不足，单机获得的宝箱请回单机开启' });
+  }
+  let gold = 0, diamond = 0;
+  const items = [];
+  for (const st of used) {
+    for (let i = 0; i < st.count; i++) {
+      const r = G.rollChest(st.level);
+      gold += Math.max(0, Math.round(r.gold || 0));
+      diamond += Math.max(0, Math.round(r.diamond || 0));
+      (r.potions || []).forEach(x => items.push({ kind: 'potion', id: x.id, count: x.count }));
+      (r.keys || []).forEach(x => items.push({ kind: 'key', id: x.id, count: x.count }));
+      (r.equips || []).forEach(tpl => { if (tpl) items.push({ kind: 'equip', tplId: tpl }); });
+    }
+  }
+  hall.wallet.credit(pid, { gold: gold, diamond: diamond }, 'chest', 'open:' + total);
+  conn.send({ t: 'chestAck', ok: true, stacks: used, items: items, gold: gold, diamond: diamond });
+}
+
 function handleMessage(session, msg) {
   const conn = session.conn;
   const t = msg.t;
@@ -133,6 +265,27 @@ function handleMessage(session, msg) {
         return;
       case 'heroSet':
         hall.setHero(session, msg.hero);
+        return;
+      /* ---- p49 G2：钱包 / 商店 / 宝箱 / 天赋 ---- */
+      case 'walletGet':
+        hall.wallet.push(session.pid);
+        return;
+      case 'walletLedger':
+        conn.send({ t: 'walletLedger', rows: hall.wallet.recent(session.pid, 50) });
+        return;
+      case 'walletImport': {
+        const r = hall.wallet.importOnce(session.pid, msg.gold, msg.diamond);
+        hall.wallet.push(session.pid, r.imported ? { imported: true, capped: r.capped || null } : null);
+        return;
+      }
+      case 'shopBuy':
+        handleShopBuy(session, msg);
+        return;
+      case 'talentBuy':
+        handleTalentBuy(session, msg);
+        return;
+      case 'chestOpen':
+        handleChestOpen(session, msg);
         return;
       case 'enterFloor':
         hall.enterFloor(session, msg.floor, msg);
@@ -352,6 +505,11 @@ function handleMessage(session, msg) {
       session.build = msg.build || session.build;
       session.mode = (msg.mode === 'turn' ? 'turn' : (session.mode || 'click'));
       const prof = store.updateProfile(pid, { name: session.name || '', hero: session.hero || 'sheng' });
+      // p49 G1/G2：登录即完成等级迁移与钱包首次导入（幂等，重复登录不重复发放）
+      leveling.ensureProfile(pid);
+      const card = msg.card || {};
+      const imported = hall.wallet.importOnce(pid, card.gold, card.diamond);
+      hall.wallet.push(pid, imported.imported ? { imported: true, capped: imported.capped || null } : null);
       if (msg.build) store.updateProfile(pid, { build: msg.build });
       // p34：排行榜需要 6 件装备名称与品质（不含 uid / 金币）
       if (msg.card && Array.isArray(msg.card.gear)) {

@@ -559,12 +559,7 @@ TBB.onEnd = function (m) {
   const mine = (m.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
   if (mine) { S.hp = mine.down ? 0 : Math.max(1, Math.round(mine.hp)); }
   const r = m.rewards || {};
-  if (typeof MP !== 'undefined' && (r.gold || r.exp)) {
-    const items = [];
-    if (r.gold) items.push({ kind: 'gold', count: r.gold });
-    // p47：经验由服务端 levelState 结算入账，避免客户端重复加经验
-    try { MP.applyLoot(items, 'teambattle'); } catch (e) {}
-  }
+  // p49 G2：金币由服务端钱包结算并通过 walletState 推送，这里只展示结算面板
   try { save(); } catch (e) {}
   if (typeof updateHUD === 'function') updateHUD();
   TBB.result = m;

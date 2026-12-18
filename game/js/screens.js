@@ -713,6 +713,11 @@ Screens.bag=function(fromHome){
       title='宝箱 Lv'+b.id; sub='双击/点击开启'; pill='×'+b.count;
       d.onclick=()=>{
         const lv=clamp(b.id||1,1,99);
+        // p49 G2：联机时宝箱开启走服务端凭据与结算
+        if(typeof walletOnline==='function'&&walletOnline()&&typeof MP!=='undefined'&&MP.chestOpen){
+          MP.chestOpen([{level:lv,count:1}],function(){ renderList(); renderSlots(); });
+          return;
+        }
         removeOneAt(i);
         const r=openChestRaw(lv);
         const lines=[];
@@ -824,6 +829,7 @@ Screens.bag=function(fromHome){
   };
   wrap.querySelector('#openAll').onclick=()=>{
     const r=openAllChests();
+    if(r&&r.pending){ renderList(); renderSlots(); return; }
     if(!r.count){ toast('没有宝箱'); return; }
     Audio2.coin();
     Screens.modal({title:'开启 '+r.count+' 个宝箱',sub:'',body:'<div style="font-size:25px;line-height:1.9;color:#e8d8bd;text-align:center">'+
@@ -867,9 +873,12 @@ Screens.shop=function(fromHome){
       '<span>金币 <b style="color:#f0c070" id="shopGold">'+fmt(S.gold)+'</b></span>'+
       '<span>钻石 <b style="color:#7fe8ff" id="shopDiamond">'+S.diamond+'</b></span>'+
       '<span style="color:#6a5a46">价格随品质递增 · 彩装需钻石</span>'+
+      '<button class="btn sm ghost" id="shopLedger" style="margin-left:auto">账 单</button>'+
     '</div>',
     {parent:fromHome?'home':''});
   const tabsEl=wrap.querySelector('#shopTabs');
+  const ledgerBtn=wrap.querySelector('#shopLedger');
+  if(ledgerBtn) ledgerBtn.onclick=()=>{ Audio2.click(); if(typeof MP!=='undefined'&&MP.openLedger) MP.openLedger(); };
   const filters=wrap.querySelector('#shopFilters');
   const list=wrap.querySelector('#shopList');
   const pager=wrap.querySelector('#shopPager');
@@ -955,22 +964,40 @@ Screens.shop=function(fromHome){
     pager.appendChild(prev); pager.appendChild(info); pager.appendChild(next);
   }
   function afford(diamond,price){ return diamond ? S.diamond>=price : S.gold>=price; }
+  /* p49 G2：联机时购买走服务端意图，客户端只发“买什么” */
+  function walletShop(){ return typeof walletOnline==='function' && walletOnline(); }
   function buyEquip(tpl){
+    if(walletShop()){
+      MP.buy('equip',tpl.id,1,function(res){ if(!res||!res.ok) return; Audio2.coin(); renderWallet(); render(); });
+      return true;
+    }
     if(tpl.useDiamond){ if(!spend(0,tpl.price)){ toast('钻石不足'); return false; } }
     else if(!spend(tpl.price,0)){ toast('金币不足'); return false; }
     addEquip(tpl.id); toast('购得 '+tpl.name); Audio2.coin(); renderWallet(); render(); return true;
   }
   function buyPotion(p){
+    if(walletShop()){
+      MP.buy('potion',p.id,1,function(res){ if(!res||!res.ok) return; Audio2.coin(); renderWallet(); render(); });
+      return true;
+    }
     if(!spend(p.price,0)){ toast('金币不足'); return false; }
     addPotion(p.id,1); toast('购得 '+p.name); Audio2.coin(); renderWallet(); render(); return true;
   }
   function buyKey(k){
     const diamond=!!KEY_DIAMOND[k.id], price=KEY_PRICES[k.id];
+    if(walletShop()){
+      MP.buy('key',k.id,1,function(res){ if(!res||!res.ok) return; Audio2.coin(); renderWallet(); render(); });
+      return true;
+    }
     if(diamond){ if(!spend(0,price)){ toast('钻石不足'); return false; } }
     else if(!spend(price,0)){ toast('金币不足'); return false; }
     addKey(k.id,1); toast('购得 '+keyLabel(k.id)); Audio2.coin(); render(); renderWallet(); return true;
   }
   function buyScroll(i,d0){
+    if(walletShop()){
+      MP.buy('scroll',i+1,1,function(res){ if(!res||!res.ok) return; Audio2.coin(); renderWallet(); render(); });
+      return true;
+    }
     if(d0.diamond){ if(!spend(0,d0.price)){ toast('钻石不足'); return false; } }
     else if(!spend(d0.price,0)){ toast('金币不足'); return false; }
     addScroll(i+1,1); toast('购得 '+d0.name+'卷轴'); Audio2.coin(); render(); renderWallet(); return true;
@@ -1126,6 +1153,13 @@ Screens.talents=function(fromHome){
       '<div style="margin-top:20px;font-size:21px;line-height:1.8;color:#6a5a46;text-align:center">天赋永久生效 · 装备强化在「行囊 · 装备详情」里进行（每级 +4%）</div>';
     box.querySelectorAll('[data-tal]').forEach(b=>{
       b.onclick=()=>{
+        // p49 G2：联机时天赋提升由服务端扣款并回包
+        if(typeof walletOnline==='function'&&walletOnline()){
+          MP.talentBuy(b.dataset.tal,function(res){
+            if(res&&res.ok){ Audio2.magic(); render(); updateHUD(); }
+          });
+          return;
+        }
         const r=buyTalent(b.dataset.tal);
         if(!r.ok){ toast(r.msg); return; }
         Audio2.magic();
@@ -1213,6 +1247,7 @@ Screens.settings=function(fromHome){
   function ScreenRest(){
     const cost=Math.floor(S.gold*0.2);
     Screens.confirm({title:'篝火休整',sub:'代价：'+fmt(cost)+' 金币',body:'<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">在塔中残存的火堆旁坐一会儿，<br>恢复 60% 生命。'+(S.hp>=playerStats().hpMax*0.95?'<br><span style="color:#8a7356">你现在的状态很好。</span>':'')+'</div>',ok:'休整',cancel:'取消',onOk:()=>{
+      if(typeof walletOnline==='function'&&walletOnline()){ toast('联机模式请回楼层内休整，费用需服务端结算','#ffb08a'); return; }
       if(S.gold>=cost) S.gold-=cost;
       const healAmt=Math.round(playerStats().hpMax*0.6);
       S.hp=clamp(S.hp+healAmt,0,playerStats().hpMax);

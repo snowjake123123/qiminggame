@@ -1231,7 +1231,7 @@ MP.onSnap = function (s) {
   }
   for (const m of s.mons) {
     const st = MP.monHP[m.id];
-    if (st) { st.hp = m.hp; st.maxHp = m.maxHp; st.dead = m.dead; st.x = m.x; st.y = m.y; st.dmg = m.dmg; st.lock = m.lock; st.lockUntil = m.lockUntil; st.respawnAt = m.respawnAt || 0; st.deadAt = m.deadAt || 0; st.first = m.first !== false; }
+    if (st) { st.hp = m.hp; st.maxHp = m.maxHp; st.dead = m.dead; st.x = m.x; st.y = m.y; st.dmg = m.dmg; st.lock = m.lock; st.lockUntil = m.lockUntil; st.respawnAt = m.respawnAt || 0; st.deadAt = m.deadAt || 0; st.first = m.first !== false; st.claim = m.claim || null; st.revision = m.revision || 0; }
     else MP.monHP[m.id] = m;
     if (m.dead) MP.dead.add(m.id);
     const ent = MapScreen.entities && MapScreen.entities.find(function (e) { return e.id === m.id; });
@@ -1751,7 +1751,7 @@ MP.engage = function (ent) {
     if (MP.tbRequested === ent.id) return;
     MP.tbRequested = ent.id;
     MP.stopAttack();
-    Net.send({ t: 'tbStart', target: ent.id });
+    Net.send({ t: 'tbStart', target: ent.id, tbVer: 2 });
     toast((MP.team && MP.team.members && MP.team.members.length > 1 ? '全队进入战斗…' : '进入回合制战斗…'), '#ffe0a0');
     setTimeout(function () { if (MP.tbRequested === ent.id) MP.tbRequested = null; }, 4000);
     return;

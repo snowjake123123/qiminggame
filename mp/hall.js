@@ -13,6 +13,8 @@ const { BattleManager } = require('./teambattle');
 const Arena = require('./arena');
 const aiProfiles = require('./aiprofiles');
 const llm = require('./llm');
+const Claim = require('./claim');
+const TBC = require('./tbconfig');
 
 /* 装备词条覆盖的 Buff 种类由客户端 build 上报，服务端只接受白名单值 */
 const BUFF_IDS = ['poison', 'stealth', 'shield'];
@@ -105,6 +107,7 @@ class Floor {
           id: e.id, mon: e.mon, x: e.x, y: e.y,
           hp: e.mon.maxHp, maxHp: e.mon.maxHp, dead: false,
           deadAt: 0, respawnAt: 0, first: true, tier: e.mon.tier || 0,
+          claim: Claim.newClaim(), wait: Claim.newWait(), revision: 0,
           base: {
             hp: e.mon.maxHp,
             atkMin: e.mon.stats.atkMin, atkMax: e.mon.stats.atkMax,
@@ -399,6 +402,16 @@ class Floor {
         }
         continue;
       }
+      // p41：回合制实例的 AI 默认 idle，不实时开怪、不占怪，只保留聊天
+      if (this.mode === 'turn' && !TBC.BOT_TURN_FIGHT) {
+        if (now < bot.botThinkAt) continue;
+        bot.botThinkAt = now + 2500 + rndInt(0, 1500);
+        if (now >= bot.botSayAt) {
+          bot.botSayAt = now + 18000 + rndInt(0, 12000);
+          this.llmSay(bot, 'world', '巡层闲聊', 'world');
+        }
+        continue;
+      }
       if (now < bot.botThinkAt) continue;
       // p36：行为节奏加快，观察窗内能看到休息/倒地/击杀升级
       bot.botThinkAt = now + 850 + rndInt(0, 450) + (bot.level % 5) * 40;
@@ -528,6 +541,8 @@ class Floor {
     if (this.layout) this.layout.diff = { hp: mul.hp, atk: mul.atk, atkFloor: floorAtk, players: mul.n, floor: this.floor, mode: this.mode, p32: mul.p32 };
     for (const m of this.mons.values()) {
       if (!m.base) continue;
+      // p41：战斗中的怪物锁定当前血量/上限，人数变化等战斗结束后再重算
+      if (m.claim && m.claim.state === 'in_battle') continue;
       const ratio = keepRatio && m.maxHp > 0 ? m.hp / m.maxHp : 1;
       const maxHp = Math.max(1, Math.round(m.base.hp * mul.hp));
       m.maxHp = maxHp;
@@ -721,7 +736,10 @@ class Floor {
     if (!p) return;
     if (p.down) return this.correct(p);
     // Phase C：战斗中暂停该队伍移动，由回合制战斗接管
-    if (p.battleId) return this.correct(p);
+    if (p.battleId) {
+      p.send({ t: 'notice', msg: '战斗中无法移动，请先结束战斗' });
+      return this.correct(p);
+    }
     // p38：队员不能自己走，移动指令只认队长
     const team = p.teamId ? this.hall.teams.get(p.teamId) : null;
     if (team && team.leader !== p.pid) {
@@ -917,6 +935,8 @@ class Floor {
   }
   adjacent(p, m) { return Math.abs(m.x - p.x) <= 1 && Math.abs(m.y - p.y) <= 1; }
   attack(pid, monsterId) {
+    // p41：回合制实例禁止实时攻击，统一走 BattleManager 的回合战斗
+    if (this.mode === 'turn') return;
     const p = this.players.get(pid);
     if (!p || p.down) return;
     // 回合制战斗中的队伍不再走实时攻击
@@ -1117,6 +1137,7 @@ class Floor {
       m.mon.hp = m.hp;
       m.mon.maxHp = m.maxHp;
       m.lock = null;
+      if (typeof Claim.onRespawn === 'function') Claim.onRespawn(m);
       this.broadcast({
         t: 'respawn', id: m.id, x: m.x, y: m.y, hp: m.hp, maxHp: m.maxHp,
         first: false, name: m.mon.name
@@ -1200,7 +1221,8 @@ class Floor {
         id: m.id, x: m.x, y: m.y, hp: m.hp, maxHp: m.maxHp, dead: m.dead,
         below: m.hp / m.maxHp <= 0.25, dmg: m.damage, inBattle: !!m.inBattle,
         lock: m.lock ? m.lock.team : null, lockUntil: m.lock ? m.lock.until : 0,
-        deadAt: m.deadAt || 0, respawnAt: m.respawnAt || 0, first: m.first !== false
+        deadAt: m.deadAt || 0, respawnAt: m.respawnAt || 0, first: m.first !== false,
+        claim: Claim.publicClaim(m), revision: m.revision || 0
       })),
       drops: this.publicDrops(),
       stairs: { open: this.stairsOpen, votes: [], need: 1 },
@@ -1336,6 +1358,11 @@ class Hall {
     floor = nowFloor(raw);
     this.cancelQueue(session, true);
     let p = this.players.get(session.pid);
+    if (p && p.battleId) {
+      session.conn.send({ t: 'tbDenied', code: 'BATTLE_ACTIVE', msg: '战斗中无法切层，请先结束战斗' });
+      return;
+    }
+    if (p) this.battles.cancelWaitByPid(p.pid, 'switch');
     // p38：队员不能单独选层，自动跟随队长所在层
     if (p && p.teamId) {
       const team = this.teams.get(p.teamId);
@@ -1513,6 +1540,12 @@ class Hall {
     this.cancelQueue(session, true);
     const inst = session.floorRef;
     const p = this.players.get(session.pid);
+    // p41：战斗中拒绝离层，必须先结束战斗
+    if (p && p.battleId) {
+      session.conn.send({ t: 'tbDenied', code: 'BATTLE_ACTIVE', msg: '战斗中无法离开，请先结束战斗' });
+      return;
+    }
+    if (p) this.battles.cancelWaitByPid(p.pid, 'left');
     session.floorRef = null;
     session.floorNum = 0;
     if (inst) inst.removePlayer(session.pid, 'leave', true);
@@ -1527,6 +1560,7 @@ class Hall {
     if (!session || !session.pid) return;
     this.cancelQueue(session, true);
     this.battles.leave(session.pid, 'leave');
+    this.battles.cancelWaitByPid(session.pid, 'leave');
     // p35：竞技场中退出大厅视为认输
     if (this.arena) this.arena.leave(session.pid);
     if (this.arena) this.arena.cancelPending(session.pid, '玩家离开');
@@ -1728,6 +1762,7 @@ class Hall {
     const team = this.teams.get(p.teamId);
     p.teamId = null;
     if (!team) return;
+    this.battles.cancelWaitByTeam(team.id, 'team');
     team.members.delete(p.pid);
     if (!team.members.size) {
       this.teams.delete(team.id);
@@ -1782,6 +1817,7 @@ class Hall {
     }
     // Phase C：战斗中掉线交由 AI 托管，重连后恢复手动
     this.battles.onOffline(session.pid);
+    this.battles.cancelWaitByPid(session.pid, 'offline');
     const inst = session.floorRef || p.floor;
     if (inst) {
       p.ws = null;
@@ -1793,6 +1829,7 @@ class Hall {
         if (p.ws) return;
         const cur = p.floor;
         if (cur) cur.removePlayer(p.pid, 'timeout', false);
+        this.battles.leave(p.pid, 'timeout');
         this.players.delete(p.pid);
         this.notify();
       }, OFFLINE_GRACE_MS);

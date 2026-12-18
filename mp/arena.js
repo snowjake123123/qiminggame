@@ -190,7 +190,7 @@ class Arena {
     }
     const battle = {
       id: 'ar' + (++this.seq),
-      pvp: true, round: 0, order: [], turnIdx: -1, cur: null,
+      kind: 'arena', pvp: true, phase: 'turn', turnSeq: 0, round: 0, order: [], turnIdx: -1, cur: null,
       deadline: 0, nextAt: 0, rotate: 0, log: [], fx: null, fxSeq: 0,
       ended: false, startedAt: Date.now(), offlineSince: {},
       members: [this.makeMember(a), this.makeMember(b)]
@@ -251,6 +251,7 @@ class Arena {
       for (const s of mm.skills) if (s.cd > 0) s.cd--;
       if (mm.skillCd > 0) mm.skillCd--;
       battle.cur = a;
+      battle.turnSeq = (battle.turnSeq || 0) + 1;
       battle.deadline = now + TURN_MS;
       battle.nextAt = 0;
       this.broadcast(battle);
@@ -299,7 +300,11 @@ class Arena {
     const mm = this.member(battle, session.pid);
     if (!mm || mm.down || mm.left) return;
     if (!battle.cur || battle.cur.pid !== session.pid) return this.notice(session.pid, '还没轮到你行动');
-    this.doAction(battle, mm, String((msg && msg.action) || 'attack'), {});
+    if (msg && msg.turnSeq != null && Number(msg.turnSeq) !== (battle.turnSeq || 0)) {
+      return this.send(session.pid, { t: 'tbDenied', code: 'TURN_STALE', msg: '回合已变化，已同步最新状态' });
+    }
+    const action = String((msg && msg.action) || 'attack') === 'forfeit' ? 'flee' : String((msg && msg.action) || 'attack');
+    this.doAction(battle, mm, action, { skillId: msg && msg.skillId });
   }
   doAction(battle, mm, action, opt) {
     opt = opt || {};
@@ -335,7 +340,8 @@ class Arena {
 
     let mult = 1, label = '挥出一击';
     if (action === 'skill') {
-      const ready = (mm.skills || []).find(s => s.cd <= 0);
+      const ready = (opt.skillId ? (mm.skills || []).find(s => s.id === opt.skillId && s.cd <= 0) : null) ||
+        (mm.skills || []).find(s => s.cd <= 0);
       if (!ready) {
         const cd = Math.min.apply(null, (mm.skills || [{ cd: 2 }]).map(s => s.cd));
         return this.notice(mm.pid, '技能冷却中（' + Math.max(1, cd) + ' 回合）');
@@ -495,14 +501,16 @@ class Arena {
     return {
       t: 'tbState', arena: true, you: pid,
       battle: {
-        arena: true, pvp: true, id: battle.id, round: battle.round, maxRounds: MAX_ROUNDS,
-        floor: 0, mono: false,
-        turn: battle.cur ? { index: battle.turnIdx, kind: 'p', pid: battle.cur.pid, name: battle.cur.name } : null,
-        order: battle.order.map(a => ({ kind: 'p', pid: a.pid, name: a.name, hero: a.hero })),
+        arena: true, pvp: true, kind: 'arena', phase: 'turn', id: battle.id, round: battle.round, maxRounds: MAX_ROUNDS,
+        floor: 0, mono: false, serverNow: now, turnSeq: battle.turnSeq || 0, deadlineAt: battle.deadline || 0,
+        turn: battle.cur ? { index: battle.turnIdx, kind: 'p', pid: battle.cur.pid, name: battle.cur.name, seq: battle.turnSeq || 0, total: battle.order.length } : null,
+        order: battle.order.map(a => ({ kind: 'p', pid: a.pid, name: a.name, hero: a.hero, spd: a.spd, alive: true })),
         members: battle.members.map(mm => ({
           pid: mm.pid, name: mm.name, hero: mm.hero, power: mm.power, spd: mm.spd,
           hp: mm.hp, hpMax: mm.hpMax, down: mm.down, guard: mm.guard,
           potions: mm.potions, skillCd: mm.skillCd, skillName: mm.skillName,
+          skillReady: (mm.skills || []).some(s => s.cd <= 0),
+          skills: (mm.skills || []).map(s => ({ id: s.id, name: s.name, cd: s.cd, cdMax: s.cdRounds || 2, mult: s.mult, ready: s.cd <= 0 })),
           ai: false, offline: !!battle.offlineSince[mm.pid], row: 'front', level: mm.level
         })),
         monster: op ? {
@@ -513,7 +521,7 @@ class Arena {
         fx: battle.fx,
         remain: battle.deadline ? Math.max(0, battle.deadline - now) : 0,
         turnMs: TURN_MS,
-        me: me ? { potions: me.potions, guard: me.guard } : null,
+        me: me ? { potions: me.potions, guard: me.guard, canAct: !!(battle.cur && battle.cur.pid === pid && !me.down && !me.left), skills: (me.skills || []).map(s => ({ id: s.id, name: s.name, cd: s.cd, ready: s.cd <= 0 })) } : null,
         offlineLeft: battle.offlineSince[pid] ? Math.max(0, RECONNECT_MS - (now - battle.offlineSince[pid])) : 0
       }
     };

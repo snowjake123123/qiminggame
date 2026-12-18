@@ -181,12 +181,20 @@ function handleMessage(session, msg) {
       }
       /* ---- Phase C：回合制组队战斗 ---- */
       case 'tbStart':
-        hall.battles.start(session, String(msg.target || ''));
+        hall.battles.start(session, String(msg.target || ''), { tbVer: msg.tbVer, clientSeq: msg.clientSeq });
         return;
       case 'tbAct':
         if (hall.arena && hall.arena.inBattle(session.pid)) hall.arena.act(session, msg);
         else hall.battles.act(session, msg);
         return;
+      case 'tbWaitCancel':
+        hall.battles.cancelWait(session, String(msg.target || ''));
+        return;
+      case 'tbQuit': {
+        const p = hall.players.get(session.pid);
+        if (p) hall.battles.leave(p.pid, 'quit');
+        return;
+      }
       case 'tbState':
         if (hall.arena && hall.arena.inBattle(session.pid)) conn.send(hall.arena.state(hall.arena.byPid.get(session.pid), session.pid));
         else hall.battles.resync(session);

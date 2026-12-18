@@ -1069,6 +1069,16 @@ function drawEntity(ctx,e){
           ctx.fillStyle='#ff8a6a';
           ctx.fillText('⚔ 队伍锁定',px+60,py+60);
         }
+        // p41：Claim 硬锁状态（战斗中/恢复中/排队）
+        const cl=ms.claim||null;
+        if(cl&&(cl.state==='in_battle'||cl.state==='claimed'||cl.state==='restoring')){
+          const mine=cl.teamKey===MP.teamKey();
+          ctx.font='bold 14px "Noto Serif CJK SC",serif';
+          ctx.fillStyle=mine?'#ffd27a':'#ff8a6a';
+          const who=mine?'你的队伍':((cl.leaderName||'其他队伍'));
+          const tail=cl.state==='restoring'?' · 恢复中':(' · 战斗中'+(cl.waitCount?' · 排队 '+cl.waitCount:''));
+          ctx.fillText('⚔ '+who+tail,px+60,py+60);
+        }
       }
     }
     // 名字

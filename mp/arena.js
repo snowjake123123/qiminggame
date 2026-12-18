@@ -307,7 +307,10 @@ class Arena {
     }
     const prof = arenaProfile(p.pid);
     // 只信任账号档案：客户端上报的 stats 一律丢弃，按 build 重新计算
-    const calc = computeStats(prof.build || {}, prof.hero || p.hero);
+    // p48：build 可能来自登录时的旧快照，角色以当前玩家对象为准，避免立绘/属性回落成第一位角色
+    const srcBuild = Object.assign({}, prof.build || {});
+    if (p.hero) srcBuild.hero = p.hero;
+    const calc = computeStats(srcBuild, p.hero || prof.hero);
     const st = calc.stats;
     const skill = G.skillBuild((prof.build && prof.build.skills) || {});
     const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list : [skill];

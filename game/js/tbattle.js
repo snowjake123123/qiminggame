@@ -15,6 +15,18 @@ TBB.esc = function (v) {
 TBB.hero = function (id) { try { return heroDef(id); } catch (e) { return { name: '侠客', tone: '#e8d8bd' }; } };
 TBB.heroName = function (id) { return TBB.hero(id).name || '侠客'; };
 TBB.heroTone = function (id) { return TBB.hero(id).tone || '#e8d8bd'; };
+/* p48：PvP 与回合制战场统一从这里取角色 key。
+   我方一律以本地当前选中角色为准，服务端旧档案/旧 build 不会把立绘回落成第一个角色；
+   对手使用服务端下发的实际角色。 */
+TBB.artHero = function (heroId, pid) {
+  const valid = function (id) { return typeof HERO_DEF !== 'undefined' && !!HERO_DEF[id]; };
+  if (pid && pid === TBB.myPid) {
+    if (typeof MP !== 'undefined' && valid(MP.hero)) return MP.hero;
+    if (typeof S !== 'undefined' && valid(S.hero)) return S.hero;
+  }
+  if (valid(heroId)) return heroId;
+  return heroId || 'sheng';
+};
 TBB.themeOf = function (b) {
   try { return themeOf((b && b.floor) || S.floor || 1); } catch (e) { return 0; }
 };
@@ -241,9 +253,10 @@ TBB.render = function (b) {
       extra = '<button class="protect-chip" data-protect="' + mm.pid + '"' + (dist <= 2 ? '' : ' disabled') + '>' +
         (mm.protectedBy === TBB.myPid ? '保护中' : (dist <= 2 ? '保护他' : '距离 ' + dist)) + '</button>';
     }
+    const mh = TBB.artHero(mm.hero, mm.pid);
     return '<div class="tbx-mem' + (cur ? ' on' : '') + (mm.down ? ' down' : '') + (mm.pid === TBB.myPid ? ' me' : '') + '">' +
-      '<div class="face"><img src="art/hero_' + mm.hero + '_down.jpg?v=' + (typeof ART_VER !== 'undefined' ? ART_VER : 'p20') + '" alt="" onerror="this.style.display=\'none\'"><span>' + slotLabel + '</span></div>' +
-      '<div class="body"><div class="nm"><b style="color:' + (mm.pid === TBB.myPid ? '#ffe0a0' : TBB.heroTone(mm.hero)) + '">' + TBB.esc(mm.name || TBB.heroName(mm.hero)) + '</b><i>战力 ' + mm.power + '</i></div>' +
+      '<div class="face"><img src="art/hero_' + mh + '_down.jpg?v=' + (typeof ART_VER !== 'undefined' ? ART_VER : 'p20') + '" alt="" onerror="this.style.display=\'none\'"><span>' + slotLabel + '</span></div>' +
+      '<div class="body"><div class="nm"><b style="color:' + (mm.pid === TBB.myPid ? '#ffe0a0' : TBB.heroTone(mh)) + '">' + TBB.esc(mm.name || TBB.heroName(mh)) + '</b><i>战力 ' + mm.power + '</i></div>' +
         '<div class="hp"><i style="width:' + (ratio * 100) + '%"></i><span>' + Math.round(mm.hp || 0) + ' / ' + Math.round(mm.hpMax || 0) + '</span></div>' +
         TBB.buffHtml(mm.buffs) +
         '<div class="tags">' + tags.join('') + '</div>' + extra + '</div></div>';
@@ -771,11 +784,12 @@ TBB.draw = function () {
     if (mm.down) { ctx.globalAlpha = 0.35; ctx.translate(x, y); ctx.rotate(-0.28); ctx.translate(-x, -y); }
     const attacking = TBB.anim && TBB.anim.by === mm.pid && performance.now() - TBB.anim.at < 260;
     const ox = attacking ? 52 : 0;
-    const hkey = (typeof Art !== 'undefined' && Art.heroCutoutKey) ? Art.heroCutoutKey(mm.hero) : mm.hero;
+    const mh = TBB.artHero(mm.hero, mm.pid);
+    const hkey = (typeof Art !== 'undefined' && Art.heroCutoutKey) ? Art.heroCutoutKey(mh) : mh;
     try {
       // p42：四角色各自立绘，统一面向右侧怪物；攻击时向怪物方向突进
       Art.drawHeroFigure(ctx, hkey, x + ox, y, size, t, {
-        hero: mm.hero, dir: 'right', state: attacking ? 'attack' : 'idle',
+        hero: mh, dir: 'right', state: attacking ? 'attack' : 'idle',
         attackK: attacking ? 0.85 : 0, seed: (mm.pid || '').length
       });
     } catch (e) {}
@@ -805,7 +819,10 @@ TBB.draw = function () {
   ctx.save();
   if (dying) { ctx.globalAlpha = 1 - deathK; ctx.translate(mx, my); ctx.scale(1 + deathK * 0.06, 1 - deathK * 0.12); ctx.translate(-mx, -my); }
   if (pvp) {
-    try { Art.drawHeroFigure(ctx, Art.heroCutoutKey(mon.hero || 'sheng'), mx + lunge, my, msize, t, { hero: mon.hero, dir: 'right', state: 'idle' }); } catch (e) {}
+    // p48：对手用服务端下发的实际角色，面向左（朝向我方）
+    const opMm = (b.members || []).find(function (x) { return x.pid !== TBB.myPid; }) || {};
+    const oh = TBB.artHero(mon.hero || opMm.hero, opMm.pid);
+    try { Art.drawHeroFigure(ctx, Art.heroCutoutKey(oh), mx + lunge, my, msize, t, { hero: oh, dir: 'left', state: 'idle' }); } catch (e) {}
   } else {
     let drew = false;
     try {

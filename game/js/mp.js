@@ -662,6 +662,8 @@ MP.renderHall = function () {
       // B2-05：联机身份与存档角色保持一致，资料卡 / 战力不再固定成笙
       if (HERO_DEF[MP.hero]) { S.hero = MP.hero; try { save(); } catch (e) {} }
       MP.saveIdentity();
+      // p48：选人后同步服务端，避免 PK 立绘仍用登录时的旧角色
+      if (Net.connected) Net.send({ t: 'heroSet', hero: MP.hero });
       wrap.querySelectorAll('.mp-hero').forEach(function (n) { n.classList.toggle('on', n === node); });
     };
   });
@@ -707,6 +709,8 @@ MP.renderHall = function () {
   };
   // p48：进入大厅即拉取好友与申请，顶部功能带显示待处理数量
   if (typeof Social !== 'undefined') Net.send({ t: 'friendList' });
+  // p48：同步当前选中角色，PvP 立绘与资料卡不再回落成第一位角色
+  if (Net.connected) Net.send({ t: 'heroSet', hero: MP.hero });
 };
 /* p35：竞技场（回合制 1v1）
    - 大厅入口 + 资料卡挑战；对方 30 秒内接受/拒绝
@@ -1085,6 +1089,8 @@ MP.renderLegacyLobby = function () {
       MP.hero = node.dataset.hero;
       if (HERO_DEF[MP.hero]) { S.hero = MP.hero; try { save(); } catch (e) {} }
       MP.saveIdentity();
+      // p48：选人后同步服务端，避免 PK 立绘仍用登录时的旧角色
+      if (Net.connected) Net.send({ t: 'heroSet', hero: MP.hero });
       wrap.querySelectorAll('.mp-hero').forEach(function (n) { n.classList.toggle('on', n === node); });
     };
   });

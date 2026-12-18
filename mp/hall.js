@@ -6,7 +6,7 @@
    房间制（Room）仍保留，由 server.js 的 LEGACY_ROOMS 开关切换。 */
 const G = require('./gamedata');
 const store = require('./store');
-const { computeStats, statsMismatch } = require('./heroes');
+const { computeStats, statsMismatch, HEROES } = require('./heroes');
 const { PASSIVES } = require('./room');
 const { Social } = require('./social');
 const { BattleManager } = require('./teambattle');
@@ -1600,6 +1600,16 @@ class Hall {
     this.broadcastQueueAll();
     // p48：好友列表里的在线状态与所在层随进层实时更新
     this.social.broadcastFriendPresence(p.pid);
+  }
+  /* p48：大厅更换「你的身影」时同步服务端，PvP / 资料卡使用当前角色而不是登录时的旧值 */
+  setHero(session, hero) {
+    if (!session || !session.pid) return;
+    const id = String(hero || '');
+    if (!HEROES[id]) return;
+    session.hero = id;
+    store.updateProfile(session.pid, { hero: id });
+    const p = this.players.get(session.pid);
+    if (p && !p.bot) p.hero = id;
   }
   ensureFloor(floor, mode) {
     floor = nowFloor(floor); mode = modeOf(mode);

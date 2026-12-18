@@ -131,6 +131,9 @@ function handleMessage(session, msg) {
       case 'hall':
         conn.send(hallPayload());
         return;
+      case 'heroSet':
+        hall.setHero(session, msg.hero);
+        return;
       case 'enterFloor':
         hall.enterFloor(session, msg.floor, msg);
         log('enterFloor', session.pid, 'mode', msg.mode || session.mode || 'click', 'floor', msg.floor);

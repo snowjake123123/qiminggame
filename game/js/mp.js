@@ -2350,7 +2350,7 @@ MP.onDown = function (m) {
     MP.showDownBanner(true);
     updateHUD();
   } else {
-    toast('队友倒下了 · 8 秒后自动复苏', '#f0463a');
+    toast('队友倒下了 · 需要回春诀或还魂丹救起', '#f0463a');
   }
 };
 MP.onRevive = function (m) {
@@ -2373,7 +2373,7 @@ MP.showDownBanner = function (show) {
   if (MP.downBanner && MP.downBanner.isConnected) return;
   const div = document.createElement('div');
   div.className = 'mp-down';
-  div.innerHTML = '<div class="mp-down-t">你 已 倒 下</div><div class="mp-down-s">8 秒后在入口自动复苏 · 队友可继续战斗</div>';
+  div.innerHTML = '<div class="mp-down-t">你 已 倒 下</div><div class="mp-down-s">等待队友用回春诀或还魂丹救起 · 也可回大厅重整</div>';
   MapScreen.root.appendChild(div);
   MP.downBanner = div;
 };

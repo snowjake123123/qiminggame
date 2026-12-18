@@ -1168,8 +1168,8 @@ class Floor {
     p.hp = Math.max(0, p.hp - dmg);
     if (p.hp <= 0) {
       p.down = true;
-      // p37：AI 倒地 10 秒；真人维持 p32 的 8 秒
-      p.downUntil = Date.now() + (p.bot ? 10000 : 8000);
+      // p47：真人倒地后保持 down，只能由队友回春诀/还魂丹救起（p45 规则），不再自动复苏
+      p.downUntil = p.bot ? Date.now() + 10000 : 0;
       p.hp = 0;
       p.lastAttack = 0;
       if (p.bot) {
@@ -1261,18 +1261,6 @@ class Floor {
       this.broadcast({ t: 'strike', id: m.id, pid: target.pid }, target.pid);
     }
   }
-  reviveTick(now) {
-    for (const p of this.players.values()) {
-      // p36：AI 倒地不走原地复活，交给 botTick「低 2 层重来」
-      if (p.bot) continue;
-      if (p.down && now >= p.downUntil) {
-        p.down = false;
-        p.hp = Math.max(1, Math.round(p.hpMax * 0.5));
-        p.guardUsed = false;
-        this.broadcast({ t: 'revive', pid: p.pid, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax) });
-      }
-    }
-  }
   checkStairsOpen() {
     // p46：洞窟没有楼梯，清怪只影响掉落，不触发上楼
     if (this.cave) return;
@@ -1341,7 +1329,6 @@ class Floor {
       }
     }
     if (!this.players.size) return;
-    this.reviveTick(now);
     this.respawnTick(now);
     this.botTick(now);
     this.monsterTick(now);

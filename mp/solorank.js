@@ -59,6 +59,8 @@ function get(page, mePid) {
     if (hit) {
       me = pick(hit);
       me.unranked = hit.rank > TOP;
+      // p47：名次不得超过实际总人数
+      me.rank = Math.min(me.rank, all.length);
     }
   }
   return { page: p, pages, total: all.length, pageSize: PAGE, rows: out, me: me };

@@ -427,7 +427,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 
 /* ============ 全屏层关闭后的点击隔离 ============ */
 #ui{pointer-events:none}
-#ui>.screen,#ui>.modal-mask,#ui>.dlg-mask,#ui>.comic-mask,#ui>#battleLayer,#ui>.sheet,#ui>.ending,#ui>.tb-layer{pointer-events:auto}
+#ui>.screen,#ui>.modal-mask,#ui>.dlg-mask,#ui>.comic-mask,#ui>#battleLayer,#ui>.sheet,#ui>.ending,#ui>.tb-layer,#ui>.mp-tm-layer,#ui>.tbx-waitlayer{pointer-events:auto}
 .closed{display:none!important;pointer-events:none!important}
 
 /* ============ 选角 ============ */
@@ -1458,7 +1458,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 @keyframes tbxFloat{0%{opacity:0;transform:translate(-50%,-30%) scale(.85)}20%{opacity:1;transform:translate(-50%,-60%) scale(1.12)}100%{opacity:0;transform:translate(-50%,-150%) scale(1)}}
 
 /* 等待队列 */
-.tbx-waitlayer{position:absolute;inset:0;width:1080px;height:1920px;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.72);backdrop-filter:blur(3px)}
+.tbx-waitlayer{position:absolute;inset:0;width:1080px;height:1920px;z-index:50;pointer-events:auto;display:flex;align-items:center;justify-content:center;background:rgba(4,3,6,.72);backdrop-filter:blur(3px)}
 .tbx-waitpanel{width:760px;padding:40px 44px 34px;border-radius:16px;border:1px solid rgba(255,205,120,.34);background:linear-gradient(180deg,rgba(38,25,22,.98),rgba(14,10,11,.98));box-shadow:0 24px 80px rgba(0,0,0,.7),0 0 50px rgba(255,170,80,.08)}
 .tbx-wwarn{font-size:16px;letter-spacing:8px;color:#ff9e6a;text-align:center}
 .tbx-wtitle{margin-top:12px;text-align:center;font-size:42px;color:#ffe6bd;text-shadow:0 3px 0 #2a120c}
@@ -1502,8 +1502,8 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 /* ---------- p45：队伍管理 / 请离 ---------- */
 .mp-team-manage{background:none;border:1px solid rgba(255,205,130,.35);border-radius:8px;color:#ffd88f;font-family:var(--serif);font-size:15px;padding:2px 8px;cursor:pointer;pointer-events:auto;margin-left:auto;margin-right:6px}
 .mp-team-manage:hover{color:#ffe0a0;border-color:rgba(255,205,130,.65)}
-.mp-tm-layer{position:fixed;inset:0;z-index:12000;background:rgba(6,5,8,.72);display:flex;align-items:center;justify-content:center;font-family:var(--serif)}
-.mp-tm-panel{width:960px;max-width:94vw;height:auto;max-height:min(1200px,calc(100% - 180px));overflow:hidden;display:flex;flex-direction:column;padding:0;border-radius:18px;border:1px solid rgba(255,205,130,.3);background:linear-gradient(180deg,rgba(34,25,24,.98),rgba(12,10,12,.99));box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.mp-tm-layer{position:fixed;inset:0;z-index:12000;pointer-events:auto;background:rgba(6,5,8,.72);display:flex;align-items:center;justify-content:center;font-family:var(--serif)}
+.mp-tm-panel{width:960px;max-width:none;height:auto;max-height:1200px;overflow:hidden;display:flex;flex-direction:column;padding:0;border-radius:18px;border:1px solid rgba(255,205,130,.3);background:linear-gradient(180deg,rgba(34,25,24,.98),rgba(12,10,12,.99));box-shadow:0 24px 60px rgba(0,0,0,.6)}
 .mp-tm-body{flex:0 1 auto;min-height:0;overflow-y:auto;padding:22px 40px 16px;scrollbar-width:thin}
 .mp-tm-foot{flex:0 0 auto;padding:18px 40px 26px;border-top:1px solid rgba(255,205,130,.14)}
 .mp-tm-head{flex:0 0 auto;display:flex;align-items:center;gap:16px;padding:30px 40px 20px;border-bottom:1px solid rgba(255,205,130,.14);font-size:32px;color:#ffd88f;letter-spacing:.14em}
@@ -1524,7 +1524,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .mp-tm-foot .btn{width:100%;height:64px;font-size:20px}
 .mp-tm-x{flex:0 0 auto;width:72px;height:72px;margin-left:8px;border-radius:50%;border:1px solid rgba(240,194,116,.4);background:rgba(20,14,10,.7);color:#f0d8a8;font-family:var(--serif);font-size:38px;line-height:1;cursor:pointer}
 .mp-tm-x:hover{border-color:#f0c274;color:#fff3d2}
-.mp-tm-cf{width:min(680px,88vw);padding:32px;border-radius:18px;border:1px solid rgba(255,130,90,.45);background:linear-gradient(180deg,rgba(42,22,20,.99),rgba(14,10,10,.99));text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.65)}
+.mp-tm-cf{width:720px;max-width:none;padding:32px;border-radius:18px;border:1px solid rgba(255,130,90,.45);background:linear-gradient(180deg,rgba(42,22,20,.99),rgba(14,10,10,.99));text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.65)}
 .mp-tm-cf b{font-size:26px;color:#ffb08a;letter-spacing:.08em}
 .mp-tm-cf p{margin:18px 0 6px;font-size:19px;line-height:1.8;color:rgba(232,216,189,.78)}
 .mp-tm-cf-btns{display:flex;gap:14px;margin-top:26px}
@@ -1759,7 +1759,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .mp-mode-compact .mp-mode-entry button.on em{color:rgba(255,246,223,.8)}
 
 /* p46：洞窟开启面板 */
-.mp-cave-panel{width:960px;max-width:94vw}
+.mp-cave-panel{width:960px;max-width:none}
 .mp-cave-tip{font-size:19px;line-height:1.6;color:#b69c78;text-align:center;margin:6px 0 14px}
 .mp-cave-list{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
 .mp-cave-row{display:flex;align-items:center;gap:14px;padding:11px 16px;border:1px solid rgba(206,154,80,.26);border-radius:12px;background:rgba(12,8,5,.55)}

@@ -257,10 +257,11 @@ SoloRank.close = function () {
   const n = document.querySelector('.solo-rank-mask');
   if (n) n.remove();
 };
-SoloRank.row = function (r, me) {
+SoloRank.row = function (r, me, total) {
   const hd = heroDef(r.hero || 'sheng');
-  const no = me ? '<span class="no">' + (r.rank || '-') + (r.unranked ? '<em class="rk-unranked">未上榜</em>' : '') + '<span class="mebadge">你</span></span>'
-    : '<span class="no' + (r.rank <= 3 ? ' medal' : '') + '">' + (r.rank || '-') + '</span>';
+  const rk = Math.min(Number(r.rank) || Number(total) || 0, Number(total) || Number(r.rank) || 0) || null;
+  const no = me ? '<span class="no">' + (rk || '-') + (r.unranked ? '<em class="rk-unranked">未上榜</em>' : '') + '<span class="mebadge">你</span></span>'
+    : '<span class="no' + (rk && rk <= 3 ? ' medal' : '') + '">' + (rk || '-') + '</span>';
   return '<div class="rrow' + (me ? ' me' : '') + '">' + no +
     '<span class="pn"><b>' + MP.escName(r.name || '无名旅人') + '</b><span>' + hd.name + ' · ' + hd.title + '</span></span>' +
     '<span class="rfl">' + (r.maxFloor || 1) + '<em>层</em></span>' +
@@ -293,8 +294,8 @@ SoloRank.render = function () {
         '<span>战力</span><b>' + fmt(me ? me.power : local.power) + '</b></div>' +
         '<span class="sp"></span><span class="sr-total">共 ' + total + ' 人上榜</span></div>' +
       '<div class="rhead"><span>名次</span><span>玩家</span><span>最高层数</span><span>用时</span><span>战力</span></div>' +
-      (me ? '<div class="sr-mefix">' + SoloRank.row(me, true) + '</div>' : '') +
-      '<div class="rlist">' + (shown.length ? shown.map(function (r) { return SoloRank.row(r, false); }).join('')
+      (me ? '<div class="sr-mefix">' + SoloRank.row(me, true, total) + '</div>' : '') +
+      '<div class="rlist">' + (shown.length ? shown.map(function (r) { return SoloRank.row(r, false, total); }).join('')
         : '<div class="rank-empty">' + (d ? (me ? '目前只有你上榜，继续向上攀登吧' : '暂无上榜玩家，先通关一层吧') : '正在读取榜单…') + '</div>') + '</div>' +
       '<div class="pfoot"><span>服务端只保留每位玩家的最高成绩 · 同层按用时排序</span>' +
         '<div class="pger"><button class="pg" id="srPrev"' + (page <= 1 ? ' disabled' : '') + '>上 一 页</button>' +

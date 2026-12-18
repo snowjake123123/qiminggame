@@ -196,8 +196,9 @@ class Floor {
     this.botsSpawned = false;
     this.emptySince = Date.now();
   }
-  /* p33：AI 寻路——BFS 走到目标怪物贴身格，贪心遇到墙角会卡死 */
-  botStep(bot, mon) {
+  /* p33：AI 寻路——BFS 走到目标怪物贴身格，贪心遇到墙角会卡死
+     p39：拆出「只算下一步」的版本，便于先挑一只真能走到的怪，再决定挪哪格 */
+  botNextStep(bot, mon) {
     const key = (x, y) => x + ',' + y;
     const cols = this.layout.cols, rows = this.layout.rows;
     const q = [[bot.x, bot.y]];
@@ -228,7 +229,12 @@ class Floor {
         if (!pr || (pr[0] === bot.x && pr[1] === bot.y)) break;
         step = pr;
       }
-    } else {
+    }
+    return step;
+  }
+  botStep(bot, mon) {
+    let step = this.botNextStep(bot, mon);
+    if (!step) {
       // 无路可走：随机挪一格，避免卡在角落一动不动
       const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]].sort(() => Math.random() - 0.5);
       for (const [dx, dy] of dirs) {
@@ -340,11 +346,13 @@ class Floor {
       text: String(text || '').slice(0, 40), src: 'ai'
     });
   }
-  /* p37：AI 攻击后的反击结算：怪物攻击 - AI 防御，至少 1 点；反击按 1.5 倍结算 */
+  /* p37：AI 攻击后的反击结算：怪物攻击 - AI 防御，至少 1 点；反击按 1.5 倍结算
+     p39：再加一条按 AI 自身最大生命 4% 的承伤下限，低层怪也能把 AI 打到 45% 以下 */
   botCounter(bot, m, minHpFrac) {
     const st = bot.stats || aiProfiles.levelStats(bot.level);
     const raw = rndInt(m.mon.stats.atkMin, m.mon.stats.atkMax) - rndInt(st.defMin, st.defMax);
-    const floorDmg = minHpFrac ? Math.round(bot.hpMax * minHpFrac) : 0;
+    const frac = Math.max(0.04, Number(minHpFrac) || 0);
+    const floorDmg = Math.round(bot.hpMax * frac);
     const dmg = Math.max(1, Math.round(Math.max(1, raw * 1.5, floorDmg)));
     const before = bot.hp;
     this.hurtPlayer(bot, m, dmg, false);
@@ -428,11 +436,16 @@ class Floor {
         continue;
       }
       bot.botLeaveAt = 0;
-      let best = null, bd = 1e9;
-      for (const m of alive) {
-        const d = Math.abs(m.x - bot.x) + Math.abs(m.y - bot.y);
-        if (d < bd) { bd = d; best = m; }
+      // p39：从近到远挑一只「真的走得到」的怪，避免最近那只被墙隔断时 AI 原地瞎逛
+      const cand = alive
+        .map(m => ({ m: m, d: Math.abs(m.x - bot.x) + Math.abs(m.y - bot.y) }))
+        .sort((a, b) => a.d - b.d);
+      let best = null;
+      for (const c of cand) {
+        if (this.adjacent(bot, c.m) || this.botNextStep(bot, c.m)) { best = c.m; break; }
       }
+      // 整层都走不到时退回最近那只，让 botStep 走随机挪格的兜底
+      if (!best && cand.length) best = cand[0].m;
       if (!best) continue;
       if (this.adjacent(bot, best)) {
         // p36：AI 出手间隔压缩到 0.8–1.3 秒，击杀与升级能在 60 秒观察窗内出现
@@ -918,13 +931,16 @@ class Floor {
     if (diff > 0 && Math.random() * 100 < diff) { luck = 'up'; dmg *= 2; }
     else if (diff < 0 && Math.random() * 100 < -diff) { luck = 'heal'; dmg = 0; }
     dmg = Math.round(dmg);
+    // p39：AI 单次伤害封顶 12% 怪物生命，至少 9 次交锋才击杀，低层不会瞬间清层
+    if (p.bot && dmg > 0) dmg = Math.min(dmg, Math.max(1, Math.round(m.maxHp * 0.12)));
     m.hp = Math.max(0, m.hp - dmg);
     m.damage[pid] = (m.damage[pid] || 0) + dmg;
     m.lastHitBy = pid;
     m.lastHitAt = now;
     this.broadcast({ t: 'hit', kind: 'monster', target: m.id, by: pid, dmg, crit, luck, hp: m.hp, maxHp: m.maxHp, x: m.x, y: m.y });
     // p37：AI 攻击后按怪物攻击与 AI 防御结算反击伤害
-    if (p.bot && m.hp > 0) this.botCounter(p, m);
+    // p39：一次交锋即算一次承伤，怪物被一击秒杀也要结算，否则低层 AI 永远不掉血
+    if (p.bot) this.botCounter(p, m);
     if (m.hp <= 0) this.killMonster(m, pid);
   }
   killMonster(m, killerPid) {

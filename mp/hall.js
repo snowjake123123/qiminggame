@@ -1598,10 +1598,10 @@ class Hall {
     const hp = Number(msg.hp);
     p.hp = Number.isFinite(hp) && hp > 0 ? Math.min(p.hpMax, hp) : p.hpMax;
     /* p57/p59：竞技场结算残血落档案；新会话重连按该值恢复，只有 0/1 血才由 reviveIfIdle 回满。
-       档案值只降不升，且 30 分钟内有效，避免旧残血污染后续正常进层 */
+       p59 修正：进层不再立刻清档（否则离线后重新进层会被满血覆盖），改由 pushHp 观察到
+       实际血量高于残血档时再清除，等价于「治疗/复活后作废」；档案值只降不升，30 分钟内有效 */
     const carry = HPState.arenaCarry(prof, p.hp, p.hpMax);
     if (carry.used) p.hp = carry.hp;
-    if (Number(prof.arenaHp)) store.updateProfile(p.pid, { arenaHp: 0 });
     if (msg.card) p.card = msg.card;
     // p32：养成数据写入账号档案，点击/回合制两种模式共享同一份 build
     if (msg.build) store.updateProfile(p.pid, { build: msg.build, hero: p.hero });
@@ -1733,11 +1733,11 @@ class Hall {
     /* p54：首次进入联机楼层发新手礼包（带附件系统邮件），走正常玩法触发 */
     this.starterGift(p);
     /* p54：血量以服务端为准下发，客户端重连/进层不再沿用本地旧血 */
-    /* p59：重进层再兜一次档案残血（覆盖「刷新后直接进层」这条路径，避免被满血覆盖） */
+    /* p59：重进层再兜一次档案残血（覆盖「刷新后直接进层」这条路径，避免被满血覆盖）；
+       这里同样不清档，交由 pushHp 按实际血量判定是否已恢复 */
     const profHp = store.profile(p.pid);
     const carryIn = HPState.arenaCarry(profHp, p.hp, p.hpMax);
     if (carryIn.used) p.hp = carryIn.hp;
-    if (Number(profHp.arenaHp)) store.updateProfile(p.pid, { arenaHp: 0 });
     this.pushHp(p);
     // p44：跟队进层后收拢到队长身后，避免队员散落在全图各处
     if (opts && opts.followLeader && opts.leaderPid && !p.bot) {
@@ -2049,6 +2049,12 @@ class Hall {
   /* p54：下发服务端权威血量（重连/进层/复活后），客户端不再沿用本地旧血 */
   pushHp(p) {
     if (!p || p.bot || !p.send) return;
+    /* p59：实际血量已经高于竞技场残血档（治疗/复活/换层回满）时，残血档作废 */
+    try {
+      const prof = store.profile(p.pid);
+      const ah = Number(prof && prof.arenaHp);
+      if (ah > 1 && Number(p.hp) > ah + 1) store.updateProfile(p.pid, { arenaHp: 0 });
+    } catch (e) {}
     p.send({
       t: 'hpState', hp: Math.max(0, Math.round(p.hp || 0)),
       hpMax: Math.max(1, Math.round(p.hpMax || 1)), down: !!p.down

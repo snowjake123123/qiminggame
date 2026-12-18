@@ -1061,12 +1061,21 @@ function drawHeroLight(ctx,view){
   }
 }
 /* p56：密集层标签防压盖——按格宽裁字，超出用省略号，避免相邻怪物名字/血条互相叠住 */
+/* 裁字结果做缓存：measureText 在软件渲染下开销不小，密集层每帧会重复调用很多次 */
+const _clipCache = new Map();
 function clipLabel(ctx,text,maxW){
   text=String(text==null?'':text);
-  if(ctx.measureText(text).width<=maxW) return text;
-  let s=text;
-  while(s.length>1&&ctx.measureText(s+'…').width>maxW) s=s.slice(0,-1);
-  return s+'…';
+  const key=maxW+'|'+text;
+  const hit=_clipCache.get(key);
+  if(hit!==undefined) return hit;
+  let out=text;
+  if(ctx.measureText(text).width>maxW){
+    let s=text;
+    while(s.length>1&&ctx.measureText(s+'…').width>maxW) s=s.slice(0,-1);
+    out=s+'…';
+  }
+  if(_clipCache.size<400) _clipCache.set(key,out);
+  return out;
 }
 function drawEntity(ctx,e){
   const px=e.x*TILE, py=e.y*TILE;

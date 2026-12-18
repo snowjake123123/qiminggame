@@ -7,6 +7,7 @@
    所有数值由服务端结算并广播，客户端只负责展示与选择操作。 */
 const G = require('./gamedata');
 const store = require('./store');
+const aiProfiles = require('./aiprofiles');
 const { computeStats } = require('./heroes');
 const { PASSIVES } = require('./room');
 const { BuffEngine } = require('./buff');
@@ -125,7 +126,7 @@ class TeamBattle {
   begin(now) {
     this.round = 1;
     this.buildOrder();
-    this.logLine(null, '全队进入战斗 · ' + this.mon.name + ' 挡住了去路');
+    this.logLine(null, (this.members.length > 1 ? '全队进入战斗 · ' : '进入战斗 · ') + this.mon.name + ' 挡住了去路');
     this.nextTurn(now);
   }
   buildOrder() {
@@ -466,6 +467,19 @@ class TeamBattle {
           exp: expShare + (i === 0 ? exp - expShare * n : 0)
         };
       });
+      // p33：AI 队友的收益只进虚拟钱包，不进真人经济
+      for (const mm of this.members) {
+        const bp = this.hall.players.get(mm.pid);
+        if (!bp || !bp.bot) continue;
+        bp.wallet = (bp.wallet || 0) + (mm.reward.gold || 0);
+        bp.kills = (bp.kills || 0) + 1;
+        if (bp.floor && typeof bp.floor.botGainExp === 'function') bp.floor.botGainExp(bp, mm.reward.exp || 0);
+        // p34：AI 队友收益写回档案（虚拟钱包，不进真人经济）
+        aiProfiles.save(bp.profId || bp.pid, {
+          wallet: bp.wallet, exp: bp.exp || 0, kills: bp.kills,
+          level: bp.level, floor: bp.floor ? bp.floor.floor : null
+        });
+      }
       if (items.length) drop = floor.spawnDrop(m, this.initiator, this.teamId, items);
       floor.broadcast({
         t: 'kill', id: m.id, x: m.x, y: m.y, by: this.initiator, owner: this.initiator,
@@ -613,8 +627,6 @@ class BattleManager {
     if (!m || m.dead) return p.send({ t: 'notice', msg: '这只魔物已经倒下了' });
     if (m.inBattle) return p.send({ t: 'notice', msg: '这只魔物正在另一场战斗中' });
     if (p.battleId) return;
-    if (!p.teamId) return p.send({ t: 'notice', msg: '组队后才能发起全队战斗' });
-    if (!hall.teams.get(p.teamId)) return;
     if (Math.max(Math.abs(m.x - p.x), Math.abs(m.y - p.y)) > START_RANGE) {
       return p.send({ t: 'notice', msg: '距离太远，先靠近魔物再开战' });
     }
@@ -622,19 +634,24 @@ class BattleManager {
     if (m.lock && m.lock.team !== key && m.lock.until > Date.now() && floor.teamAliveOnFloor(m.lock.team)) {
       return p.send({ t: 'notice', msg: '这只魔物已被另一支队伍锁定' });
     }
-    // 只有同层的在线队友参战；不在本层的队友不参战
-    const team = hall.teams.get(p.teamId);
+    // p38：回合制模式单人也能开战；有队伍时同层在线队友一起参战
+    const team = p.teamId ? hall.teams.get(p.teamId) : null;
     const mates = [];
-    for (const pid of team.members) {
-      const q = hall.players.get(pid);
-      if (!q || q.floor !== floor || !q.ws) continue;
-      if (q.battleId) return p.send({ t: 'notice', msg: '队友正在另一场战斗中' });
-      mates.push(q);
+    if (team) {
+      for (const pid of team.members) {
+        const q = hall.players.get(pid);
+        if (!q || q.floor !== floor) continue;
+        if (!q.ws && !q.bot) continue;
+        if (q.battleId) return p.send({ t: 'notice', msg: '队友正在另一场战斗中' });
+        mates.push(q);
+      }
+    } else {
+      mates.push(p);
     }
-    if (mates.length < 2) {
-      return p.send({ t: 'notice', msg: '至少两名队友在同一层才能发起全队战斗' });
+    if (mates.length < 1) {
+      return p.send({ t: 'notice', msg: '附近没有可参战的玩家' });
     }
-    const battle = new TeamBattle(this, floor, team.id, mates, m, p);
+    const battle = new TeamBattle(this, floor, team ? team.id : null, mates, m, p);
     this.battles.set(battle.id, battle);
     for (const q of mates) {
       q.battleId = battle.id;

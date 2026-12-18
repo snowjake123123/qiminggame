@@ -54,6 +54,8 @@ BattleScreen.open=function(opt){
   BattleScreen.mon={hp:m.hp,atkMin:m.atkMin,atkMax:m.atkMax,defMin:m.defMin,defMax:m.defMax,spd:m.spd,crit:m.crit,luk:m.luk,
     dotResist:m.dotResist||0,tenacity:m.tenacity||0};
   BattleScreen.monMax=Math.max(1,m.hp);
+  // p33：终局 BOSS 标记（100 层塔顶），用于伤害下限，避免低攻玩家完全打不动
+  BattleScreen.finalBoss=!!opt.isBoss||(opt.monster.tier||0)>=3;
   BattleScreen.monInfo=opt.monster;
   BattleScreen.ultSet=ultimateSet();
   BattleScreen.autoAfter=!!MapScreen.auto;
@@ -375,6 +377,11 @@ function heroHit(att,def,mult){
   const attEff=Object.assign({},att,{atkMin:att.atkMin*atkMul,atkMax:att.atkMax*atkMul});
   const defEff=Object.assign({},def,{defMin:def.defMin*defMul,defMax:def.defMax*defMul});
   const res=rollHit(attEff,defEff,mult||1,'hero');
+  // p33：终局 BOSS 保底伤害（8% 攻击），低攻玩家也能推进但依然很慢
+  if(B.finalBoss&&res.heal<=0){
+    const floorDmg=Math.max(1,Math.round(Math.max(attEff.atkMin,attEff.atkMax)*0.08));
+    if(res.dmg<floorDmg) res.dmg=floorDmg;
+  }
   // 笙「刀意不熄」：残血攻击 +25%
   if(heroDef(S.hero).passive.id==='blade'&&B.hero.hp/B.heroMax<0.4) res.dmg=Math.round(res.dmg*1.25);
   return res;

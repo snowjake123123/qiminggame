@@ -1271,3 +1271,75 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
   .mp-chat-dock{right:10px;bottom:10px;width:calc(100vw - 20px);height:min(300px,46vh)}
   .mpc-head{flex-basis:42px}
 }
+/* p32：联机双入口与重生倒计时 */
+.mp-mode-entry button em{display:block;margin-top:8px;font-style:normal;font-size:20px;letter-spacing:.06em;color:#b79a72}
+.mp-mode-entry button.on em{color:#ffe0a0}
+.mp-mode-entry button{min-height:150px}
+.mp-mode-tip{margin-top:12px;font-size:19px;line-height:1.7;color:#9a8468;letter-spacing:.03em;text-align:center}
+
+/* p34：全服排行榜 */
+.rank-mask{z-index:60;display:flex;align-items:center;justify-content:center}
+.rank-panel{width:min(860px,94vw);max-height:82vh;display:flex;flex-direction:column;padding:22px 24px 18px}
+.rank-head{display:flex;align-items:baseline;gap:12px;border-bottom:1px solid rgba(200,170,120,.22);padding-bottom:10px}
+.rank-head b{font-size:30px;letter-spacing:4px;color:#ffe0a0}
+.rank-tip{font-size:15px;color:#8a7356;flex:1}
+.rk-close{background:none;border:0;color:#c8b89a;font-size:32px;line-height:1;cursor:pointer;padding:0 4px}
+.rank-tabs{display:flex;gap:10px;margin:14px 0 8px}
+.rank-tabs button{flex:1;padding:10px 0;border-radius:8px;border:1px solid rgba(200,170,120,.28);background:rgba(20,14,10,.6);color:#c8b89a;font-size:20px;cursor:pointer}
+.rank-tabs button.on{color:#1a1208;background:linear-gradient(180deg,#f2d089,#c79a45);border-color:#e9c477;font-weight:700}
+.rank-my{border:1px solid rgba(255,216,138,.5);border-radius:8px;background:rgba(255,216,138,.08);margin:6px 0 8px}
+.rank-list{overflow-y:auto;flex:1;min-height:120px}
+.rank-row{display:flex;align-items:center;gap:12px;padding:9px 8px;border-bottom:1px solid rgba(200,170,120,.12)}
+.rank-row.me{border-bottom:0}
+.rk-no{width:44px;text-align:center;font-size:22px;color:#e0aa3c;flex:none}
+.rank-row:nth-child(-n+3) .rk-no{color:#ffd850}
+.rk-mid{flex:1;min-width:0}
+.rk-name{font-size:20px;color:#efe2c8;display:flex;align-items:baseline;gap:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk-name em{font-style:normal;font-size:14px;color:#8a7356}
+.rk-gear{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.rk-g{font-style:normal;font-size:12px;padding:1px 6px;border:1px solid rgba(200,170,120,.3);border-radius:5px;color:#c8b89a;white-space:nowrap}
+.rk-g.dim{opacity:.35}
+.rk-pw{width:118px;text-align:right;flex:none}
+.rk-pw span{display:block;font-size:12px;color:#8a7356}
+.rk-pw b{font-size:20px;color:#ffd88a}
+.rank-pager{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid rgba(200,170,120,.18);font-size:16px;color:#c8b89a}
+.rank-empty{padding:40px 0;text-align:center;color:#8a7356;font-size:18px}
+@media (max-width:900px){.rank-panel{padding:14px}.rank-head b{font-size:24px}.rk-pw{width:96px}}
+
+/* p35：竞技场 + 排行榜胜场 */
+.arena-panel{width:880px;max-width:94vw}
+.arena-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.arena-head b{font-size:30px;color:#ffd88a;letter-spacing:2px}
+.arena-tip{font-size:16px;color:#8a7356;flex:1}
+.arena-note{font-size:17px;color:#c8b89a;margin-bottom:10px}
+.arena-note b{color:#ffd88a}
+.arena-list{max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px}
+.arena-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #4a3a28;background:#1a130dcc;border-radius:8px}
+.arena-row.me{border-color:#8a6a2a;background:#241a0f}
+.arena-dot{width:14px;height:14px;border-radius:50%;flex:0 0 14px}
+.arena-id{flex:1;min-width:0}
+.arena-name{font-size:20px;color:#f0dfc0}
+.arena-sub{font-size:15px;color:#8a7356;margin-top:2px}
+.arena-pw{width:130px;text-align:right;font-size:15px;color:#8a7356}
+.arena-pw b{display:block;font-size:20px;color:#ffd88a}
+.arena-state{width:110px;text-align:center;font-size:15px;color:#c8b89a}
+.arena-go{min-width:96px}
+.arena-foot{display:flex;align-items:center;gap:12px;margin-top:12px}
+.arena-rule{font-size:15px;color:#8a7356}
+.arena-ask{width:620px;max-width:92vw;text-align:center}
+.arena-ask-clock{margin:16px 0;font-size:18px;color:#c8b89a}
+.arena-ask-clock b{color:#ffd88a;font-size:26px}
+.rank-sort{display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-size:15px;color:#8a7356}
+.rank-sort button{padding:4px 12px;border:1px solid #4a3a28;border-radius:14px;background:transparent;color:#c8b89a;font-size:15px}
+.rank-sort button.on{border-color:#ffd88a;color:#1a130d;background:#ffd88a}
+.rk-wins{color:#7fe0b0!important;margin-left:8px}
+.rk-unranked{color:#ff9b6a!important;font-size:13px!important;border:1px solid rgba(255,155,106,.45);border-radius:5px;padding:1px 6px;background:rgba(255,155,106,.1)}
+
+/* p35：竞技场战斗头部收紧，避免长标题换行 */
+.tb-layer.pvp .tb-title{font-size:30px;letter-spacing:.08em;white-space:nowrap}
+.tb-layer.pvp .tb-meta{font-size:16px;white-space:nowrap}
+.tb-layer.pvp .tb-lock{font-size:15px;white-space:nowrap}
+.tb-layer.pvp .tb-mon img#tbPvpFace{background:radial-gradient(ellipse at 50% 55%,rgba(120,52,32,.18),transparent 70%)}
+.tb-layer.pvp{background:linear-gradient(180deg,rgba(6,4,3,.965),rgba(6,4,3,.985))}
+.mp-hall .mp-back{flex-wrap:nowrap;gap:10px;max-width:100%}
+.mp-back .btn{white-space:nowrap;flex:0 0 auto;font-size:17px;padding:9px 14px;letter-spacing:1px}

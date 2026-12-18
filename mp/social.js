@@ -198,9 +198,10 @@ class Social {
     const st = target.stats || {};
     const card = {
       name: target.name, hero: target.hero,
-      level: target.maxFloor || 1,
+      level: target.bot ? (target.level || target.maxFloor || 1) : (target.maxFloor || 1),
       floor: target.floor && target.floor.floor ? target.floor.floor : 0,
-      online: !!target.ws,
+      online: target.bot ? true : !!target.ws,
+      bot: !!target.bot,
       status: target.down ? 'down' : (this.inBattle(target) ? 'battle' : 'idle'),
       statusText: target.down ? '倒地' : (this.inBattle(target) ? '战斗中' : (target.floor ? '探索中' : '大厅')),
       power: powerOf(st),
@@ -272,6 +273,12 @@ class Social {
     const b = this.playerOf(String(targetPid || ''));
     if (!a) return this.notice(session, '请先进入楼层再交易');
     if (!b) return this.notice(session, '该玩家已离开本层');
+    // p33：AI 玩家不能交易，也不能被刷金币；p38：对外只提示对方拒绝
+    if (b.bot) return this.notice(session, '对方拒绝了交易');
+    // p35：竞技场战斗中禁止交易
+    if (this.hall.arena && (this.hall.arena.inBattle(a.pid) || this.hall.arena.inBattle(b.pid))) {
+      return this.notice(session, '竞技场战斗中不能交易');
+    }
     if (a.pid === b.pid) return;
     if (!a.session.floorRef || !b.session.floorRef || a.session.floorRef.floor !== b.session.floorRef.floor) {
       return this.notice(session, '只能与同层玩家交易');

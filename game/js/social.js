@@ -141,6 +141,7 @@ Social.renderCard = function () {
       '<div class="sc-gears">' + gearHTML + '</div>' +
       (isMate ? '<div class="sc-sec-t">队友可见 · 详细</div>' + mateHTML : '<div class="sc-dim sc-mate-hint">详细词条、天赋与当前血量仅队友可见</div>') +
       '<div class="sc-card-btns">' +
+        '<button class="btn sm gold" id="scArena">发起挑战</button>' +
         '<button class="btn sm ghost" id="scDm">私聊</button>' +
         '<button class="btn sm ghost" id="scTeam">邀请组队</button>' +
         '<button class="btn sm gold" id="scTrade">交易</button>' +
@@ -153,6 +154,13 @@ Social.renderCard = function () {
   Social.cardNode = mask;
   mask.querySelector('#scCardClose').onclick = function () { Audio2.click(); Social.closeCard(); };
   mask.onclick = function (e) { if (e.target === mask) Social.closeCard(); };
+  mask.querySelector('#scArena').onclick = function () {
+    Audio2.click();
+    if (typeof MP === 'undefined') return;
+    if (MP.combatMode !== 'turn') { toast('竞技场仅在回合制模式开放', '#ffb08a'); return; }
+    Net.send({ t: 'arenaChallenge', pid: Social.cardPid });
+    Social.closeCard();
+  };
   mask.querySelector('#scDm').onclick = function () {
     Audio2.click();
     const pid = Social.cardPid;
@@ -170,6 +178,7 @@ Social.renderCard = function () {
   };
   mask.querySelector('#scTrade').onclick = function () {
     Audio2.click();
+    if (Social.card && Social.card.bot) { toast('对方拒绝了交易', '#ffb08a'); return; }
     if (Social.blocked.has(String(Social.cardPid))) { toast('已屏蔽该玩家，取消屏蔽后才能交易', '#ffb08a'); return; }
     Social.tradeWanted = true;
     Net.send({ t: 'tradeAsk', pid: Social.cardPid, card: MP.cardInfo() });
@@ -614,6 +623,9 @@ Social.pushMsg = function (m) {
 };
 Social.onChat = function (m) {
   if (!m || !m.text) return;
+  if (typeof MP !== 'undefined' && MP.active && m.from && m.from.pid) {
+    MP.pushBubble(m.from.pid, m.from.name, m.text, m.ch);
+  }
   Social.pushMsg(m);
   const c = Social.chat;
   if (!c.open) {

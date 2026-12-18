@@ -137,11 +137,6 @@ function playerBuild(heroId){
   };
 }
 /* 唯一属性公式：单机显示、联机显示、服务端结算都从 build 推导 */
-/* p49 G1：等级温和成长（每级 +1% 生命/攻击/防御），与服务端 computeStats 同一公式 */
-function levelMulNow(){
-  const lv=Math.max(1,Math.min(60,Math.round(Number(S.level)||1)));
-  return 1+0.01*(lv-1);
-}
 function statsFromBuild(build){
   build=build||playerBuild();
   const b=PLAYER_BASE, g=build.gear||{}, tl=build.talents||{}, m=build.setMul||{hp:1,atk:1,def:1};
@@ -154,10 +149,9 @@ function statsFromBuild(build){
   const kAtk=1+0.03*(tl.atk||0), kDef=1+0.03*(tl.def||0), kHp=1+0.04*(tl.hp||0);
   // 角色基础乘区：装备汇总之后再乘，天赋/套装继续叠在后面
   spd+=hd.add.spd; crit+=hd.add.crit; luk+=hd.add.luk;
-  const lvMul=levelMulNow();
-  const atkX=[{id:'hero.atk',key:'atk',mul:hd.mul.atk},{id:'talent.atk',key:'atk',mul:kAtk},{id:'set.atk',key:'atk',mul:m.atk},{id:'affix.atk',key:'atk',mul:1+(g.atkPct||0)},{id:'level.atk',key:'atk',mul:lvMul}];
-  const defX=[{id:'hero.def',key:'def',mul:hd.mul.def},{id:'talent.def',key:'def',mul:kDef},{id:'set.def',key:'def',mul:m.def},{id:'level.def',key:'def',mul:lvMul}];
-  hp=Mods.apply('player','hp',hp,[{id:'hero.hp',key:'hp',mul:hd.mul.hp},{id:'talent.hp',key:'hp',mul:kHp},{id:'set.hp',key:'hp',mul:m.hp},{id:'level.hp',key:'hp',mul:lvMul}]);
+  const atkX=[{id:'hero.atk',key:'atk',mul:hd.mul.atk},{id:'talent.atk',key:'atk',mul:kAtk},{id:'set.atk',key:'atk',mul:m.atk},{id:'affix.atk',key:'atk',mul:1+(g.atkPct||0)}];
+  const defX=[{id:'hero.def',key:'def',mul:hd.mul.def},{id:'talent.def',key:'def',mul:kDef},{id:'set.def',key:'def',mul:m.def}];
+  hp=Mods.apply('player','hp',hp,[{id:'hero.hp',key:'hp',mul:hd.mul.hp},{id:'talent.hp',key:'hp',mul:kHp},{id:'set.hp',key:'hp',mul:m.hp}]);
   atkMin=Mods.apply('player','atk',atkMin,atkX);
   atkMax=Mods.apply('player','atk',atkMax,atkX);
   defMin=Mods.apply('player','def',defMin,defX);
@@ -188,21 +182,10 @@ function power(){
 }
 function hpNow(){ return clamp(S.hp,0,playerStats().hpMax); }
 function heal(n){ S.hp=clamp(S.hp+n,0,playerStats().hpMax); touch(); }
-/* p49 G2：联机钱包在线时，本地不再直接改金币/钻石，统一由服务端 walletState 覆盖 */
-function walletOnline(){
-  return typeof MP!=='undefined' && MP && typeof MP.walletActive==='function' && MP.walletActive();
-}
-function addGold(n){
-  if(walletOnline()) return; // 服务端已记账并推送，客户端只做展示
-  S.gold=Math.max(0,Math.round(S.gold+n)); touch();
-}
-function addDiamond(n){
-  if(walletOnline()) return;
-  S.diamond=Math.max(0,Math.round(S.diamond+n)); touch();
-}
+function addGold(n){ S.gold=Math.max(0,Math.round(S.gold+n)); touch(); }
+function addDiamond(n){ S.diamond=Math.max(0,Math.round(S.diamond+n)); touch(); }
 function spend(gold,diamond){
   gold=gold||0; diamond=diamond||0;
-  if(walletOnline()){ if(typeof toast==='function') toast('联机模式的金币与钻石由服务端结算'); return false; }
   if(S.gold<gold||S.diamond<diamond) return false;
   S.gold-=gold; S.diamond-=diamond; touch(); return true;
 }
@@ -349,7 +332,6 @@ function sellUnit(tplId,enh){
 function sellPrice(tplId){ return sellUnit(tplId,0).amount; }
 function sellCurrency(tplId){ return sellUnit(tplId,0).cur; }
 function sellStack(i){
-  if(walletOnline()){ if(typeof toast==='function') toast('联机模式暂不支持出售装备，请回单机处理'); return null; }
   const b=S.bag[i]; if(!b) return null;
   let gold=0,diamond=0;
   if(b.kind==='equip'){
@@ -368,7 +350,6 @@ function sellStack(i){
   return {gold,diamond,count:b.count};
 }
 function sellEquipsByRarity(rarities){
-  if(walletOnline()){ if(typeof toast==='function') toast('联机模式暂不支持出售装备，请回单机处理'); return {count:0,gold:0,diamond:0}; }
   const set=new Set(rarities);
   let count=0,gold=0,diamond=0;
   for(let i=S.bag.length-1;i>=0;i--){
@@ -435,12 +416,6 @@ function openChestRaw(level){
   return out;
 }
 function openAllChests(){
-  // p49 G2：联机模式开箱走服务端凭据与结算，客户端不本地发钱
-  if(walletOnline() && typeof MP!=='undefined' && MP.chestOpen){
-    const stacks=S.bag.filter(b=>b&&b.kind==='chest'&&(b.count||0)>0).map(b=>({level:clamp(b.id||1,1,99),count:b.count|0}));
-    MP.chestOpen(stacks);
-    return {count:0,gold:0,diamond:0,lines:[],items:[],pending:true};
-  }
   let n=0,gold=0,diamond=0; const lines=[]; const items=[];
   // 先快照宝箱堆叠，再按每叠的实际数量逐个结算；不能整条 splice 只开一次
   const stacks=S.bag.filter(b=>b&&b.kind==='chest'&&(b.count||0)>0).map(b=>({id:b.id||1,count:b.count|0}));

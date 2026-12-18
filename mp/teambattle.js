@@ -12,7 +12,6 @@ const G = require('./gamedata');
 const store = require('./store');
 const aiProfiles = require('./aiprofiles');
 const { computeStats } = require('./heroes');
-const leveling = require('./leveling');
 const { PASSIVES } = require('./room');
 const { BuffEngine } = require('./buff');
 const Rng = require('./rng');
@@ -89,6 +88,9 @@ class TeamBattle {
     this.cur = null;
     this.deadline = 0;
     this.nextAt = 0;
+    /* p49 hotfix：回合看门狗，记录当前回合开始时间，任何状态都必须能推进 */
+    this.turnStartedAt = 0;
+    this.forceTurns = 0;
     this.log = [];
     this.fx = null;
     this.fxSeq = 0;
@@ -102,7 +104,7 @@ class TeamBattle {
     this.monStunUntil = 0;
     this.monBuffs = BuffEngine.newState();
     this.members = players.map(p => {
-      const st = p.stats || computeStats({ hero: p.hero }, p.hero, p.level).stats;
+      const st = p.stats || computeStats({ hero: p.hero }).stats;
       const skill = p.skill || { power: 0, mult: SKILL_MULT, name: '五雷轰顶', cd: 12, equipped: false };
       const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list : [skill];
       // p43：战技必须带非空 id，否则客户端 tbAct.skillId 为空会被判定为冷却中
@@ -215,6 +217,8 @@ class TeamBattle {
         this.phase = 'turn';
         this.deadline = now + TURN_MS;
         this.nextAt = (mm.ai || mm.autoRounds > 0) ? now + ACT_DELAY : 0;
+        this.turnStartedAt = now;
+        this.forceTurns = 0;
         this.broadcastState();
         return;
       }
@@ -224,6 +228,8 @@ class TeamBattle {
       this.phase = 'turn';
       this.deadline = 0;
       this.nextAt = now + ACT_DELAY;
+      this.turnStartedAt = now;
+      this.forceTurns = 0;
       this.broadcastState();
       return;
     }
@@ -280,6 +286,27 @@ class TeamBattle {
       else if (now - this.allOfflineSince >= TBC.ALL_OFFLINE_END_MS) return this.finish('flee', 'offline');
     } else this.allOfflineSince = 0;
     if (now - this.lastProgressAt >= TBC.BATTLE_STALL_MS) return this.finish('flee', 'stall');
+    /* p49 hotfix：回合看门狗 —— 不管 cur/deadline 处于什么异常状态，
+       超过 19 秒必强制推进；超过 45 秒仍未推进则强制撤退，避免永久卡死 */
+    const turnAge = now - (this.turnStartedAt || now);
+    if (turnAge > TURN_MS + 4000) {
+      this.forceTurns = (this.forceTurns || 0) + 1;
+      if (turnAge > TURN_MS * 3 || this.forceTurns > 6) {
+        console.error('[tb] force flee battle=' + this.id + ' round=' + this.round + ' seq=' + this.turnSeq + ' turnAge=' + Math.round(turnAge));
+        return this.finish('flee', 'turnTimeout');
+      }
+      this.logLine(null, '回合超时，强制推进（第 ' + this.round + ' 回合）');
+      if (!this.cur) return this.nextTurn(now);
+      if (this.cur.kind === 'm') return this.monsterAct(now);
+      const fm = this.member(this.cur.pid);
+      if (!fm || fm.down || fm.left || fm.hp <= 0) return this.nextTurn(now);
+      const seqBefore = this.turnSeq;
+      if (fm.ai || fm.autoRounds > 0) {
+        try { fm.ai ? this.aiAct(fm) : this.autoAct(fm); } catch (e) { console.error('[tb] auto act error', e && e.message); }
+        if (this.ended || this.turnSeq !== seqBefore) return;
+      }
+      return this.doAction(fm, 'attack', { auto: true, timeout: true });
+    }
     if (!this.cur) { this.nextTurn(now); return; }
     if (this.cur.kind === 'p') {
       const mm = this.member(this.cur.pid);
@@ -298,14 +325,45 @@ class TeamBattle {
     const mm = this.member(pid);
     if (!mm || mm.down || mm.left) return this.deny(pid, 'PLAYER_INVALID', '你现在无法行动');
     if (this.ended) return this.deny(pid, 'BATTLE_ENDED', '战斗已结束');
-    if (!this.cur || this.cur.kind !== 'p' || this.cur.pid !== pid) {
+    const action = String(msg.action || 'attack');
+    /* p49 hotfix：认输随时生效；非本人回合也允许队长尝试撤离，失败只提示不消耗当前回合 */
+    if (action === 'forfeit') {
+      this.logLine(mm, '选择认输，退出了战斗');
+      return this.finish('flee', 'forfeit');
+    }
+    const myTurn = !!(this.cur && this.cur.kind === 'p' && this.cur.pid === pid);
+    if (action === 'flee' && !myTurn) {
+      if (this.leaderPid && pid !== this.leaderPid) {
+        const lead = this.member(this.leaderPid);
+        const leadAble = lead && !lead.down && !lead.left && !lead.offline;
+        if (leadAble) return this.deny(pid, 'NOT_LEADER', '只有队长可以发起逃跑');
+      }
+      const now = nowMs();
+      if (this.lastFleeAt && now - this.lastFleeAt < TBC.FLEE_COOLDOWN_MS) {
+        return this.deny(pid, 'FLEE_COOLDOWN', '队伍 10 秒内只能尝试一次逃跑');
+      }
+      this.lastFleeAt = now;
+      const alive = this.aliveMembers();
+      const total = this.members.filter(x => !x.left).length;
+      const allAlive = alive.length >= total;
+      const avgSpd = alive.reduce((a, x) => a + x.spd, 0) / Math.max(1, alive.length);
+      const chance = clamp(0.38 + (avgSpd - (this.mon.stats.spd || 6)) * 0.03 + (alive.length - 1) * 0.06 + (allAlive ? 0.10 : -0.10), 0.2, 0.9);
+      if (Rng.next() < chance) {
+        this.logLine(mm, '带队撤离成功，全队脱离了战斗');
+        return this.finish('flee', 'flee');
+      }
+      this.logLine(mm, '撤离失败（成功率 ' + Math.round(chance * 100) + '%），等待回合推进');
+      this.lastProgressAt = now;
+      this.broadcastState();
+      return this.noticePid(pid, '撤离失败，可等待超时自动普攻或再次尝试');
+    }
+    if (!myTurn) {
       return this.deny(pid, 'NOT_YOUR_TURN', '还没轮到你行动');
     }
     if (msg.turnSeq != null && Number(msg.turnSeq) !== this.turnSeq) {
       return this.deny(pid, 'TURN_STALE', '回合已变化，已同步最新状态');
     }
     if (mm.acted) return this.deny(pid, 'NOT_YOUR_TURN', '本回合已经行动');
-    const action = String(msg.action || 'attack');
     if (['attack', 'skill', 'defend', 'potion', 'flee', 'forfeit', 'rescue', 'protect'].indexOf(action) < 0) {
       return this.deny(pid, 'TARGET_INVALID', '未知动作');
     }
@@ -331,7 +389,7 @@ class TeamBattle {
     }
     if (mm.down || mm.left) return this.deny(mm.pid, 'RESCUER_DOWN', '你已倒地，无法行动');
     const now = nowMs();
-    const st = mm.stats || computeStats({ hero: mm.hero }, mm.hero, mm.level).stats;
+    const st = mm.stats || computeStats({ hero: mm.hero }).stats;
     /* p45：连续超时自动普攻 3 次标记暂离；真人/AI 正常行动清除 */
     if (opt.timeout) {
       mm.afkCount = (mm.afkCount || 0) + 1;
@@ -498,6 +556,16 @@ class TeamBattle {
     this.nextTurn(now);
   }
 
+  /* p49 hotfix：自动行动兜底 —— 救援/技能被服务端拒绝时不空转，直接退化为普攻 */
+  autoStep(mm, fn) {
+    const seq = this.turnSeq;
+    const r = fn();
+    if (!this.ended && this.turnSeq === seq && this.cur && this.cur.kind === 'p' && this.cur.pid === mm.pid) {
+      return this.doAction(mm, 'attack', { auto: true });
+    }
+    return r;
+  }
+
   /* p45：AI 队友决策 —— 技能救援 > 道具救援 > 低血治疗 > 攻击 */
   aiAct(mm) {
     if (this.ended || !mm) return;
@@ -506,15 +574,15 @@ class TeamBattle {
     if (downs.length) {
       if (mm.rescueCd <= 0) {
         const t = downs.find(x => slotDistance(mm, x) <= HEAL_RANGE);
-        if (t) return this.doAction(mm, 'rescue', { auto: true, method: 'skill', targetPid: t.pid });
+        if (t) return this.autoStep(mm, () => this.doAction(mm, 'rescue', { auto: true, method: 'skill', targetPid: t.pid }));
       }
       if (mm.reviveItems > 0) {
         const t = downs.find(x => slotDistance(mm, x) <= ITEM_RANGE);
-        if (t) return this.doAction(mm, 'rescue', { auto: true, method: 'item', targetPid: t.pid });
+        if (t) return this.autoStep(mm, () => this.doAction(mm, 'rescue', { auto: true, method: 'item', targetPid: t.pid }));
       }
     }
     const ready = (mm.skills || []).find(s => s.cd <= 0);
-    if (ready) return this.doAction(mm, 'skill', { auto: true, skillId: ready.id });
+    if (ready) return this.autoStep(mm, () => this.doAction(mm, 'skill', { auto: true, skillId: ready.id }));
     return this.doAction(mm, 'attack', { auto: true });
   }
 
@@ -525,10 +593,10 @@ class TeamBattle {
     mm.autoRounds = Math.max(0, mm.autoRounds - 1);
     if (mm.rescueCd <= 0) {
       const t = this.members.find(x => x.down && !x.left && slotDistance(mm, x) <= HEAL_RANGE);
-      if (t) return this.doAction(mm, 'rescue', { auto: true, method: 'skill', targetPid: t.pid });
+      if (t) return this.autoStep(mm, () => this.doAction(mm, 'rescue', { auto: true, method: 'skill', targetPid: t.pid }));
     }
     const ready = (mm.skills || []).find(s => s.cd <= 0);
-    if (ready) return this.doAction(mm, 'skill', { auto: true, skillId: ready.id });
+    if (ready) return this.autoStep(mm, () => this.doAction(mm, 'skill', { auto: true, skillId: ready.id }));
     return this.doAction(mm, 'attack', { auto: true });
   }
 
@@ -671,10 +739,24 @@ class TeamBattle {
     return 'down';
   }
   /* ---------- 结束与结算 ---------- */
+  /* p49 hotfix：结算统一入口。任何结算异常都不能让战斗变成“已结束但不发 tbEnd”的僵尸 */
   finish(result, reason) {
     if (this.ended) return;
     this.ended = true;
     this.phase = 'finished';
+    console.log('[tb] finish battle=' + this.id + ' result=' + result + ' reason=' + reason + ' round=' + this.round + ' seq=' + this.turnSeq + ' members=' + this.members.map(function (x) { return x.pid; }).join(','));
+    try {
+      this.settle(result, reason);
+    } catch (e) {
+      console.error('[tb] settle error battle=' + this.id + ' ' + (e && e.stack ? e.stack : e));
+      try { this.mgr.forceEnd(this, result, 'internal'); } catch (e2) { console.error('[tb] forceEnd error', e2 && e2.message); }
+    } finally {
+      this.cur = null;
+      this.fx = null;
+      this.mgr.remove(this);
+    }
+  }
+  settle(result, reason) {
     BuffEngine.clear(this.monBuffs);
     for (const mm of this.members) BuffEngine.clear(mm.buffs);
     const now = nowMs();
@@ -722,13 +804,6 @@ class TeamBattle {
           wallet: bp.wallet, exp: bp.exp || 0, kills: bp.kills,
           level: bp.level, floor: bp.floor ? bp.floor.floor : null
         });
-      }
-      // p49 G2：真人金币奖励直接进服务端钱包，客户端结算面板只做展示
-      for (const mm of this.members) {
-        if (mm.left || !mm.reward || !mm.reward.gold) continue;
-        const bp = this.hall.players.get(mm.pid);
-        if (!bp || bp.bot) continue;
-        this.hall.wallet.credit(mm.pid, { gold: mm.reward.gold }, 'kill', m.id);
       }
       // p47：真人按均分经验结算升级，再下发 tbEnd，保证结算面板拿到最新等级
       for (const mm of this.members) {
@@ -811,7 +886,7 @@ class TeamBattle {
         // p47：结算面板展示当前等级与经验进度
         me: p ? {
           level: p.level || 1, exp: p.exp || 0,
-          need: leveling.expNeed(p.level || 1),
+          need: 100 + ((p.level || 1) - 1) * 80,
           gain: mm.levelGain ? mm.levelGain.gain : 0,
           up: mm.levelGain ? mm.levelGain.up : 0
         } : null,
@@ -970,6 +1045,35 @@ class BattleManager {
   }
   get(pid) { return this.byPid.get(pid) || null; }
   remove(battle) { this.battles.delete(battle.id); }
+  /* p49 hotfix：结算异常时兜底发结束包，清理战斗与占用，保证客户端一定能退出战斗界面 */
+  forceEnd(battle, result, reason) {
+    if (!battle) return;
+    const now = Date.now();
+    const members = battle.publicMembers ? battle.publicMembers() : [];
+    for (const mm of battle.members || []) {
+      const p = this.hall.players.get(mm.pid);
+      if (p) {
+        p.battleId = null;
+        p.down = false;
+        p.downUntil = 0;
+        if (!(p.hp > 0)) p.hp = Math.max(1, Math.round((p.hpMax || 1) * 0.5));
+      }
+      const payload = {
+        t: 'tbEnd', battleId: battle.id, result: result || 'flee', reason: reason || 'internal',
+        kind: battle.kind, pvp: false, forced: true,
+        me: p ? { level: p.level || 1, exp: p.exp || 0, need: 100 + ((p.level || 1) - 1) * 80, gain: 0, up: 0 } : null,
+        rewards: { gold: 0, exp: 0, items: [], dropId: null, first: false },
+        members: members, leaderPid: battle.leaderPid || '',
+        monster: { id: battle.monsterId, name: battle.mon ? battle.mon.name : '', level: battle.mon ? (battle.mon.level || 1) : 1, tier: 0, dead: false, respawnAt: 0 },
+        serverNow: now, log: []
+      };
+      this.rememberEnd(mm.pid, payload);
+      if (p) p.send(payload);
+      this.byPid.delete(mm.pid);
+    }
+    this.battles.delete(battle.id);
+    console.error('[tb] forceEnd battle=' + battle.id + ' result=' + result + ' reason=' + reason);
+  }
   rememberEnd(pid, payload) {
     this.endCache.set(pid, { until: Date.now() + TBC.END_REPLAY_MS, payload: payload });
     if (this.endCache.size > 200) {
@@ -1248,7 +1352,15 @@ class BattleManager {
       return;
     }
     const cached = this.endCache.get(session.pid);
-    if (cached && cached.until > Date.now()) session.conn.send(cached.payload);
+    if (cached && cached.until > Date.now()) {
+      session.conn.send(cached.payload);
+      return;
+    }
+    // p49 hotfix：服务端已无这场战斗时必须明确回包，客户端据此退出战斗界面
+    session.conn.send({
+      t: 'tbEnd', battleId: '', result: 'flee', reason: 'gone', noBattle: true,
+      pvp: false, rewards: { gold: 0, exp: 0, items: [] }, members: []
+    });
   }
   onOffline(pid) {
     const b = this.byPid.get(pid);
@@ -1284,7 +1396,15 @@ class BattleManager {
     }
   }
   tick(now) {
-    for (const b of Array.from(this.battles.values())) b.tick(now);
+    // p49 hotfix：单场战斗异常不得中断其它战斗的计时器
+    for (const b of Array.from(this.battles.values())) {
+      try {
+        b.tick(now);
+      } catch (e) {
+        console.error('[tb] tick error battle=' + b.id + ' ' + (e && e.stack ? e.stack : e));
+        try { this.forceEnd(b, 'flee', 'internal'); } catch (e2) { this.battles.delete(b.id); }
+      }
+    }
     // claim 兜底回收 + 等待队列晋级
     for (const floor of this.hall.floors.values()) {
       for (const m of floor.mons.values()) {

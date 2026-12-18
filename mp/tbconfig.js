@@ -11,7 +11,7 @@ function num(name, def) {
 }
 
 module.exports = {
-  TURN_MS: 15000,
+  TURN_MS: num('QM_TURN_MS', 15000),
   ACT_DELAY: 620,
   /* p45：REVIVE_MS 已废弃；倒地只能被救起 */
   MAX_ROUNDS_PVE: 30,
@@ -51,7 +51,7 @@ module.exports = {
   BATTLE_STALL_MS: 60000,
   ARENA_RECONNECT_MS: 30000,
   SOFT_LOCK_MS: 12000,
-  END_REPLAY_MS: 60000,
+  END_REPLAY_MS: 600000,
   LOCK_V2: flag('QM_TB_LOCK_V2', true),
   BOT_TURN_FIGHT: flag('QM_BOT_TURN_FIGHT', false),
   CLAIM_CLICK_HARD: flag('QM_CLAIM_CLICK', false)

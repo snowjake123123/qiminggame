@@ -53,7 +53,15 @@ class Social {
     this.loadPersisted();
   }
   attachSessions(fn) { this.sessionSource = fn || this.sessionSource; }
-  sessions() { try { return this.sessionSource() || []; } catch (e) { return []; } }
+  /* p49 hotfix：会话源可能是 Set（server.js 传的是 sessions Set），统一归一化为数组，
+     避免 friendAdd / enterFloor / 定时广播里的 .some 抛错中断整条处理链 */
+  sessions() {
+    try {
+      const src = this.sessionSource();
+      if (!src) return [];
+      return Array.isArray(src) ? src : Array.from(src);
+    } catch (e) { return []; }
+  }
 
   /* ---------- 持久化 ---------- */
   loadPersisted() {
@@ -144,8 +152,7 @@ class Social {
   syncInv(pid, card) {
     if (!pid || !card) return;
     const iv = this.invOf(pid);
-    // p49 G2：金币以服务端钱包为准，客户端上报值只在首次迁移时使用
-    iv.gold = this.hall.wallet ? this.hall.wallet.state(pid).gold : Math.max(0, Math.round(Number(card.gold) || 0));
+    iv.gold = Math.max(0, Math.round(Number(card.gold) || 0));
     iv.bagCount = Math.max(0, Math.round(Number(card.bagCount) || 0));
     iv.equipped = new Set((card.equippedUids || []).map(String));
     const keep = new Set();
@@ -354,8 +361,7 @@ class Social {
       list.push(uid);
     }
     const g = Math.max(0, Math.round(Number(gold) || 0));
-    const walletGold = this.hall.wallet ? this.hall.wallet.state(pid).gold : iv.gold;
-    if (g > walletGold) return this.tradeReject(session, '金币不足，无法报出 ' + g);
+    if (g > iv.gold) return this.tradeReject(session, '金币不足，无法报出 ' + g);
     const prev = t.offers[pid] || { items: [], gold: 0 };
     const same = prev.gold === g && prev.items.length === list.length &&
       prev.items.every((u, i) => u === list[i]);
@@ -394,8 +400,7 @@ class Social {
       for (const uid of offer.items) {
         if (!iv.uids.has(uid) || iv.equipped.has(uid)) return false;
       }
-      const gold = this.hall.wallet ? this.hall.wallet.state(pid).gold : iv.gold;
-      return offer.gold <= gold;
+      return offer.gold <= iv.gold;
     };
     if (!verify(t.a, A, offA) || !verify(t.b, B, offB)) {
       t.ready[t.a] = false; t.ready[t.b] = false;
@@ -434,20 +439,11 @@ class Social {
       ivFrom.bagCount = Math.max(0, ivFrom.bagCount - uids.length);
       ivTo.bagCount += uids.length;
     };
-    const goldA = offA.gold, goldB = offB.gold;
-    // p49 G2：先结算金币，再交换物品，避免钱失败但物品已转移
-    const paid = this.hall.wallet
-      ? this.hall.wallet.trade(t.a, t.b, goldA, goldB, t.id)
-      : { ok: true };
-    if (!paid.ok) {
-      t.ready[t.a] = false; t.ready[t.b] = false;
-      this.pushState(t, '金币余额不足，请重新确认');
-      return this.noticePid(paid.side === 'b' ? t.b : t.a, '金币余额不足，交易已取消');
-    }
     give(t.a, t.b, A, B, offA.items, gotB);
     give(t.b, t.a, B, A, offB.items, gotA);
-    A.gold = this.hall.wallet ? this.hall.wallet.state(t.a).gold : Math.max(0, A.gold - goldA + goldB);
-    B.gold = this.hall.wallet ? this.hall.wallet.state(t.b).gold : Math.max(0, B.gold - goldB + goldA);
+    const goldA = offA.gold, goldB = offB.gold;
+    A.gold = Math.max(0, A.gold - goldA + goldB);
+    B.gold = Math.max(0, B.gold - goldB + goldA);
     t.state = 'done';
     const payloadA = this.tradePayload(t);
     payloadA.gave = { uids: offA.items.slice(), gold: goldA };

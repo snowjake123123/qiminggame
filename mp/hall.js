@@ -7,8 +7,6 @@
 const G = require('./gamedata');
 const store = require('./store');
 const { computeStats, statsMismatch, HEROES } = require('./heroes');
-const leveling = require('./leveling');
-const { Wallet } = require('./wallet');
 const { PASSIVES } = require('./room');
 const { Social } = require('./social');
 const { BattleManager } = require('./teambattle');
@@ -83,8 +81,8 @@ function cleanName(v, fallback) {
   return s || fallback || '无名旅人';
 }
 
-/* p47：联机角色等级曲线；p49 G1 起统一由 leveling 模块提供，客户端保持同一公式 */
-function expNeed(level) { return leveling.expNeed(level); }
+/* p47：联机角色等级曲线，客户端与服务端保持同一公式（经验满自动升级） */
+function expNeed(level) { return 100 + (Math.max(1, Math.round(Number(level) || 1)) - 1) * 80; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function rndInt(a, b) { a = Math.round(a); b = Math.round(b); if (b <= a) return a; return a + Math.floor(Math.random() * (b - a + 1)); }
 function nowFloor(v) { return clamp(Math.round(Number(v) || 1), 1, 99); }
@@ -1059,8 +1057,7 @@ class Floor {
       killer: drop.by, picker: p.pid, items: drop.items, mode: 'hall'
     });
   }
-  /* 发放物品：金币/钻石直接进服务端钱包；宝箱登记领取凭据；其余照旧下发
-     p49 G2：客户端只展示钱包快照，不再本地加钱，避免改存档刷金币 */
+  /* 发放物品：每日每层装备上限 5 件，溢出折算金币 */
   award(p, items, source, meta) {
     const out = [];
     let overflowGold = 0, overflowEquip = 0;
@@ -1080,22 +1077,8 @@ class Floor {
       else out.push({ kind: 'gold', count: overflowGold });
       p.send({ t: 'notice', msg: '本层今日装备已达上限（5 件），' + overflowEquip + ' 件装备已折算金币' });
     }
-    // 货币与宝箱凭据由服务端记账，物品清单只保留装备/药水/钥匙/卷轴/石板
-    let gold = 0, diamond = 0;
-    const rest = [];
-    for (const it of out) {
-      if (it.kind === 'gold') { gold += Math.max(0, Math.round(Number(it.count) || 0)); continue; }
-      if (it.kind === 'diamond') { diamond += Math.max(0, Math.round(Number(it.count) || 0)); continue; }
-      if (it.kind === 'chest') this.hall.wallet.addChestEnt(p.pid, it.level || 1, it.count || 1);
-      rest.push(it);
-    }
-    if (gold || diamond) {
-      this.hall.wallet.credit(p.pid, { gold: gold, diamond: diamond },
-        source === 'chest' ? 'chest' : (this.cave ? 'cave' : 'kill'),
-        meta && (meta.dropId || meta.itemId) ? String(meta.dropId || meta.itemId) : ('floor' + this.floor));
-    }
-    if (rest.length) p.send({ t: 'loot', from: source, items: rest });
-    return rest;
+    if (out.length) p.send({ t: 'loot', from: source, items: out });
+    return out;
   }
 
   /* ---------- 战斗 ---------- */
@@ -1150,7 +1133,7 @@ class Floor {
     }
     if (!m.lock || m.lock.team !== key) m.lock = { team: key, until: now + LOCK_MS };
     else m.lock.until = now + LOCK_MS;
-    const st = p.stats || computeStats({ hero: p.hero }, p.hero, p.level).stats;
+    const st = p.stats || computeStats({ hero: p.hero }).stats;
     const interval = clamp(1000 / Math.max(0.6, st.spd / 6), 260, 1500);
     if (now - p.lastAttack < interval * 0.92) return;
     p.lastAttack = now;
@@ -1364,7 +1347,7 @@ class Floor {
       if (now - m.lastAttackAt < interval) continue;
       m.lastAttackAt = now;
       const target = adj[rndInt(0, adj.length - 1)];
-      const st = target.stats || computeStats({ hero: target.hero }, target.hero, target.level).stats;
+      const st = target.stats || computeStats({ hero: target.hero }).stats;
       let dmg = rndInt(m.mon.stats.atkMin, m.mon.stats.atkMax) - rndInt(st.defMin, st.defMax);
       dmg = Math.max(0, dmg);
       let crit = false;
@@ -1480,7 +1463,6 @@ class Hall {
     this.notify = opts.notify || function () {};
     this.lastCleanup = 0;
     // B2：资料卡 / 交易 / 聊天
-    this.wallet = new Wallet();
     this.social = new Social(this);
     // Phase C：回合制组队战斗
     this.battles = new BattleManager(this);
@@ -1493,16 +1475,20 @@ class Hall {
   makePlayer(session, msg) {
     msg = msg || {};
     const build = msg.build || session.build || {};
-    // p49 G1：等级/经验只认服务端档案；computeStats 带上等级参与属性结算
-    const prof = leveling.ensureProfile(session.pid);
-    const level = prof.level;
-    const calc = computeStats(build, msg.hero || session.hero, level);
+    const calc = computeStats(build, msg.hero || session.hero);
+    // p47：等级/经验同时读取账号档案与本次单人存档，取较高者，避免本地清档导致回退
+    const prof = store.profile(session.pid) || {};
+    const msgLv = Math.max(1, Math.round(Number(msg.level) || 1));
+    const profLv = Math.max(1, Math.round(Number(prof.level) || 1));
+    const level = clamp(Math.max(msgLv, profLv), 1, 100);
+    const msgExp = Math.max(0, Math.round(Number(msg.exp) || 0));
+    const profExp = Math.max(0, Math.round(Number(prof.exp) || 0));
     const p = {
       pid: session.pid,
       name: cleanName(msg.name || session.name, '游侠' + String(session.pid).slice(-3)),
       hero: calc.hero,
       level: level,
-      exp: prof.exp || 0,
+      exp: msgLv > profLv ? msgExp : Math.max(msgExp, profExp),
       maxFloor: Math.max(1, Math.min(100, Math.round(Number(msg.maxFloor) || session.maxFloor || 1))),
       stats: calc.stats,
       // p26：战技加成（战力 + 装配的伤害战技倍率）随单人存档一起带入联机
@@ -1534,12 +1520,8 @@ class Hall {
   }
   reattachPlayer(p, session, msg) {
     msg = msg || {};
-    // p49 G1：重连只认服务端档案等级，客户端上报值不参与
-    const prof = leveling.ensureProfile(p.pid);
-    p.level = prof.level;
-    p.exp = prof.exp || 0;
     if (msg.build) {
-      const calc = computeStats(msg.build, msg.hero || p.hero, p.level);
+      const calc = computeStats(msg.build, msg.hero || p.hero);
       const ratio = p.hpMax > 0 ? p.hp / p.hpMax : 1;
       p.hero = calc.hero;
       p.stats = calc.stats;
@@ -1550,13 +1532,18 @@ class Hall {
       p.procBonusByBuff = calc.stats.procBonusByBuff || {};
       p.send({ t: 'statsAck', hero: p.hero, stats: p.stats });
     }
+    // p47：重连不 downgrade 等级；经验同等级取较大值，升级后按新等级重置
+    const prof = store.profile(p.pid) || {};
+    const oldLevel = Math.max(1, Math.round(Number(p.level) || 1));
+    const newLevel = clamp(Math.max(oldLevel, Number(msg.level) || 0, Number(prof.level) || 0), 1, 100);
+    if (newLevel > oldLevel) p.exp = Math.max(0, Math.round(Number(msg.exp != null ? msg.exp : prof.exp) || 0));
+    else p.exp = Math.max(Number(p.exp) || 0, Number(msg.exp) || 0, Number(prof.exp) || 0);
+    p.level = newLevel;
     p.session = session;
     p.ws = session.conn;
     p.offlineSince = 0;
     if (msg.card) p.card = msg.card;
     p.send({ t: 'levelState', level: p.level, exp: p.exp, need: expNeed(p.level), gain: 0, up: 0, synced: true });
-    // p49 G2：重连后钱包以服务端为准
-    this.wallet.push(p.pid);
     this.social.syncInv(p.pid, msg.card);
     if (p.offlineTimer) { clearTimeout(p.offlineTimer); p.offlineTimer = null; }
     this.players.set(p.pid, p);
@@ -1641,6 +1628,8 @@ class Hall {
     p.teamId = p.teamId || null;
     if (inst.players.has(p.pid)) inst.reattach(p);
     else inst.addPlayer(p);
+    // p49 hotfix：不在战斗中的倒地状态在进层时恢复，避免 1 血进层即倒
+    this.reviveIfIdle(p);
     // p44：跟队进层后收拢到队长身后，避免队员散落在全图各处
     if (opts && opts.followLeader && opts.leaderPid && !p.bot) {
       const lead = this.players.get(opts.leaderPid);
@@ -1703,10 +1692,27 @@ class Hall {
      - 洞窟不重生、不排队、不计入大厅楼层人数；离开即销毁并重置 */
   openCave(session, msg) {
     if (!session || !session.pid) return;
-    const p = this.players.get(session.pid);
+    let p = this.players.get(session.pid);
     const fail = (code, text) => {
       session.conn.send({ t: 'caveResult', ok: false, code: code, msg: text });
     };
+    /* p49 hotfix：会话已回到楼层但玩家对象丢失时（刷新重连常见），就地恢复进层，避免 NOT_READY 死循环 */
+    if ((!p || !p.floor) && session.floorRef) {
+      try {
+        p = this.makePlayer(session, {});
+        p.mode = session.mode || p.mode;
+        session.floorRef.reattach(p);
+        p.session = session;
+        p.ws = session.conn;
+        session.inHall = false;
+        this.reviveIfIdle(p);
+        session.floorRef.sendLayout(p);
+        this.notify();
+        console.log('[hall] caveOpen self-heal pid=' + p.pid + ' floor=' + session.floorNum);
+      } catch (e) {
+        console.error('[hall] caveOpen self-heal error', e && e.message);
+      }
+    }
     if (!p || !p.floor) return fail('NOT_READY', '请先进入楼层再开启洞窟');
     if (p.floor.cave) return fail('IN_CAVE', '你已经在洞窟中');
     // p48：必须走到地图上的洞窟入口附近才能开启
@@ -1906,6 +1912,16 @@ class Hall {
     if (inst) inst.removePlayer(session.pid, 'switch', true);
     if (p) { p.floor = null; p.floorNum = 0; }
   }
+  /* p49 hotfix：非战斗状态下的倒地/残血恢复（进层、回大厅、救援结束后调用） */
+  reviveIfIdle(p) {
+    if (!p || p.bot || p.battleId) return false;
+    if (!p.down && p.hp > 0) return false;
+    p.down = false;
+    p.downUntil = 0;
+    p.hp = Math.max(1, Math.round(p.hpMax || 1));
+    p.send({ t: 'revive', self: true, pid: p.pid, hp: p.hp, hpMax: p.hpMax });
+    return true;
+  }
   leaveFloor(session) {
     if (!session || !session.pid) return;
     this.cancelQueue(session, true);
@@ -1922,6 +1938,8 @@ class Hall {
       return;
     }
     if (p) this.battles.cancelWaitByPid(p.pid, 'left');
+    // p49 hotfix：回大厅解除倒地并恢复生命，避免把 0/1 血状态带回大厅
+    this.reviveIfIdle(p);
     session.floorRef = null;
     session.floorNum = 0;
     if (inst) inst.removePlayer(session.pid, 'leave', true);
@@ -2460,54 +2478,43 @@ class Hall {
   }
   tick() {
     const now = Date.now();
-    this.enforceTeamFloors();
-    for (const inst of this.floors.values()) inst.tick(now);
-    for (const cave of Array.from(this.caves.values())) {
-      if (cave.players.size) cave.tick(now);
-      else this.dropCave(cave);
+    /* p49 hotfix：每个 tick 子步骤独立兜底，任何一层/一场异常都不能冻结全局战斗计时器 */
+    try { this.enforceTeamFloors(); } catch (e) { console.error('[hall] enforceTeamFloors error', e && e.message); }
+    for (const inst of this.floors.values()) {
+      try { inst.tick(now); } catch (e) { console.error('[hall] floor tick error ' + (inst.key || inst.floor), e && e.message); }
     }
-    this.battles.tick(now);
-    this.arena.tick(now);
-    this.social.tick(now);
+    for (const cave of Array.from(this.caves.values())) {
+      try {
+        if (cave.players.size) cave.tick(now);
+        else this.dropCave(cave);
+      } catch (e) { console.error('[hall] cave tick error', e && e.message); }
+    }
+    try { this.battles.tick(now); } catch (e) { console.error('[hall] battles tick error', e && e.message); }
+    try { this.arena.tick(now); } catch (e) { console.error('[hall] arena tick error', e && e.message); }
+    try { this.social.tick(now); } catch (e) { console.error('[hall] social tick error', e && e.message); }
     if (now - this.lastCleanup > 15000) {
       this.lastCleanup = now;
-      this.cleanup();
+      try { this.cleanup(); } catch (e) { console.error('[hall] cleanup error', e && e.message); }
     }
   }
-  /* p49 G1：真人击杀经验与升级。服务端权威，经验只增不减，满经验自动升级 */
+  /* p47：真人击杀经验与升级。服务端权威，经验只增不减，满经验自动升级 */
   grantExp(p, amount) {
     if (!p || p.bot) return null;
-    const res = leveling.grant(p.pid, amount);
-    const up = res.up;
-    p.level = res.level;
-    p.exp = res.exp;
-    // 升级后立刻按新等级重算属性，战斗/HUD/PvP 都读同一份
-    if (up) {
-      const prof = store.profile(p.pid);
-      const ratio = p.hpMax > 0 ? p.hp / p.hpMax : 1;
-      const calc = computeStats(prof.build || {}, p.hero, p.level);
-      p.stats = calc.stats;
-      p.hpMax = calc.stats.hpMax;
-      p.hp = Math.max(1, Math.min(p.hpMax, Math.round(p.hpMax * ratio)));
-      p.send({ t: 'statsAck', hero: p.hero, stats: p.stats });
+    const gain = Math.max(0, Math.round(Number(amount) || 0));
+    p.level = clamp(Math.round(Number(p.level) || 1), 1, 100);
+    let exp = Math.max(0, Math.round(Number(p.exp) || 0)) + gain;
+    let up = 0;
+    while (p.level < 100 && exp >= expNeed(p.level)) {
+      exp -= expNeed(p.level);
+      p.level++;
+      up++;
     }
-    p.send({
-      t: 'levelState', level: p.level, exp: p.exp, need: res.need,
-      gain: res.gain, up: res.up, totalExp: res.totalExp, maxLevel: res.maxLevel
-    });
-    if (up) {
-      console.log('[level] ' + p.name + ' -> Lv.' + p.level + ' exp=' + p.exp + '/' + res.need);
-      // 队伍内广播升级，方便队友看到成长反馈
-      const team = p.teamId ? this.teams.get(p.teamId) : null;
-      if (team) {
-        for (const pid of team.members) {
-          if (pid === p.pid) continue;
-          const mate = this.players.get(pid);
-          if (mate && mate.ws) mate.send({ t: 'notice', msg: p.name + ' 升到了 Lv.' + p.level, color: '#ffe0a0' });
-        }
-      }
-    }
-    return { level: p.level, exp: p.exp, need: res.need, gain: res.gain, up: up, totalExp: res.totalExp };
+    if (p.level >= 100) exp = Math.min(exp, expNeed(100) - 1);
+    p.exp = exp;
+    store.updateProfile(p.pid, { level: p.level, exp: p.exp });
+    p.send({ t: 'levelState', level: p.level, exp: p.exp, need: expNeed(p.level), gain: gain, up: up });
+    if (up) console.log('[level] ' + p.name + ' -> Lv.' + p.level + ' exp=' + p.exp + '/' + expNeed(p.level));
+    return { level: p.level, exp: p.exp, need: expNeed(p.level), gain: gain, up: up };
   }
   counts() {
     const out = {};

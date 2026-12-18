@@ -10,8 +10,7 @@ const FILES = {
   drops: path.join(DATA_DIR, 'drops-ledger.json'),
   trades: path.join(DATA_DIR, 'trade_journal.json'),
   reports: path.join(DATA_DIR, 'reports.json'),
-  chat: path.join(DATA_DIR, 'chat-history.json'),
-  walletTx: path.join(DATA_DIR, 'wallet-tx.json')
+  chat: path.join(DATA_DIR, 'chat-history.json')
 };
 
 let profiles = {};
@@ -20,13 +19,11 @@ let ledger = [];
 let tradeJournal = [];
 let reports = [];
 let chatHistory = null;
-let walletTxs = [];
 let ledgerDirty = false;
 let roomsDirty = false;
 let tradesDirty = false;
 let reportsDirty = false;
 let chatDirty = false;
-let walletDirty = false;
 let saveTimer = null;
 
 function ensureDir() {
@@ -56,19 +53,10 @@ function load() {
   reports = readJSON(FILES.reports, []) || [];
   if (!Array.isArray(reports)) reports = [];
   chatHistory = readJSON(FILES.chat, null) || null;
-  walletTxs = readJSON(FILES.walletTx, []) || [];
-  if (!Array.isArray(walletTxs)) walletTxs = [];
 }
 
 function profile(pid) {
-  if (!profiles[pid]) {
-    profiles[pid] = {
-      id: pid, name: '', hero: 'sheng', maxFloor: 1, createdAt: Date.now(), lastSeen: Date.now(),
-      // p49：等级与钱包字段默认值；迁移在 leveling / wallet 首次调用时执行
-      level: 1, exp: 0, totalExp: 0, levelVersion: 0, starterExpGranted: false,
-      gold: 0, diamond: 0, walletVersion: 0, walletImportedAt: 0
-    };
-  }
+  if (!profiles[pid]) profiles[pid] = { id: pid, name: '', hero: 'sheng', maxFloor: 1, createdAt: Date.now(), lastSeen: Date.now() };
   return profiles[pid];
 }
 function localDate() {
@@ -148,32 +136,6 @@ function addTradeJournal(entry) {
   tradesDirty = true;
   scheduleSave();
 }
-/* p49：钱包流水，保留最近 20000 条用于对账与客服追溯 */
-function addWalletTx(entry) {
-  walletTxs.push(entry);
-  if (walletTxs.length > 20000) walletTxs = walletTxs.slice(-18000);
-  walletDirty = true;
-  scheduleSave();
-}
-function walletTxOf(pid, limit) {
-  const out = [];
-  for (let i = walletTxs.length - 1; i >= 0 && out.length < (limit || 50); i--) {
-    if (walletTxs[i] && walletTxs[i].pid === pid) out.push(walletTxs[i]);
-  }
-  return out;
-}
-/* 对账：按类型汇总产出与消耗（正数为产出，负数为消耗） */
-function walletTotals() {
-  const byType = {};
-  for (const tx of walletTxs) {
-    if (!tx) continue;
-    const row = byType[tx.type] || (byType[tx.type] = { gold: 0, diamond: 0, count: 0 });
-    row.gold += Number(tx.gold) || 0;
-    row.diamond += Number(tx.diamond) || 0;
-    row.count += 1;
-  }
-  return byType;
-}
 /* 举报：原样落盘，含时间 / 双方 / 原因 / 附带文本 */
 function addReport(entry) {
   reports.push(entry);
@@ -212,19 +174,17 @@ function flush() {
   if (tradesDirty) { writeJSON(FILES.trades, tradeJournal); tradesDirty = false; }
   if (reportsDirty) { writeJSON(FILES.reports, reports); reportsDirty = false; }
   if (chatDirty) { writeJSON(FILES.chat, chatHistory || {}); chatDirty = false; }
-  if (walletDirty) { writeJSON(FILES.walletTx, walletTxs); walletDirty = false; }
   writeJSON(FILES.profiles, profiles);
 }
 function stats() {
   return {
     dataDir: DATA_DIR, profiles: Object.keys(profiles).length, rooms: Object.keys(rooms).length,
-    ledger: ledger.length, trades: tradeJournal.length, reports: reports.length,
-    walletTx: walletTxs.length
+    ledger: ledger.length, trades: tradeJournal.length, reports: reports.length
   };
 }
 
 module.exports = {
   load, profile, updateProfile, raiseMaxFloor, saveRoom, removeRoom, addLedger, flush, stats,
   DATA_DIR, markFirstKill, takeEquipQuota, gearUsed, addTradeJournal, addReport, saveChat, readChat,
-  setBlocks, blocksOf, allProfiles, addWalletTx, walletTxOf, walletTotals
+  setBlocks, blocksOf, allProfiles
 };

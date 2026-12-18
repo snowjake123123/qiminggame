@@ -51,6 +51,8 @@ TBB.itemLabel = function (it) {
 TBB.onState = function (m) {
   if (!m || !m.battle) return;
   const b = m.battle;
+  TBB.lastStateAt = Date.now();
+  TBB.stateAskedAt = 0;
   TBB.myPid = m.you || (typeof MP !== 'undefined' ? MP.pid : '');
   TBB.offset = (Number(m.serverNow) || Date.now()) - Date.now();
   TBB.battle = b;
@@ -218,7 +220,7 @@ TBB.render = function (b) {
     const cur = b.turn && b.turn.index === i;
     const dead = a.alive === false;
     const isMe = a.kind === 'p' && a.pid === TBB.myPid;
-    return '<span class="tbx-chip' + (cur ? ' on' : '') + (isMe ? ' me' : '') + (a.kind === 'm' ? ' mon' : '') + (dead ? ' dead' : '') + '">' +
+    return '<span class="tbx-chip' + (cur ? ' on' : '') + (isMe && !cur ? ' me' : '') + (a.kind === 'm' ? ' mon' : '') + (dead ? ' dead' : '') + '">' +
       '<i>' + (a.kind === 'm' ? '兽' : '侠') + '</i>' + TBB.esc(a.name || '') + '</span>' +
       (i < (b.order || []).length - 1 ? '<em>›</em>' : '');
   }).join('');
@@ -301,6 +303,8 @@ TBB.render = function (b) {
         off = true;
       } else {
         btn.querySelector('i').textContent = pvp ? '判负离场' : '全队撤离';
+        // p49 hotfix：不轮到自己也能发起撤离/认输，避免界面卡住时无法退出
+        off = false;
       }
     }
     btn.disabled = !!off;
@@ -346,6 +350,26 @@ TBB.buffHtml = function (list) {
 
 TBB.tickClock = function (silent) {
   if (!TBB.active) return;
+  /* p49 hotfix：回合序号长时间不推进时主动补拉状态；仍无进展则退出战斗界面 */
+  const bb = TBB.battle;
+  if (bb) {
+    const seqNow = bb.turnSeq || (bb.turn && bb.turn.seq) || 0;
+    if (seqNow !== TBB.watchSeq) {
+      TBB.watchSeq = seqNow;
+      TBB.watchSeqAt = Date.now();
+      TBB.stateAskedAt = 0;
+    } else if (TBB.watchSeqAt && Date.now() - TBB.watchSeqAt > 20000) {
+      if (!TBB.stateAskedAt || Date.now() - TBB.stateAskedAt > 8000) {
+        TBB.stateAskedAt = Date.now();
+        try { Net.send({ t: 'tbState' }); } catch (e) {}
+      }
+      if (Date.now() - TBB.watchSeqAt > 50000) {
+        TBB.close(true);
+        toast('战斗状态长时间未推进，已退出战斗界面', '#ffb08a');
+        return;
+      }
+    }
+  }
   const clock = TBB.root && (TBB.root.querySelector('#tbxClock') || TBB.root.querySelector('#tbxClock2'));
   const ring = TBB.root && TBB.root.querySelector('#tbxRing');
   if (!clock) return;
@@ -372,6 +396,14 @@ TBB.tickClock = function (silent) {
 TBB.act = function (action, skillIdx) {
   if (!TBB.active || !TBB.battle || TBB.result) return;
   const b = TBB.battle;
+  /* p49 hotfix：逃跑/认输随时可发，不再依赖“轮到我行动” */
+  if (action === 'flee' || action === 'forfeit') {
+    try { Audio2.click(); } catch (e) {}
+    Net.send({ t: 'tbAct', action: action, turnSeq: b.turnSeq || (b.turn && b.turn.seq) || 0 });
+    const hint = TBB.root && TBB.root.querySelector('#tbxHint');
+    if (hint) hint.innerHTML = action === 'forfeit' ? '正在认输离场…' : '正在请求全队撤离…';
+    return;
+  }
   if (!b.turn || b.turn.kind !== 'p' || b.turn.pid !== TBB.myPid || !b.me || !b.me.canAct) return;
   if (!TBB.target) { toast('请先选择目标', '#ff8a6a'); return; }
   const seq = b.turnSeq || (b.turn && b.turn.seq) || 0;
@@ -547,6 +579,16 @@ TBB.onWaitClosed = function (m) {
 /* ---------- 结算 ---------- */
 TBB.onEnd = function (m) {
   if (!m) return;
+  TBB.lastStateAt = 0;
+  TBB.stateAskedAt = 0;
+  /* p49 hotfix：服务端已无这场战斗（刷新/重连丢失结束包）时直接退出战斗界面 */
+  if (m.noBattle || m.reason === 'gone') {
+    if (TBB.root) TBB.close(true);
+    toast('战斗已结束 · 已同步当前楼层', '#c8b89a');
+    return;
+  }
+  // 晚到的重复结束包（服务端 endCache 重放）不再二次展示
+  if (TBB.result && TBB.result.battleId && m.battleId && TBB.result.battleId === m.battleId) return;
   if (TBB.wait) TBB.hideWait(true);
   if (!TBB.root || !TBB.active) {
     const fake = {
@@ -559,7 +601,12 @@ TBB.onEnd = function (m) {
   const mine = (m.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
   if (mine) { S.hp = mine.down ? 0 : Math.max(1, Math.round(mine.hp)); }
   const r = m.rewards || {};
-  // p49 G2：金币由服务端钱包结算并通过 walletState 推送，这里只展示结算面板
+  if (typeof MP !== 'undefined' && (r.gold || r.exp)) {
+    const items = [];
+    if (r.gold) items.push({ kind: 'gold', count: r.gold });
+    // p47：经验由服务端 levelState 结算入账，避免客户端重复加经验
+    try { MP.applyLoot(items, 'teambattle'); } catch (e) {}
+  }
   try { save(); } catch (e) {}
   if (typeof updateHUD === 'function') updateHUD();
   TBB.result = m;

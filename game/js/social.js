@@ -341,7 +341,7 @@ Social.applyTrade = function (m) {
   const got = m.got || { items: [], gold: 0 };
   let removed = 0, added = 0;
   (gave.uids || []).forEach(function (uid) { if (Social.removeItemByUid(uid)) removed++; });
-  // p49 G2：金币由服务端交易结算并推送 walletState，客户端不再本地加减
+  S.gold = Math.max(0, (S.gold || 0) - (gave.gold || 0) + (got.gold || 0));
   (got.items || []).forEach(function (it) {
     if (!it || it.tplId == null) return;
     const tpl = eqTpl(it.tplId);

@@ -12,6 +12,7 @@ const G = require('./gamedata');
 const store = require('./store');
 const aiProfiles = require('./aiprofiles');
 const { computeStats } = require('./heroes');
+const leveling = require('./leveling');
 const { PASSIVES } = require('./room');
 const { BuffEngine } = require('./buff');
 const Rng = require('./rng');
@@ -104,7 +105,7 @@ class TeamBattle {
     this.monStunUntil = 0;
     this.monBuffs = BuffEngine.newState();
     this.members = players.map(p => {
-      const st = p.stats || computeStats({ hero: p.hero }).stats;
+      const st = p.stats || computeStats({ hero: p.hero }, p.hero, p.level).stats;
       const skill = p.skill || { power: 0, mult: SKILL_MULT, name: '五雷轰顶', cd: 12, equipped: false };
       const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list : [skill];
       // p43：战技必须带非空 id，否则客户端 tbAct.skillId 为空会被判定为冷却中
@@ -389,7 +390,7 @@ class TeamBattle {
     }
     if (mm.down || mm.left) return this.deny(mm.pid, 'RESCUER_DOWN', '你已倒地，无法行动');
     const now = nowMs();
-    const st = mm.stats || computeStats({ hero: mm.hero }).stats;
+    const st = mm.stats || computeStats({ hero: mm.hero }, mm.hero, mm.level).stats;
     /* p45：连续超时自动普攻 3 次标记暂离；真人/AI 正常行动清除 */
     if (opt.timeout) {
       mm.afkCount = (mm.afkCount || 0) + 1;
@@ -805,6 +806,13 @@ class TeamBattle {
           level: bp.level, floor: bp.floor ? bp.floor.floor : null
         });
       }
+      // p49 G2：真人金币奖励直接进服务端钱包，客户端结算面板只做展示
+      for (const mm of this.members) {
+        if (mm.left || !mm.reward || !mm.reward.gold) continue;
+        const bp = this.hall.players.get(mm.pid);
+        if (!bp || bp.bot) continue;
+        this.hall.wallet.credit(mm.pid, { gold: mm.reward.gold }, 'kill', m.id);
+      }
       // p47：真人按均分经验结算升级，再下发 tbEnd，保证结算面板拿到最新等级
       for (const mm of this.members) {
         if (mm.left) continue;
@@ -886,7 +894,7 @@ class TeamBattle {
         // p47：结算面板展示当前等级与经验进度
         me: p ? {
           level: p.level || 1, exp: p.exp || 0,
-          need: 100 + ((p.level || 1) - 1) * 80,
+          need: leveling.expNeed(p.level || 1),
           gain: mm.levelGain ? mm.levelGain.gain : 0,
           up: mm.levelGain ? mm.levelGain.up : 0
         } : null,

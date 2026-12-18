@@ -48,11 +48,15 @@ class Rank {
     const all = store.allProfiles ? store.allProfiles() : {};
     for (const pid of Object.keys(all)) {
       const p = all[pid];
-      const st = computeStats(p.build || {}, p.hero);
+      // 未登录过的老档案按迁移公式展示等级，不在这里写盘
+      const lv = p.levelVersion ? Math.round(p.level || 1)
+        : Math.max(Math.round(p.level || 1), 1 + Math.floor(Math.max(1, Math.round(p.maxFloor || 1)) / 3));
+      const st = computeStats(p.build || {}, p.hero, lv);
       rows.push({
         pid,
         name: cleanAiName(p.name, p.hero || '无名旅人'),
         power: powerOf(st.stats),
+        level: Math.max(1, Math.min(60, Math.round(lv || 1))),
         maxFloor: Math.max(1, Math.min(100, Math.round(p.maxFloor || 1))),
         gear: normGear(p.cardGear),
         arenaWins: Math.max(0, Number(p.arenaWins) || 0)
@@ -97,7 +101,7 @@ class Rank {
     const p = Math.max(1, Math.min(pages, Math.round(Number(page) || 1)));
     const start = (p - 1) * PAGE;
     const pick = r => ({
-      rank: r.rank, name: r.name, power: r.power, maxFloor: r.maxFloor, gear: r.gear,
+      rank: r.rank, name: r.name, power: r.power, level: r.level || 1, maxFloor: r.maxFloor, gear: r.gear,
       arenaWins: r.arenaWins || 0
     });
     // p36：只展示 Top100；Top100 之外的自己仍然返回，由客户端置顶并标注「第 N 名 · 未上榜」

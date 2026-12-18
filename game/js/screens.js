@@ -1213,7 +1213,7 @@ Screens.settings=function(fromHome){
     '<button class="btn ghost" id="setTitle">返回主页</button>'+
     '<button class="btn red" id="setExit">退出游戏</button>'+
     '</div>'+
-    '<div style="margin-top:24px;font-size:21px;line-height:1.8;color:#6a5a46;text-align:center">'+'千层魔塔 · 重制版<br>关卡结构与剧情取自原作，画面、角色与特效全部重绘</div>',
+    '<div style="margin-top:24px;font-size:24px;line-height:1.8;color:#6a5a46;text-align:center">'+'千层魔塔 · 重制版<br>关卡结构与剧情取自原作，画面、角色与特效全部重绘</div>',
     {parent:fromHome==='title'?'title':(fromHome?'home':'')});
   wrap.querySelector('#setSound').onclick=()=>{
     S.muted=Audio2.toggleMute(); save();

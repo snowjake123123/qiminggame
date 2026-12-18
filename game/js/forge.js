@@ -260,11 +260,11 @@ const Forge = {
       const tpl = self.tplOf(it);
       const r = RARITY[tpl.rarity] || RARITY[0];
       const row = el('div', 'forge-row');
-      row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid rgba(206,154,80,.14);min-height:76px';
+      row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid rgba(206,154,80,.14);min-height:88px';
       if (withCheck) {
         const cb = document.createElement('input');
         cb.type = 'checkbox'; cb.checked = self.checks.has(String(it.uid));
-        cb.style.cssText = 'width:28px;height:28px;flex:0 0 auto';
+        cb.style.cssText = 'width:44px;height:44px;flex:0 0 auto';
         cb.onchange = () => {
           if (cb.checked) self.checks.add(String(it.uid)); else self.checks.delete(String(it.uid));
           render();
@@ -275,8 +275,8 @@ const Forge = {
       ic.style.flex = '0 0 auto'; row.appendChild(ic);
       const tx = el('div', '');
       tx.style.cssText = 'flex:1;min-width:0';
-      tx.innerHTML = '<div style="font-size:23px;color:' + r.color + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + tpl.name + (it.enh ? ' <span style="color:#8ee67e">+' + it.enh + '</span>' : '') + '</div>' +
-        '<div style="font-size:17px;color:#8a7356">' + r.name + ' · 词条 ' + self.affixList(it).length + ' 条</div>';
+      tx.innerHTML = '<div style="font-size:24px;color:' + r.color + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + tpl.name + (it.enh ? ' <span style="color:#8ee67e">+' + it.enh + '</span>' : '') + '</div>' +
+        '<div style="font-size:20px;color:#8a7356">' + r.name + ' · 词条 ' + self.affixList(it).length + ' 条</div>';
       row.appendChild(tx);
       return row;
     }
@@ -298,7 +298,7 @@ const Forge = {
         const chk = self.canSmelt(it);
         const v = self.smeltValue(it);
         const out = el('div', '');
-        out.style.cssText = 'flex:0 0 150px;text-align:right;font-size:19px;line-height:1.55';
+        out.style.cssText = 'flex:0 0 150px;text-align:right;font-size:22px;line-height:1.55';
         if (chk.ok) {
           out.innerHTML = '<div style="color:#cfd8e4">精铁 +' + v.iron + '</div>' + (v.soul ? '<div style="color:#b98cff">魂屑 +' + v.soul + '</div>' : '');
           const cb = row.querySelector('input');

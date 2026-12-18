@@ -14,10 +14,9 @@ function mapView(){
   const f=MapScreen.fd;
   const mapW=f.cols*TILE, mapH=f.rows*TILE;
   // 地图可用区域：上方留给楼层标题，下方留给 HUD。
-  // p57：基准缩放再放大 1.6 倍，视口跟随主角并在边界内 clamp（p55.js 会覆盖为同一算法）
+  // p57：固定瓦片缩放 1.15×，角色尺寸不随地图大小变化；视口跟随主角并在边界内 clamp
   const topM=150, botM=1596, availH=botM-topM;
-  const fit=Math.min(1080/mapW,availH/mapH);
-  const z=clamp(fit*1.6,0.42,2.0);
+  const z=1.15;
   const sw=mapW*z, sh=mapH*z;
   const hx=(Number.isFinite(MapScreen.hx)&&MapScreen.hx>0)?MapScreen.hx:mapW/2;
   const hy=(Number.isFinite(MapScreen.hy)&&MapScreen.hy>0)?MapScreen.hy:mapH/2;

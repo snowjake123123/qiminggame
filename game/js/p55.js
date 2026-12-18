@@ -85,6 +85,15 @@ const P55_NPC = {
     art: 'npc_ruan', role: '遗物兑换人 · 阮婆婆', en: 'RELIC KEEPER',
     tags: ['可交易', '遗物'], trust: 4,
     info: [['身份', '遗物兑换人'], ['旧职', '六队遗物看守'], ['立场', '中立 · 可交易'], ['相识', '第 4 次']]
+  },
+  /* p57：偶遇 NPC 的姓名 / 立绘 / 身份牌统一到数据表，农夫不再误用小女童立绘 */
+  npctype0: {
+    art: 'npc_laochen', role: '塔中农户 · 可交谈', en: 'FARMER',
+    tags: ['可交谈', '赠礼'], trust: 1, info: null
+  },
+  npctype1: {
+    art: 'npc_meiniang', role: '塔中少女 · 赠礼', en: 'MAIDEN',
+    tags: ['可交谈', '赠礼'], trust: 2, info: null
   }
 };
 function p55NpcMeta(id) {
@@ -94,21 +103,20 @@ function p55NpcArt(npc, id) {
   const meta = P55_NPC[id];
   if (meta) return meta.art;
   if (npc && npc.artSet === 4) return 'npc_meiniang';
-  if (npc && (npc.artSet === 2 || npc.artSet === 0)) return 'npc_anian';
+  if (npc && npc.artSet === 2) return 'npc_anian';
+  /* artSet 0 / 未标注：统一用男性长者立绘（农夫等），不再落到小女孩 */
   return 'npc_laochen';
 }
 
 /* ---------- 地图视口：顶部 150 / 底部 1596（与楼层牌、HUD 对齐） ----------
-   p57：整图缩放 ×1.6 改为局部视口，相机居中跟随主角并在地图边界内 clamp；
-   所有使用 view.ox/oy/z 的绘制与点击换算仍共用同一份结果。 */
+   p57：固定瓦片缩放（1.15×），角色/怪物显示尺寸不再随地图大小变化；
+   大地图靠相机移动，视口居中跟随主角并在地图边界内 clamp。 */
 mapView = function () {
   const f = MapScreen.fd;
   if (!f) return { ox: 0, oy: 150, mapW: 1080, mapH: 1440, sw: 1080, sh: 1440, z: 1, vx: 0, vy: 150, vw: 1080, vh: 1446 };
   const mapW = f.cols * TILE, mapH = f.rows * TILE;
   const topM = 150, botM = 1596, availH = botM - topM;
-  // 基准缩放 = 整图刚好铺满可用区域；再放大 1.6 倍形成局部视野
-  const fit = Math.min(1080 / mapW, availH / mapH);
-  const z = clamp(fit * 1.6, 0.42, 2.0);
+  const z = 1.15;
   const sw = mapW * z, sh = mapH * z;
   const hx = (Number.isFinite(MapScreen.hx) && MapScreen.hx > 0) ? MapScreen.hx : mapW / 2;
   const hy = (Number.isFinite(MapScreen.hy) && MapScreen.hy > 0) ? MapScreen.hy : mapH / 2;
@@ -249,7 +257,9 @@ function p55DrawNpc(ctx, e) {
   const isStory = e.kind === 'storyNpc';
   const npc = isStory ? (DB.story.npcs.find(n => n.id === e.storyId) || {}) : npcDef(e.npcType || 0);
   const id = isStory ? e.storyId : ('npctype' + (e.npcType || 0));
-  const meta = p55NpcMeta(isStory ? e.storyId : '');
+  /* p57：偶遇 NPC 的立绘与身份牌优先取数据表字段，保证姓名/立绘/身份一致 */
+  const meta = isStory ? p55NpcMeta(id)
+    : { art: npc.art || p55NpcMeta(id).art, role: npc.role || p55NpcMeta(id).role };
   const done = isStory ? !!S.storyDone[e.storyId] : isPicked(MapScreen.mapKey, e.uid);
   if (done && !isStory) return;
   const t = MapScreen.t;
@@ -260,7 +270,7 @@ function p55DrawNpc(ctx, e) {
   const quest = isStory ? !done : !done;
   const near = p55Near(cx, py + 60, 180);
   const hl = near && !locked && !(isStory && done);
-  const artKey = p55NpcArt(npc, isStory ? e.storyId : '');
+  const artKey = isStory ? p55NpcArt(npc, id) : (npc.art || p55NpcArt(npc, id));
   const img = Art.imgs[artKey];
 
   ctx.save();
@@ -742,8 +752,7 @@ buildMapDOM = function () {
           ? '<button class="tool" data-act="leave"><span class="ti">离</span><i>开</i></button>'
           : '<button class="tool" data-act="floors"><span class="ti">图</span><i>地图</i></button>') +
         '<button class="tool" data-act="shop"><span class="ti">商</span><i>商店</i></button>' +
-        /* p56：联机时背包统一放底栏，设置统一放顶栏，去掉重复入口 */
-        (mpOn ? '' : '<button class="tool" data-act="bag"><span class="ti">包</span><i>背包</i></button>') +
+        /* p56/p57：背包统一放底栏、设置统一放顶栏，顶栏不再重复 */
         '<button class="tool" data-act="set"><span class="ti">设</span><i>设置</i></button>' +
       '</div>' +
     '</div>' +
@@ -1013,11 +1022,11 @@ Story.dialog = function (opt) {
 /* 偶遇 NPC：改为对话三入口（赠礼 / 听他说 / 离开），不再弹通用 modal */
 openNpc = function (ent) {
   const def = npcDef(ent.npcType || 0);
-  const artSet = def.artSet != null ? def.artSet : 0;
+  const meta = p55NpcMeta('npctype' + (def.id || 0));
   MapScreen.dialogOpen = true;
   Story.dialog({
-    name: def.name, color: def.color, npcId: 'npc' + artSet, role: '塔中偶遇', tags: ['可交谈', '赠礼'],
-    artKey: artSet === 4 ? 'npc_meiniang' : (artSet === 2 ? 'npc_anian' : 'npc_laochen'),
+    name: def.name, color: def.color, npcId: 'npc' + (def.artSet != null ? def.artSet : 0), role: def.role || meta.role, tags: ['可交谈', '赠礼'],
+    artKey: def.art || p55NpcArt(def, 'npctype' + (def.id || 0)),
     lines: [{ n: def.name, t: def.dialog }],
     opts: [
       { key: '一', text: '收下这份心意。', reply: [{ n: def.name, t: '拿好。往上走，别回头。' }] },

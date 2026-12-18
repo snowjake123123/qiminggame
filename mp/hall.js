@@ -1597,6 +1597,16 @@ class Hall {
     };
     const hp = Number(msg.hp);
     p.hp = Number.isFinite(hp) && hp > 0 ? Math.min(p.hpMax, hp) : p.hpMax;
+    /* p57：竞技场结算残血落档案；新会话重连按该值恢复，只有 0/1 血才由 reviveIfIdle 回满。
+       档案值只降不升，且 30 分钟内有效，避免旧残血污染后续正常进层 */
+    const ah = Number(prof.arenaHp);
+    const ahAt = Number(prof.arenaHpAt) || 0;
+    if (Number.isFinite(ah) && ah > 1 && Date.now() - ahAt < 30 * 60 * 1000) {
+      if (ah < p.hp) p.hp = Math.max(2, Math.min(p.hpMax, Math.round(ah)));
+      store.updateProfile(p.pid, { arenaHp: 0 });
+    } else if (prof.arenaHp) {
+      store.updateProfile(p.pid, { arenaHp: 0 });
+    }
     if (msg.card) p.card = msg.card;
     // p32：养成数据写入账号档案，点击/回合制两种模式共享同一份 build
     if (msg.build) store.updateProfile(p.pid, { build: msg.build, hero: p.hero });

@@ -1222,7 +1222,17 @@ Screens.settings=function(fromHome){
     wrap.querySelector('#setQuality').textContent='画质：'+(S.quality==='low'?'低（省电流畅）':'高（完整特效）');
     toast(S.quality==='low'?'已切换低画质 · 雾与粒子减半':'已切换高画质 · 完整雾效与粒子','#f0c478');
   };
-  wrap.querySelector('#setTitle').onclick=()=>{ save(); Screens.title(); };
+  /* p57：联机楼层内返回主页必须先退出联机并停掉地图，
+     否则 0.4 秒内会被快照/重连拉回原楼层 */
+  wrap.querySelector('#setTitle').onclick=()=>{
+    Audio2.click();
+    save();
+    if(typeof MP!=='undefined'&&(MP.active||MP.inLobby)){
+      MP.leave(true);
+      return;
+    }
+    Screens.title();
+  };
   wrap.querySelector('#setExit').onclick=()=>{
     Audio2.click(); save();
     Screens.confirm({

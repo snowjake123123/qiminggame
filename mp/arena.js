@@ -583,6 +583,13 @@ class Arena {
       p.downUntil = 0;
       p.battleId = null;
       p.hp = winnerPid === mm.pid ? p.hpMax : Math.max(1, Math.round(p.hpMax * 0.5));
+      /* p57：结算残血写入账号档案，重连（新会话）按该值恢复；
+         满血不写，0/1 血仍交由 reviveIfIdle 回满 */
+      if (!p.bot && p.hp > 1 && p.hp < p.hpMax) {
+        try { store.updateProfile(mm.pid, { arenaHp: Math.round(p.hp), arenaHpAt: Date.now() }); } catch (e) {}
+      } else if (!p.bot) {
+        try { store.updateProfile(mm.pid, { arenaHp: 0 }); } catch (e) {}
+      }
     }
     const payload = (pid) => {
       const mm = this.member(battle, pid);

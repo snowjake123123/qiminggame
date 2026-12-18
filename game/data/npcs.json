@@ -1,0 +1,1 @@
+{"comment":"NPC 表。gift: randomEquip=随机装备 / chest=当前层宝箱；persistent=true 的 NPC 被访问后不消失","items":[{"id":0,"name":"农夫","sprite":"art/npc_farmer","dialog":"这座塔太危险了…这把兵器你拿着吧。","gift":"randomEquip","persistent":false,"artSet":0},{"id":1,"name":"神秘少女","sprite":"art/npc_lady","dialog":"旅人，我在塔里捡到这个，送给你。","gift":"chest","giftFloorCap":99,"persistent":false,"artSet":4}]}

@@ -1163,7 +1163,15 @@ function drawEntity(ctx,e){
       ctx.font='bold 16px "Noto Serif CJK SC",serif';
       ctx.textAlign='center';
       const pre=m.bossLabel||(m.tier>0?tierLabel(m.tier):'');
-      const label=clipLabel(ctx,(pre?pre+' · ':'')+m.name,TILE-4);
+      const full=(pre?pre+' · ':'')+m.name;
+      /* p59：区域 BOSS 允许跨 1.55 格并降到 14px，避免「第 60 层 BOSS」名字被截断 */
+      const wide=m.tier>=2;
+      const cap=wide?Math.round(TILE*1.55):(TILE-4);
+      let label=clipLabel(ctx,full,cap);
+      if(wide&&label!==full){
+        ctx.font='bold 14px "Noto Serif CJK SC",serif';
+        label=clipLabel(ctx,full,cap);
+      }
       const lw=ctx.measureText(label).width;
       const lx=clamp(px+60,lw/2+8,MapScreen.fd.cols*TILE-lw/2-8);
       ctx.fillStyle='rgba(8,5,4,.72)';

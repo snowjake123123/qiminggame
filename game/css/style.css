@@ -2435,3 +2435,12 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 .mp-floors{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 20px,#000 calc(100% - 40px),transparent 100%);
   mask-image:linear-gradient(180deg,transparent 0,#000 20px,#000 calc(100% - 40px),transparent 100%)}
 .p59-guide-open .mp-hall-card{padding-bottom:290px}
+
+/* p59 补 6：楼层牌按字号加宽，探索进度不再换行压条 */
+.p55-map .floor-tag{width:470px;height:auto;min-height:118px}
+.p55-map .floor-tag .fl-t{line-height:1.35;white-space:normal}
+
+/* p59 补 7：大厅状态条与角标最后收口 */
+.mp-status,.mp-status span,.mp-status b{font-size:22px}
+.mp-topbar .k{font-size:20px}
+.fnum{font-size:20px}

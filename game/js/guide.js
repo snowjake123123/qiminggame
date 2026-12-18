@@ -54,7 +54,8 @@ Guide.show = function (k, st) {
     '<div class="guide-d">' + st.d + '</div>' +
     '<div class="guide-btns"><button class="guide-ok" id="guideOk">知 道 了</button>' +
     '<button class="guide-skip" id="guideSkip">跳过引导</button></div>';
-  document.body.appendChild(box);
+  /* p56：挂到 1080×1920 舞台内，跟随舞台缩放与安全区，避免固定在视口时压住 HUD */
+  (document.getElementById('stage') || document.body).appendChild(box);
   Guide.box = box;
   Guide.showing = k;
   const close = function (mark) {

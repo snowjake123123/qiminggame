@@ -59,7 +59,7 @@ async function boot(){
     Art.loadImages(); // 高清立绘后台继续加载，不阻塞进入游戏；未到位时使用矢量绘制
     setLoading(82,'唤醒塔中的人…');
     await new Promise(r=>setTimeout(r,180));
-    if(load()) Audio2.setMuted(S.muted);
+    if(load()){ Audio2.setMuted(S.muted); if(Audio2.setMusicOff) Audio2.setMusicOff(S.musicOff); if(Audio2.setSfxOff) Audio2.setSfxOff(S.sfxOff); }
     if(typeof Sys!=='undefined') Sys.ensure();
     if(typeof Forge!=='undefined') Forge.ensure();
     setLoading(100,'完成');

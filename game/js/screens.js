@@ -1194,17 +1194,16 @@ Screens.floorSelect=function(fromHome){
 };
 
 /* ---------- 设置 ---------- */
+/* p56：只保留真正生效的五项（音效 / 音乐 / 画质 / 返回标题 / 退出），
+   去掉全屏、操作说明、篝火、层主试炼、立即存档、重置等冗余或无效按钮 */
 Screens.settings=function(fromHome){
+  const soundOn=!S.muted, musicOn=!S.musicOff, highQ=S.quality!=='low';
   const wrap=sheet('设 置','','<div style="display:flex;flex-direction:column;gap:18px">'+
-    '<button class="btn" id="setSound">音效：'+(S.muted?'关闭':'开启')+'</button>'+
-    '<button class="btn ghost" id="setFull">全屏模式</button>'+
-    (MapScreen.running?'<button class="btn" id="setHome">回到大厅</button>':'')+
-    '<button class="btn ghost" id="setHelp">操作说明</button>'+
-    '<button class="btn ghost" id="setRest">篝火休整（恢复 60% 生命）</button>'+
-    '<button class="btn ghost" id="setParty">层主试炼：'+(typeof Sys!=='undefined'&&Sys.party()===2?'双人':'单人')+'</button>'+
-    '<button class="btn ghost" id="setSave">立即存档</button>'+
-    '<button class="btn red" id="setReset">重置游戏</button>'+
+    '<button class="btn" id="setSound">音效：'+(soundOn?'开启':'关闭')+'</button>'+
+    '<button class="btn" id="setMusic">音乐：'+(musicOn?'开启':'关闭')+'</button>'+
+    '<button class="btn ghost" id="setQuality">画质：'+(highQ?'高（完整特效）':'低（省电流畅）')+'</button>'+
     '<button class="btn ghost" id="setTitle">返回标题</button>'+
+    '<button class="btn red" id="setExit">退出游戏</button>'+
     '</div>'+
     '<div style="margin-top:24px;font-size:21px;line-height:1.8;color:#6a5a46;text-align:center">'+'千层魔塔 · 重制版<br>关卡结构与剧情取自原作，画面、角色与特效全部重绘</div>',
     {parent:fromHome==='title'?'title':(fromHome?'home':'')});
@@ -1213,56 +1212,28 @@ Screens.settings=function(fromHome){
     wrap.querySelector('#setSound').textContent='音效：'+(S.muted?'关闭':'开启');
     Audio2.click();
   };
-  wrap.querySelector('#setFull').onclick=()=>{
+  wrap.querySelector('#setMusic').onclick=()=>{
+    S.musicOff=Audio2.toggleMusic(); save();
+    wrap.querySelector('#setMusic').textContent='音乐：'+(S.musicOff?'关闭':'开启');
     Audio2.click();
-    try{
-      if(document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen();
-    }catch(e){ toast('当前环境不支持全屏'); }
   };
-  const homeBtn=wrap.querySelector('#setHome');
-  if(homeBtn) homeBtn.onclick=()=>{ Audio2.click(); save(); Screens.home(); };
-  wrap.querySelector('#setHelp').onclick=()=>{
-    Screens.modal({title:'操作说明',sub:'',body:'<div style="font-size:25px;line-height:2;color:#e8d8bd">'+
-      '· 点击地面：自动寻路前往<br>'+
-      '· 点击怪物：前往并开战（红/橙色威胁会二次确认）<br>'+
-      '· 点击物品：走过去拾取<br>'+
-      '· 楼梯：上楼 / 下楼（有故人未对话时会拦住你）<br>'+
-      '· 洞窟门：消耗对应颜色钥匙进入<br>'+
-      '· 战斗为实时制，攻速越高出手越快；怒气满自动放大招<br>'+
-      '· 战斗中可用药，也可停止战斗（保留当前生命）<br>'+
-      '· 自动探索：自动打怪、拾取、上楼；危险或剧情处会停下</div>',buttons:[{label:'知道了'}]});
-  };
-  wrap.querySelector('#setRest').onclick=()=>{
-    ScreenRest();
-  };
-  wrap.querySelector('#setParty').onclick=()=>{
-    Audio2.click();
-    const next=Sys.party()===2?1:2;
-    Sys.setParty(next); save();
-    wrap.querySelector('#setParty').textContent='层主试炼：'+(next===2?'双人':'单人');
-    toast(next===2?'已切到双人试炼：层主更强，赏赐更厚（下次进层生效）':'已切回单人试炼（下次进层生效）');
-  };
-  wrap.querySelector('#setSave').onclick=()=>{ save(); toast('已存档'); };
-  function ScreenRest(){
-    const cost=Math.floor(S.gold*0.2);
-    Screens.confirm({title:'篝火休整',sub:'代价：'+fmt(cost)+' 金币',body:'<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">在塔中残存的火堆旁坐一会儿，<br>恢复 60% 生命。'+(S.hp>=playerStats().hpMax*0.95?'<br><span style="color:#8a7356">你现在的状态很好。</span>':'')+'</div>',ok:'休整',cancel:'取消',onOk:()=>{
-      if(typeof walletOnline==='function'&&walletOnline()){ toast('联机模式请回楼层内休整，费用需服务端结算','#ffb08a'); return; }
-      if(S.gold>=cost) S.gold-=cost;
-      const healAmt=Math.round(playerStats().hpMax*0.6);
-      S.hp=clamp(S.hp+healAmt,0,playerStats().hpMax);
-      touch(); save(); toast('恢复了 '+fmt(healAmt)+' 生命'); Audio2.heal();
-      if(MapScreen.running) updateHUD();
-    }});
-  }
-  wrap.querySelector('#setReset').onclick=()=>{
-    Screens.confirm({title:'重置游戏',sub:'所有进度将被清除',body:'<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">确定要抹去这趟旅程吗？<br>没有回头路。</div>',ok:'重置',cancel:'取消',onOk:()=>{
-      localStorage.removeItem(SAVE_KEY);
-      resetGame(); S.started=false; saveTimer=null;
-      Screens.title();
-    }});
+  wrap.querySelector('#setQuality').onclick=()=>{
+    S.quality=S.quality==='low'?'high':'low'; save(); Audio2.click();
+    wrap.querySelector('#setQuality').textContent='画质：'+(S.quality==='low'?'低（省电流畅）':'高（完整特效）');
+    toast(S.quality==='low'?'已切换低画质 · 雾与粒子减半':'已切换高画质 · 完整雾效与粒子','#f0c478');
   };
   wrap.querySelector('#setTitle').onclick=()=>{ save(); Screens.title(); };
+  wrap.querySelector('#setExit').onclick=()=>{
+    Audio2.click(); save();
+    Screens.confirm({
+      title:'退 出 游 戏',sub:'进度已保存',ok:'退 出',cancel:'再 玩 一 会',
+      body:'<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">浏览器可能不允许脚本直接关闭页面，<br>若无法关闭将返回标题页。</div>',
+      onOk:function(){
+        try{ window.close(); }catch(e){}
+        setTimeout(function(){ if(!document.hidden) Screens.title(); },260);
+      }
+    });
+  };
 };
 
 /* ---------- 图鉴 ---------- */

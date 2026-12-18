@@ -788,8 +788,8 @@ function updateWalk(dt){
   const dx=tx-MapScreen.hx, dy=ty-MapScreen.hy;
   const dist=Math.hypot(dx,dy);
   // p48：联机移动与 AI 同速（约 1.1 秒/格），单机保持原来的跟手速度
-  // p48：联机玩家 1.3 秒/格，比 AI 略慢，避免玩家一步冲出去；单机保持原速
-  const speed=(typeof MP!=='undefined'&&MP.active)?(TILE/1.3):680;
+  // p56：联机玩家提速到 0.9 秒/格（与 AI 0.85 秒/格更接近，减少“走得比 AI 慢”的迟滞感）
+  const speed=(typeof MP!=='undefined'&&MP.active)?(TILE/0.9):680;
   if(dist<=speed*dt+1){
     MapScreen.hx=tx; MapScreen.hy=ty;
     MapScreen.px=step.x; MapScreen.py=step.y; S.px=step.x; S.py=step.y;
@@ -825,6 +825,91 @@ function mapSoloFx(ent){
   const dur=Art.heroFxDur(S.hero);
   MapScreen.soloFx={hero:S.hero,x:ent.x*TILE+60,y:ent.y*TILE+54,size:118,crit:false,t:0,dur:dur};
 }
+/* p56：地形预烘焙。地块/墙脚阴影/环境光遮蔽都是静态的，
+   按「本层地图 + 当前缩放」烘焙到离屏画布，每帧只 drawImage 一次。
+   headless 主题层从 23.6fps 提升的关键：避免每帧数百次 drawImage + 渐变创建。 */
+let terrainCache=null;
+function terrainLayer(f,view,ts){
+  if(terrainCache&&terrainCache.f===f&&Math.abs(terrainCache.z-view.z)<0.001) return terrainCache.canvas;
+  const c=document.createElement('canvas');
+  c.width=Math.max(1,Math.ceil(view.mapW*view.z));
+  c.height=Math.max(1,Math.ceil(view.mapH*view.z));
+  const x=c.getContext('2d');
+  x.save();
+  x.scale(view.z,view.z);
+  const aoSide=[], aoTop=[];
+  for(let y=0;y<f.rows;y++)for(let xx=0;xx<f.cols;xx++){
+    const cell=f.cells[y*f.cols+xx];
+    const px=xx*TILE, py=y*TILE;
+    if(cell===CELL.WALL){
+      Art.drawTile(x,'wall',px,py,TILE,{mat:f.isDungeon?f.wallMat:ts.wall,v:Math.floor(hashXY(xx,y,3)*4)});
+    }else if(cell===CELL.WATER){
+      Art.drawTile(x,'water',px,py,TILE,{});
+    }else{
+      Art.drawTile(x,'floor',px,py,TILE,{gi:f.isDungeon?f.groundMat:ts.ground,v:Math.floor(hashXY(xx,y,5)*6)});
+      if(cell===CELL.DOOR){
+        x.fillStyle='rgba(0,0,0,.55)'; x.fillRect(px+12,py+4,TILE-24,TILE-8);
+      }
+      if(cell===CELL.LOCK){
+        x.fillStyle='rgba(0,0,0,.55)'; x.fillRect(px,py,TILE,TILE);
+      }
+    }
+    if(cell===CELL.WALL && y+1<f.rows && f.cells[(y+1)*f.cols+xx]!==CELL.WALL){
+      const g=x.createLinearGradient(0,py+TILE,0,py+TILE+26);
+      g.addColorStop(0,'rgba(0,0,0,.42)'); g.addColorStop(1,'rgba(0,0,0,0)');
+      x.fillStyle=g; x.fillRect(px,py+TILE,TILE,26);
+    }
+    if(cell===CELL.WALL && y>0 && f.cells[(y-1)*f.cols+xx]!==CELL.WALL){
+      x.fillStyle='rgba(255,220,170,.07)'; x.fillRect(px,py,TILE,4);
+    }
+    if(cell!==CELL.WALL){
+      if(xx>0 && f.cells[y*f.cols+xx-1]===CELL.WALL) aoSide.push([px,py,6,TILE]);
+      if(xx+1<f.cols && f.cells[y*f.cols+xx+1]===CELL.WALL) aoSide.push([px+TILE-6,py,6,TILE]);
+      if(y>0 && f.cells[(y-1)*f.cols+xx]===CELL.WALL) aoTop.push([px,py,TILE,5]);
+    }
+  }
+  if(aoSide.length){
+    x.fillStyle='rgba(0,0,0,.15)';
+    x.beginPath();
+    for(const r of aoSide) x.rect(r[0],r[1],r[2],r[3]);
+    x.fill();
+  }
+  if(aoTop.length){
+    x.fillStyle='rgba(0,0,0,.12)';
+    x.beginPath();
+    for(const r of aoTop) x.rect(r[0],r[1],r[2],r[3]);
+    x.fill();
+  }
+  /* p56：区域色温叠加也属于静态层，直接烘进地形，省掉每帧一次全屏渐变 */
+  x.save();
+  x.globalCompositeOperation='lighter';
+  const grade=x.createLinearGradient(0,0,0,view.mapH);
+  grade.addColorStop(0,'rgba('+ts.glow+',0.055)');
+  grade.addColorStop(.55,'rgba('+ts.glow+',0.03)');
+  grade.addColorStop(1,'rgba('+ts.glow+',0.05)');
+  x.fillStyle=grade; x.fillRect(0,0,view.mapW,view.mapH);
+  x.restore();
+  x.restore();
+  terrainCache={f:f,z:view.z,canvas:c};
+  return c;
+}
+/* p56：背景与地图外环境光按主题烘焙，每帧只 blit 一次 */
+let backdropCache=null;
+function backdropLayer(ts){
+  const key=ts.glow+'|'+ts.glowA;
+  if(backdropCache&&backdropCache.key===key) return backdropCache.c;
+  const c=document.createElement('canvas');
+  c.width=1080; c.height=1920;
+  const x=c.getContext('2d');
+  const bg=x.createLinearGradient(0,0,0,1920);
+  bg.addColorStop(0,'#070504'); bg.addColorStop(.5,'#0d0907'); bg.addColorStop(1,'#050303');
+  x.fillStyle=bg; x.fillRect(0,0,1080,1920);
+  const amb=x.createRadialGradient(540,780,60,540,780,760);
+  amb.addColorStop(0,'rgba('+ts.glow+','+ts.glowA+')'); amb.addColorStop(1,'rgba('+ts.glow+',0)');
+  x.fillStyle=amb; x.fillRect(0,0,1080,1920);
+  backdropCache={key:key,c:c};
+  return c;
+}
 function renderMap(dt){
   const c=document.getElementById('world');
   if(!c) return;
@@ -834,81 +919,20 @@ function renderMap(dt){
   const wob=MapScreen.shake>0?MapScreen.shake:0;
   ctx.save();
   ctx.clearRect(0,0,1080,1920);
-  // 背景
-  const bg=ctx.createLinearGradient(0,0,0,1920);
-  bg.addColorStop(0,'#070504'); bg.addColorStop(.5,'#0d0907'); bg.addColorStop(1,'#050303');
-  ctx.fillStyle=bg; ctx.fillRect(0,0,1080,1920);
-  // 地图外环境光（随区域主题变化）
+  // 背景 + 地图外环境光（p56：按主题预烘焙，每帧一次 drawImage）
   const ts=themeStyle(MapScreen.floorNum);
-  const amb=ctx.createRadialGradient(540,780,60,540,780,760);
-  amb.addColorStop(0,'rgba('+ts.glow+','+ts.glowA+')'); amb.addColorStop(1,'rgba('+ts.glow+',0)');
-  ctx.fillStyle=amb; ctx.fillRect(0,0,1080,1920);
+  ctx.drawImage(backdropLayer(ts),0,0);
   ctx.translate(view.ox+(Math.random()-0.5)*wob, view.oy+(Math.random()-0.5)*wob);
+  /* p56：地形整层一次 drawImage（预烘焙在设备像素），之后再用地图坐标绘制动态层 */
+  ctx.drawImage(terrainLayer(f,view,ts),0,0);
   ctx.scale(view.z,view.z);
   if(MapScreen.shake>0) MapScreen.shake=Math.max(0,MapScreen.shake-dt*22);
 
   const left=-view.ox/view.z, top=-view.oy/view.z;
   const x0=Math.max(0,Math.floor(left/TILE)-1), x1=Math.min(f.cols,Math.ceil((left+1080/view.z)/TILE)+1);
   const y0=Math.max(0,Math.floor(top/TILE)-1), y1=Math.min(f.rows,Math.ceil((top+1920/view.z)/TILE)+1);
-  // 地块
-  const aoSide=[], aoTop=[];
-  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
-    const cell=f.cells[y*f.cols+x];
-    const px=x*TILE, py=y*TILE;
-    if(cell===CELL.WALL){
-      Art.drawTile(ctx,'wall',px,py,TILE,{mat:f.isDungeon?f.wallMat:ts.wall,v:Math.floor(hashXY(x,y,3)*4)});
-    }else if(cell===CELL.WATER){
-      Art.drawTile(ctx,'water',px,py,TILE,{});
-    }else{
-      Art.drawTile(ctx,'floor',px,py,TILE,{gi:f.isDungeon?f.groundMat:ts.ground,v:Math.floor(hashXY(x,y,5)*6)});
-      if(cell===CELL.DOOR){
-        // 门嵌在墙里：画一个壁龛
-        ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(px+12,py+4,TILE-24,TILE-8);
-      }
-      if(cell===CELL.LOCK){
-        ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(px,py,TILE,TILE);
-      }
-    }
-    // 墙脚阴影
-    if(cell===CELL.WALL && y+1<f.rows && f.cells[(y+1)*f.cols+x]!==CELL.WALL){
-      const g=ctx.createLinearGradient(0,py+TILE,0,py+TILE+26);
-      g.addColorStop(0,'rgba(0,0,0,.42)'); g.addColorStop(1,'rgba(0,0,0,0)');
-      ctx.fillStyle=g; ctx.fillRect(px,py+TILE,TILE,26);
-    }
-    // 墙顶受光边：显出砖墙高度
-    if(cell===CELL.WALL && y>0 && f.cells[(y-1)*f.cols+x]!==CELL.WALL){
-      ctx.fillStyle='rgba(255,220,170,.07)'; ctx.fillRect(px,py,TILE,4);
-    }
-    // 墙根环境光遮蔽：贴墙的地面压暗，格子边界更清晰（先收集再一次性填充）
-    if(cell!==CELL.WALL){
-      if(x>0 && f.cells[y*f.cols+x-1]===CELL.WALL) aoSide.push([px,py,6,TILE]);
-      if(x+1<f.cols && f.cells[y*f.cols+x+1]===CELL.WALL) aoSide.push([px+TILE-6,py,6,TILE]);
-      if(y>0 && f.cells[(y-1)*f.cols+x]===CELL.WALL) aoTop.push([px,py,TILE,5]);
-    }
-  }
-  if(aoSide.length){
-    ctx.fillStyle='rgba(0,0,0,.15)';
-    ctx.beginPath();
-    for(const r of aoSide) ctx.rect(r[0],r[1],r[2],r[3]);
-    ctx.fill();
-  }
-  if(aoTop.length){
-    ctx.fillStyle='rgba(0,0,0,.12)';
-    ctx.beginPath();
-    for(const r of aoTop) ctx.rect(r[0],r[1],r[2],r[3]);
-    ctx.fill();
-  }
-  // 区域色调叠加：让十个区域的色温明显不同
-  ctx.save();
-  ctx.globalCompositeOperation='lighter';
-  const grade=ctx.createLinearGradient(0,0,0,view.mapH);
-  grade.addColorStop(0,'rgba('+ts.glow+',0.055)');
-  grade.addColorStop(.55,'rgba('+ts.glow+',0.03)');
-  grade.addColorStop(1,'rgba('+ts.glow+',0.05)');
-  ctx.fillStyle=grade; ctx.fillRect(0,0,view.mapW,view.mapH);
-  ctx.restore();
-  // 角色随身火光：中间亮、四周暗，形成塔内火把照明的光池（移动端省略，改由火把光池承担）
-  if(!MapScreen.mobile) drawHeroLight(ctx,view);
+  // 角色随身火光：中间亮、四周暗，形成塔内火把照明的光池（移动端/低画质省略，改由火把光池承担）
+  if(!MapScreen.mobile && S.quality!=='low') drawHeroLight(ctx,view);
   // 装饰
   for(const d of MapScreen.decor){
     if(d.x<x0-1||d.x>x1+1||d.y<y0-1||d.y>y1+1) continue;
@@ -1010,15 +1034,39 @@ function renderMap(dt){
   }
 }
 /* 角色照明：以主角为中心的光池，边缘渐暗，增强塔内火把氛围 */
-function drawHeroLight(ctx,view){
-  const lx=MapScreen.hx, ly=MapScreen.hy+10;
-  const mobile=MapScreen.mobile;
-  const g=ctx.createRadialGradient(lx,ly,mobile?150:130,lx,ly,mobile?560:660);
+/* p56：光池改用预烘焙精灵 + 四周纯色填充，去掉每帧一次全屏径向渐变 */
+let heroLightSpr=null;
+function heroLightSprite(){
+  if(heroLightSpr) return heroLightSpr;
+  const c=document.createElement('canvas'); c.width=c.height=330;
+  const x=c.getContext('2d');
+  const g=x.createRadialGradient(165,165,32,165,165,165);
   g.addColorStop(0,'rgba(0,0,0,0)');
-  g.addColorStop(0.55,'rgba(0,0,0,'+(mobile?0.07:0.10)+')');
-  g.addColorStop(1,'rgba(0,0,0,'+(mobile?0.28:0.38)+')');
-  ctx.fillStyle=g;
-  ctx.fillRect(0,0,view.mapW,view.mapH);
+  g.addColorStop(0.55,'rgba(0,0,0,0.10)');
+  g.addColorStop(1,'rgba(0,0,0,0.38)');
+  x.fillStyle=g; x.fillRect(0,0,330,330);
+  heroLightSpr=c; return c;
+}
+function drawHeroLight(ctx,view){
+  const lx=MapScreen.hx, ly=MapScreen.hy+10, R=660;
+  const yA=Math.max(0,ly-R), yB=Math.min(view.mapH,ly+R);
+  ctx.fillStyle='rgba(0,0,0,0.38)';
+  if(yA>0) ctx.fillRect(0,0,view.mapW,yA);
+  if(yB<view.mapH) ctx.fillRect(0,yB,view.mapW,view.mapH-yB);
+  if(yB>yA){
+    const xA=Math.max(0,lx-R), xB=Math.min(view.mapW,lx+R);
+    if(xA>0) ctx.fillRect(0,yA,xA,yB-yA);
+    if(xB<view.mapW) ctx.fillRect(xB,yA,view.mapW-xB,yB-yA);
+    ctx.drawImage(heroLightSprite(), lx-R, ly-R, R*2, R*2);
+  }
+}
+/* p56：密集层标签防压盖——按格宽裁字，超出用省略号，避免相邻怪物名字/血条互相叠住 */
+function clipLabel(ctx,text,maxW){
+  text=String(text==null?'':text);
+  if(ctx.measureText(text).width<=maxW) return text;
+  let s=text;
+  while(s.length>1&&ctx.measureText(s+'…').width>maxW) s=s.slice(0,-1);
+  return s+'…';
 }
 function drawEntity(ctx,e){
   const px=e.x*TILE, py=e.y*TILE;
@@ -1055,54 +1103,63 @@ function drawEntity(ctx,e){
     // 血条
     const st=playerStats();
     const threat=threatOf(st,m,hpNow());
+    const gridDist=Math.abs(MapScreen.px-e.x)+Math.abs(MapScreen.py-e.y);
+    const nearHero=gridDist<=5;
     if(m.tier>0){
       ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(px+16,py+6,TILE-32,8);
       ctx.fillStyle='#d24a34'; ctx.fillRect(px+17,py+7,(TILE-34),6);
     }
-    // 联机：共享血量实时显示
+    // 联机：共享血量实时显示（p56：血条与数字收进本格顶部，字号缩小防压盖）
     if(typeof MP!=='undefined'&&MP.active){
       const ms=MP.monHP[e.id];
       if(ms&&!ms.dead){
         const ratio=clamp(ms.hp/Math.max(1,ms.maxHp),0,1);
-        const bw=TILE-26;
-        ctx.fillStyle='rgba(6,4,3,.72)'; ctx.fillRect(px+13,py-6,bw,12);
+        const bw=TILE-24;
+        ctx.fillStyle='rgba(6,4,3,.72)'; ctx.fillRect(px+12,py+2,bw,11);
         ctx.fillStyle=ratio>0.5?'#5fd07a':ratio>0.25?'#e8b03c':'#e04a30';
-        ctx.fillRect(px+14,py-5,(bw-2)*ratio,10);
-        ctx.font='bold 14px "Noto Serif CJK SC",serif';
+        ctx.fillRect(px+13,py+3,(bw-2)*ratio,9);
+        ctx.font='bold 12px "Noto Serif CJK SC",serif';
         ctx.textAlign='center';
         ctx.fillStyle='rgba(255,240,220,.92)';
-        ctx.fillText(fmt(ms.hp)+' / '+fmt(ms.maxHp),px+60,py+42);
-        if(ms.lock&&ms.lockUntil>Date.now()&&ms.lock!==MP.teamKey()){
-          ctx.font='bold 14px "Noto Serif CJK SC",serif';
+        ctx.fillText(fmt(ms.hp)+' / '+fmt(ms.maxHp),px+60,py+26);
+        if(ms.lock&&ms.lockUntil>Date.now()&&ms.lock!==MP.teamKey()&&nearHero){
+          ctx.font='bold 12px "Noto Serif CJK SC",serif';
           ctx.fillStyle='#ff8a6a';
-          ctx.fillText('⚔ 队伍锁定',px+60,py+60);
+          ctx.fillText(clipLabel(ctx,'⚔ 队伍锁定',TILE-6),px+60,py+42);
         }
         // p41：Claim 硬锁状态（战斗中/恢复中/排队）
         const cl=ms.claim||null;
         if(cl&&(cl.state==='in_battle'||cl.state==='claimed'||cl.state==='restoring')){
           const mine=cl.teamKey===MP.teamKey();
-          ctx.font='bold 14px "Noto Serif CJK SC",serif';
-          ctx.fillStyle=mine?'#ffd27a':'#ff8a6a';
-          const who=mine?'你的队伍':((cl.leaderName||'其他队伍'));
-          const tail=cl.state==='restoring'?' · 恢复中':(' · 战斗中'+(cl.waitCount?' · 排队 '+cl.waitCount:''));
-          ctx.fillText('⚔ '+who+tail,px+60,py+60);
+          if(mine||nearHero){
+            ctx.font='bold 12px "Noto Serif CJK SC",serif';
+            ctx.fillStyle=mine?'#ffd27a':'#ff8a6a';
+            const who=mine?'你的队伍':((cl.leaderName||'其他队伍'));
+            const tail=cl.state==='restoring'?' · 恢复':(' · 战'+(cl.waitCount?' · 排'+cl.waitCount:''));
+            ctx.fillText(clipLabel(ctx,'⚔ '+who+tail,TILE-8),px+60,py+42);
+          }
         }
       }
     }
-    // 名字
-    ctx.font='bold 20px "Noto Serif CJK SC",serif';
-    ctx.textAlign='center';
-    const pre=m.bossLabel||(m.tier>0?tierLabel(m.tier):'');
-    const label=(pre?pre+' · ':'')+m.name;
-    const lw=ctx.measureText(label).width;
-    const lx=clamp(px+60,lw/2+8,MapScreen.fd.cols*TILE-lw/2-8);
-    ctx.fillStyle='rgba(8,5,4,.62)';
-    rrect(ctx,lx-lw/2-8,py-34,lw+16,27,6); ctx.fill();
-    ctx.fillStyle=threat.color; ctx.fillText(label,lx,py-13);
+    // 名字：p56 只显示近处与精英，字号 16 并按格宽裁字，密集层不再互相压盖
+    if(nearHero||m.tier>=2){
+      ctx.font='bold 16px "Noto Serif CJK SC",serif';
+      ctx.textAlign='center';
+      const pre=m.bossLabel||(m.tier>0?tierLabel(m.tier):'');
+      const label=clipLabel(ctx,(pre?pre+' · ':'')+m.name,TILE-4);
+      const lw=ctx.measureText(label).width;
+      const lx=clamp(px+60,lw/2+8,MapScreen.fd.cols*TILE-lw/2-8);
+      ctx.fillStyle='rgba(8,5,4,.72)';
+      rrect(ctx,lx-lw/2-7,py-27,lw+14,21,6); ctx.fill();
+      ctx.fillStyle=threat.color; ctx.fillText(label,lx,py-12);
+    }
     if(m.tier>0){
-      ctx.font='16px "Noto Serif CJK SC",serif';
-      ctx.strokeText('Lv.'+m.level,px+60,py+128);
-      ctx.fillStyle='#e8d8b8'; ctx.fillText('Lv.'+m.level,px+60,py+128);
+      ctx.font='13px "Noto Serif CJK SC",serif';
+      ctx.fillStyle='rgba(8,5,4,.6)';
+      const lv='Lv.'+m.level;
+      const lw2=ctx.measureText(lv).width;
+      rrect(ctx,px+60-lw2/2-6,py+98,lw2+12,17,5); ctx.fill();
+      ctx.fillStyle='#e8d8b8'; ctx.fillText(lv,px+60,py+112);
     }
     return;
   }
@@ -1128,20 +1185,20 @@ function drawEntity(ctx,e){
     ctx.beginPath(); ctx.moveTo(0,-11); ctx.lineTo(8,0); ctx.lineTo(0,11); ctx.lineTo(-8,0); ctx.closePath(); ctx.fill();
     ctx.strokeStyle='rgba(120,72,20,.8)'; ctx.lineWidth=1.4; ctx.stroke();
     ctx.restore();
-    // 名牌
-    ctx.font='bold 21px "Noto Serif CJK SC",serif';
+    // 名牌（p56：字号缩小 + 按格宽裁字，避免压住邻格）
+    ctx.font='bold 17px "Noto Serif CJK SC",serif';
     ctx.textAlign='center';
-    const label='层主 · '+m.name;
+    const label=clipLabel(ctx,'层主 · '+m.name,TILE-4);
     const lw=ctx.measureText(label).width;
     const lx=clamp(px+60,lw/2+8,MapScreen.fd.cols*TILE-lw/2-8);
-    const lg=ctx.createLinearGradient(0,py-36,0,py-8);
+    const lg=ctx.createLinearGradient(0,py-32,0,py-6);
     lg.addColorStop(0,'rgba(54,34,14,.94)'); lg.addColorStop(1,'rgba(26,15,6,.94)');
-    ctx.fillStyle=lg; rrect(ctx,lx-lw/2-10,py-38,lw+20,29,7); ctx.fill();
+    ctx.fillStyle=lg; rrect(ctx,lx-lw/2-9,py-32,lw+18,25,7); ctx.fill();
     ctx.strokeStyle='rgba(240,196,120,.55)'; ctx.lineWidth=1.2; ctx.stroke();
-    ctx.fillStyle='#ffe1a8'; ctx.fillText(label,lx,py-16);
-    ctx.font='15px "Noto Serif CJK SC",serif';
+    ctx.fillStyle='#ffe1a8'; ctx.fillText(label,lx,py-14);
+    ctx.font='13px "Noto Serif CJK SC",serif';
     ctx.fillStyle='rgba(220,180,120,.8)';
-    ctx.fillText('可选挑战 · '+(m.party>1?'双人':'单人'),px+60,py+136);
+    ctx.fillText('可选挑战 · '+(m.party>1?'双人':'单人'),px+60,py+114);
     return;
   }
   if(e.kind==='storyNpc'||e.kind==='npc'){

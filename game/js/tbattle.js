@@ -6,7 +6,9 @@ const TBB = {
   turnKey: '', sentTurn: 0, deadlineAt: 0, offset: 0,
   rootTimer: 0, raf: 0, t: 0, result: null, wait: null,
   target: true, floats: [], shake: 0, anim: null, theme: 0,
-  endBattleId: '', endClosed: false
+  endBattleId: '', endClosed: false,
+  /* p56：认输结算状态（竞技场认输后立即进入结算，不再空等回合推进） */
+  forfeitAt: 0, forfeitT1: 0, forfeitT2: 0
 };
 
 TBB.esc = function (v) {
@@ -187,6 +189,7 @@ TBB.open = function (b) {
 TBB.close = function (silent) {
   if (TBB.raf) { cancelAnimationFrame(TBB.raf); TBB.raf = 0; }
   if (TBB.rootTimer) { clearInterval(TBB.rootTimer); TBB.rootTimer = 0; }
+  TBB.clearForfeit();
   TBB.hideWait(true);
   if (TBB.root && TBB.root.parentNode) TBB.root.parentNode.removeChild(TBB.root);
   TBB.root = null;
@@ -295,7 +298,7 @@ TBB.render = function (b) {
   root.querySelectorAll('.tbx-act').forEach(function (btn) {
     const act = btn.dataset.a;
     /* p51：结算面板出现后底部技能键一律禁用，避免面板下方仍可点技能 */
-    if (TBB.result) {
+    if (TBB.result || TBB.forfeitAt) {
       btn.disabled = true;
       btn.classList.remove('armed');
       return;
@@ -429,6 +432,9 @@ TBB.act = function (action, skillIdx) {
   if (action === 'flee' || action === 'forfeit') {
     try { Audio2.click(); } catch (e) {}
     Net.send({ t: 'tbAct', action: action, turnSeq: b.turnSeq || (b.turn && b.turn.seq) || 0 });
+    const pvp = !!(b.pvp || b.arena);
+    /* p56：竞技场认输立即切到结算态并关闭可操作战斗层；服务端已改为认输即结算 */
+    if (pvp) { TBB.forfeitAt = Date.now(); TBB.showForfeitPending(); TBB.armForfeitGuard(); }
     const hint = TBB.root && TBB.root.querySelector('#tbxHint');
     if (hint) hint.innerHTML = action === 'forfeit' ? '正在认输离场…' : '正在请求全队撤离…';
     return;
@@ -525,6 +531,44 @@ TBB.onDenied = function (m) {
   if (typeof MP !== 'undefined') MP.tbRequested = null;
   if (m.code === 'TURN_STALE' || m.code === 'BATTLE_ENDED') Net.send({ t: 'tbState' });
   if (TBB.battle) TBB.render(TBB.battle);
+};
+
+/* ---------- p56：竞技场认输结算（关闭战斗操作，展示结算态） ---------- */
+TBB.showForfeitPending = function () {
+  const root = TBB.root;
+  if (!root) return;
+  root.querySelectorAll('.tbx-act').forEach(function (btn) { btn.disabled = true; btn.classList.remove('armed'); });
+  const autoBtn = root.querySelector('#tbxAuto');
+  if (autoBtn) { autoBtn.disabled = true; autoBtn.classList.remove('on'); }
+  const box = root.querySelector('#tbxResult');
+  if (!box) return;
+  box.style.display = 'flex';
+  box.innerHTML =
+    '<div class="tbx-respanel flee">' +
+      '<div class="tbx-rtitle">认 输 结 算</div>' +
+      '<div class="tbx-rsub">已提交认输 · 战斗已停止推进，正在等待服务端结算…</div>' +
+      '<div style="margin-top:20px;font-size:20px;color:#b69c78">若 7 秒内未收到结果，将自动返回大厅</div>' +
+    '</div>';
+};
+TBB.armForfeitGuard = function () {
+  if (TBB.forfeitT1) clearTimeout(TBB.forfeitT1);
+  if (TBB.forfeitT2) clearTimeout(TBB.forfeitT2);
+  TBB.forfeitT1 = setTimeout(function () {
+    if (TBB.result || !TBB.active) return;
+    try { Net.send({ t: 'tbState' }); } catch (e) {}
+  }, 2200);
+  TBB.forfeitT2 = setTimeout(function () {
+    if (TBB.result || !TBB.active) return;
+    const pvp = !!(TBB.battle && (TBB.battle.pvp || TBB.battle.arena));
+    TBB.close(true);
+    if (pvp && typeof MP !== 'undefined' && MP.inLobby === false) MP.openLobby();
+    toast('认输已生效 · 已退出战斗', '#c8b89a');
+  }, 7000);
+};
+TBB.clearForfeit = function () {
+  if (TBB.forfeitT1) { clearTimeout(TBB.forfeitT1); TBB.forfeitT1 = 0; }
+  if (TBB.forfeitT2) { clearTimeout(TBB.forfeitT2); TBB.forfeitT2 = 0; }
+  TBB.forfeitAt = 0;
 };
 
 /* ---------- 等待队列 ---------- */
@@ -625,6 +669,7 @@ TBB.onEnd = function (m) {
   // 同一场战斗的重复结束包不再二次展示
   if (TBB.endBattleId && TBB.endBattleId === bid) return;
   TBB.endBattleId = bid;
+  TBB.clearForfeit();
   if (TBB.wait) TBB.hideWait(true);
   if (!TBB.root || !TBB.active) {
     const fake = {

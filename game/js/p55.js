@@ -6,7 +6,7 @@
    说明：不改变寻路 / 战斗 / 组队 / 洞窟逻辑，仅替换绘制与面板样式。 */
 const P55 = {
   key: null, fg: [], promptEl: null, threatEl: null, promptTxt: '', threatTxt: '',
-  sold: {}, texReady: {}, version: '20261219p55'
+  sold: {}, texReady: {}, version: '20261219p56'
 };
 
 /* ---------- 主题：四档样板（1/20/40/60 层）与其余六层 ---------- */
@@ -168,13 +168,21 @@ function p55Near(x, y, d) {
   const dx = x - MapScreen.hx, dy = y - MapScreen.hy;
   return dx * dx + dy * dy <= (d || 180) * (d || 180);
 }
-/* 标记标签胶囊：高 34、字号 17，距玩家 >180 不显示文字 */
+/* p56：标签裁字，避免密集层横向压住相邻怪物名（超出宽度用省略号） */
+function p55Clip(ctx, text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let s = String(text);
+  while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+  return s + '…';
+}
+/* 标记标签胶囊：高 30、字号 15，距玩家 >180 不显示文字；宽度上限 116 防压邻格 */
 function p55Tag(ctx, cx, y, text, rgb) {
   if (!p55Near(cx, y, 180)) return;
   ctx.save();
-  ctx.font = '600 17px "Noto Serif CJK SC",serif';
-  const w = ctx.measureText(text).width + 22;
-  const h = 34;
+  ctx.font = '600 15px "Noto Serif CJK SC",serif';
+  text = p55Clip(ctx, text, 112);
+  const w = ctx.measureText(text).width + 20;
+  const h = 30;
   const x = cx - w / 2;
   rrect(ctx, x, y, w, h, 99);
   ctx.fillStyle = 'rgba(14,9,6,.86)';
@@ -379,7 +387,8 @@ drawStair = function (ctx, px, py, up, open) {
   ctx.restore();
   const n = MapScreen.floorNum || S.floor || 1;
   const target = up ? n + 1 : Math.max(1, n - 1);
-  p55Tag(ctx, cx, y + s + 8, (up ? '上层 · 第 ' + target + ' 层' : '下层 · 第 ' + target + ' 层'), '240,196,128');
+  /* p56：标签收进楼梯格内，避免压住下一格怪物名称 */
+  p55Tag(ctx, cx, y + s - 36, (up ? '↑ 上层 · ' : '↓ 下层 · ') + target + ' 层', '240,196,128');
 };
 
 function p55DrawChest(ctx, e) {
@@ -563,37 +572,53 @@ function p55DrawFg(ctx, view) {
 }
 
 /* ---------- 氛围：主题雾两层 + 粒子（同屏 ≤24） ---------- */
+/* p56：主题雾层精灵（360×640 低分辨率，绘制时放大到可视区，成本远低于每帧建渐变） */
+let p55FogCache = { key: '', c: null };
+function p55FogSprite(color) {
+  if (p55FogCache.key === color && p55FogCache.c) return p55FogCache.c;
+  const c = document.createElement('canvas');
+  c.width = 360; c.height = 640;
+  const x = c.getContext('2d');
+  const band = x.createLinearGradient(0, 0, 0, 640);
+  band.addColorStop(0, 'rgba(' + color + ',0)');
+  band.addColorStop(0.5, 'rgba(' + color + ',.05)');
+  band.addColorStop(1, 'rgba(' + color + ',0)');
+  x.fillStyle = band; x.fillRect(0, 0, 360, 640);
+  const blob = function (cx, cy, r, a) {
+    const g = x.createRadialGradient(cx, cy, r * 0.06, cx, cy, r);
+    g.addColorStop(0, 'rgba(' + color + ',' + a + ')');
+    g.addColorStop(1, 'rgba(' + color + ',0)');
+    x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+  };
+  blob(180, 210, 150, 0.10);
+  blob(115, 430, 130, 0.07);
+  p55FogCache = { key: color, c: c };
+  return c;
+}
 drawFog = function (ctx, view) {
   p55EnsureFg();
   const t = MapScreen.t;
   const th = p55Theme(MapScreen.floorNum);
-  const mobile = MapScreen.mobile;
+  /* p56：低画质（设置页）与移动端一致，雾层与粒子减半；高画质仍保留双层雾 */
+  const lowFx = MapScreen.mobile || (typeof S !== 'undefined' && S.quality === 'low');
   const left = -view.ox / view.z, top = -view.oy / view.z;
   const w = 1080 / view.z, h = 1920 / view.z;
   p55DrawFg(ctx, view);
   ctx.save();
-  // 雾层：26s / 90px 横向漂移，最多 2 层
-  const layers = mobile ? 1 : 2;
+  /* p56：雾层预烘焙成精灵，每帧只做 1–2 次 drawImage，避免每帧创建全屏渐变 */
+  const fogSpr = p55FogSprite(th.fog);
+  const layers = lowFx ? 1 : 2;
   for (let i = 0; i < layers; i++) {
     const ph = ((t + i * 13) % 26) / 26;
     const dx = Math.sin(ph * Math.PI * 2) * 90;
-    const yy = top + h * (0.28 + i * 0.34) + Math.sin(ph * Math.PI * 2) * 24;
-    const g = ctx.createRadialGradient(left + w * 0.5 + dx, yy, 20, left + w * 0.5 + dx, yy, 380);
-    g.addColorStop(0, 'rgba(' + th.fog + ',' + (i ? 0.05 : 0.07) + ')');
-    g.addColorStop(1, 'rgba(' + th.fog + ',0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(left - 120, yy - 400, w + 240, 800);
+    const yy = top + h * (i ? 0.06 : -0.02) + Math.sin(ph * Math.PI * 2) * 24;
+    ctx.globalAlpha = i ? 0.55 : 0.75;
+    ctx.drawImage(fogSpr, left + dx, yy, w, h);
   }
-  // 远景薄纱
-  const band = ctx.createLinearGradient(0, top, 0, top + h);
-  band.addColorStop(0, 'rgba(' + th.fog + ',0)');
-  band.addColorStop(.5, 'rgba(' + th.fog + ',.03)');
-  band.addColorStop(1, 'rgba(' + th.fog + ',0)');
-  ctx.fillStyle = band;
-  ctx.fillRect(left - 40, top, w + 80, h);
+  ctx.globalAlpha = 1;
   ctx.restore();
-  // 主题粒子：9–14s 上升淡出，同屏上限 24
-  if (MapScreen.particles.length < 24 && Math.random() < (mobile ? 0.15 : 0.3)) {
+  // 主题粒子：9–14s 上升淡出，同屏上限 24（低画质 10）
+  if (MapScreen.particles.length < (lowFx ? 10 : 24) && Math.random() < (lowFx ? 0.12 : 0.3)) {
     addParticle(left + Math.random() * w, top + h - Math.random() * h * 0.3, {
       vx: (Math.random() - 0.5) * 7,
       vy: -10 - Math.random() * 9,
@@ -688,7 +713,13 @@ buildMapDOM = function () {
   const root = document.createElement('div');
   root.className = 'screen map-screen show p55-map';
   const isDungeon = !!MapScreen.fd.isDungeon;
-  const title = isDungeon ? (MapScreen.fd.instIdx != null ? INST_DUNGEONS[MapScreen.fd.instIdx].name : '洞窟 Lv.' + MapScreen.fd.caveLevel) : ('第 ' + S.floor + ' 层');
+  /* p56：联机楼层牌以服务端当前楼层为准，避免 20/40/60 层显示成本地存档的「第 1 层」 */
+  const mpOn = (typeof MP !== 'undefined' && MP.active);
+  const mpFloor = mpOn ? ((MP.layout && MP.layout.floor) || MP.floor || 0) : 0;
+  const curFloor = mpFloor || S.floor;
+  const title = isDungeon
+    ? (MapScreen.fd.instIdx != null ? INST_DUNGEONS[MapScreen.fd.instIdx].name : '洞窟 Lv.' + MapScreen.fd.caveLevel)
+    : ('第 ' + curFloor + ' 层');
   const sub = isDungeon ? '精英洞窟 · 危机四伏' : (themeName(MapScreen.floorNum) + ' · ' + THEME_EN[themeOf(MapScreen.floorNum)]);
   root.innerHTML =
     '<div class="map-top">' +
@@ -702,7 +733,8 @@ buildMapDOM = function () {
           ? '<button class="tool" data-act="leave"><span class="ti">离</span><i>开</i></button>'
           : '<button class="tool" data-act="floors"><span class="ti">图</span><i>地图</i></button>') +
         '<button class="tool" data-act="shop"><span class="ti">商</span><i>商店</i></button>' +
-        '<button class="tool" data-act="bag"><span class="ti">包</span><i>背包</i></button>' +
+        /* p56：联机时背包统一放底栏，设置统一放顶栏，去掉重复入口 */
+        (mpOn ? '' : '<button class="tool" data-act="bag"><span class="ti">包</span><i>背包</i></button>') +
         '<button class="tool" data-act="set"><span class="ti">设</span><i>设置</i></button>' +
       '</div>' +
     '</div>' +
@@ -720,8 +752,9 @@ buildMapDOM = function () {
       '<div class="hud-btns">' +
         '<button class="hbtn" data-act="bag">背包</button>' +
         '<button class="hbtn" data-act="skills">技能</button>' +
-        '<button class="hbtn auto" data-act="auto" id="autoBtn">自动探索</button>' +
-        '<button class="hbtn" data-act="set">设置</button>' +
+        /* p56：联机共享楼层不可自动探索，直接移除该按钮；单机保留 */
+        (mpOn ? '' : '<button class="hbtn auto" data-act="auto" id="autoBtn">自动探索</button>') +
+        (mpOn ? '' : '<button class="hbtn" data-act="set">设置</button>') +
       '</div>' +
     '</div></div>';
   document.getElementById('ui').appendChild(root);
@@ -751,6 +784,17 @@ buildMapDOM = function () {
 };
 updateHUD = function () {
   if (!MapScreen.root) return;
+  /* p56：楼层牌标题跟随服务端当前楼层实时刷新（map DOM 只在首层构建一次） */
+  const flNode = MapScreen.root.querySelector('.fl-n');
+  if (flNode) {
+    const mpOn = (typeof MP !== 'undefined' && MP.active);
+    const mpFloor = mpOn ? ((MP.layout && MP.layout.floor) || MP.floor || 0) : 0;
+    const f = MapScreen.fd || {};
+    const t = f.isDungeon
+      ? (f.instIdx != null ? INST_DUNGEONS[f.instIdx].name : '洞窟 Lv.' + f.caveLevel)
+      : ('第 ' + (mpFloor || S.floor) + ' 层');
+    if (flNode.textContent !== t) flNode.textContent = t;
+  }
   const st = playerStats();
   const hp = hpNow();
   const pct = clamp(st.hpMax ? hp / st.hpMax : 0, 0, 1);
@@ -990,6 +1034,8 @@ Screens.shop = function (fromHome) {
   let tab = 'shop';
   let page = 0;
   const PAGE = 6;
+  /* p56：兑换页恢复筛选/搜索/排序（对齐 p48 前商店） */
+  let fType = 'all', fRarity = -1, fSort = 'rarity', fKey = '';
   wrap.innerHTML =
     '<div class="p55-shop-bg"></div>' +
     '<div class="p55-shop">' +
@@ -1007,6 +1053,7 @@ Screens.shop = function (fromHome) {
       '</div>' +
       '<div class="p55-cur">持有 <b id="p55ShopGold">' + fmt(S.gold) + '</b> 金币 <b style="color:#7fe8ff" id="p55ShopDia">' + S.diamond + '</b> 钻石' +
         '<span class="sp"></span><span>常驻货架 · 离开后刷新售罄</span></div>' +
+      '<div class="p55-filter" id="p55Filter"></div>' +
       '<div class="p55-task" id="p55Task"></div>' +
       '<div class="p55-list" id="p55List"></div>' +
       '<div class="p55-pager" id="p55Pager"></div>' +
@@ -1018,6 +1065,7 @@ Screens.shop = function (fromHome) {
   const pager = wrap.querySelector('#p55Pager');
   const taskBox = wrap.querySelector('#p55Task');
   const tabs = wrap.querySelector('#p55Tabs');
+  const filterBox = wrap.querySelector('#p55Filter');
   const escFn = Screens.pushEsc(function () { close(); return true; });
   function close() {
     Screens.removeEsc(escFn);
@@ -1050,16 +1098,22 @@ Screens.shop = function (fromHome) {
   /* 商品行 */
   function row(opt) {
     const d = document.createElement('div');
-    d.className = 'p55-srow' + (opt.sold ? ' sold' : '');
+    d.className = 'p55-srow' + (opt.sold ? ' sold' : '') + (opt.onOpen ? ' clickable' : '');
     d.innerHTML =
-      '<span class="p55-sicon ' + (opt.tone || '') + '">' + opt.glyph + '</span>' +
+      '<span class="p55-sicon ' + (opt.tone || '') + '">' + (opt.icon ? '' : opt.glyph) + '</span>' +
       '<div class="p55-stx"><b>' + opt.name + (opt.rar ? ' <span class="r" style="color:' + opt.rarColor + '">' + opt.rar + '</span>' : '') + '</b>' +
         '<span>' + opt.desc + '</span></div>' +
       '<div class="p55-sprice">' + opt.priceLabel + '<b>' + opt.price + '</b></div>' +
       '<button class="p55-sbuy"' + (opt.sold ? ' disabled' : '') + '>' + (opt.sold ? '今 日 售 罄' : (opt.btn || '购 买')) + '</button>';
+    /* p56：装备图片直接放进图标位，保留 p48 前的视觉信息 */
+    if (opt.icon) {
+      const ic = d.querySelector('.p55-sicon');
+      ic.innerHTML = '';
+      ic.appendChild(opt.icon);
+    }
     if (!opt.sold && opt.onBuy) d.querySelector('.p55-sbuy').onclick = function (ev) { ev.stopPropagation(); opt.onBuy(); };
     if (opt.disabled) d.querySelector('.p55-sbuy').disabled = true;
-    if (!opt.sold && opt.onOpen) d.querySelector('.p55-stx').onclick = opt.onOpen;
+    if (opt.onOpen) d.onclick = function (ev) { if (ev.target.closest('.p55-sbuy')) return; opt.onOpen(); };
     list.appendChild(d);
     return d;
   }
@@ -1091,25 +1145,111 @@ Screens.shop = function (fromHome) {
     else if (!spend(tpl.price, 0)) { toast('金币不足'); return; }
     addEquip(tpl.id); markSold(key); toast('购得 ' + tpl.name); Audio2.coin(); renderWallet(); render();
   }
+  /* p56：恢复 p48 前的装备详情：图标、与已装备对比、套装加成，保留 p55 弹窗外观 */
   function equipDetail(tpl) {
+    const cur = S.equipped[tpl.type];
+    const sCur = cur ? itemStats(cur) : null;
+    const val = function (a, b) { return ((a || 0) + (b || 0)) / 2; };
+    const rows = [
+      ['生命', tpl.hp.max, sCur ? sCur.hp : 0],
+      ['攻击', val(tpl.atk.min, tpl.atk.max), sCur ? val(sCur.atkMin, sCur.atkMax) : 0],
+      ['防御', val(tpl.def.min, tpl.def.max), sCur ? val(sCur.defMin, sCur.defMax) : 0],
+      ['攻速', tpl.spd.max, sCur ? sCur.spd : 0],
+      ['暴击', tpl.crit.max, sCur ? sCur.crit : 0],
+      ['幸运', tpl.luk.max, sCur ? sCur.luk : 0]
+    ];
+    const cmpTag = function (a, b) {
+      const d = Math.round((a || 0) - (b || 0));
+      return d === 0 ? '<span style="color:#8a7356">±0</span>' : d > 0 ? '<span style="color:#8ed178">+' + fmt(d) + '</span>' : '<span style="color:#ef5f42">' + fmt(d) + '</span>';
+    };
     const body =
       '<div style="display:flex;gap:18px;align-items:center">' +
         '<div id="p55EqIc"></div>' +
-        '<div><div style="font-size:34px;color:' + RARITY[tpl.rarity].color + '">' + tpl.name + '</div>' +
-        '<div style="font-size:21px;color:#8a7356">' + rarityName(tpl.rarity) + ' · ' + SLOT_NAME[tpl.type] + ' · ' + (tpl.setName || '无') + '套</div></div>' +
+        '<div style="flex:1;min-width:0">' +
+          '<div style="font-size:34px;color:' + RARITY[tpl.rarity].color + '">' + tpl.name + '</div>' +
+          '<div style="font-size:21px;color:#8a7356">' + rarityName(tpl.rarity) + ' · ' + SLOT_NAME[tpl.type] +
+            (tpl.type === 'weapon' ? (' · ' + WEAPON_KIND_NAME[weaponKindOf(tpl)]) : '') + ' · ' + (tpl.setName || '散件') + '套</div>' +
+          '<div style="font-size:20px;color:#b69c78;margin-top:6px">' +
+            (cur ? ('对比已装备「' + eqTpl(cur.tplId).name + '」') : '当前部位未装备') + '</div>' +
+        '</div>' +
       '</div>' +
       '<div class="p55-sds">' +
-        [['生命', tpl.hp.max], ['攻击', tpl.atk.min + '~' + tpl.atk.max], ['防御', tpl.def.min + '~' + tpl.def.max], ['攻速', tpl.spd.max], ['暴击', tpl.crit.max], ['幸运', tpl.luk.max]].map(function (r) {
-          return '<div class="p55-sds-row"><span>' + r[0] + '</span><b>' + fmt(r[1]) + '</b></div>';
+        rows.map(function (r) {
+          return '<div class="p55-sds-row"><span>' + r[0] + '</span><b>' + fmt(r[1]) + ' ' + cmpTag(r[1], r[2]) + '</b></div>';
         }).join('') +
       '</div>' +
-      '<div style="font-size:20px;color:#b69c78;margin-top:10px">套装：' + (tpl.setName || '—') + ' · 大招「' + (tpl.skill || '—') + '」</div>';
+      '<div style="font-size:20px;color:#b69c78;margin-top:12px">' + setBonusText(tpl.setName ? (((equipSetCounts().find(function (s) { return s.name === tpl.setName; }) || {}).count) || 0) : 0, tpl.skill) + '</div>' +
+      '<div style="font-size:20px;color:#b69c78;margin-top:6px">套装：' + (tpl.setName || '—') + ' · 大招「' + (tpl.skill || '—') + '」</div>';
     const m = Screens.modal({
       title: '商 品 详 情', sub: SLOT_NAME[tpl.type] + ' · ' + rarityName(tpl.rarity), body,
       buttons: [{ label: '购 买 · ' + (tpl.useDiamond ? '◆ ' : '● ') + fmt(tpl.price), cls: 'gold', fn: function () { buyEquip(tpl); } }, { label: '关 闭', cls: 'ghost' }]
     });
     const box = m.querySelector('#p55EqIc');
-    if (box) box.appendChild(iconEl('equip', equipIconMeta(tpl), 104));
+    if (box) box.appendChild(iconEl('equip', equipIconMeta(tpl), 112));
+  }
+  /* p56：兑换页筛选（部位 / 品质 / 排序 / 模糊搜索） */
+  function priceVal(tpl) { return tpl.useDiamond ? tpl.price * 10000 : tpl.price; }
+  function sortEquips(arr) {
+    const typeOrder = { weapon: 0, armor: 1, helmet: 2, shoe: 3, necklace: 4, ring: 5 };
+    const cmp = {
+      rarity: function (a, b) { return b.rarity - a.rarity || typeOrder[a.type] - typeOrder[b.type] || a.name.localeCompare(b.name); },
+      priceAsc: function (a, b) { return priceVal(a) - priceVal(b) || b.rarity - a.rarity; },
+      priceDesc: function (a, b) { return priceVal(b) - priceVal(a) || b.rarity - a.rarity; },
+      type: function (a, b) { return typeOrder[a.type] - typeOrder[b.type] || b.rarity - a.rarity || a.name.localeCompare(b.name); },
+      name: function (a, b) { return a.name.localeCompare(b.name, 'zh'); }
+    };
+    return arr.sort(cmp[fSort] || cmp.rarity);
+  }
+  function matchEquip(tpl) {
+    if (fType !== 'all' && tpl.type !== fType) return false;
+    if (fRarity >= 0 && tpl.rarity !== fRarity) return false;
+    if (fKey) {
+      const hay = (tpl.name + ' ' + (tpl.setName || '') + ' ' + SLOT_NAME[tpl.type] + ' ' + rarityName(tpl.rarity)).toLowerCase();
+      if (hay.indexOf(fKey.toLowerCase()) < 0) return false;
+    }
+    return true;
+  }
+  function renderFilters() {
+    if (!filterBox) return;
+    filterBox.innerHTML = '';
+    if (tab !== 'exchange') { filterBox.style.display = 'none'; return; }
+    filterBox.style.display = '';
+    const search = document.createElement('div');
+    search.className = 'p55-search';
+    search.innerHTML = '<span>搜</span>';
+    const inp = document.createElement('input');
+    inp.id = 'p55Search';
+    inp.placeholder = '模糊搜索：名称 / 套装 / 部位';
+    inp.value = fKey;
+    inp.oninput = function () { fKey = inp.value.trim(); page = 0; render(); };
+    search.appendChild(inp);
+    filterBox.appendChild(search);
+    const chipRow = function (label, items, cur, onPick, colorOf) {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'p55-frow';
+      if (label) {
+        const lb = document.createElement('span');
+        lb.className = 'p55-flabel';
+        lb.textContent = label;
+        rowEl.appendChild(lb);
+      }
+      items.forEach(function (it) {
+        const b = document.createElement('button');
+        b.className = 'p55-fchip' + (String(cur) === String(it[0]) ? ' on' : '');
+        b.textContent = it[1];
+        if (colorOf) b.style.color = colorOf(it[0], it[1]);
+        b.onclick = function () { onPick(it[0]); Audio2.click(); renderFilters(); render(); };
+        rowEl.appendChild(b);
+      });
+      filterBox.appendChild(rowEl);
+    };
+    chipRow('部位', [['all', '全部'], ['weapon', '武器'], ['armor', '衣服'], ['helmet', '帽子'], ['shoe', '鞋子'], ['necklace', '项链'], ['ring', '戒指']], fType, function (v) { fType = v; page = 0; });
+    const rarities = [['-1', '全部']].concat(RARITY.map(function (r, i) { return [String(i), r.name]; }));
+    chipRow('品质', rarities, String(fRarity), function (v) { fRarity = parseInt(v, 10); page = 0; }, function (v) {
+      const r = parseInt(v, 10);
+      return r < 0 ? '#b69c78' : RARITY[r].color;
+    });
+    chipRow('排序', [['rarity', '品质'], ['priceAsc', '价格↑'], ['priceDesc', '价格↓'], ['type', '部位'], ['name', '名称']], fSort, function (v) { fSort = v; page = 0; });
   }
   function renderTask() {
     const cs = (S.sys && S.sys.commissions && S.sys.commissions.list) || [];
@@ -1155,6 +1295,7 @@ Screens.shop = function (fromHome) {
   function render() {
     renderTask();
     renderWallet();
+    renderFilters();
     const cnt = wrap.querySelectorAll('.p55-tab em');
     const cs = (S.sys && S.sys.commissions && S.sys.commissions.list) || [];
     if (cnt[1]) cnt[1].textContent = cs.filter(function (c) { return !c.claimed && c.progress >= c.target; }).length || '';
@@ -1224,16 +1365,13 @@ Screens.shop = function (fromHome) {
         list.appendChild(d);
       }
     } else {
-      // 兑换：每档品质取 2 件，避免整页同套装
+      // 兑换：恢复筛选/搜索/排序，默认按品质排列（对齐 p48 前商店）
       const allEq = DB.equips.items.slice();
-      const eqs = [];
-      [5, 4, 3, 2, 1, 0].forEach(function (r) {
-        eqs.push.apply(eqs, allEq.filter(function (t) { return t.rarity === r; }).slice(0, 2));
-      });
+      const eqs = sortEquips(allEq.filter(matchEquip));
       pagerRender(eqs.length);
       eqs.slice(page * PAGE, page * PAGE + PAGE).forEach(function (tpl) {
         row({
-          glyph: '装', tone: tpl.rarity >= 4 ? 'p' : tpl.rarity >= 2 ? 'b' : '',
+          icon: iconEl('equip', equipIconMeta(tpl), 78), tone: tpl.rarity >= 4 ? 'p' : tpl.rarity >= 2 ? 'b' : '',
           name: tpl.name, rar: rarityName(tpl.rarity), rarColor: RARITY[tpl.rarity].color,
           desc: SLOT_NAME[tpl.type] + ' · ' + (tpl.setName || '散件') + '套 · 战力 ' + fmt(Math.round((tpl.atk.max + tpl.def.max) * 0.6 + tpl.hp.max * 0.12)),
           priceLabel: tpl.useDiamond ? '钻石' : '单价', price: fmt(tpl.price),

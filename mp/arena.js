@@ -415,11 +415,17 @@ class Arena {
     if (!battle || battle.ended) return this.notice(session.pid, '当前不在竞技场战斗中');
     const mm = this.member(battle, session.pid);
     if (!mm || mm.down || mm.left) return;
+    const action = String((msg && msg.action) || 'attack') === 'forfeit' ? 'flee' : String((msg && msg.action) || 'attack');
+    /* p56：认输是无条件动作，不再要求「轮到自己」。
+       旧逻辑在非本人回合忽略认输，服务端继续推进回合，客户端战斗层卡在半场无法结算。 */
+    if (action === 'flee') {
+      this.logLine(battle, mm, '选择认输，退出了竞技场');
+      return this.finish(battle, this.opponent(battle, mm.pid) ? this.opponent(battle, mm.pid).pid : null, 'flee', '认输');
+    }
     if (!battle.cur || battle.cur.pid !== session.pid) return this.notice(session.pid, '还没轮到你行动');
     if (msg && msg.turnSeq != null && Number(msg.turnSeq) !== (battle.turnSeq || 0)) {
       return this.send(session.pid, { t: 'tbDenied', code: 'TURN_STALE', msg: '回合已变化，已同步最新状态' });
     }
-    const action = String((msg && msg.action) || 'attack') === 'forfeit' ? 'flee' : String((msg && msg.action) || 'attack');
     this.doAction(battle, mm, action, { skillId: msg && msg.skillId });
   }
   doAction(battle, mm, action, opt) {

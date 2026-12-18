@@ -6,9 +6,10 @@
       const C = window.AudioContext || window.webkitAudioContext;
       if(!C) return null;
       A.ctx = new C();
-      A.master = A.ctx.createGain(); A.master.gain.value = 0.9; A.master.connect(A.ctx.destination);
-      A.musicGain = A.ctx.createGain(); A.musicGain.gain.value = 0.20; A.musicGain.connect(A.master);
-      A.sfxGain = A.ctx.createGain(); A.sfxGain.gain.value = 0.5; A.sfxGain.connect(A.master);
+      /* p56：初始化时就套用当前静音/音乐/音效开关，避免首次播放把设置覆盖成默认值 */
+      A.master = A.ctx.createGain(); A.master.gain.value = A.muted ? 0 : 0.9; A.master.connect(A.ctx.destination);
+      A.musicGain = A.ctx.createGain(); A.musicGain.gain.value = A.musicOff ? 0 : 0.20; A.musicGain.connect(A.master);
+      A.sfxGain = A.ctx.createGain(); A.sfxGain.gain.value = A.sfxOff ? 0 : 0.5; A.sfxGain.connect(A.master);
     }
     if(A.ctx.state === 'suspended') A.ctx.resume();
     return A.ctx;
@@ -37,6 +38,11 @@
   A.start = function(){ const ctx = ac(); if(!ctx || A.started) return; A.started = true; A.setMood('tower'); };
   A.setMuted = function(m){ A.muted = !!m; if(A.master) A.master.gain.value = A.muted?0:0.9; };
   A.toggleMute = function(){ A.setMuted(!A.muted); return A.muted; };
+  /* p56：音乐 / 音效独立开关（设置页使用），互不影响，也不改写总音量 */
+  A.setMusicOff = function(off){ A.musicOff = !!off; if(A.musicGain) A.musicGain.gain.value = A.musicOff?0:0.20; };
+  A.setSfxOff = function(off){ A.sfxOff = !!off; if(A.sfxGain) A.sfxGain.gain.value = A.sfxOff?0:0.5; };
+  A.toggleMusic = function(){ A.setMusicOff(!A.musicOff); return A.musicOff; };
+  A.toggleSfx = function(){ A.setSfxOff(!A.sfxOff); return A.sfxOff; };
   /* 十个区域各一套 BGM：音阶 / 速度 / 音色都不同 */
   const REGION_MUSIC = [
     {sc:[98,116.54,130.81,146.83,196,233.08], beat:1.15, wave:'triangle', cutoff:600},   // 破碎砖塔

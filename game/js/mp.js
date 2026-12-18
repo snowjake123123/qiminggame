@@ -1134,9 +1134,12 @@ MP.renderHall = function () {
       '<div class="mp-tb-row1">' +
         '<button class="mp-tb-back" id="mpBackTop">‹ 返 回 标 题</button>' +
         '<div class="mp-tb-title"><span class="k">CO-OP · SHARED FLOORS</span><b>联 机 · 千 层 大 厅</b></div>' +
-        '<button class="mp-tb-mail" id="mpMailBtn">✉ 邮 箱<i class="fnum" id="mpMailBadge" style="display:none">0</i></button>' +
-        '<button class="mp-tb-mail" id="mpSignBtn">签 到<i class="fnum" id="mpSignBadge" style="display:none">!</i></button>' +
-        '<div class="mp-tb-status"><i></i><span>在线</span><b id="mpTotal">--</b></div>' +
+        /* p56：邮箱/签到移到右侧功能组，标题改为弹性居中，任何宽度下都不再压住标题 */
+        '<div class="mp-tb-right">' +
+          '<button class="mp-tb-mail" id="mpMailBtn">✉ 邮 箱<i class="fnum" id="mpMailBadge" style="display:none">0</i></button>' +
+          '<button class="mp-tb-mail" id="mpSignBtn">签 到<i class="fnum" id="mpSignBadge" style="display:none">!</i></button>' +
+          '<div class="mp-tb-status"><i></i><span>在线</span><b id="mpTotal">--</b></div>' +
+        '</div>' +
       '</div>' +
       '<div class="mp-tb-row2 mp-tb-four">' +
         '<button class="mp-fn" id="mpArenaBtn"><span class="fni red">剑</span>' +
@@ -1998,9 +2001,10 @@ MP.update = function (dt) {
       p.moving = false;
     } else {
       // p48：AI 步频由服务端下发（普通 950ms，组队落后 ≥2 格 800ms），画面与服务端同步
+      // p56：服务端已提速到普通 850ms / 追赶 700ms，缺省值同步更新
       const target = p.queue[0];
       const tx = (target.x + 0.5) * TILE, ty = (target.y + 0.5) * TILE;
-      const tileMs = p.bot ? (p.spd || 950) : 200;
+      const tileMs = p.bot ? (p.spd || 850) : 200;
       // p49 hotfix：单帧最多走 1/6 格，避免 dt 异常或队列抖动导致“整格瞬移”
       const step = Math.max(1, Math.min(TILE / 6, dt * 1000 * (TILE / tileMs)));
       let dx = tx - p.rx, dy = ty - p.ry;
@@ -2230,7 +2234,7 @@ MP.attachHud = function () {
     '<div class="mp-hud-team" id="mpHudTeam"></div>' +
     '<div class="mp-hud-peer" id="mpHudPeer"></div>' +
     '<div class="mp-hud-btns">' +
-      (MP.mode === 'hall' ? '<button class="btn sm ghost" id="mpHudSwitch">换层</button>' : '') +
+      /* p56：换层已由地图顶栏「地图」承担，离开洞窟已由顶栏「离开」承担，这里去重 */
       '<button class="btn sm" id="mpHudStairs">' + (MP.mode === 'hall' ? '上楼' : '发起上楼') + '</button>' +
       '<button class="btn sm ghost" id="mpHudLeave">' + (MP.mode === 'hall' ? '回大厅' : '离开') + '</button>' +
     '</div>';
@@ -2251,8 +2255,7 @@ MP.attachHud = function () {
   };
   hud.querySelector('#mpHudStairs').onclick = function (e) { e.stopPropagation(); MP.onStairsButton(); };
   const sw = hud.querySelector('#mpHudSwitch');
-  if (sw) sw.onclick = function (e) { e.stopPropagation(); MP.openFloorSwitch(); };
-  const teamNode = hud.querySelector('#mpHudTeam');
+  if (sw) sw.onclick = function (e) { e.stopPropagation(); MP.openFloorSwitch(); };  const teamNode = hud.querySelector('#mpHudTeam');
   if (teamNode) teamNode.onclick = function (e) {
     if (e.target.closest('[data-teammanage]')) {
       Audio2.click();
@@ -2289,9 +2292,15 @@ MP.updateHud = function () {
   // p48：洞窟与模式切换按钮已从层人数卡片移除，洞窟改走地图入口
   const swNode = hud.querySelector('#mpHudSwitch');
   if (swNode) swNode.style.display = MP.cave ? 'none' : '';
+  /* p56：洞窟内「离开」与「上楼」由地图顶栏/出口承担，HUD 不再重复 */
+  const stairNode = hud.querySelector('#mpHudStairs');
+  if (stairNode) stairNode.style.display = MP.cave ? 'none' : '';
   /* p51：洞窟内离层按钮文案改为「离开洞窟」，避免与大厅概念混淆 */
   const leaveNode = hud.querySelector('#mpHudLeave');
-  if (leaveNode) leaveNode.textContent = MP.cave ? '离开洞窟' : (MP.mode === 'hall' ? '回大厅' : '离开');
+  if (leaveNode) {
+    leaveNode.style.display = MP.cave ? 'none' : '';
+    leaveNode.textContent = MP.mode === 'hall' ? '回大厅' : '离开';
+  }
   // 折叠态窄条也要有信息量：队伍人数 / 本层人数 / 房间码
   const tabTxt = hud.querySelector('#mpHudTabTxt');
   if (tabTxt) {

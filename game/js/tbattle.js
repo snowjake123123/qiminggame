@@ -77,6 +77,9 @@ TBB.open = function (b) {
   TBB.endBattleId = '';
   TBB.endClosed = false;
   TBB.stateAskedAt = 0;
+  /* p52：看门狗基线必须随新战斗重置，不能沿用上一场的 turnSeq / 时间戳 */
+  TBB.watchSeq = 0;
+  TBB.watchSeqAt = 0;
   if (typeof MP !== 'undefined') {
     try { MP.stopAttack(); } catch (e) {}
     MP.tbRequested = null;
@@ -121,6 +124,9 @@ TBB.open = function (b) {
   TBB.active = true;
   TBB.battle = b;
   TBB.sentTurn = 0;
+  /* p52：以本场首个 turnSeq 作为看门狗基线，避免沿用上一场遗留值 */
+  TBB.watchSeq = b.turnSeq || (b.turn && b.turn.seq) || 0;
+  TBB.watchSeqAt = Date.now();
   TBB.target = true;
   TBB.floats = [];
   TBB.anim = null;
@@ -191,6 +197,9 @@ TBB.close = function (silent) {
   /* p51：关面板即视为本场结束，之后到达的 tbEnd（含 endCache 重放）一律忽略，不再重开 */
   TBB.endClosed = true;
   TBB.stateAskedAt = 0;
+  /* p52：清理看门狗基线，下一场从零计时，避免旧时间戳触发 50s 强制退出 */
+  TBB.watchSeq = 0;
+  TBB.watchSeqAt = 0;
   if (typeof Social !== 'undefined' && Social.renderFoot) { try { Social.renderFoot(); } catch (e) {} }
   if (!silent) toast('战斗结束 · 已恢复地图行动', '#c8b89a');
 };

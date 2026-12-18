@@ -11,7 +11,6 @@ const TITLE_MAX = 24;
 function clean(v, max) {
   return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
 }
-function hasUnclaimed(m) { return !!(m && m.attach && !m.claimed); }
 
 class Mail {
   constructor(hall) {
@@ -36,25 +35,13 @@ class Mail {
     this.notify(pid, Object.assign({ t: 'mailState' }, st));
     return st;
   }
-  /* 容量控制：优先清掉已读且附件已领的旧邮件，绝不主动丢弃未领取附件 */
-  makeRoom(box) {
-    const list = box.list;
-    if (list.length < this.cap) return true;
-    const idx = (fn) => list.findIndex(fn);
-    let i = idx(function (m) { return m.read && !hasUnclaimed(m); });
-    if (i < 0) i = idx(function (m) { return !hasUnclaimed(m) && m.kind === 'pm'; });
-    if (i < 0) i = idx(function (m) { return !hasUnclaimed(m) && m.kind === 'friend' && m.action && m.action.state !== 'pending'; });
-    if (i < 0) i = idx(function (m) { return !hasUnclaimed(m); });
-    if (i < 0) i = idx(function (m) { return !hasUnclaimed(m) && !m.read; });
-    if (i < 0) return false;
-    list.splice(i, 1);
-    return true;
-  }
+  /* 容量控制：达到上限后由 add() 明确拒绝（MAIL_FULL），不做静默淘汰 */
+  /* p52：容量上限按规格执行 —— 满 50 封直接拒绝新邮件，绝不静默丢弃旧邮件 */
   add(pid, entry) {
     if (!pid) return { ok: false, code: 'NO_PID' };
     const box = store.mailbox(pid);
-    if (!this.makeRoom(box)) {
-      return { ok: false, code: 'MAIL_FULL' };
+    if (box.list.length >= this.cap) {
+      return { ok: false, code: 'MAIL_FULL', cap: this.cap };
     }
     const e = store.mailAdd(pid, {
       kind: entry.kind || 'system',
@@ -101,16 +88,22 @@ class Mail {
       return { ok: false, code: r.code || 'WALLET' };
     }
     const items = Array.isArray(a.items) ? a.items.slice(0, 20) : [];
+    const lootItems = [];
+    /* p52：钥匙附件不进掉落包，直接进服务端钥匙账本 */
+    for (const it of items) {
+      if (it && it.kind === 'key') { this.hall.keys.add(pid, it.id, it.count || 1); continue; }
+      lootItems.push(it);
+    }
     if (Array.isArray(a.chests)) {
       for (const c of a.chests.slice(0, 10)) {
         this.hall.wallet.addChestEnt(pid, c && c.level, c && c.count);
-        items.push({ kind: 'chest', level: Math.max(1, Math.round(Number(c && c.level) || 1)), count: Math.max(1, Math.round(Number(c && c.count) || 1)) });
+        lootItems.push({ kind: 'chest', level: Math.max(1, Math.round(Number(c && c.level) || 1)), count: Math.max(1, Math.round(Number(c && c.count) || 1)) });
       }
     }
     const p = this.hall.players.get(pid);
-    if (p && items.length) p.send({ t: 'loot', from: 'mail', items: items });
+    if (p && lootItems.length) p.send({ t: 'loot', from: 'mail', items: lootItems });
     this.pushState(pid);
-    return { ok: true, gold: gold, diamond: diamond, items: items, mail: store.mailOf(pid, m.id) };
+    return { ok: true, gold: gold, diamond: diamond, items: lootItems, mail: store.mailOf(pid, m.id) };
   }
   remove(pid, ids) {
     const n = store.mailDelete(pid, ids);

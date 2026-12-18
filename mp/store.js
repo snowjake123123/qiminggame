@@ -71,7 +71,9 @@ function profile(pid) {
       id: pid, name: '', hero: 'sheng', maxFloor: 1, createdAt: Date.now(), lastSeen: Date.now(),
       // p49：等级与钱包字段默认值；迁移在 leveling / wallet 首次调用时执行
       level: 1, exp: 0, totalExp: 0, levelVersion: 0, starterExpGranted: false,
-      gold: 0, diamond: 0, walletVersion: 0, walletImportedAt: 0
+      gold: 0, diamond: 0, walletVersion: 0, walletImportedAt: 0,
+      // p52：洞窟钥匙服务端账本
+      keys: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }, keyVersion: 0, keyImportedAt: 0
     };
   }
   return profiles[pid];

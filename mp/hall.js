@@ -10,6 +10,7 @@ const { computeStats, statsMismatch, HEROES } = require('./heroes');
 const leveling = require('./leveling');
 const { Wallet } = require('./wallet');
 const { Mail } = require('./mail');
+const { Keys } = require('./keys');
 const { PASSIVES } = require('./room');
 const { Social } = require('./social');
 const { BattleManager } = require('./teambattle');
@@ -1484,6 +1485,8 @@ class Hall {
     this.wallet = new Wallet();
     // p51 G3：邮件与离线消息
     this.mail = new Mail(this);
+    // p52：洞窟钥匙服务端账本
+    this.keys = new Keys();
     this.social = new Social(this);
     // Phase C：回合制组队战斗
     this.battles = new BattleManager(this);
@@ -1636,8 +1639,10 @@ class Hall {
     }
     if (!p) p = this.makePlayer(session, msg || {});
     else p = this.reattachPlayer(p, session, msg || {});
-    // p46：每次进层同步客户端钥匙包，服务端按此扣减
-    if (msg && msg.keys) p.caveKeys = normKeys(msg.keys);
+    // p52：钥匙以服务端账本为准；首次进联机时一次性迁移本地钥匙，之后不再接受本地覆盖
+    if (msg && msg.keys) this.keys.importOnce(p.pid, msg.keys);
+    const keySt = this.keys.state(p.pid);
+    p.caveKeys = keySt.keys;
     // p32：跨模式不保留队伍，避免与另一模式的玩家共享队伍键
     if (p.teamId && oldMode && oldMode !== mode) this.leaveTeam(p, true);
     p.mode = mode;
@@ -1660,6 +1665,8 @@ class Hall {
     session.inHall = false;
     store.raiseMaxFloor(p.pid, Math.max(floor, p.maxFloor));
     inst.sendLayout(p);
+    /* p52：下发服务端钥匙快照，客户端 UI 以服务端为准 */
+    p.send({ t: 'keyState', keys: keySt.keys, imported: keySt.imported, total: keySt.total });
     // p34：真人上楼时，本层 AI 说一句（只影响台词与态度）
     if (opts.switchFloor && !p.bot) {
       let n = 0;
@@ -1750,13 +1757,15 @@ class Hall {
     if (p.lastCaveAt && now - p.lastCaveAt < 4000) {
       return fail('RATE_LIMIT', '操作过于频繁，请稍后再试');
     }
-    if (msg && msg.keys) p.caveKeys = normKeys(msg.keys);
+    if (msg && msg.keys) this.keys.importOnce(p.pid, msg.keys);
     const keyLevel = clamp(Math.round(Number(msg && msg.keyLevel) || 1), 1, 6);
-    const keys = p.caveKeys || (p.caveKeys = normKeys({}));
-    if (!(keys[keyLevel] > 0)) {
+    /* p52：开洞只认服务端钥匙账本，本地上报数量不再生效 */
+    const took = this.keys.take(p.pid, keyLevel);
+    if (!took.ok) {
       return fail('NO_KEY', '缺少' + KEY_NAMES[keyLevel - 1] + '洞窟钥匙');
     }
-    keys[keyLevel] -= 1;
+    const keys = took.keys;
+    p.caveKeys = keys;
     p.lastCaveAt = now;
     const srcFloor = p.floor.floor;
     const mode = p.floor.mode;
@@ -1928,10 +1937,11 @@ class Hall {
     if (inst) inst.removePlayer(session.pid, 'switch', true);
     if (p) { p.floor = null; p.floorNum = 0; }
   }
-  /* p49 hotfix：非战斗状态下的倒地/残血恢复（进层、回大厅、救援结束后调用） */
+  /* p49 hotfix：非战斗状态下的倒地/残血恢复（进层、回大厅、重连、救援结束后调用）
+     p52：hp<=1 视为卡血一并修复（正常残血 30%/50% 不会被刷新回满） */
   reviveIfIdle(p) {
     if (!p || p.bot || p.battleId) return false;
-    if (!p.down && p.hp > 0) return false;
+    if (!p.down && p.hp > 1) return false;
     p.down = false;
     p.downUntil = 0;
     p.hp = Math.max(1, Math.round(p.hpMax || 1));

@@ -614,10 +614,12 @@ class Social {
     store.updateProfile(pid, { friends: me.friends });
     this.notice(session, '好友申请已发送');
     this.noticePid(tid, (session.name || '玩家') + ' 请求添加你为好友', '#7fe0b0');
-    /* p51 G3：对方离线时把好友申请补发到邮箱，上线后可一键通过 */
+    /* p51 G3：对方离线时把好友申请补发到邮箱，上线后可一键通过；p52：邮箱满时明确提示 */
     if (!target || !target.ws) {
       const r = this.hall.mail.friendRequest(tid, { pid: pid, name: session.name || '玩家' });
-      if (r.ok) this.notice(session, '对方离线，好友申请已存入其邮箱');
+      this.notice(session, r.ok
+        ? '对方离线，好友申请已存入其邮箱'
+        : '对方邮箱已满，好友申请未送达');
     }
     this.sendFriendState(pid); this.sendFriendState(tid);
   }

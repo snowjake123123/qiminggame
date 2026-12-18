@@ -38,6 +38,12 @@ hall.mail.attachNotifier(function (pid, payload) {
     if (s.pid === pid && s.conn) s.conn.send(payload);
   }
 });
+/* p52：钥匙账本变动实时推送 */
+hall.keys.attachNotifier(function (pid, payload) {
+  for (const s of sessions) {
+    if (s.pid === pid && s.conn) s.conn.send(payload);
+  }
+});
 /* 管理/补偿入口：需配置 QM_ADMIN_TOKEN；未配置时接口关闭 */
 const ADMIN_TOKEN = process.env.QM_ADMIN_TOKEN || '';
 
@@ -208,6 +214,12 @@ function handleShopBuy(session, msg) {
   if (!r.ok) {
     return conn.send({ t: 'shopAck', ok: false, code: r.code, msg: r.code === 'NO_DIAMOND' ? '钻石不足' : '金币不足' });
   }
+  /* p52：钥匙购买直接入服务端钥匙账本，不再走客户端本地钥匙 */
+  if (q.kind === 'key') {
+    hall.keys.add(pid, q.id, q.count);
+    conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name });
+    return;
+  }
   conn.send({ t: 'loot', from: 'shop', items: shop.goodsOf(q) });
   conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name });
 }
@@ -265,7 +277,8 @@ function handleChestOpen(session, msg) {
       gold += Math.max(0, Math.round(r.gold || 0));
       diamond += Math.max(0, Math.round(r.diamond || 0));
       (r.potions || []).forEach(x => items.push({ kind: 'potion', id: x.id, count: x.count }));
-      (r.keys || []).forEach(x => items.push({ kind: 'key', id: x.id, count: x.count }));
+      /* p52：开箱钥匙直接进服务端钥匙账本，不进掉落包 */
+      (r.keys || []).forEach(x => hall.keys.add(pid, x.id, x.count || 1));
       (r.equips || []).forEach(tpl => { if (tpl) items.push({ kind: 'equip', tplId: tpl }); });
     }
   }
@@ -303,6 +316,12 @@ function handleMessage(session, msg) {
       case 'walletLedger':
         conn.send({ t: 'walletLedger', rows: hall.wallet.recent(session.pid, 50) });
         return;
+      /* p52：钥匙账本查询（进层/登录后拉取） */
+      case 'keyGet': {
+        const st = hall.keys.state(session.pid);
+        conn.send({ t: 'keyState', keys: st.keys, imported: st.imported, total: st.total });
+        return;
+      }
       case 'walletImport': {
         const r = hall.wallet.importOnce(session.pid, msg.gold, msg.diamond);
         hall.wallet.push(session.pid, r.imported ? { imported: true, capped: r.capped || null } : null);
@@ -619,8 +638,14 @@ function handleMessage(session, msg) {
           if (ap.battleId && !hall.battles.byPid.get(pid) && !(hall.arena && hall.arena.inBattle(pid))) {
             ap.battleId = null;
           }
-          /* p51：刷新重连回原层时也要解除倒地并回血，不再依赖“先回大厅再进层” */
+          /* p51/p52：刷新重连回原层时解除倒地并回血；hp<=1 的卡血也一并修复 */
           hall.reviveIfIdle(ap);
+          /* p52：会话层恢复原楼层，保证重连后布局/位置/血量快照一致（客户端不必再手动进层） */
+          if (ap.floor && !session.floorRef) {
+            session.floorRef = ap.floor;
+            session.inHall = false;
+            try { ap.floor.reattach(ap); ap.floor.sendLayout(ap); } catch (e) { console.error('[hello] reattach floor failed', e.message); }
+          }
           hall.arena.onOnline(ap);
         }
       }

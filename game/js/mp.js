@@ -574,6 +574,8 @@ Net.on('hello', function (m) {
   if (Number(m.level) > 0) {
     MP.applyLevelState({ level: m.level, exp: m.exp, need: m.need, gain: 0, up: 0 });
   }
+  /* p52：登录即拉取服务端钥匙账本 */
+  try { Net.send({ t: 'keyGet' }); } catch (e) {}
   // p46：标题页只取在线人数，不重建大厅
   if (MP.wantTitleOnline && !MP.inLobby && !MP.active) Net.send({ t: 'hall' });
   if (MP.inLobby && !MP.active) {
@@ -854,12 +856,37 @@ Net.on('mailNew', function (m) {
   if (MP.mail.open) MP.renderMail();
 });
 Net.on('mailAck', function (m) { MP.applyMailAck(m); });
-/* p46：队伍洞窟。服务端负责队长/钥匙/实例隔离校验，客户端只做表现与本地钥匙扣减 */
+/* p52：钥匙以服务端账本为准，客户端按服务端数量重建本地背包（仅展示与单机逻辑用） */
+MP.applyServerKeys = function (keys) {
+  if (!keys) return;
+  for (let i = 1; i <= 6; i++) {
+    const want = Math.max(0, Math.round(Number(keys[i]) || 0));
+    let cur = countKey(i);
+    while (cur > want) { consumeKey(i); cur--; }
+    if (cur < want) addKey(i, want - cur);
+  }
+  try { save(); } catch (e) {}
+  if (MP.hud) MP.updateHud();
+};
+Net.on('keyState', function (m) {
+  if (!m) return;
+  MP.applyServerKeys(m.keys);
+  if (m.imported) {
+    const key = 'qmKeysMigrated_' + (MP.pid || '');
+    let seen = false;
+    try { seen = localStorage.getItem(key) === '1'; } catch (e) {}
+    if (!seen) {
+      toast('本地钥匙已迁入服务端账本', '#ffe0a0');
+      try { localStorage.setItem(key, '1'); } catch (e) {}
+    }
+  }
+});
+/* p46：队伍洞窟。服务端负责队长/钥匙/实例隔离校验，客户端只做表现 */
 Net.on('caveResult', function (m) {
   if (!m) return;
   if (!m.ok) { toast(m.msg || '无法开启洞窟', '#ffb08a'); return; }
-  // 服务端已扣钥匙，客户端同步扣一次，避免双扣
-  if (m.keyLevel && countKey(m.keyLevel) > 0) { consumeKey(m.keyLevel); save(); }
+  // p52：钥匙数量以服务端回包为准，不再本地扣减
+  MP.applyServerKeys(m.keys || null);
   toast('洞窟已开启 · 消耗 ' + keyLabel(m.keyLevel || 1) + ' ×1', '#ffe0a0');
   MP.closeCaveDialog();
 });

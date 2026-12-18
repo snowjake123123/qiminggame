@@ -1400,6 +1400,7 @@ MP.onSnap = function (s) {
     peer.down = !!p.down; peer.team = p.team || null;
     if (!peer.mvDur) peer.dir = p.dir || peer.dir || 'down';
     peer.bot = !!p.bot; peer.level = p.level || p.maxFloor || 1;
+    peer.spd = p.spd || (p.bot ? 950 : 0);
     if (MP.team && MP.team.members) {
       const mem = MP.team.members.find(function (x) { return x.pid === p.pid; });
       if (mem) { mem.hp = p.hp; mem.hpMax = p.hpMax; mem.down = !!p.down; mem.floor = s.floor; }
@@ -1431,10 +1432,10 @@ MP.update = function (dt) {
     if (!p.queue || !p.queue.length) {
       p.moving = false;
     } else {
-      // p47：沿格子路径匀速连续移动；AI 步频与服务端 0.85–1.4 秒/格对齐，多格时不断步
+      // p48：AI 步频由服务端下发（普通 950ms，组队落后 ≥2 格 800ms），画面与服务端同步
       const target = p.queue[0];
       const tx = (target.x + 0.5) * TILE, ty = (target.y + 0.5) * TILE;
-      const tileMs = p.bot ? 1100 : 200;
+      const tileMs = p.bot ? (p.spd || 950) : 200;
       const step = Math.max(1, dt * 1000 * (TILE / tileMs));
       let dx = tx - p.rx, dy = ty - p.ry;
       const dist = Math.sqrt(dx * dx + dy * dy);

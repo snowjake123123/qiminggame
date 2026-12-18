@@ -788,7 +788,8 @@ function updateWalk(dt){
   const dx=tx-MapScreen.hx, dy=ty-MapScreen.hy;
   const dist=Math.hypot(dx,dy);
   // p48：联机移动与 AI 同速（约 1.1 秒/格），单机保持原来的跟手速度
-  const speed=(typeof MP!=='undefined'&&MP.active)?(TILE/1.1):680;
+  // p48：联机玩家 1.3 秒/格，比 AI 略慢，避免玩家一步冲出去；单机保持原速
+  const speed=(typeof MP!=='undefined'&&MP.active)?(TILE/1.3):680;
   if(dist<=speed*dt+1){
     MapScreen.hx=tx; MapScreen.hy=ty;
     MapScreen.px=step.x; MapScreen.py=step.y; S.px=step.x; S.py=step.y;

@@ -500,7 +500,10 @@ class Floor {
             this.placeBot(bot);
           }
           if (bot.floor) bot.floor.broadcast({ t: 'revive', pid: bot.pid, hp: Math.round(bot.hp), hpMax: Math.round(bot.hpMax) });
+          bot.botStepAt = now + 600;
         }
+        // p48：存活时按与队长的距离追赶，避免队长走快后 AI 掉队
+        this.botFollowLead(bot, lead, now);
         continue;
       }
       if (bot.down) {
@@ -515,8 +518,8 @@ class Floor {
       }
       // p41：回合制实例的 AI 也像真人一样巡层、打怪、休息、上楼
       if (now < bot.botThinkAt) continue;
-      // p36：行为节奏加快，观察窗内能看到休息/倒地/击杀升级
-      bot.botThinkAt = now + 850 + rndInt(0, 450) + (bot.level % 5) * 40;
+      // p48：普通巡层 0.95–1.0 秒/格；AI 行走节奏与客户端插值保持一致
+      bot.botThinkAt = now + 950 + rndInt(0, 50);
 
       // p37：血量 ≤45% 原地休息 4 秒，期间停止找怪，每 tick 回 6%
       if (bot.restUntil) {
@@ -768,8 +771,23 @@ class Floor {
       hp: Math.round(p.hp), hpMax: Math.round(p.hpMax), down: !!p.down, battle: !!p.battleId,
       x: p.x, y: p.y, dir: p.dir, maxFloor: p.maxFloor || 1,
       bot: !!p.bot, level: p.level || p.maxFloor || 1,
-      exp: Math.max(0, Math.round(p.exp || 0)), expNeed: expNeed(p.level || 1)
+      exp: Math.max(0, Math.round(p.exp || 0)), expNeed: expNeed(p.level || 1),
+      spd: p.bot ? this.botPace(p) : 0
     };
+  }
+  /* p48：AI 每格耗时（毫秒）。普通巡层 950ms；组队跟随时落后 2 格以上改用 800ms 追赶，
+     与客户端插值共用同一数值，避免“服务端走了、画面还在慢慢挪”。 */
+  botPace(p) {
+    if (!p || !p.bot) return 0;
+    if (p.teamId) {
+      const team = this.hall.teams.get(p.teamId);
+      const lead = team ? this.hall.players.get(team.leader) : null;
+      if (lead && lead.floor === p.floor && !lead.bot) {
+        const d = Math.abs(lead.x - p.x) + Math.abs(lead.y - p.y);
+        return d >= 2 ? 800 : 950;
+      }
+    }
+    return 950;
   }
   /* ---------- 地图工具 ---------- */
   charAt(x, y) {
@@ -887,6 +905,8 @@ class Floor {
     for (const pid of order) {
       const q = this.players.get(pid);
       if (!q || q.down || q.battleId || q.floor !== this) continue;
+      // p48：AI 队员不再随队长每一步瞬移，改由 botTick 按 800/950ms 的节奏追赶
+      if (q.bot) { prevX = q.x; prevY = q.y; continue; }
       let nx = prevX, ny = prevY;
       if (!this.walkableCell(nx, ny) || this.monsterAt(nx, ny)) {
         const step = this.stepToward(q.x, q.y, nx, ny);
@@ -903,6 +923,47 @@ class Floor {
       if (d) this.take(q.pid, d.id, { silent: true });
     }
     this.updatedAt = Date.now();
+  }
+  /* p48：组队 AI 按与队长的距离追赶。落后 ≥2 格每 0.8 秒走一格，贴身时 0.95 秒，
+     优先回到队长身后的空位，位置被占则换相邻格，保证队形收拢且不叠在队长身上。 */
+  botFollowLead(bot, lead, now) {
+    if (!bot || !lead || bot.floor !== this || lead.floor !== this || bot.down) return;
+    const dist = Math.abs(lead.x - bot.x) + Math.abs(lead.y - bot.y);
+    if (dist <= 1) { bot.botStepAt = 0; return; }
+    if (now < (bot.botStepAt || 0)) return;
+    const wait = dist >= 2 ? 800 : 950;
+    // 四周都被占/被墙挡住时直接朝队长靠拢（dist≥2，一步不会踩到队长格），优先保证不掉队
+    const slot = this.followSlot(bot, lead) || { x: lead.x, y: lead.y };
+    if (slot.x === bot.x && slot.y === bot.y) { bot.botStepAt = now + wait; return; }
+    const step = this.stepToward(bot.x, bot.y, slot.x, slot.y);
+    if (step) {
+      const [x, y] = step;
+      bot.dir = x > bot.x ? 'right' : x < bot.x ? 'left' : (y > bot.y ? 'down' : 'up');
+      bot.x = x; bot.y = y;
+      const it = this.itemAt(x, y); if (it) this.take(bot.pid, it.def.id, { silent: true });
+      const d = this.dropAt(x, y); if (d) this.take(bot.pid, d.id, { silent: true });
+      this.updatedAt = Date.now();
+    }
+    bot.botStepAt = now + wait;
+  }
+  followSlot(bot, lead) {
+    const dirs = [[0, 1], [0, -1], [-1, 0], [1, 0]];
+    // 首选队长朝向的反方向（跟在身后），其次其余相邻格
+    const back = lead.dir === 'up' ? [0, 1] : lead.dir === 'down' ? [0, -1]
+      : lead.dir === 'left' ? [1, 0] : [-1, 0];
+    const order = [back].concat(dirs.filter(d => d[0] !== back[0] || d[1] !== back[1]));
+    for (const [dx, dy] of order) {
+      const x = lead.x + dx, y = lead.y + dy;
+      if (!this.walkableCell(x, y) || this.monsterAt(x, y)) continue;
+      let taken = false;
+      for (const q of this.players.values()) {
+        if (q === bot || q === lead) continue;
+        if (q.teamId && q.teamId === bot.teamId && q.x === x && q.y === y) { taken = true; break; }
+      }
+      if (taken) continue;
+      return { x, y };
+    }
+    return null;
   }
   /* p38：忽略玩家占格的 BFS，只被墙和魔物挡住 */
   stepToward(sx, sy, tx, ty) {

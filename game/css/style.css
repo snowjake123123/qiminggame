@@ -1217,33 +1217,6 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 #mpHudMode[data-mode="turn"]{border-color:#7fb6ff;color:#bcd8ff}
 #mpHudMode[data-mode="click"]{border-color:#f0c274;color:#ffe0a0}
 
-/* 聊天面板：固定像素尺寸，挂 body，不跟随 #stage 缩放 */
-.sc-chat-fixed{position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;
-  background:rgba(3,2,2,.72);animation:fadeIn .2s both}
-.sc-chat-fixed .sc-chat{width:min(480px,94vw);height:min(660px,86vh);max-height:86vh;
-  padding:16px 16px 12px;display:flex;flex-direction:column}
-.sc-chat-fixed .sc-chat-head{gap:10px}
-.sc-chat-fixed .sc-chat-head b{font-size:20px;letter-spacing:.12em}
-.sc-chat-fixed .sc-chat-tabs{gap:5px}
-.sc-chat-fixed .sc-tab{min-height:34px;min-width:58px;font-size:14px;padding:5px 10px;border-radius:8px}
-.sc-chat-fixed .sc-tab i{top:-7px;right:-6px;min-width:20px;height:20px;line-height:20px;font-size:12px}
-.sc-chat-fixed .sc-chat-close{width:34px;height:34px;font-size:22px;line-height:30px}
-.sc-chat-fixed .sc-chat-body{padding:8px 10px;margin-top:8px;border-radius:10px}
-.sc-chat-fixed .sc-msg{padding:6px 8px;border-radius:8px}
-.sc-chat-fixed .sc-msg-h{font-size:12px;gap:6px}
-.sc-chat-fixed .sc-msg-h i{font-size:10px}
-.sc-chat-fixed .sc-msg-h em{font-size:11px}
-.sc-chat-fixed .sc-msg-t{margin-top:2px;font-size:15px;line-height:1.5}
-.sc-chat-fixed .sc-chat-foot{gap:8px;margin-top:8px}
-.sc-chat-fixed .sc-chat-foot input{height:42px;font-size:15px;padding:0 10px;border-radius:8px}
-.sc-chat-fixed .sc-chat-foot .btn{flex:0 0 84px;font-size:15px}
-.sc-chat-fixed .sc-chat-hint{margin-top:6px;font-size:11px}
-.sc-chat-fixed .sc-dm-row{font-size:15px;padding:9px 10px}
-.sc-chat-fixed .sc-dm-last{font-size:12px}
-.sc-chat-fixed .sc-dm-unread{font-size:12px}
-.sc-chat-fixed .sc-thread-head b{font-size:15px}
-.sc-chat-fixed .sc-back{font-size:13px}
-
 /* 大厅聊天窗口：p43 默认折叠成右上角胶囊，展开为居中浮层，任何状态都不遮挡大厅入口 */
 .mp-chat-dock{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;
   background:rgba(3,2,2,.68);font-family:var(--serif)}

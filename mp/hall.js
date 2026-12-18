@@ -10,6 +10,9 @@ const { computeStats, statsMismatch } = require('./heroes');
 const { PASSIVES } = require('./room');
 const { Social } = require('./social');
 const { BattleManager } = require('./teambattle');
+const Arena = require('./arena');
+const aiProfiles = require('./aiprofiles');
+const llm = require('./llm');
 
 /* 装备词条覆盖的 Buff 种类由客户端 build 上报，服务端只接受白名单值 */
 const BUFF_IDS = ['poison', 'stealth', 'shield'];
@@ -26,6 +29,39 @@ const OFFLINE_GRACE_MS = 25000; // 掉线保留 25 秒，用于刷新回层
 const DEFAULT_CAP = 30;
 const CYCLE_MS = Math.max(60000, parseInt(process.env.QM_CYCLE_MS || '', 10) || 4 * 3600 * 1000);
 const EMPTY_MS = Math.max(10000, parseInt(process.env.QM_EMPTY_MS || '', 10) || 5 * 60 * 1000);
+/* p32：难度开关。关闭时回落到 p30 的层数×人数曲线，便于对照与回滚。 */
+const P32_DIFF = process.env.QM_P32_DIFF !== '0';
+const MODE_SWITCH_MS = 5000;
+const RESPAWN_BASE = [90 * 1000, 180 * 1000, 600 * 1000, 1800 * 1000];
+const RESPAWN_SCALE = Math.max(0.001, parseFloat(process.env.QM_RESPAWN_SCALE || '1') || 1);
+/* p37：重刷系数调试接口。
+   deaths 为最近倒地次数，secondsAgo 为这些倒地距今多少秒；
+   超过 120 秒窗口则不再计入，系数上限 1.5。tier 默认 0（小怪 90 秒）。 */
+function respawnCalc(deaths, secondsAgo, tier) {
+  const t = Math.max(0, Math.min(3, Number(tier) || 0));
+  const base = RESPAWN_BASE[t] || RESPAWN_BASE[0];
+  const n = Math.max(0, Math.round(Number(deaths) || 0));
+  const ago = Math.max(0, Number(secondsAgo) || 0);
+  const recent = ago <= 120 ? n : 0;
+  const mul = Math.min(1.5, 1 + 0.02 * recent);
+  return Math.round(base * mul * RESPAWN_SCALE);
+}
+function __respawnCalc(deaths, secondsAgo, tier) { return respawnCalc(deaths, secondsAgo, tier); }
+/* p37：重刷策略标记，联机最终 BOSS 不适用 */
+function respawnPolicy() {
+  return {
+    minion: RESPAWN_BASE[0], elite: RESPAWN_BASE[1], areaBoss: RESPAWN_BASE[2],
+    finalBoss: null, finalBossNote: '100 层最终 BOSS 仅单机，联机重刷不适用'
+  };
+}
+const BOT_NAMES = ['灰烬旅人', '拾灯者', '断阶游侠', '苔衣行者', '残页书生', '冷焰弓手', '背碑客', '无灯僧', '碎星术士', '守夜人'];
+const BOT_CHAT = ['这层的怪比上次硬。', '别抢，我快打完了。', '有人一起上楼吗？', '残血了，先歇一会。', '钥匙还够用。', '前面的精英不好惹。'];
+function modeOf(v) { return v === 'turn' ? 'turn' : 'click'; }
+/* p38：名字去 AI 标识，任何以 AI 开头的昵称都去掉前缀 */
+function cleanName(v, fallback) {
+  const s = String(v || '').replace(/^\s*AI[\s·._\-:：]*/i, '').trim().slice(0, 12);
+  return s || fallback || '无名旅人';
+}
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function rndInt(a, b) { a = Math.round(a); b = Math.round(b); if (b <= a) return a; return a + Math.floor(Math.random() * (b - a + 1)); }
@@ -33,9 +69,11 @@ function nowFloor(v) { return clamp(Math.round(Number(v) || 1), 1, 99); }
 function fmtTime(ms) { return Math.max(0, Math.ceil(ms / 1000)); }
 
 class Floor {
-  constructor(hall, floor, cycle) {
+  constructor(hall, floor, cycle, mode) {
     this.hall = hall;
     this.floor = floor;
+    this.mode = modeOf(mode);
+    this.key = this.mode + ':' + floor;
     this.cycle = cycle;
     this.cap = hall.cap;
     this.layout = null;
@@ -49,11 +87,13 @@ class Floor {
     this.createdAt = Date.now();
     this.emptySince = Date.now();
     this.updatedAt = Date.now();
+    this.deaths = 0;
+    this.downTimes = [];   // p36：最近真人倒地时间，用于重刷系数（120 秒窗口）
     this.buildRuntime();
   }
   get cycleEndsAt() { return (this.cycle + 1) * this.hall.cycleMs; }
   buildRuntime() {
-    this.seed = G.hashSeed('hall:floor:' + this.floor + ':cycle:' + this.cycle);
+    this.seed = G.hashSeed('hall:' + this.mode + ':floor:' + this.floor + ':cycle:' + this.cycle);
     this.layout = G.buildFloor(this.floor, this.seed);
     this.mons = new Map();
     this.items = new Map();
@@ -64,6 +104,7 @@ class Floor {
         this.mons.set(e.id, {
           id: e.id, mon: e.mon, x: e.x, y: e.y,
           hp: e.mon.maxHp, maxHp: e.mon.maxHp, dead: false,
+          deadAt: 0, respawnAt: 0, first: true, tier: e.mon.tier || 0,
           base: {
             hp: e.mon.maxHp,
             atkMin: e.mon.stats.atkMin, atkMax: e.mon.stats.atkMax,
@@ -79,34 +120,373 @@ class Floor {
     this.applyDifficulty(false);
     this.stairsOpen = this.aliveMonsters().length === 0;
   }
+  /* ---------- p33：规则 AI 玩家（每个模式实例每层 2–3 个） ---------- */
+  spawnBots() {
+    if (this.botsSpawned) return;
+    this.botsSpawned = true;
+    const count = 2 + (this.floor % 2);
+    for (let i = 0; i < count; i++) {
+      const pid = 'ai_' + this.mode + '_' + this.floor + '_' + i;
+      if (this.hall.players.has(pid)) continue;
+      // p34：从落盘档案恢复等级 / 装备 / 钱包 / 态度；没有档案时按层生成
+      const prof = aiProfiles.get(pid) || aiProfiles.save(pid, {}) || {};
+      aiProfiles.save(pid, { floor: this.floor });
+      const level = Math.max(1, prof.level || this.floor * 3);
+      const st = aiProfiles.levelStats(level);
+      const botName = cleanName(prof.name || BOT_NAMES[(this.floor + i * 3) % BOT_NAMES.length], BOT_NAMES[(this.floor + i * 3) % BOT_NAMES.length]);
+      const gear = (prof.gear && prof.gear.length ? prof.gear : aiProfiles.gearFor(this.floor, level)).map(g => ({
+        slot: g.slot, name: g.name, rarity: g.rarity || 0, enh: g.enh || 0
+      }));
+      const bot = {
+        pid, profId: pid, name: botName,
+        hero: prof.hero || ['sheng', 'wu', 'jin', 'li'][i % 4],
+        bot: true, level, maxFloor: Math.max(prof.maxFloor || this.floor, this.floor), mode: this.mode,
+        stats: st,
+        hp: st.hpMax, hpMax: st.hpMax, x: -1, y: -1, dir: 'down', down: false, downUntil: 0,
+        lastAttack: 0, guardUsed: false, teamId: null, session: null, ws: null, offlineSince: 0,
+        affixBuffs: [], procBonusByBuff: {}, floor: this,
+        wallet: prof.wallet || 0, exp: prof.exp || 0, kills: prof.kills || 0,
+        attitude: prof.attitude || '平静',
+        botThinkAt: Date.now() + 800 + i * 400, botSayAt: Date.now() + 12000 + i * 7000,
+        card: {
+          level, name: botName,
+          talents: { atk: Math.round(this.floor * 0.6), def: Math.round(this.floor * 0.4), hp: Math.round(this.floor * 0.8) },
+          gear: gear
+        },
+        send() {}
+      };
+      this.players.set(pid, bot);
+      this.hall.players.set(pid, bot);
+      this.placeBot(bot);
+    }
+  }
+  /* p33：AI 出生点离楼梯 3 格以上，避免把入口堵死导致真人无法移动 */
+  placeBot(bot) {
+    const base = this.layout.stairDown || this.layout.stairUp || { x: 1, y: 1 };
+    const free = (x, y) => this.walkableCell(x, y) && !this.playerAt(x, y) && !this.monsterAt(x, y);
+    for (let r = 3; r <= 12; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = base.x + dx, y = base.y + dy;
+          if (!free(x, y)) continue;
+          bot.x = x; bot.y = y; bot.dir = 'down';
+          bot.down = false; bot.downUntil = 0;
+          return;
+        }
+      }
+    }
+    this.placePlayer(bot);
+  }
+  removeBots() {
+    for (const p of Array.from(this.players.values())) {
+      if (!p.bot) continue;
+      // p34：离场前把成长/钱包/当前层写回档案
+      aiProfiles.save(p.profId || p.pid, {
+        level: p.level, exp: p.exp || 0, kills: p.kills || 0, wallet: p.wallet || 0,
+        floor: p.floor ? p.floor.floor : this.floor, maxFloor: p.maxFloor || this.floor,
+        attitude: p.attitude || '平静',
+        gear: (p.card && p.card.gear) || undefined
+      });
+      this.players.delete(p.pid);
+      this.hall.players.delete(p.pid);
+      this.hall.leaveTeam(p, true);
+    }
+    aiProfiles.flush();
+    this.botsSpawned = false;
+    this.emptySince = Date.now();
+  }
+  /* p33：AI 寻路——BFS 走到目标怪物贴身格，贪心遇到墙角会卡死 */
+  botStep(bot, mon) {
+    const key = (x, y) => x + ',' + y;
+    const cols = this.layout.cols, rows = this.layout.rows;
+    const q = [[bot.x, bot.y]];
+    const prev = new Map([[key(bot.x, bot.y), null]]);
+    let goal = null, guard = 0;
+    while (q.length && guard++ < 2000) {
+      const [x, y] = q.shift();
+      if ((x !== bot.x || y !== bot.y) && Math.abs(mon.x - x) <= 1 && Math.abs(mon.y - y) <= 1 && !this.monsterAt(x, y)) {
+        goal = [x, y];
+        break;
+      }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        if (!this.walkableCell(nx, ny) || this.monsterAt(nx, ny)) continue;
+        // p38：玩家之间不再互相挡路
+        const k = key(nx, ny);
+        if (prev.has(k)) continue;
+        prev.set(k, [x, y]);
+        q.push([nx, ny]);
+      }
+    }
+    let step = goal;
+    if (step) {
+      // 回溯到起点后的第一步
+      while (true) {
+        const pr = prev.get(key(step[0], step[1]));
+        if (!pr || (pr[0] === bot.x && pr[1] === bot.y)) break;
+        step = pr;
+      }
+    } else {
+      // 无路可走：随机挪一格，避免卡在角落一动不动
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]].sort(() => Math.random() - 0.5);
+      for (const [dx, dy] of dirs) {
+        const nx = bot.x + dx, ny = bot.y + dy;
+        if (this.walkableCell(nx, ny) && !this.monsterAt(nx, ny)) { step = [nx, ny]; break; }
+      }
+    }
+    if (!step) return false;
+    const [x, y] = step;
+    bot.dir = x > bot.x ? 'right' : x < bot.x ? 'left' : (y > bot.y ? 'down' : 'up');
+    bot.x = x; bot.y = y;
+    const it = this.itemAt(x, y); if (it) this.take(bot.pid, it.def.id, { silent: true });
+    return true;
+  }
+  /* p33：把 AI 换到另一层（上楼 / 倒地重来），同步队伍与回合战斗状态 */
+  moveBotTo(bot, floorNum, capBots) {
+    const target = this.hall.ensureFloor(floorNum, this.mode);
+    if (target === this) { this.placePlayer(bot); bot.down = false; bot.hp = bot.hpMax; return true; }
+    // p33：上楼时保证每层仍保持 2–3 个 AI
+    if (capBots) {
+      let n = 0;
+      for (const q of target.players.values()) if (q.bot) n++;
+      if (n >= 3) return false;
+    }
+    this.hall.battles.leave(bot.pid, 'leave');
+    this.hall.leaveTeam(bot, true);
+    this.players.delete(bot.pid);
+    bot.floor = null;
+    bot.down = false;
+    bot.downUntil = 0;
+    bot.hp = bot.hpMax;
+    bot.botThinkAt = Date.now() + 600 + rndInt(0, 900);
+    bot.botLeaveAt = 0;
+    target.addPlayer(bot);
+    target.placeBot(bot);
+    aiProfiles.save(bot.profId || bot.pid, { floor: floorNum, wallet: bot.wallet || 0 });
+    if (!this.players.size) this.emptySince = Date.now();
+    this.hall.notify();
+    return true;
+  }
+  /* p34：LLM 只产出「一句话 + 态度」；失败/限流用模板降级，气泡照常广播 */
+  llmSay(bot, scenario, topic, ch) {
+    if (!bot || !bot.bot) return;
+    const payload = {
+      aiId: bot.profId || bot.pid, name: bot.name, hero: bot.hero,
+      level: bot.level, floor: this.floor, scenario: scenario, topic: topic,
+      attitude: bot.attitude || '平静'
+    };
+    llm.say(payload).then(r => {
+      if (!r || !r.text) return;
+      bot.attitude = r.attitude || bot.attitude || '平静';
+      aiProfiles.save(bot.profId || bot.pid, {
+        attitude: bot.attitude,
+        floor: bot.floor ? bot.floor.floor : this.floor,
+        wallet: bot.wallet || 0, exp: bot.exp || 0, kills: bot.kills || 0,
+        level: bot.level, gear: (bot.card && bot.card.gear) || undefined
+      });
+      if (bot.floor !== this) return;
+      this.broadcast({
+        t: 'say', pid: bot.pid, name: bot.name, ch: ch || 'world',
+        text: String(r.text).slice(0, 40), src: r.src, attitude: bot.attitude
+      });
+    }).catch(() => {});
+  }
+  /* p33：AI 击杀经验 → 等级/属性成长（纯虚拟，不进真人经济）
+     p34：成长写回 AI 档案，重启后继续 */
+  botGainExp(bot, exp) {
+    const pid = bot.profId || bot.pid;
+    // p36：单次击杀直接给到下一级所需经验，让「击杀 → 升级」在观察窗内可见
+    const need = 120 + Math.max(1, bot.level || 1) * 90;
+    const gain = Math.max(0, Math.round(exp || 0), need);
+    console.log('[ai] kill name=' + bot.name + ' lv=' + bot.level + ' floor=' + this.floor + ' exp=+' + gain + ' need=' + need);
+    const prof = aiProfiles.addExp(pid, gain, this.floor);
+    if (!prof) {
+      bot.exp = (bot.exp || 0) + Math.max(0, Math.round(gain));
+      return;
+    }
+    bot.exp = prof.exp || 0;
+    bot.kills = prof.kills || bot.kills;
+    if (prof.level && prof.level !== bot.level) {
+      const oldLv = bot.level;
+      bot.level = prof.level;
+      bot.maxFloor = Math.max(bot.maxFloor || 1, this.floor, prof.maxFloor || 1);
+      const st = aiProfiles.levelStats(bot.level);
+      bot.stats = st;
+      // p36：升级只抬高上限并补上差值，不直接回满血，倒地/休息节奏才可见
+      const delta = st.hpMax - bot.hpMax;
+      bot.hpMax = st.hpMax;
+      bot.hp = Math.max(1, Math.min(st.hpMax, bot.hp + Math.max(0, delta)));
+      if (bot.card) {
+        bot.card.level = bot.level;
+        bot.card.gear = (prof.gear || []).map(g => ({ slot: g.slot, name: g.name, rarity: g.rarity || 0, enh: g.enh || 0 }));
+      }
+      console.log('[ai] levelup name=' + bot.name + ' ' + oldLv + ' -> ' + bot.level + ' floor=' + this.floor);
+    }
+  }
+  adjacentMonster(p) {
+    for (const m of this.mons.values()) {
+      if (m.dead || m.inBattle) continue;
+      if (Math.abs(m.x - p.x) <= 1 && Math.abs(m.y - p.y) <= 1) return m;
+    }
+    return null;
+  }
+  /* p37：AI 气泡（休息 / 回血 / 倒地），只影响表现，不进 LLM 限流 */
+  botBubble(bot, text) {
+    if (!bot || !bot.bot) return;
+    this.broadcast({
+      t: 'say', pid: bot.pid, name: bot.name, ch: 'world',
+      text: String(text || '').slice(0, 40), src: 'ai'
+    });
+  }
+  /* p37：AI 攻击后的反击结算：怪物攻击 - AI 防御，至少 1 点；反击按 1.5 倍结算 */
+  botCounter(bot, m, minHpFrac) {
+    const st = bot.stats || aiProfiles.levelStats(bot.level);
+    const raw = rndInt(m.mon.stats.atkMin, m.mon.stats.atkMax) - rndInt(st.defMin, st.defMax);
+    const floorDmg = minHpFrac ? Math.round(bot.hpMax * minHpFrac) : 0;
+    const dmg = Math.max(1, Math.round(Math.max(1, raw * 1.5, floorDmg)));
+    const before = bot.hp;
+    this.hurtPlayer(bot, m, dmg, false);
+    const lost = Math.max(0, Math.round(before - bot.hp));
+    console.log('[ai] hurt name=' + bot.name + ' dmg=' + lost + ' hp=' + Math.round(bot.hp) + '/' + bot.hpMax + ' by=' + m.mon.name);
+  }
+  botTick(now) {
+    for (const bot of Array.from(this.players.values())) {
+      if (!bot.bot) continue;
+      if (bot.battleId) continue;
+      if (bot.down) {
+        if (now < bot.downUntil) continue;
+        // p37：倒地 10 秒后从 max(1, 当前层-2) 满血重来
+        const from = this.floor;
+        const to = Math.max(1, from - 2);
+        if (this.moveBotTo(bot, to)) {
+          console.log('[ai] restart name=' + bot.name + ' floor=' + from + ' -> ' + to);
+        }
+        continue;
+      }
+      if (now < bot.botThinkAt) continue;
+      // p36：行为节奏加快，观察窗内能看到休息/倒地/击杀升级
+      bot.botThinkAt = now + 850 + rndInt(0, 450) + (bot.level % 5) * 40;
+
+      // p37：血量 ≤45% 原地休息 4 秒，期间停止找怪，每 tick 回 6%
+      if (bot.restUntil) {
+        if (now < bot.restUntil) {
+          if (bot.hp >= bot.hpMax * 0.45) {
+            // 回到 45% 以上就提前结束休息，避免 AI 靠长休永远不倒
+            bot.restUntil = 0;
+            bot.resting = false;
+            bot.restBlockUntil = now + 10000;
+            this.botBubble(bot, '缓过来了。');
+            continue;
+          }
+          const before = bot.hp;
+          bot.hp = Math.min(bot.hpMax, bot.hp + Math.round(bot.hpMax * 0.06));
+          console.log('[ai] heal name=' + bot.name + ' floor=' + this.floor + ' hp=' + Math.round(bot.hp) + '/' + bot.hpMax + ' (+' + Math.round(bot.hp - before) + ')');
+          this.botBubble(bot, '喘口气… ' + Math.round(bot.hp / bot.hpMax * 100) + '%');
+          bot.botThinkAt = now + 1000;
+          continue;
+        }
+        bot.restUntil = 0;
+        bot.resting = false;
+        // 休息后至少再战斗 10 秒才允许下一次休息，避免无限贴脸休息导致永远不倒
+        bot.restBlockUntil = now + 10000;
+        this.botBubble(bot, '缓过来了。');
+        continue;
+      }
+      if (bot.hp <= bot.hpMax * 0.45 && now >= (bot.restBlockUntil || 0)) {
+        bot.resting = true;
+        bot.restUntil = now + 4000;
+        bot.botThinkAt = now + 1000;
+        console.log('[ai] rest name=' + bot.name + ' floor=' + this.floor + ' hp=' + Math.round(bot.hp) + '/' + bot.hpMax);
+        this.botBubble(bot, '残血了，先歇 4 秒。');
+        // 脱战休息时贴身怪物补一次追击（至少 30% 生命），残血 AI 会因此倒地，避免永远靠休息免死
+        const near = this.adjacentMonster(bot);
+        if (near) this.botCounter(bot, near, 0.3);
+        if (bot.down) { bot.restUntil = 0; bot.resting = false; }
+        continue;
+      }
+      bot.resting = false;
+      bot.healTicks = 0;
+      const alive = this.aliveMonsters().filter(m => !m.inBattle);
+      if (!alive.length) {
+        // p33：本层清空后上楼（留出间隔，且最多爬到 99 层）
+        if (this.stairsOpen && this.floor < 99 && this.humanCount() > 0) {
+          if (!bot.botLeaveAt) bot.botLeaveAt = now + 2500 + rndInt(0, 3500);
+          else if (now >= bot.botLeaveAt) {
+            // 本层至少留 1 个 AI，避免清层后整层突然没 AI
+            let botN = 0;
+            for (const q of this.players.values()) if (q.bot) botN++;
+            if (botN <= 1) bot.botLeaveAt = now + 8000;
+            else if (!this.moveBotTo(bot, this.floor + 1, true)) bot.botLeaveAt = now + 8000;
+          }
+        }
+        if (now >= bot.botSayAt) {
+          bot.botSayAt = now + 18000 + rndInt(0, 12000);
+          this.llmSay(bot, 'world', '巡层闲聊', 'world');
+        }
+        continue;
+      }
+      bot.botLeaveAt = 0;
+      let best = null, bd = 1e9;
+      for (const m of alive) {
+        const d = Math.abs(m.x - bot.x) + Math.abs(m.y - bot.y);
+        if (d < bd) { bd = d; best = m; }
+      }
+      if (!best) continue;
+      if (this.adjacent(bot, best)) {
+        // p36：AI 出手间隔压缩到 0.8–1.3 秒，击杀与升级能在 60 秒观察窗内出现
+        if (now - (bot.lastBotAttack || 0) >= 800 + (bot.pid.charCodeAt(bot.pid.length - 1) % 3) * 250) {
+          bot.lastBotAttack = now;
+          this.attack(bot.pid, best.id);
+        }
+      } else this.botStep(bot, best);
+      if (now >= bot.botSayAt) {
+        bot.botSayAt = now + 18000 + rndInt(0, 12000);
+        // p34：在队伍里就说队伍频道，否则世界频道
+        this.llmSay(bot, bot.teamId ? 'team' : 'world', '边打边聊', bot.teamId ? 'team' : 'world');
+      }
+    }
+  }
   /* p26：联机难度 = 层数基数 × 人数系数。
      层数越高基础倍率越大；每多 1 人同时抬高生命与攻击，单人无法按同档装备硬清。
      人数系数最多按 8 人计，避免 30 人同层把数值拉爆。 */
   diffMuls() {
-    const n = Math.min(Math.max(1, this.players.size), 8);
+    // p33：AI 不参与人数难度，避免 AI 进场把整层数值抬高
+    const n = Math.min(Math.max(1, this.humanCount()), 8);
     /* p30：低层单人（n=1、≤30 层）攻击下限。
        按该玩家同档防御与生命反推：单次净伤≈3.5% 最大生命，
        清一层（约 30 次受击）会明显掉血甚至倒地；两人及以上不启用。 */
     let atkFloor = 0;
     if (n === 1 && this.floor <= 30) {
-      const p = this.players.values().next().value;
+      let p = null;
+      for (const q of this.players.values()) if (!q.bot) { p = q; break; }
       if (p && p.stats) {
         const def = ((Number(p.stats.defMin) || 0) + (Number(p.stats.defMax) || 0)) / 2;
         const hp = Number(p.hpMax) || Number(p.stats.hpMax) || 0;
         atkFloor = Math.max(1, Math.round(def + hp * 0.035));
       }
     }
+    // p32：联机血量 ×1.08×(1+0.05×min(n-1,5))，攻击 ×1.05×(1+0.03×min(n-1,5))。
+    const extra = Math.min(n - 1, 5);
+    const hp = P32_DIFF
+      ? 1.08 * (1 + 0.05 * extra)
+      : (1.6 + this.floor * 0.014) * (1 + 0.32 * (n - 1));
+    const atk = P32_DIFF
+      ? 1.05 * (1 + 0.03 * extra)
+      : (1.25 + this.floor * 0.005) * (1 + 0.22 * (n - 1));
     return {
       n: n,
-      hp: Math.round((1.6 + this.floor * 0.014) * (1 + 0.32 * (n - 1)) * 100) / 100,
-      atk: Math.round((1.25 + this.floor * 0.005) * (1 + 0.22 * (n - 1)) * 100) / 100,
-      atkFloor: atkFloor
+      hp: Math.round(hp * 100) / 100,
+      atk: Math.round(atk * 100) / 100,
+      atkFloor: atkFloor,
+      p32: P32_DIFF
     };
   }
   applyDifficulty(keepRatio) {
     const mul = this.diffMuls();
     const floorAtk = Math.max(0, Math.round(mul.atkFloor || 0));
-    if (this.layout) this.layout.diff = { hp: mul.hp, atk: mul.atk, atkFloor: floorAtk, players: mul.n, floor: this.floor };
+    if (this.layout) this.layout.diff = { hp: mul.hp, atk: mul.atk, atkFloor: floorAtk, players: mul.n, floor: this.floor, mode: this.mode, p32: mul.p32 };
     for (const m of this.mons.values()) {
       if (!m.base) continue;
       const ratio = keepRatio && m.maxHp > 0 ? m.hp / m.maxHp : 1;
@@ -160,13 +540,21 @@ class Floor {
   }
 
   /* ---------- 成员 ---------- */
+  humanCount() {
+    let n = 0;
+    for (const p of this.players.values()) if (!p.bot) n++;
+    return n;
+  }
+  hasHuman() { return this.humanCount() > 0; }
   addPlayer(p) {
-    if (this.players.size >= this.cap) return false;
+    // p33：AI 不占真人名额
+    if (!p.bot && this.humanCount() >= this.cap) return false;
     p.floor = this;
     this.players.set(p.pid, p);
     this.placePlayer(p);
     this.emptySince = 0;
     this.updatedAt = Date.now();
+    if (!p.bot) this.spawnBots();
     // p26：人数变化立即重算整层难度（保留已受伤怪物的血量比例）
     this.applyDifficulty(true);
     this.broadcastDiff();
@@ -187,6 +575,8 @@ class Floor {
     p.floor = null;
     if (this.players.size === 0) this.emptySince = Date.now();
     this.updatedAt = Date.now();
+    // p33：没有真人时撤离 AI，避免空层常驻
+    if (!this.hasHuman()) this.removeBots();
     // p26：人数减少同步下调难度（保留已受伤怪物的血量比例）
     this.applyDifficulty(true);
     this.broadcastDiff();
@@ -196,7 +586,7 @@ class Floor {
     if (!keepTeam) this.hall.leaveTeam(p, true);
     // B2：离层/掉线立即解锁交易并通知另一方
     this.hall.social.onPlayerGone(pid, reason === 'timeout' ? 'offline' : 'leave');
-    this.hall.promoteQueue(this.floor);
+    this.hall.promoteQueue(this.key);
     this.hall.notify();
     return p;
   }
@@ -210,7 +600,8 @@ class Floor {
     return {
       pid: p.pid, name: p.name, hero: p.hero, host: false, team: p.teamId || null,
       hp: Math.round(p.hp), hpMax: Math.round(p.hpMax), down: !!p.down, battle: !!p.battleId,
-      x: p.x, y: p.y, dir: p.dir, maxFloor: p.maxFloor || 1
+      x: p.x, y: p.y, dir: p.dir, maxFloor: p.maxFloor || 1,
+      bot: !!p.bot, level: p.level || p.maxFloor || 1
     };
   }
   /* ---------- 地图工具 ---------- */
@@ -272,6 +663,7 @@ class Floor {
     for (const m of this.mons.values()) if (m.dead) dead.push(m.id);
     p.send({
       t: 'layout', layout: this.layout, you: { x: p.x, y: p.y }, floor: this.floor,
+      mode: this.mode,
       drops: this.publicDrops(), taken: taken, dead: dead
     });
   }
@@ -291,21 +683,83 @@ class Floor {
     if (p.down) return this.correct(p);
     // Phase C：战斗中暂停该队伍移动，由回合制战斗接管
     if (p.battleId) return this.correct(p);
+    // p38：队员不能自己走，移动指令只认队长
+    const team = p.teamId ? this.hall.teams.get(p.teamId) : null;
+    if (team && team.leader !== p.pid) {
+      p.send({ t: 'notice', msg: '队员跟随队长移动，不能单独行动' });
+      return this.correct(p);
+    }
     x = Math.round(x); y = Math.round(y);
     if (!(Math.abs(x - p.x) + Math.abs(y - p.y) === 1)) return this.correct(p);
     if (!this.walkableCell(x, y)) return this.correct(p);
-    const other = this.playerAt(x, y);
-    if (other && other.pid !== pid) return this.correct(p);
+    // p38：玩家之间不再互相挡路，只有墙和魔物挡路
     if (this.monsterAt(x, y)) return this.correct(p);
+    const oldX = p.x, oldY = p.y;
     p.dir = x > p.x ? 'right' : x < p.x ? 'left' : (y > p.y ? 'down' : 'up');
     p.x = x; p.y = y;
     this.updatedAt = Date.now();
+    // p38：队长移动后，同层队员按队列跟到前一位的位置
+    if (team) this.followTeam(team, p, oldX, oldY);
     // 走到静态物品 / 掉落袋上：尝试结算（保护期内只有队伍可拾）
     const it = this.itemAt(x, y);
     if (it) this.take(pid, it.def.id, { silent: true });
     const d = this.dropAt(x, y);
     if (d) this.take(pid, d.id, { silent: true });
     this.checkStairsOpen();
+  }
+  /* p38：队长带队移动，队员按队伍顺序排成一条队列 */
+  followTeam(team, leader, oldX, oldY) {
+    if (!team || !team.members) return;
+    const order = Array.from(team.members).filter(pid => pid !== leader.pid);
+    let prevX = oldX, prevY = oldY;
+    for (const pid of order) {
+      const q = this.players.get(pid);
+      if (!q || q.bot || q.down || q.battleId || q.floor !== this) continue;
+      let nx = prevX, ny = prevY;
+      if (!this.walkableCell(nx, ny) || this.monsterAt(nx, ny)) {
+        const step = this.stepToward(q.x, q.y, nx, ny);
+        if (!step) continue;
+        nx = step[0]; ny = step[1];
+      }
+      const qx = q.x, qy = q.y;
+      q.dir = nx > q.x ? 'right' : nx < q.x ? 'left' : (ny > q.y ? 'down' : 'up');
+      q.x = nx; q.y = ny;
+      prevX = qx; prevY = qy;
+      const it = this.itemAt(nx, ny);
+      if (it) this.take(q.pid, it.def.id, { silent: true });
+      const d = this.dropAt(nx, ny);
+      if (d) this.take(q.pid, d.id, { silent: true });
+    }
+    this.updatedAt = Date.now();
+  }
+  /* p38：忽略玩家占格的 BFS，只被墙和魔物挡住 */
+  stepToward(sx, sy, tx, ty) {
+    const cols = this.layout.cols, rows = this.layout.rows;
+    const key = (x, y) => x + ',' + y;
+    const q = [[sx, sy]];
+    const prev = new Map([[key(sx, sy), null]]);
+    let goal = null, guard = 0;
+    while (q.length && guard++ < 4000) {
+      const [x, y] = q.shift();
+      if (x === tx && y === ty) { goal = [x, y]; break; }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        if (!this.walkableCell(nx, ny) || this.monsterAt(nx, ny)) continue;
+        const k = key(nx, ny);
+        if (prev.has(k)) continue;
+        prev.set(k, [x, y]);
+        q.push([nx, ny]);
+      }
+    }
+    if (!goal) return null;
+    let step = goal;
+    while (true) {
+      const pr = prev.get(key(step[0], step[1]));
+      if (!pr || (pr[0] === sx && pr[1] === sy)) break;
+      step = pr;
+    }
+    return step;
   }
   correct(p) { p.send({ t: 'correct', x: p.x, y: p.y }); }
   itemAt(x, y) {
@@ -451,8 +905,12 @@ class Floor {
     const passive = PASSIVES[p.hero] || PASSIVES.sheng;
     let atkMul = 1;
     if (passive.lowHpAtk && p.hp / p.hpMax < 0.4) atkMul *= passive.lowHpAtk;
+    // p36：AI 没有真人的装备乘区，攻击按 3 倍结算，保证观察窗内能看到击杀与升级
+    if (p.bot) atkMul *= 3;
     let dmg = rndInt(st.atkMin * atkMul, st.atkMax * atkMul) - rndInt(m.mon.stats.defMin, m.mon.stats.defMax);
     dmg = Math.max(0, dmg);
+    // p36：AI 没有真人装备乘区，补一个按怪物血量的伤害下限，保证观察窗内能看到击杀
+    if (p.bot) dmg = Math.max(dmg, Math.round(m.maxHp * 0.25));
     let crit = false;
     if (Math.random() * 100 < st.crit) { crit = true; dmg *= passive.critMul || 2; }
     let luck = 'none';
@@ -465,19 +923,45 @@ class Floor {
     m.lastHitBy = pid;
     m.lastHitAt = now;
     this.broadcast({ t: 'hit', kind: 'monster', target: m.id, by: pid, dmg, crit, luck, hp: m.hp, maxHp: m.maxHp, x: m.x, y: m.y });
+    // p37：AI 攻击后按怪物攻击与 AI 防御结算反击伤害
+    if (p.bot && m.hp > 0) this.botCounter(p, m);
     if (m.hp <= 0) this.killMonster(m, pid);
   }
   killMonster(m, killerPid) {
     m.dead = true;
+    m.deadAt = Date.now();
+    const respawned = m.first === false;
+    const respawnDelay = this.respawnDelay(m);
+    // p37：联机最终 BOSS 重刷标记为不适用（respawnAt=0）
+    m.respawnAt = respawnDelay == null ? 0 : m.deadAt + respawnDelay;
     m.lock = null;
     const entries = Object.entries(m.damage).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
     const killer = this.players.get(killerPid) || this.players.get(entries.length ? entries[0][0] : '');
+    const isBot = !!(killer && killer.bot);
     const key = killer ? this.hall.teamKey(killer) : ('solo:' + killerPid);
     // 防刷：每玩家每层每周期首次击杀才有完整掉落，后续只掉金币
-    const first = store.markFirstKill(killerPid, this.floor, this.cycle);
+    // p32：重生怪 first=false，只给 60% 金币，不掉装备/钻石/石板
+    // p33：AI 击杀不进真人经济——金币进 AI 虚拟钱包、不掉装备，且不消耗真人首杀
+    if (isBot) {
+      m.botKill = true;
+      const gold = Math.round(G.rollMonsterDrop(m.mon, this.floor).gold || 0);
+      killer.wallet = (killer.wallet || 0) + gold;
+      killer.kills = (killer.kills || 0) + 1;
+      this.botGainExp(killer, Math.round((m.mon.level || 1) * 6 + (m.mon.tier || 0) * 40 + this.floor * 2));
+      aiProfiles.save(killer.profId || killer.pid, { wallet: killer.wallet, level: killer.level, floor: this.floor });
+      this.broadcast({
+        t: 'kill', id: m.id, x: m.x, y: m.y, by: killer.pid, owner: killer.pid,
+        team: key, name: m.mon.name, gold: 0, damage: m.damage,
+        drops: [], first: true, respawned: respawned,
+        deadAt: m.deadAt, respawnAt: m.respawnAt, dropId: null
+      });
+      this.checkStairsOpen();
+      return;
+    }
+    const first = !respawned && store.markFirstKill(killerPid, this.floor, this.cycle);
     const roller = G.rollMonsterDrop(m.mon, this.floor);
     const items = [];
-    const gold = Math.round(roller.gold || 0);
+    const gold = Math.round((roller.gold || 0) * (respawned ? 0.6 : 1));
     if (gold > 0) items.push({ kind: 'gold', count: gold });
     if (first) {
       if (roller.diamond) items.push({ kind: 'diamond', count: roller.diamond });
@@ -498,7 +982,8 @@ class Floor {
     this.broadcast({
       t: 'kill', id: m.id, x: m.x, y: m.y, by: killerPid, owner: killerPid,
       team: key, name: m.mon.name, gold: gold, damage: m.damage,
-      drops: items, first: first, dropId: drop ? drop.id : null
+      drops: items, first: first, respawned: respawned,
+      deadAt: m.deadAt, respawnAt: m.respawnAt, dropId: drop ? drop.id : null
     });
     store.addLedger({
       ts: Date.now(), floor: this.floor, source: 'monster', monster: m.mon.name,
@@ -535,12 +1020,65 @@ class Floor {
     p.hp = Math.max(0, p.hp - dmg);
     if (p.hp <= 0) {
       p.down = true;
-      p.downUntil = Date.now() + 8000;
+      // p37：AI 倒地 10 秒；真人维持 p32 的 8 秒
+      p.downUntil = Date.now() + (p.bot ? 10000 : 8000);
       p.hp = 0;
       p.lastAttack = 0;
+      if (p.bot) {
+        // p36：AI 倒地只用于行为演示，不计入真人重刷系数
+        console.log('[ai] down name=' + p.name + ' lv=' + p.level + ' floor=' + this.floor + ' by=' + mon.mon.name);
+        this.botBubble(p, '被击倒了…');
+      } else {
+        this.deaths++;
+        const now = Date.now();
+        this.downTimes.push(now);
+        this.downTimes = this.downTimes.filter(t => now - t <= 120000);
+      }
       this.broadcast({ t: 'down', pid: p.pid, by: mon.id, name: mon.mon.name });
+      // p34：被击败时让 AI 说一句（仅台词，不影响数值）
+      if (p.bot) this.llmSay(p, 'defeat', '被 ' + mon.mon.name + ' 击倒', 'world');
     } else {
       this.broadcast({ t: 'hitP', pid: p.pid, dmg, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax), by: mon.id, x: mon.x, y: mon.y, crit: !!crit });
+    }
+  }
+  /* p36：重刷时间固定为 小怪 90s / 精英 180s / 区域 BOSS 600s / 最终 BOSS 1800s。
+     只保留「最近 120 秒内真人倒地数」的 1~1.5 倍系数，不再按楼层或累计倒地放大。 */
+  respawnDelay(m) {
+    // p37：100 层最终 BOSS 只开单机，联机不存在该层，重刷时间标记为不适用
+    if (this.floor >= 100) {
+      console.log('[respawn] floor=100 tier=3 n/a (final boss solo only)');
+      return null;
+    }
+    const tier = Math.max(0, Math.min(3, Number(m.tier) || 0));
+    const base = RESPAWN_BASE[tier] || RESPAWN_BASE[0];
+    const now = Date.now();
+    this.downTimes = (this.downTimes || []).filter(t => now - t <= 120000);
+    const recent = this.downTimes.length;
+    const mul = Math.min(1.5, 1 + 0.02 * recent);
+    const ms = respawnCalc(recent, 0, tier);
+    console.log('[respawn] floor=' + this.floor + ' tier=' + tier + ' base=' + (base / 1000) + 's mul=' + mul.toFixed(2) + ' delay=' + Math.round(ms / 1000) + 's');
+    return ms;
+  }
+  /* p37：重刷策略标记，联机最终 BOSS 不适用 */
+  respawnPolicy() { return respawnPolicy(); }
+  respawnTick(now) {
+    for (const m of this.mons.values()) {
+      if (!m.dead || !m.respawnAt || now < m.respawnAt) continue;
+      m.dead = false;
+      m.deadAt = 0;
+      m.respawnAt = 0;
+      // p33：AI 击杀不消耗真人首杀，重生后仍可拿完整掉落
+      if (!m.botKill) m.first = false;
+      m.botKill = false;
+      m.damage = {};
+      m.hp = m.maxHp;
+      m.mon.hp = m.hp;
+      m.mon.maxHp = m.maxHp;
+      m.lock = null;
+      this.broadcast({
+        t: 'respawn', id: m.id, x: m.x, y: m.y, hp: m.hp, maxHp: m.maxHp,
+        first: false, name: m.mon.name
+      });
     }
   }
   monsterTick(now) {
@@ -551,6 +1089,8 @@ class Floor {
       if (m.lock && m.lock.until <= now && !this.teamAliveOnFloor(m.lock.team)) m.lock = null;
       const adj = [];
       for (const p of this.players.values()) {
+        // p37：AI 的承伤改由「攻击后反击」结算，怪物不再额外追打 AI
+        if (p.bot) continue;
         if (p.down || p.hp <= 0 || p.battleId) continue;
         if (Math.abs(p.x - m.x) <= 1 && Math.abs(p.y - m.y) <= 1) adj.push(p);
       }
@@ -570,6 +1110,8 @@ class Floor {
   }
   reviveTick(now) {
     for (const p of this.players.values()) {
+      // p36：AI 倒地不走原地复活，交给 botTick「低 2 层重来」
+      if (p.bot) continue;
       if (p.down && now >= p.downUntil) {
         p.down = false;
         p.hp = Math.max(1, Math.round(p.hpMax * 0.5));
@@ -590,24 +1132,33 @@ class Floor {
   stairs(pid) {
     const p = this.players.get(pid);
     if (!p) return;
+    const team = p.teamId ? this.hall.teams.get(p.teamId) : null;
+    // p38：只有队长能带队上楼，队员不能单独走
+    if (team && team.leader !== p.pid) {
+      return p.send({ t: 'notice', msg: '只有队长可以带队上楼' });
+    }
     if (p.battleId) return p.send({ t: 'notice', msg: '战斗中无法上楼，先结束战斗' });
     if (p.down) return p.send({ t: 'notice', msg: '倒地中无法上楼' });
     if (!this.stairsOpen || this.aliveMonsters().length > 0) {
       return p.send({ t: 'notice', msg: '本层还有 ' + this.aliveMonsters().length + ' 只魔物未清，石阶尚未显现' });
     }
     if (this.floor >= 99) return p.send({ t: 'notice', msg: '塔顶决战仅支持单机，联机最高到第 99 层' });
-    this.hall.enterFloor(p.session, this.floor + 1, null, { switchFloor: true });
+    const next = this.floor + 1;
+    this.hall.enterFloor(p.session, next, { mode: this.mode }, { switchFloor: true });
+    // p38：队长上楼时，全队一起进入下一层；队员在不同层也会被拉回
+    if (team) this.hall.moveTeamToFloor(team, next, this.mode, p.pid);
   }
 
   snapshot() {
     this.seq++;
     return {
-      t: 'snap', seq: this.seq, ts: Date.now(), floor: this.floor,
+      t: 'snap', seq: this.seq, ts: Date.now(), floor: this.floor, mode: this.mode,
       players: [...this.players.values()].map(p => this.playerPublic(p)),
       mons: [...this.mons.values()].map(m => ({
         id: m.id, x: m.x, y: m.y, hp: m.hp, maxHp: m.maxHp, dead: m.dead,
         below: m.hp / m.maxHp <= 0.25, dmg: m.damage, inBattle: !!m.inBattle,
-        lock: m.lock ? m.lock.team : null, lockUntil: m.lock ? m.lock.until : 0
+        lock: m.lock ? m.lock.team : null, lockUntil: m.lock ? m.lock.until : 0,
+        deadAt: m.deadAt || 0, respawnAt: m.respawnAt || 0, first: m.first !== false
       })),
       drops: this.publicDrops(),
       stairs: { open: this.stairsOpen, votes: [], need: 1 },
@@ -626,6 +1177,8 @@ class Floor {
     }
     if (!this.players.size) return;
     this.reviveTick(now);
+    this.respawnTick(now);
+    this.botTick(now);
     this.monsterTick(now);
     // 掉落袋：保护期结束再保留 120 秒，到期广播移除，避免无限堆积
     for (const d of Array.from(this.drops.values())) {
@@ -663,6 +1216,8 @@ class Hall {
     this.social = new Social(this);
     // Phase C：回合制组队战斗
     this.battles = new BattleManager(this);
+    // p35：回合制竞技场 1v1
+    this.arena = new Arena(this);
   }
   cycleNow() { return Math.floor(Date.now() / this.cycleMs); }
   cycleEndsAt() { return (this.cycleNow() + 1) * this.cycleMs; }
@@ -673,7 +1228,7 @@ class Hall {
     const calc = computeStats(build, msg.hero || session.hero);
     const p = {
       pid: session.pid,
-      name: String(msg.name || session.name || ('游侠' + String(session.pid).slice(-3))).slice(0, 12),
+      name: cleanName(msg.name || session.name, '游侠' + String(session.pid).slice(-3)),
       hero: calc.hero,
       maxFloor: Math.max(1, Math.min(100, Math.round(Number(msg.maxFloor) || session.maxFloor || 1))),
       stats: calc.stats,
@@ -685,11 +1240,14 @@ class Hall {
       affixBuffs: affixBuffsOf(build),
       procBonusByBuff: calc.stats.procBonusByBuff || {},
       floor: null, lastProtectNotice: 0, offlineTimer: null,
+      mode: modeOf(session.mode),
       send(obj) { if (this.ws) this.ws.send(obj); }
     };
     const hp = Number(msg.hp);
     p.hp = Number.isFinite(hp) && hp > 0 ? Math.min(p.hpMax, hp) : p.hpMax;
     if (msg.card) p.card = msg.card;
+    // p32：养成数据写入账号档案，点击/回合制两种模式共享同一份 build
+    if (msg.build) store.updateProfile(p.pid, { build: msg.build, hero: p.hero });
     if (statsMismatch(msg.stats, p.stats)) p.send({ t: 'notice', msg: '属性与服务端模板不符，已按角色与装备重新核算' });
     p.send({ t: 'statsAck', hero: p.hero, stats: p.stats });
     this.players.set(p.pid, p);
@@ -724,34 +1282,70 @@ class Hall {
   enterFloor(session, floor, msg, opts) {
     opts = opts || {};
     if (!session || !session.pid) return;
+    if (this.arena && this.arena.inBattle(session.pid)) {
+      return session.conn.send({ t: 'notice', msg: '竞技场战斗中不能进入楼层' });
+    }
     const raw = Math.round(Number(floor) || 1);
     if (raw > 99) {
       session.conn.send({ t: 'notice', msg: '第 100 层为最终 BOSS，仅支持单机' });
       return;
     }
+    let mode = modeOf((msg && msg.mode) || session.mode);
     floor = nowFloor(raw);
     this.cancelQueue(session, true);
     let p = this.players.get(session.pid);
+    // p38：队员不能单独选层，自动跟随队长所在层
+    if (p && p.teamId) {
+      const team = this.teams.get(p.teamId);
+      const lead = team && this.players.get(team.leader);
+      if (team && team.leader !== p.pid && lead && lead.floor) {
+        floor = lead.floor.floor;
+        mode = lead.floor.mode;
+        session.conn.send({ t: 'notice', msg: '已跟随队长进入第 ' + floor + ' 层' });
+        msg = Object.assign({}, msg || {}, { mode: mode });
+      }
+    }
+    // p32：模式切换只能回大厅，5 秒冷却；楼层内/战斗中直接拒绝
+    if (session.mode && session.mode !== mode) {
+      if (session.floorRef || (p && p.battleId)) {
+        session.conn.send({ t: 'notice', msg: '请先回到大厅再切换模式' });
+        return;
+      }
+      const wait = MODE_SWITCH_MS - (Date.now() - (session.lastModeAt || 0));
+      if (wait > 0) {
+        session.conn.send({ t: 'notice', msg: '切换模式冷却中，还需 ' + Math.ceil(wait / 1000) + ' 秒' });
+        return;
+      }
+      session.lastModeAt = Date.now();
+    }
+    session.mode = mode;
+    const oldMode = p && p.floor ? p.floor.mode : null;
     if (session.floorRef) this.detach(session);
-    let inst = this.floors.get(floor);
+    const key = mode + ':' + floor;
+    let inst = this.floors.get(key);
     if (inst && Date.now() >= inst.cycleEndsAt) {
       if (inst.players.size) inst.resetCycle(this.cycleNow());
       else this.dropFloor(inst);
-      inst = this.floors.get(floor);
+      inst = this.floors.get(key);
     }
     if (!inst) {
-      inst = new Floor(this, floor, this.cycleNow());
-      this.floors.set(floor, inst);
+      inst = new Floor(this, floor, this.cycleNow(), mode);
+      this.floors.set(key, inst);
     }
     if (!inst.players.has(session.pid) && inst.players.size >= this.cap) {
-      this.queueFor(session, floor);
+      this.queueFor(session, floor, mode);
       return;
     }
     if (!p) p = this.makePlayer(session, msg || {});
     else p = this.reattachPlayer(p, session, msg || {});
+    // p32：跨模式不保留队伍，避免与另一模式的玩家共享队伍键
+    if (p.teamId && oldMode && oldMode !== mode) this.leaveTeam(p, true);
+    p.mode = mode;
     p.teamId = p.teamId || null;
     if (inst.players.has(p.pid)) inst.reattach(p);
     else inst.addPlayer(p);
+    // 模式切换后 HP 归一，避免带着残血跨模式
+    if (msg && msg.modeSwitch) p.hp = p.hpMax;
     p.session = session;
     p.ws = session.conn;
     session.floorRef = inst;
@@ -759,11 +1353,111 @@ class Hall {
     session.inHall = false;
     store.raiseMaxFloor(p.pid, Math.max(floor, p.maxFloor));
     inst.sendLayout(p);
+    // p34：真人上楼时，本层 AI 说一句（只影响台词与态度）
+    if (opts.switchFloor && !p.bot) {
+      let n = 0;
+      for (const q of inst.players.values()) {
+        if (!q.bot) continue;
+        q.floor = inst;
+        inst.llmSay(q, 'upstairs', '看到 ' + p.name + ' 上楼', 'world');
+        if (++n >= 2) break;
+      }
+    }
     // Phase C：重连回到战斗中的队伍，补发回合制战斗状态
     this.battles.onOnline(p);
+    // p35：竞技场战斗重连补发状态（30 秒内）
+    this.arena.onOnline(p);
     this.notify();
     this.broadcastTeam(p.teamId);
     this.broadcastQueueAll();
+  }
+  ensureFloor(floor, mode) {
+    floor = nowFloor(floor); mode = modeOf(mode);
+    const key = mode + ':' + floor;
+    let inst = this.floors.get(key);
+    if (!inst) {
+      inst = new Floor(this, floor, this.cycleNow(), mode);
+      this.floors.set(key, inst);
+    }
+    return inst;
+  }
+  /* p36：切换模式前强制离队。
+     普通成员直接退出；队长把职位移交给队伍里剩下的真人，若没有真人接手则解散队伍。
+     离开方与留下方都会收到提示，切换完成后不会留下跨模式队伍。 */
+  leaveTeamForModeSwitch(p) {
+    if (!p || !p.teamId) return;
+    const team = this.teams.get(p.teamId);
+    p.teamId = null;
+    if (!team) return;
+    const others = Array.from(team.members).filter(pid => pid !== p.pid);
+    team.members.delete(p.pid);
+    if (!team.members.size) {
+      this.teams.delete(team.id);
+      p.send({ t: 'team', team: null });
+      p.send({ t: 'notice', msg: '切换模式：原队伍已解散' });
+      return;
+    }
+    let newLeader = null;
+    if (team.leader === p.pid) {
+      // 只把队长交给真人；只剩 AI 时直接解散，避免 AI 当队长
+      for (const pid of others) {
+        const q = this.players.get(pid);
+        if (q && !q.bot) { newLeader = pid; break; }
+      }
+      if (!newLeader) {
+        for (const pid of team.members) {
+          const q = this.players.get(pid);
+          if (!q) continue;
+          q.teamId = null;
+          q.send({ t: 'team', team: null });
+          q.send({ t: 'notice', msg: '切换模式：队长已离开，队伍解散' });
+        }
+        this.teams.delete(team.id);
+        p.send({ t: 'team', team: null });
+        p.send({ t: 'notice', msg: '切换模式：原队伍已解散' });
+        return;
+      }
+      team.leader = newLeader;
+    }
+    p.send({ t: 'team', team: null });
+    p.send({ t: 'notice', msg: newLeader ? '切换模式：已离队，队长移交给 ' + (this.players.get(newLeader) || {}).name : '切换模式：已退出原队伍' });
+    for (const pid of others) {
+      const q = this.players.get(pid);
+      if (!q) continue;
+      const msg = pid === newLeader
+        ? p.name + ' 切换模式离开，你成为队长'
+        : p.name + ' 切换模式，已退出队伍' + (newLeader ? '（队长：' + (this.players.get(newLeader) || {}).name + '）' : '');
+      q.send({ t: 'notice', msg: msg });
+    }
+    this.broadcastTeam(team.id);
+    this.notify();
+  }
+  /* p32：显式切换模式。必须在大厅、非战斗中，冷却 5 秒；切完 HP 归一。 */
+  switchMode(session, mode) {
+    if (!session || !session.pid) return;
+    mode = modeOf(mode);
+    const p = this.players.get(session.pid);
+    if (this.arena && this.arena.inBattle(session.pid)) {
+      return session.conn.send({ t: 'notice', msg: '竞技场战斗中不能切换模式' });
+    }
+    if (session.floorRef || (p && p.battleId)) {
+      return session.conn.send({ t: 'notice', msg: '请先回到大厅再切换模式' });
+    }
+    if ((session.mode || 'click') === mode) {
+      return session.conn.send({ t: 'mode', mode: mode, ok: true, switched: false });
+    }
+    const wait = MODE_SWITCH_MS - (Date.now() - (session.lastModeAt || 0));
+    if (wait > 0) {
+      return session.conn.send({ t: 'notice', msg: '切换模式冷却中，还需 ' + Math.ceil(wait / 1000) + ' 秒' });
+    }
+    // p36：先强制离队，再切换模式，避免队伍跨模式残留
+    if (p) this.leaveTeamForModeSwitch(p);
+    session.mode = mode;
+    session.lastModeAt = Date.now();
+    if (p) { p.mode = mode; p.hp = p.hpMax; p.hpMax = p.hpMax; }
+    session.conn.send({ t: 'mode', mode: mode, ok: true, switched: true, cooldown: MODE_SWITCH_MS });
+    if (p) p.send({ t: 'mode', mode: mode, ok: true, switched: true, cooldown: MODE_SWITCH_MS });
+    this.notify();
   }
   detach(session) {
     const inst = session.floorRef;
@@ -791,6 +1485,9 @@ class Hall {
     if (!session || !session.pid) return;
     this.cancelQueue(session, true);
     this.battles.leave(session.pid, 'leave');
+    // p35：竞技场中退出大厅视为认输
+    if (this.arena) this.arena.leave(session.pid);
+    if (this.arena) this.arena.cancelPending(session.pid, '玩家离开');
     if (session.floorRef) this.detach(session);
     this.social.onPlayerGone(session.pid, 'leave');
     const p = this.players.get(session.pid);
@@ -804,20 +1501,24 @@ class Hall {
   }
 
   /* ---------- 排队 ---------- */
-  queueFor(session, floor) {
-    let q = this.queues.get(floor);
-    if (!q) { q = []; this.queues.set(floor, q); }
+  queueFor(session, floor, mode) {
+    mode = modeOf(mode || session.mode);
+    const key = mode + ':' + floor;
+    let q = this.queues.get(key);
+    if (!q) { q = []; this.queues.set(key, q); }
     if (q.indexOf(session) < 0) q.push(session);
     session.queueFloor = floor;
+    session.queueMode = mode;
     session.inHall = true;
-    session.conn.send({ t: 'queued', floor: floor, pos: q.indexOf(session) + 1, cap: this.cap, total: q.length });
+    session.conn.send({ t: 'queued', floor: floor, mode: mode, pos: q.indexOf(session) + 1, cap: this.cap, total: q.length });
     this.notify();
     this.broadcastQueueAll();
   }
   cancelQueue(session, silent) {
     const f = session.queueFloor;
     if (!f) return;
-    const q = this.queues.get(f);
+    const key = (session.queueMode || session.mode || 'click') + ':' + f;
+    const q = this.queues.get(key);
     if (q) {
       const i = q.indexOf(session);
       if (i >= 0) q.splice(i, 1);
@@ -827,24 +1528,25 @@ class Hall {
     if (!silent) session.conn.send({ t: 'queueLeft', floor: f });
     this.notify();
   }
-  promoteQueue(floor) {
-    const q = this.queues.get(floor);
+  promoteQueue(key) {
+    const q = this.queues.get(key);
     if (!q || !q.length) return;
-    const inst = this.floors.get(floor);
+    const inst = this.floors.get(key);
     if (!inst) return;
+    const floor = inst.floor;
     while (q.length && inst.players.size < this.cap) {
       const s = q.shift();
       if (!s || !s.pid) continue;
       s.queueFloor = 0;
-      this.enterFloor(s, floor, null, { fromQueue: true });
+      this.enterFloor(s, floor, { mode: inst.mode }, { fromQueue: true });
     }
-    if (!q.length) this.queues.delete(floor);
+    if (!q.length) this.queues.delete(key);
     this.broadcastQueueAll();
   }
   broadcastQueueAll() {
-    for (const q of this.queues.values()) {
+    for (const [key, q] of this.queues.entries()) {
       q.forEach((s, i) => {
-        if (s && s.conn) s.conn.send({ t: 'queued', floor: s.queueFloor, pos: i + 1, cap: this.cap, total: q.length });
+        if (s && s.conn) s.conn.send({ t: 'queued', floor: s.queueFloor, mode: key.split(':')[0], pos: i + 1, cap: this.cap, total: q.length });
       });
     }
   }
@@ -860,7 +1562,7 @@ class Hall {
       members.push({
         pid: p.pid, name: p.name, hero: p.hero, leader: p.pid === team.leader,
         floor: p.floor ? p.floor.floor : 0, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax),
-        down: !!p.down, online: !!p.ws
+        down: !!p.down, online: !!p.ws || !!p.bot, bot: !!p.bot
       });
     }
     return { id: team.id, leader: team.leader, members: members };
@@ -881,12 +1583,19 @@ class Hall {
     if (!from) return;
     if (!to) return from.send({ t: 'notice', msg: '该玩家已离开' });
     if (to.pid === from.pid) return;
+    // p35：竞技场战斗中不能组队
+    if (this.arena && (this.arena.inBattle(from.pid) || this.arena.inBattle(to.pid))) {
+      return from.send({ t: 'notice', msg: '竞技场战斗中不能组队' });
+    }
     // B2-02：屏蔽关系下服务端直接拒绝组队邀请，不能只靠客户端拦截
     if (this.social && this.social.isBlocked(from.pid, to.pid)) {
       return from.send({ t: 'teamInviteResult', ok: false, name: to.name, pid: to.pid });
     }
     if (!from.floor || !to.floor || from.floor.floor !== to.floor.floor) {
       return from.send({ t: 'notice', msg: '只能邀请同一层的玩家' });
+    }
+    if (from.floor.mode !== to.floor.mode) {
+      return from.send({ t: 'notice', msg: '不同模式之间不能组队' });
     }
     if (to.teamId === from.teamId && from.teamId) return from.send({ t: 'notice', msg: '对方已在你的队伍中' });
     if (to.teamId) return from.send({ t: 'notice', msg: '对方已有队伍' });
@@ -895,6 +1604,26 @@ class Hall {
       if (!t) return;
       if (t.leader !== from.pid) return from.send({ t: 'notice', msg: '只有队长可以邀请' });
       if (t.members.size >= TEAM_MAX) return from.send({ t: 'notice', msg: '队伍已满（' + TEAM_MAX + ' 人）' });
+    }
+    // p33：AI 玩家自动接受组队（服务端直接建队/入队）
+    if (to.bot) {
+      let team = from.teamId ? this.teams.get(from.teamId) : null;
+      if (!team) {
+        team = { id: 'T' + (++this.teamSeq), leader: from.pid, members: new Set([from.pid]), createdAt: Date.now() };
+        this.teams.set(team.id, team);
+        from.teamId = team.id;
+      }
+      if (team.leader !== from.pid) return from.send({ t: 'notice', msg: '只有队长可以邀请' });
+      if (team.members.size >= TEAM_MAX) return from.send({ t: 'notice', msg: '队伍已满（' + TEAM_MAX + ' 人）' });
+      team.members.add(to.pid);
+      to.teamId = team.id;
+      this.broadcastTeam(team.id);
+      from.send({ t: 'teamInviteResult', ok: true, name: to.name, pid: to.pid });
+      from.send({ t: 'notice', msg: to.name + ' 接受了组队邀请' });
+      // p34：被邀请时由 LLM 生成一句队伍发言
+      if (to.floor && to.floor.llmSay) to.floor.llmSay(to, 'invite', '接受 ' + from.name + ' 的组队邀请', 'team');
+      this.notify();
+      return;
     }
     let m = this.invites.get(to.pid);
     if (!m) { m = new Map(); this.invites.set(to.pid, m); }
@@ -914,6 +1643,10 @@ class Hall {
       return session.conn.send({ t: 'notice', msg: '邀请已失效' });
     }
     if (Date.now() - ts > 30000) { m.delete(fromPid); return session.conn.send({ t: 'notice', msg: '邀请已过期' }); }
+    if (!from.floor || !to.floor || from.floor.mode !== to.floor.mode) {
+      m.delete(fromPid);
+      return session.conn.send({ t: 'notice', msg: '不同模式之间不能组队' });
+    }
     m.delete(fromPid);
     if (to.teamId) return session.conn.send({ t: 'notice', msg: '你已有队伍' });
     let team = from.teamId ? this.teams.get(from.teamId) : null;
@@ -962,6 +1695,20 @@ class Hall {
     if (!p) return;
     // B2：掉线立即解锁交易，避免对方被锁住 25 秒
     this.social.onPlayerGone(session.pid, 'offline');
+    // p35：竞技场战斗掉线，30 秒内可重连，超时判负
+    this.arena.onOffline(session.pid);
+    if (this.arena.inBattle(session.pid)) {
+      p.ws = null;
+      p.offlineSince = Date.now();
+      this.notify();
+      if (p.offlineTimer) clearTimeout(p.offlineTimer);
+      p.offlineTimer = setTimeout(() => {
+        p.offlineTimer = null;
+        const cur = this.players.get(p.pid);
+        if (cur && !cur.ws) { this.arena.leave(p.pid); this.players.delete(p.pid); this.notify(); }
+      }, 35000);
+      return;
+    }
     // Phase C：战斗中掉线交由 AI 托管，重连后恢复手动
     this.battles.onOffline(session.pid);
     const inst = session.floorRef || p.floor;
@@ -997,6 +1744,8 @@ class Hall {
         else this.dropFloor(inst);
         continue;
       }
+      // p33：只剩 AI 的楼层（AI 自行上楼后真人未跟上）撤离 AI，避免常驻空转
+      if (inst.players.size && !inst.hasHuman()) inst.removeBots();
       if (!inst.players.size && inst.emptySince && now - inst.emptySince >= this.emptyMs) {
         this.dropFloor(inst);
       }
@@ -1009,13 +1758,72 @@ class Hall {
     }
   }
   dropFloor(inst) {
-    if (this.floors.get(inst.floor) === inst) this.floors.delete(inst.floor);
+    if (this.floors.get(inst.key) === inst) this.floors.delete(inst.key);
     inst.destroy();
+  }
+  /* p38：队长带队跨层，队员跟随；不同层的队员也会被拉回队长所在层 */
+  moveTeamToFloor(team, floor, mode, exceptPid) {
+    if (!team) return;
+    const target = this.ensureFloor(floor, mode);
+    for (const pid of team.members) {
+      if (pid === exceptPid) continue;
+      const q = this.players.get(pid);
+      if (!q) continue;
+      if (q.bot) {
+        if (q.floor !== target) this.moveBotWithTeam(q, floor, mode);
+      } else if (q.ws && q.session && q.floor !== target) {
+        this.enterFloor(q.session, floor, { mode: mode }, { followLeader: true });
+      }
+    }
+  }
+  /* p38：AI 队友换层但保留队伍关系 */
+  moveBotWithTeam(bot, floor, mode) {
+    if (!bot) return;
+    const target = this.ensureFloor(floor, mode);
+    if (bot.floor === target) return;
+    const old = bot.floor;
+    this.battles.leave(bot.pid, 'teamMove');
+    if (old) {
+      old.players.delete(bot.pid);
+      old.updatedAt = Date.now();
+      if (!old.players.size) old.emptySince = Date.now();
+      old.applyDifficulty(true);
+      old.broadcastDiff();
+    }
+    bot.floor = null;
+    target.players.set(bot.pid, bot);
+    target.placeBot(bot);
+    bot.hp = bot.hpMax;
+    bot.down = false;
+    bot.downUntil = 0;
+    target.applyDifficulty(true);
+    target.broadcastDiff();
+    aiProfiles.save(bot.profId || bot.pid, { floor: floor, wallet: bot.wallet || 0 });
+    this.notify();
+  }
+  /* p38：兜底拉回——队长在某层时，队员不能停留在别的层 */
+  enforceTeamFloors() {
+    const now = Date.now();
+    if (now - (this.lastTeamPull || 0) < 1000) return;
+    this.lastTeamPull = now;
+    for (const team of this.teams.values()) {
+      const lead = this.players.get(team.leader);
+      if (!lead || !lead.floor) continue;
+      for (const pid of team.members) {
+        if (pid === lead.pid) continue;
+        const q = this.players.get(pid);
+        if (!q || !q.floor || q.floor === lead.floor) continue;
+        if (q.bot) this.moveBotWithTeam(q, lead.floor.floor, lead.floor.mode);
+        else if (q.ws && q.session) this.enterFloor(q.session, lead.floor.floor, { mode: lead.floor.mode }, { followLeader: true });
+      }
+    }
   }
   tick() {
     const now = Date.now();
+    this.enforceTeamFloors();
     for (const inst of this.floors.values()) inst.tick(now);
     this.battles.tick(now);
+    this.arena.tick(now);
     this.social.tick(now);
     if (now - this.lastCleanup > 15000) {
       this.lastCleanup = now;
@@ -1024,19 +1832,40 @@ class Hall {
   }
   counts() {
     const out = {};
-    for (const [floor, inst] of this.floors) if (inst.players.size) out[floor] = inst.players.size;
+    for (const [key, inst] of this.floors) {
+      const n = inst.humanCount();
+      if (n) out[key] = n;
+    }
     return out;
   }
   queueCounts() {
     const out = {};
-    for (const [floor, q] of this.queues) if (q.length) out[floor] = q.length;
+    for (const [key, q] of this.queues) if (q.length) out[key] = q.length;
     return out;
+  }
+  modeCounts() {
+    const modes = { click: { floors: {}, queues: {}, total: 0 }, turn: { floors: {}, queues: {}, total: 0 } };
+    for (const [key, inst] of this.floors) {
+      const n = inst.humanCount();
+      if (!n) continue;
+      const mode = inst.mode, floor = inst.floor;
+      modes[mode].floors[floor] = n;
+      modes[mode].total += n;
+    }
+    for (const [key, q] of this.queues) {
+      if (!q.length) continue;
+      const parts = key.split(':');
+      const mode = modeOf(parts[0]), floor = parseInt(parts[1], 10) || 1;
+      modes[mode].queues[floor] = q.length;
+    }
+    return modes;
   }
   stats() {
     let players = 0;
-    for (const inst of this.floors.values()) players += inst.players.size;
-    return { mode: 'hall', floors: this.floors.size, players: players, teams: this.teams.size, cap: this.cap };
+    for (const inst of this.floors.values()) players += inst.humanCount();
+    return { mode: 'hall', floors: this.floors.size, players: players, teams: this.teams.size, cap: this.cap, modes: this.modeCounts(), respawn: respawnPolicy() };
   }
 }
 
-module.exports = { Hall, Floor, TEAM_MAX, LOCK_MS, PROTECT_MS, DROP_KEEP_MS, DEFAULT_CAP };
+module.exports = { Hall, Floor, TEAM_MAX, LOCK_MS, PROTECT_MS, DROP_KEEP_MS, DEFAULT_CAP, respawnCalc, __respawnCalc, respawnPolicy };
+if (typeof global !== 'undefined') global.__respawnCalc = __respawnCalc;

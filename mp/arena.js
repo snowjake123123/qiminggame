@@ -1,0 +1,523 @@
+/* p35：回合制竞技场 1v1
+   - 挑战：大厅/资料卡发起 → 对方 30 秒内接受或拒绝，超时自动拒绝
+   - 战斗：复用回合制规则（攻击/技能/药水/防御/认输），最多 20 回合、每人 1 瓶药、15 秒不操作自动普攻
+   - 属性：服务端按账号档案重算，客户端上报的 stats 一律忽略
+   - 奖励：每天前 3 场全额（金币 + 钻石），之后 ×0.2；失败不掉装备不掉金币；不产生任何装备掉落
+   - 冷却：同一对手 10 分钟
+   - 断线：30 秒内重连回原战斗，超时判认输 */
+const store = require('./store');
+const G = require('./gamedata');
+const Rng = require('./rng');
+const { computeStats } = require('./heroes');
+const { PASSIVES } = require('./room');
+
+const TURN_MS = 15000;
+const ACT_DELAY = 650;
+const MAX_ROUNDS = 20;
+const CHALLENGE_MS = 30000;
+const RECONNECT_MS = 30000;
+const CD_MS = 10 * 60 * 1000;
+const DAILY_FULL = 3;
+const DECAY = 0.2;
+const BASE_GOLD = 400;
+const BASE_DIAMOND = 5;
+const POTION_LIMIT = 1;
+/* 竞技场平衡：双方都是满血账号属性，直接对拼 20 回合打不死；
+   伤害统一 ×5，让一场 1v1 能在 20 回合内分出胜负 */
+const DMG_MUL = 5;
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function rndInt(a, b) {
+  a = Math.round(Number(a) || 0); b = Math.round(Number(b) || 0);
+  if (b <= a) return a;
+  return a + Math.floor(Math.random() * (b - a + 1));
+}
+function powerOf(st) {
+  st = st || {};
+  return Math.round(
+    (st.hpMax || 1) * 0.45 +
+    ((st.atkMin || 0) + (st.atkMax || 0)) * 4 +
+    ((st.defMin || 0) + (st.defMax || 0)) * 3 +
+    (st.spd || 0) * 6 + (st.crit || 0) * 8 + (st.luk || 0) * 4
+  );
+}
+function dayKey() {
+  const d = new Date();
+  return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+}
+function arenaProfile(pid) {
+  return store.profile(pid);
+}
+
+class Arena {
+  constructor(hall) {
+    this.hall = hall;
+    this.pending = new Map();     // targetPid -> { fromPid, at }
+    this.byPid = new Map();       // pid -> battle
+    this.battles = new Map();     // id -> battle
+    this.seq = 0;
+  }
+
+  /* ---------- 基础 ---------- */
+  player(pid) { return this.hall.players.get(pid) || null; }
+  sessionOf(pid) {
+    const list = this.hall.social ? this.hall.social.sessions() : [];
+    for (const s of list) if (s && s.pid === String(pid) && s.conn) return s;
+    return null;
+  }
+  /* 大厅里的玩家可能还没进过楼层：按需创建大厅态玩家对象 */
+  ensure(pid) {
+    let p = this.player(pid);
+    if (p) return p;
+    const session = this.sessionOf(pid);
+    if (!session) return null;
+    p = this.hall.makePlayer(session, {
+      name: session.name, hero: session.hero, build: session.build || {},
+      maxFloor: session.maxFloor || 1, hp: 0
+    });
+    p.mode = 'turn';
+    session.mode = 'turn';
+    return p;
+  }
+  send(pid, obj) {
+    const p = this.player(pid);
+    if (p && p.send) { p.send(obj); return; }
+    const s = this.sessionOf(pid);
+    if (s && s.conn) s.conn.send(obj);
+  }
+  inBattle(pid) { return this.byPid.has(String(pid)); }
+  cooldownLeft(pid, opPid) {
+    const prof = arenaProfile(pid);
+    const map = prof.arenaLast || {};
+    const at = Number(map[opPid] || 0);
+    return Math.max(0, at + CD_MS - Date.now());
+  }
+  dailyCount(pid) {
+    const prof = arenaProfile(pid);
+    if (prof.arenaDay !== dayKey()) return 0;
+    return Math.max(0, Number(prof.arenaDayCount) || 0);
+  }
+  /* 在线且处于回合制模式的真人列表（竞技场面板） */
+  list(session) {
+    const me = session && session.pid;
+    const rows = [];
+    const seen = new Set();
+    const sessions = this.hall.social ? this.hall.social.sessions() : [];
+    for (const s of sessions) {
+      if (!s || !s.pid || !s.conn || seen.has(s.pid)) continue;
+      seen.add(s.pid);
+      const p = this.ensure(s.pid);
+      if (!p || p.bot || !p.ws) continue;
+      if ((p.mode || s.mode) !== 'turn') continue;
+      const prof = arenaProfile(p.pid);
+      rows.push({
+        pid: p.pid, name: p.name, hero: p.hero,
+        power: powerOf(p.stats), level: Math.max(1, Math.round(p.maxFloor || 1)),
+        wins: Math.max(0, Number(prof.arenaWins) || 0),
+        cdLeft: me ? this.cooldownLeft(me, p.pid) : 0,
+        busy: this.inBattle(p.pid) || !!p.battleId,
+        self: p.pid === me
+      });
+    }
+    rows.sort((a, b) => b.wins - a.wins || b.power - a.power);
+    return { t: 'arenaList', rows: rows, daily: me ? this.dailyCount(me) : 0, maxDaily: DAILY_FULL };
+  }
+
+  /* ---------- 挑战 ---------- */
+  challenge(session, targetPid) {
+    if (!session || !session.pid) return;
+    const sid = session.pid;
+    const tSess = this.sessionOf(String(targetPid || ''));
+    const me = this.ensure(sid);
+    const target = tSess ? this.ensure(tSess.pid) : null;
+    if (!me) return;
+    if (!target) return this.notice(sid, '对方不在线');
+    if ((session.mode || 'click') !== 'turn' || (tSess.mode || 'click') !== 'turn') {
+      return this.notice(sid, '竞技场仅在回合制模式开放');
+    }
+    if (target.bot) return this.notice(sid, '对方无法参与竞技场对战');
+    if (target.pid === sid) return this.notice(sid, '不能挑战自己');
+    if (this.inBattle(sid)) return this.notice(sid, '你已在竞技场战斗中');
+    if (this.inBattle(target.pid) || target.battleId) return this.notice(sid, '对方正在战斗中');
+    const cd = this.cooldownLeft(sid, target.pid);
+    if (cd > 0) return this.notice(sid, '同一对手 10 分钟冷却，还需 ' + Math.ceil(cd / 1000) + ' 秒');
+    const exist = this.pending.get(target.pid);
+    if (exist) return this.notice(sid, '对方正在处理其他挑战，请稍后再试');
+    this.pending.set(target.pid, { fromPid: sid, at: Date.now() });
+    this.send(target.pid, {
+      t: 'arenaAsk', fromPid: sid, fromName: me.name, hero: me.hero,
+      power: powerOf(me.stats), level: Math.max(1, Math.round(me.maxFloor || 1)),
+      ttl: CHALLENGE_MS
+    });
+    this.notice(sid, '挑战已发出 · 等待对方回应（30 秒）');
+    this.notice(target.pid, me.name + ' 向你发起竞技场挑战，30 秒内有效');
+  }
+  answer(session, fromPid, ok) {
+    if (!session || !session.pid) return;
+    const req = this.pending.get(session.pid);
+    if (!req || req.fromPid !== String(fromPid || '')) return this.notice(session.pid, '挑战已失效');
+    this.pending.delete(session.pid);
+    if (!ok) {
+      this.notice(session.pid, '你拒绝了这次挑战');
+      return this.notice(req.fromPid, '对方拒绝了你的挑战');
+    }
+    const a = this.ensure(req.fromPid), b = this.ensure(session.pid);
+    if (!a || !b) return this.notice(session.pid, '对方已离开，挑战取消');
+    if (this.inBattle(a.pid) || this.inBattle(b.pid)) return this.notice(session.pid, '双方有任意一方已在战斗中');
+    this.start(a, b);
+  }
+  cancelPending(pid, reason) {
+    const req = this.pending.get(pid);
+    if (req) {
+      this.pending.delete(pid);
+      this.notice(req.fromPid, '挑战已取消：' + (reason || '对方离开'));
+    }
+    for (const [target, r] of Array.from(this.pending.entries())) {
+      if (r.fromPid === pid) this.pending.delete(target);
+    }
+  }
+
+  /* ---------- 开战 ---------- */
+  start(a, b) {
+    // 战斗统一回大厅，避免地图移动/怪物战斗互相干扰
+    for (const p of [a, b]) {
+      const s = p.session;
+      if (s && s.floorRef) this.hall.leaveFloor(s);
+      if (p.teamId) this.hall.leaveTeam(p, true);
+      if (this.hall.social) this.hall.social.cancelBy(p.pid, 'arena', true);
+      p.hp = p.hpMax;
+      p.battleId = p.battleId || null;
+    }
+    const battle = {
+      id: 'ar' + (++this.seq),
+      pvp: true, round: 0, order: [], turnIdx: -1, cur: null,
+      deadline: 0, nextAt: 0, rotate: 0, log: [], fx: null, fxSeq: 0,
+      ended: false, startedAt: Date.now(), offlineSince: {},
+      members: [this.makeMember(a), this.makeMember(b)]
+    };
+    for (const mm of battle.members) this.byPid.set(mm.pid, battle);
+    this.battles.set(battle.id, battle);
+    battle.log.push({ n: 1, text: '竞技场开战：' + battle.members[0].name + ' 对阵 ' + battle.members[1].name, at: Date.now() });
+    battle.log.push({ n: 2, text: '最多 20 回合 · 每人 1 瓶药水 · 认输即判负', at: Date.now() });
+    this.begin(battle, Date.now());
+  }
+  makeMember(p) {
+    const prof = arenaProfile(p.pid);
+    // 只信任账号档案：客户端上报的 stats 一律丢弃，按 build 重新计算
+    const calc = computeStats(prof.build || {}, prof.hero || p.hero);
+    const st = calc.stats;
+    const skill = G.skillBuild((prof.build && prof.build.skills) || {});
+    const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list : [skill];
+    const skills = srcList.map(s => ({
+      id: s.id || '', name: String(s.name || '五雷轰顶').slice(0, 12),
+      mult: clamp(Number(s.mult) || 2.4, 1, 4),
+      cdRounds: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
+    }));
+    return {
+      pid: p.pid, name: p.name, hero: calc.hero,
+      stats: st, hp: Math.max(1, Math.round(st.hpMax)), hpMax: Math.max(1, Math.round(st.hpMax)),
+      power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.maxFloor || 1)),
+      skills: skills, skillCd: 0, skillName: skills[0] ? skills[0].name : '五雷轰顶',
+      potions: POTION_LIMIT, down: false, guard: false, guardUsed: false,
+      row: 'front', ai: false, left: false
+    };
+  }
+  begin(battle, now) {
+    battle.round = 1;
+    this.buildOrder(battle);
+    this.nextTurn(battle, now);
+  }
+  buildOrder(battle) {
+    battle.order = battle.members.filter(mm => !mm.down && !mm.left).map(mm => ({
+      kind: 'p', pid: mm.pid, name: mm.name, hero: mm.hero, spd: mm.spd, tie: Rng.next()
+    })).sort((x, y) => (y.spd - x.spd) || (y.tie - x.tie));
+  }
+  nextTurn(battle, now) {
+    if (battle.ended) return;
+    for (let guard = 0; guard < 32; guard++) {
+      battle.turnIdx++;
+      if (battle.turnIdx >= battle.order.length) {
+        if (battle.round >= MAX_ROUNDS) return this.finishByHp(battle);
+        battle.round++;
+        this.buildOrder(battle);
+        battle.turnIdx = -1;
+        if (!battle.order.length) return this.finish(battle, null, 'down', '双倒');
+        continue;
+      }
+      const a = battle.order[battle.turnIdx];
+      const mm = this.member(battle, a.pid);
+      if (!mm || mm.down || mm.left) continue;
+      mm.guard = false;
+      for (const s of mm.skills) if (s.cd > 0) s.cd--;
+      if (mm.skillCd > 0) mm.skillCd--;
+      battle.cur = a;
+      battle.deadline = now + TURN_MS;
+      battle.nextAt = 0;
+      this.broadcast(battle);
+      return;
+    }
+    this.finish(battle, null, 'down', '双倒');
+  }
+  member(battle, pid) {
+    for (const mm of battle.members) if (mm.pid === pid) return mm;
+    return null;
+  }
+  opponent(battle, pid) {
+    for (const mm of battle.members) if (mm.pid !== pid) return mm;
+    return null;
+  }
+  tick(now) {
+    // 挑战 30 秒超时自动拒绝
+    for (const [target, req] of Array.from(this.pending.entries())) {
+      if (now - req.at >= CHALLENGE_MS) {
+        this.pending.delete(target);
+        this.notice(req.fromPid, '对方 30 秒未回应，挑战自动取消');
+        this.notice(target, '挑战已超时自动拒绝');
+      }
+    }
+    for (const battle of Array.from(this.battles.values())) {
+      if (battle.ended) continue;
+      // 断线超过 30 秒判认输
+      for (const pid of Object.keys(battle.offlineSince)) {
+        if (battle.offlineSince[pid] && now - battle.offlineSince[pid] >= RECONNECT_MS) {
+          const other = this.opponent(battle, pid);
+          return this.finish(battle, other ? other.pid : null, 'offline', '断线超时');
+        }
+      }
+      if (!battle.cur) { this.nextTurn(battle, now); continue; }
+      const mm = this.member(battle, battle.cur.pid);
+      if (!mm || mm.down || mm.left) { this.nextTurn(battle, now); continue; }
+      if (battle.deadline && now >= battle.deadline) {
+        this.doAction(battle, mm, 'attack', { auto: true, timeout: true });
+      }
+    }
+  }
+  act(session, msg) {
+    if (!session || !session.pid) return;
+    const battle = this.byPid.get(session.pid);
+    if (!battle || battle.ended) return this.notice(session.pid, '当前不在竞技场战斗中');
+    const mm = this.member(battle, session.pid);
+    if (!mm || mm.down || mm.left) return;
+    if (!battle.cur || battle.cur.pid !== session.pid) return this.notice(session.pid, '还没轮到你行动');
+    this.doAction(battle, mm, String((msg && msg.action) || 'attack'), {});
+  }
+  doAction(battle, mm, action, opt) {
+    opt = opt || {};
+    if (battle.ended) return;
+    if (!battle.cur || battle.cur.pid !== mm.pid) {
+      if (!opt.auto) return;
+    }
+    const dd = this.opponent(battle, mm.pid);
+    if (!dd) return this.finish(battle, mm.pid, 'down', '对手已离场');
+    const st = mm.stats;
+
+    if (action === 'potion') {
+      if (mm.hp >= mm.hpMax) return this.notice(mm.pid, '生命已满，无需用药');
+      if (mm.potions <= 0) return this.notice(mm.pid, '本场药水已用完（每人 1 瓶）');
+      mm.potions--;
+      const heal = Math.max(1, Math.round(mm.hpMax * 0.32));
+      mm.hp = Math.min(mm.hpMax, mm.hp + heal);
+      this.logLine(battle, mm, '饮下药水，恢复 ' + heal + ' 生命');
+      this.setFx(battle, { kind: 'heal', pid: mm.pid, dmg: heal });
+      this.broadcast(battle);
+      return this.nextTurn(battle, Date.now());
+    }
+    if (action === 'defend') {
+      mm.guard = true;
+      this.logLine(battle, mm, '举盾防御，本回合受到的伤害减半');
+      this.broadcast(battle);
+      return this.nextTurn(battle, Date.now());
+    }
+    if (action === 'flee') {
+      this.logLine(battle, mm, '选择认输，退出了竞技场');
+      return this.finish(battle, dd.pid, 'flee', '认输');
+    }
+
+    let mult = 1, label = '挥出一击';
+    if (action === 'skill') {
+      const ready = (mm.skills || []).find(s => s.cd <= 0);
+      if (!ready) {
+        const cd = Math.min.apply(null, (mm.skills || [{ cd: 2 }]).map(s => s.cd));
+        return this.notice(mm.pid, '技能冷却中（' + Math.max(1, cd) + ' 回合）');
+      }
+      ready.cd = ready.cdRounds + 1;
+      mm.skillCd = ready.cd;
+      mm.skillName = ready.name;
+      mult = ready.mult;
+      label = '引动「' + ready.name + '」';
+    }
+    const passive = PASSIVES[mm.hero] || PASSIVES.sheng || {};
+    let atkMul = 1;
+    if (passive.lowHpAtk && mm.hp / Math.max(1, mm.hpMax) < 0.4) atkMul *= passive.lowHpAtk;
+    let dmg = rndInt(st.atkMin * atkMul * mult, st.atkMax * atkMul * mult) -
+      rndInt(dd.stats.defMin, dd.stats.defMax);
+    dmg = Math.max(1, dmg);
+    let crit = false;
+    if (Rng.chance(st.crit || 0)) { crit = true; dmg *= passive.critMul || 2; }
+    let luck = 'none';
+    const diff = Math.round((st.luk || 0) - (dd.stats.luk || 0));
+    if (diff > 0 && Rng.chance(diff)) { luck = 'up'; dmg *= 2; }
+    else if (diff < 0 && Rng.chance(-diff)) { luck = 'heal'; dmg = 0; }
+    dmg = Math.round(dmg);
+    if (opt.auto && opt.timeout) label = '15 秒未操作，自动普攻';
+    // 受击方被动 / 防御 / 首击减伤
+    const dp = PASSIVES[dd.hero] || {};
+    let mul = 1;
+    if (dp.reduce) mul *= (1 - dp.reduce);
+    if (dp.firstHitReduce && !dd.guardUsed) { mul *= (1 - dp.firstHitReduce); dd.guardUsed = true; }
+    if (dd.guard) mul *= 0.5;
+    dmg = Math.max(1, Math.round(dmg * mul * DMG_MUL));
+    if (luck !== 'heal') dd.hp = Math.max(0, dd.hp - dmg);
+    this.logLine(battle, mm, label + '，对 ' + dd.name + ' 造成 ' + dmg + ' 伤害' +
+      (crit ? '（暴击）' : '') + (luck === 'up' ? '（幸运一击）' : '') + (dd.guard ? '（防御减半）' : ''));
+    this.setFx(battle, { kind: action === 'skill' ? 'skill' : 'hit', by: mm.pid, pid: dd.pid, dmg: dmg, crit: crit, luck: luck });
+    this.broadcast(battle);
+    if (dd.hp <= 0) {
+      dd.down = true;
+      this.logLine(battle, null, dd.name + ' 被击倒');
+      this.setFx(battle, { kind: 'down', pid: dd.pid });
+      return this.finish(battle, mm.pid, 'kill', '击倒对手');
+    }
+    this.nextTurn(battle, Date.now());
+  }
+
+  /* ---------- 结束与结算 ---------- */
+  finishByHp(battle) {
+    const a = battle.members[0], b = battle.members[1];
+    const ra = a.hp / Math.max(1, a.hpMax), rb = b.hp / Math.max(1, b.hpMax);
+    if (Math.abs(ra - rb) < 0.001) return this.finish(battle, null, 'rounds', '20 回合上限 · 平局');
+    return this.finish(battle, ra > rb ? a.pid : b.pid, 'rounds', '20 回合上限 · 生命更高者获胜');
+  }
+  finish(battle, winnerPid, reason, reasonText) {
+    if (battle.ended) return;
+    battle.ended = true;
+    const now = Date.now();
+    const day = dayKey();
+    const rewards = { gold: 0, diamond: 0, decayed: false, daily: 0 };
+    for (const mm of battle.members) {
+      const prof = arenaProfile(mm.pid);
+      const patch = {};
+      if (winnerPid === mm.pid) {
+        patch.arenaWins = Math.max(0, Number(prof.arenaWins) || 0) + 1;
+        const used = prof.arenaDay === day ? Math.max(0, Number(prof.arenaDayCount) || 0) : 0;
+        const full = used < DAILY_FULL;
+        const baseGold = Math.min(1600, BASE_GOLD + 12 * mm.level);
+        const gold = full ? baseGold : Math.round(baseGold * DECAY);
+        const diamond = full ? BASE_DIAMOND : Math.round(BASE_DIAMOND * DECAY);
+        rewards.gold = gold;
+        rewards.diamond = diamond;
+        rewards.decayed = !full;
+        rewards.daily = used + 1;
+        store.addLedger({ type: 'arena', pid: mm.pid, op: (this.opponent(battle, mm.pid) || {}).pid || '', gold: gold, diamond: diamond, at: now });
+      }
+      const last = Object.assign({}, prof.arenaLast || {});
+      const op = this.opponent(battle, mm.pid);
+      if (op) last[op.pid] = now;
+      // 只保留最近 30 个对手的冷却，避免档案膨胀
+      const keys = Object.keys(last);
+      if (keys.length > 30) keys.sort((x, y) => last[x] - last[y]).slice(0, keys.length - 30).forEach(k => delete last[k]);
+      patch.arenaLast = last;
+      patch.arenaDay = day;
+      patch.arenaDayCount = (prof.arenaDay === day ? Math.max(0, Number(prof.arenaDayCount) || 0) : 0) + 1;
+      store.updateProfile(mm.pid, patch);
+    }
+    const payload = (pid) => {
+      const mm = this.member(battle, pid);
+      const op = this.opponent(battle, pid);
+      const result = winnerPid ? (winnerPid === pid ? 'win' : 'lose') : 'draw';
+      return {
+        t: 'tbEnd', you: pid, arena: true, result: result, reason: reason,
+        reasonText: reasonText,
+        rewards: result === 'win' ? rewards : { gold: 0, diamond: 0, decayed: false, daily: rewards.daily },
+        members: battle.members.map(x => ({ pid: x.pid, name: x.name, hero: x.hero, hp: x.hp, hpMax: x.hpMax, power: x.power, level: x.level })),
+        op: op ? { name: op.name, power: op.power, level: op.level } : null,
+        log: battle.log.slice(-10)
+      };
+    };
+    for (const mm of battle.members) {
+      this.send(mm.pid, payload(mm.pid));
+      this.byPid.delete(mm.pid);
+    }
+    this.battles.delete(battle.id);
+    // 战斗结束后双方回满，回到大厅等待
+    for (const mm of battle.members) {
+      const p = this.player(mm.pid);
+      if (!p) continue;
+      p.hp = p.hpMax;
+      p.battleId = null;
+    }
+    this.hall.notify();
+  }
+
+  /* ---------- 断线 / 重连 ---------- */
+  leave(pid) {
+    const battle = this.byPid.get(String(pid));
+    if (!battle) return;
+    const mm = this.member(battle, pid);
+    this.logLine(battle, null, (mm ? mm.name : '对手') + ' 离开了竞技场');
+    const op = this.opponent(battle, pid);
+    this.finish(battle, op ? op.pid : null, 'leave', '离场');
+  }
+  onOffline(pid) {
+    const battle = this.byPid.get(String(pid));
+    if (!battle) return;
+    battle.offlineSince[pid] = Date.now();
+    const mm = this.member(battle, pid);
+    const text = (mm ? mm.name : '对手') + ' 掉线 · 30 秒内未重连判负';
+    this.logLine(battle, null, text);
+    const op = this.opponent(battle, pid);
+    if (op) this.notice(op.pid, text);
+    this.broadcast(battle);
+  }
+  onOnline(p) {
+    const battle = this.byPid.get(p.pid);
+    if (!battle) return;
+    delete battle.offlineSince[p.pid];
+    const op = this.opponent(battle, p.pid);
+    if (op) this.notice(op.pid, (p.name || '对手') + ' 已重新连回竞技场');
+    this.broadcast(battle);
+  }
+
+  /* ---------- 广播 ---------- */
+  notice(pid, msg) { this.send(pid, { t: 'notice', msg: msg }); }
+  logLine(battle, mm, text) {
+    battle.log.push({ n: battle.log.length + 1, text: (mm ? mm.name + ' ' : '') + text, at: Date.now() });
+    if (battle.log.length > 60) battle.log.shift();
+  }
+  setFx(battle, obj) { battle.fx = Object.assign({ seq: ++battle.fxSeq }, obj); }
+  broadcast(battle) {
+    for (const mm of battle.members) this.send(mm.pid, this.state(battle, mm.pid));
+  }
+  state(battle, pid) {
+    const me = this.member(battle, pid);
+    const op = this.opponent(battle, pid);
+    const now = Date.now();
+    return {
+      t: 'tbState', arena: true, you: pid,
+      battle: {
+        arena: true, pvp: true, id: battle.id, round: battle.round, maxRounds: MAX_ROUNDS,
+        floor: 0, mono: false,
+        turn: battle.cur ? { index: battle.turnIdx, kind: 'p', pid: battle.cur.pid, name: battle.cur.name } : null,
+        order: battle.order.map(a => ({ kind: 'p', pid: a.pid, name: a.name, hero: a.hero })),
+        members: battle.members.map(mm => ({
+          pid: mm.pid, name: mm.name, hero: mm.hero, power: mm.power, spd: mm.spd,
+          hp: mm.hp, hpMax: mm.hpMax, down: mm.down, guard: mm.guard,
+          potions: mm.potions, skillCd: mm.skillCd, skillName: mm.skillName,
+          ai: false, offline: !!battle.offlineSince[mm.pid], row: 'front', level: mm.level
+        })),
+        monster: op ? {
+          name: op.name, level: op.level, hero: op.hero, power: op.power,
+          hp: op.hp, maxHp: op.hpMax, tier: 0, buffs: []
+        } : null,
+        log: battle.log.map(l => ({ n: l.n, text: l.text })),
+        fx: battle.fx,
+        remain: battle.deadline ? Math.max(0, battle.deadline - now) : 0,
+        turnMs: TURN_MS,
+        me: me ? { potions: me.potions, guard: me.guard } : null,
+        offlineLeft: battle.offlineSince[pid] ? Math.max(0, RECONNECT_MS - (now - battle.offlineSince[pid])) : 0
+      }
+    };
+  }
+}
+
+module.exports = Arena;

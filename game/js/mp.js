@@ -9,7 +9,8 @@ const MP = {
   downBanner: null, hud: null, statsHash: '', statsTick: 0, fx: [],
   lastVote: null, everConnected: false, pending: null, resuming: false,
   mode: 'hall', floor: 0, hall: null, team: null, queued: null,
-  combatMode: 'click', diff: null,
+  combatMode: 'click', serverMode: 'click', lastModeSwitchAt: 0, diff: null, serverOffset: 0,
+  bubbles: {},
   dropEnts: new Map(), dropUid: 1, pendingFloor: 0, floorCount: 0, helloDone: false
 };
 
@@ -80,28 +81,48 @@ MP.saveIdentity = function () {
     localStorage.setItem(MP.storageKey, JSON.stringify({ pid: MP.pid, name: MP.name, hero: MP.hero, combat: MP.combatMode }));
   } catch (e) {}
 };
-/* p26：切换联机战斗模式，界面与战斗入口立即生效 */
+/* p32：切换模式必须回大厅、5 秒冷却、战斗中禁止；服务端二次校验 */
 MP.setCombatMode = function (mode, silent) {
-  MP.combatMode = mode === 'turn' ? 'turn' : 'click';
+  mode = mode === 'turn' ? 'turn' : 'click';
+  if (mode === MP.combatMode) { MP.updateModeUI(); return; }
+  if (MP.active) {
+    toast('请先返回大厅，再切换联机模式', '#ffb08a');
+    return;
+  }
+  const wait = 5000 - (Date.now() - (MP.lastModeSwitchAt || 0));
+  if (wait > 0) {
+    toast('切换模式冷却中，还需 ' + Math.ceil(wait / 1000) + ' 秒', '#ffb08a');
+    return;
+  }
+  MP.combatMode = mode;
+  MP.lastModeSwitchAt = Date.now();
   MP.saveIdentity();
   MP.updateModeUI();
+  if (Net.connected) Net.send({ t: 'switchMode', mode: mode });
   if (!silent) {
-    toast(MP.combatMode === 'turn'
+    toast(mode === 'turn'
       ? '已切换 · 回合制模式：点怪后全队进入回合战斗'
       : '已切换 · 点击模式：贴身点怪实时互殴，怪物会反击', '#ffe0a0');
   }
+  if (MP.inLobby) MP.renderHall();
 };
 MP.modeLabel = function (mode) { return (mode || MP.combatMode) === 'turn' ? '回合制模式' : '点击模式'; };
 MP.hudModeLabel = function () { return MP.combatMode === 'turn' ? '回合制' : '点击'; };
+MP.modeCount = function (mode) {
+  const md = MP.hall && MP.hall.modes && MP.hall.modes[mode];
+  return md && md.total != null ? md.total : 0;
+};
 MP.modeHTML = function () {
+  const clickN = MP.modeCount('click'), turnN = MP.modeCount('turn');
   return '<div class="mp-mode">' +
-    '<div class="mp-mode-top"><span class="mp-mode-lab">战斗模式</span><b class="mp-mode-now" id="mpModeNote">' +
-      (MP.combatMode === 'turn' ? '当前：回合制 · 一人点怪全队进入' : '当前：点击 · 只能打贴身 1 格，怪物会反击') +
+    '<div class="mp-mode-top"><span class="mp-mode-lab">选择联机入口</span><b class="mp-mode-now" id="mpModeNote">' +
+      (MP.combatMode === 'turn' ? '当前：回合制模式 · 点怪进入回合战斗' : '当前：点击模式 · 贴身互殴，怪物会反击') +
     '</b></div>' +
-    '<div class="mp-mode-seg">' +
-      '<button data-cmode="click" class="' + (MP.combatMode === 'click' ? 'on' : '') + '"><b>点击模式</b><i>贴身互殴 · 怪会反击</i></button>' +
-      '<button data-cmode="turn" class="' + (MP.combatMode === 'turn' ? 'on' : '') + '"><b>回合制模式</b><i>点怪全队进入</i></button>' +
-    '</div></div>';
+    '<div class="mp-mode-seg mp-mode-entry">' +
+      '<button data-cmode="click" class="' + (MP.combatMode === 'click' ? 'on' : '') + '"><b>点击模式</b><i>实时贴身战斗</i><em id="mpClickCount">' + clickN + ' 人在线</em></button>' +
+      '<button data-cmode="turn" class="' + (MP.combatMode === 'turn' ? 'on' : '') + '"><b>回合制模式</b><i>全队回合战斗</i><em id="mpTurnCount">' + turnN + ' 人在线</em></button>' +
+    '</div>' +
+    '<div class="mp-mode-tip">两种入口的楼层、队伍、怪物与掉落完全隔离；装备/天赋/金币/战技由账号档案共享。切换需回大厅并等待 5 秒。</div></div>';
 };
 MP.bindModeUI = function (root) {
   if (!root) return;
@@ -131,7 +152,7 @@ MP.updateModeUI = function () {
 
 /* 刷新回到楼层：大厅模式存楼层，房间制存房间码 */
 MP.saveSession = function () {
-  const data = { pid: MP.pid, hero: MP.hero, name: MP.name, ts: Date.now(), mode: MP.mode };
+  const data = { pid: MP.pid, hero: MP.hero, name: MP.name, ts: Date.now(), mode: MP.mode, combat: MP.combatMode };
   if (MP.mode === 'hall') {
     if (!MP.floor) return;
     data.floor = MP.floor;
@@ -156,9 +177,10 @@ MP.resume = function () {
   MP.hero = HERO_DEF[S.hero] ? S.hero : (HERO_DEF[d.hero] ? d.hero : MP.hero);
   MP.name = d.name || MP.name;
   MP.resuming = true;
+  if (d.combat) MP.combatMode = d.combat === 'turn' ? 'turn' : 'click';
   toast('正在回到联机楼层…', '#ffe0a0');
   MP.queueAction(function () {
-    if (MP.mode === 'hall' && d.floor) MP.sendEnterFloor(d.floor);
+    if (MP.mode === 'hall' && d.floor) MP.sendEnterFloor(d.floor, MP.combatMode);
     else if (d.code) Net.send({ t: 'join', code: d.code, stats: MP.stats(), build: MP.build(), maxFloor: S.maxFloor || 1, hero: MP.hero, name: MP.name });
   });
   setTimeout(function () { if (!MP.active) MP.resuming = false; }, 12000);
@@ -210,7 +232,7 @@ Net.on('hello', function (m) {
     setTimeout(fn, 30);
   } else if (MP.reconnectFloor) {
     const f = MP.reconnectFloor; MP.reconnectFloor = 0;
-    setTimeout(function () { MP.sendEnterFloor(f); }, 120);
+    setTimeout(function () { MP.sendEnterFloor(f, MP.serverMode || MP.combatMode); }, 120);
   } else if (MP.reconnectCode) {
     const code = MP.reconnectCode; MP.reconnectCode = 0;
     setTimeout(function () {
@@ -292,6 +314,11 @@ Net.on('tradeResult', function (m) { if (typeof Social !== 'undefined') Social.o
 Net.on('tradeState', function (m) { if (typeof Social !== 'undefined') Social.onTradeState(m); });
 Net.on('tradeErr', function (m) { if (typeof Social !== 'undefined') Social.onTradeErr(m); });
 Net.on('chat', function (m) { if (typeof Social !== 'undefined') Social.onChat(m); });
+/* p33：服务端驱动的 AI 发言同样走头顶气泡 */
+Net.on('say', function (m) {
+  if (!m || !m.pid || !m.text) return;
+  MP.pushBubble(m.pid, m.name || '玩家', m.text, m.ch || 'world');
+});
 Net.on('chatHistory', function (m) { if (typeof Social !== 'undefined') Social.onChatHistory(m); });
 Net.on('chatUnread', function (m) { if (typeof Social !== 'undefined') Social.onChatUnread(m); });
 Net.on('chatErr', function (m) { if (typeof Social !== 'undefined') Social.onChatErr(m); });
@@ -313,6 +340,28 @@ Net.on('statsAck', function (m) {
   MP.serverHero = m.hero || null;
 });
 Net.on('layout', function (m) { MP.onLayout(m); });
+Net.on('mode', function (m) {
+  if (m && m.mode) {
+    MP.serverMode = m.mode;
+    MP.combatMode = m.mode;
+    MP.saveIdentity();
+    MP.updateModeUI();
+    if (MP.inLobby && !MP.active) MP.renderHall();
+  }
+});
+/* p34：全服排行榜（服务端 Top100，分页 20）
+   p35：真人榜新增竞技胜场列，可按战力 / 胜场切换排序 */
+MP.rank = { open: false, board: 'real', page: 1, data: null, sort: 'power' };
+Net.on('rankData', function (m) {
+  if (!MP.rank.open || !m) return;
+  if (m.board !== MP.rank.board) return;
+  // p35：排序切换后忽略迟到的旧排序回包，避免列表被覆盖
+  if (m.board === 'real' && m.sort && m.sort !== MP.rank.sort) return;
+  MP.rank.data = m;
+  MP.rank.page = m.page || 1;
+  MP.renderRank();
+});
+Net.on('respawn', function (m) { MP.onRespawn(m); });
 Net.on('floorDiff', function (m) { MP.onFloorDiff(m); });
 Net.on('snap', function (m) { MP.onSnap(m); });
 Net.on('hit', function (m) { MP.onHit(m); });
@@ -405,18 +454,20 @@ MP.floorName = function (f) {
   if (!fd || !fd.name) return '第 ' + f + ' 层';
   return String(fd.name).replace(/^第\s*\d+\s*层\s*·?\s*/, '') || ('第 ' + f + ' 层');
 };
-MP.floorsHTML = function () {
-  const h = MP.hall || { floors: {}, queues: {}, cap: 30 };
+MP.floorsHTML = function (mode) {
+  mode = mode === 'turn' ? 'turn' : 'click';
+  const h = MP.hall || { floors: {}, queues: {}, cap: 30, modes: {} };
+  const md = (h.modes && h.modes[mode]) || { floors: h.floors || {}, queues: h.queues || {} };
   const cap = h.cap || 30;
   let out = '';
   for (let start = 1; start <= 99; start += 10) {
     out += '<div class="mp-floor-group"><div class="mp-floor-region">' +
       MP.pad2(start) + '–' + MP.pad2(Math.min(99, start + 9)) + ' · ' + themeName(start) + '</div><div class="mp-floor-grid">';
     for (let f = start; f <= Math.min(99, start + 9); f++) {
-      const c = (h.floors && h.floors[f]) || 0;
-      const q = (h.queues && h.queues[f]) || 0;
+      const c = (md.floors && md.floors[f]) || 0;
+      const q = (md.queues && md.queues[f]) || 0;
       const cls = 'mp-floor' + (f === (S.maxFloor || 1) ? ' rec' : '') + (f === MP.floor ? ' cur' : '') + (c >= cap ? ' full' : '');
-      out += '<button class="' + cls + '" data-floor="' + f + '" title="' + MP.floorName(f) + '">' +
+      out += '<button class="' + cls + '" data-floor="' + f + '" data-mode="' + mode + '" title="' + MP.floorName(f) + '">' +
         '<b>' + MP.pad2(f) + '</b><span class="nm">' + MP.floorName(f) + '</span>' +
         '<i class="cnt">' + c + '/' + cap + '</i>' +
         (q ? '<em class="qq">排队 ' + q + '</em>' : '') +
@@ -448,7 +499,7 @@ MP.renderHall = function () {
       '<div class="mp-kicker">CO-OP · SHARED FLOORS</div>' +
       '<div class="mp-title gold-text">联 机 · 千 层 大 厅</div>' +
       '<div class="mp-lead">全服共用一层楼：怪物、宝箱、掉落、楼梯全员共享。每层上限 30 人，满员排队不拆线。<br>' +
-        '联机难度按层数与人数提升：每多 1 人，怪物生命 +32% / 攻击 +22%，单人无法同档硬清。</div>' +
+        '单人难度：怪物生命 +8% / 攻击 +5%；联机每多 1 人再叠加生命 +5% / 攻击 +3%（最多按 6 人计算）。</div>' +
     '</div>' +
     '<div class="mp-hall-stats">' +
       '<div class="mp-hs"><span>联机在线</span><b id="mpTotal">--</b></div>' +
@@ -465,10 +516,10 @@ MP.renderHall = function () {
         '<div class="mp-row mp-row-tight"><span class="mp-label">你的身影</span></div>' +
         '<div class="mp-heroes">' + heroes + '</div>' +
       '</div>' +
-      '<div class="mp-floor-head"><span>选择楼层直接进入</span><span class="mp-floor-hint">人数实时刷新 · 点击进入 · 满员自动排队</span></div>' +
-      '<div class="mp-floors" id="mpFloors">' + MP.floorsHTML() + '</div>' +
+      '<div class="mp-floor-head"><span>选择楼层直接进入 · ' + (MP.combatMode === 'turn' ? '回合制模式' : '点击模式') + '</span><span class="mp-floor-hint">两种模式实例隔离 · 满员自动排队</span></div>' +
+      '<div class="mp-floors" id="mpFloors">' + MP.floorsHTML(MP.combatMode) + '</div>' +
     '</div>' +
-    '<div class="mp-back"><button class="btn ghost" id="mpChatBtn">大 厅 聊 天</button><button class="btn ghost" id="mpBack">返 回 主 页</button></div>';
+    '<div class="mp-back"><button class="btn ghost" id="mpArenaBtn">竞 技 场</button><button class="btn ghost" id="mpRankBtn">全 服 排 行 榜</button><button class="btn ghost" id="mpChatBtn">大 厅 聊 天</button><button class="btn ghost" id="mpBack">返 回 主 页</button></div>';
   Screens.show(wrap);
   if (typeof Social !== 'undefined') Social.attach();
   MP.renderLobbyStatus({ status: Net.status });
@@ -494,7 +545,7 @@ MP.renderHall = function () {
     const b = e.target.closest('.mp-floor');
     if (!b) return;
     Audio2.click();
-    MP.enterFloor(parseInt(b.dataset.floor, 10));
+    MP.enterFloor(parseInt(b.dataset.floor, 10), b.dataset.mode || MP.combatMode);
   };
   const qbtn = wrap.querySelector('#mpQueued');
   if (qbtn) qbtn.onclick = function (e) {
@@ -510,9 +561,227 @@ MP.renderHall = function () {
     Audio2.click();
     if (typeof Social !== 'undefined') Social.openChat('world');
   };
+  const arenaBtn = wrap.querySelector('#mpArenaBtn');
+  if (arenaBtn) arenaBtn.onclick = function (e) {
+    e.stopPropagation();
+    Audio2.click();
+    MP.openArena();
+  };
+  const rankBtn = wrap.querySelector('#mpRankBtn');
+  if (rankBtn) rankBtn.onclick = function (e) {
+    e.stopPropagation();
+    Audio2.click();
+    MP.openRank('real');
+  };
 };
-MP.renderQueueBar = function () {
-  const node = document.querySelector('#mpQueued');
+/* p35：竞技场（回合制 1v1）
+   - 大厅入口 + 资料卡挑战；对方 30 秒内接受/拒绝
+   - 战斗复用回合制界面（TBB），服务端结算 */
+MP.arena = { open: false, rows: [], daily: 0, ask: null, askTimer: 0 };
+MP.openArena = function () {
+  if (MP.combatMode !== 'turn') {
+    toast('竞技场仅在回合制模式开放，请先切换模式', '#ffb08a');
+    return;
+  }
+  MP.arena.open = true;
+  Net.send({ t: 'arenaList' });
+  MP.renderArena(null);
+};
+MP.closeArena = function () {
+  MP.arena.open = false;
+  const n = document.querySelector('.arena-mask');
+  if (n) n.remove();
+};
+MP.arenaRow = function (r) {
+  const hd = heroDef(r.hero);
+  const cd = r.cdLeft > 0 ? Math.ceil(r.cdLeft / 1000) + ' 秒冷却' : '';
+  const dis = r.self || r.busy || r.cdLeft > 0;
+  const tag = r.self ? '你' : r.busy ? '战斗中' : cd || '可挑战';
+  return '<div class="arena-row' + (r.self ? ' me' : '') + '">' +
+    '<i class="arena-dot" style="background:' + hd.tone + '"></i>' +
+    '<div class="arena-id"><div class="arena-name">' + MP.escName(r.name || '玩家') + '</div>' +
+      '<div class="arena-sub">' + hd.name + ' · 最高 ' + (r.level || 1) + ' 层 · 胜场 ' + (r.wins || 0) + '</div></div>' +
+    '<div class="arena-pw"><span>战力</span><b>' + fmt(r.power || 0) + '</b></div>' +
+    '<div class="arena-state">' + tag + '</div>' +
+    '<button class="btn sm gold arena-go" data-pid="' + MP.escName(r.pid) + '"' + (dis ? ' disabled' : '') + '>挑 战</button>' +
+    '</div>';
+};
+MP.renderArena = function (d) {
+  const old = document.querySelector('.arena-mask');
+  if (old) old.remove();
+  if (d) { MP.arena.rows = d.rows || []; MP.arena.daily = d.daily || 0; }
+  const rows = MP.arena.rows;
+  const mask = el('div', 'modal-mask arena-mask');
+  mask.innerHTML =
+    '<div class="panel modal arena-panel">' +
+      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
+      '<div class="arena-head"><b>竞 技 场 · 1v1</b><span class="arena-tip">回合制模式 · 每天前 3 场全额奖励</span>' +
+        '<button class="rk-close" id="arClose">×</button></div>' +
+      '<div class="arena-note">今日已完成 <b id="arDaily">' + MP.arena.daily + '</b> / 3 场全额 · 同对手 10 分钟冷却 · 认输判负</div>' +
+      '<div class="arena-list">' + (rows.length ? rows.map(MP.arenaRow).join('')
+        : '<div class="rank-empty">' + (d ? '当前回合制大厅没有其他在线玩家' : '加载中…') + '</div>') + '</div>' +
+      '<div class="arena-foot"><button class="btn sm ghost" id="arRefresh">刷 新</button>' +
+        '<span class="arena-rule">每人 1 瓶药水 · 最多 20 回合 · 15 秒不操作自动普攻</span></div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(mask);
+  mask.onclick = function (e) { if (e.target === mask) MP.closeArena(); };
+  mask.querySelector('#arClose').onclick = function () { Audio2.click(); MP.closeArena(); };
+  mask.querySelector('#arRefresh').onclick = function () { Audio2.click(); Net.send({ t: 'arenaList' }); };
+  mask.querySelectorAll('.arena-go').forEach(function (b) {
+    b.onclick = function (e) {
+      e.stopPropagation();
+      Audio2.click();
+      Net.send({ t: 'arenaChallenge', pid: b.dataset.pid });
+      MP.closeArena();
+    };
+  });
+};
+MP.showArenaAsk = function (m) {
+  if (!m || !m.fromPid) return;
+  const old = document.querySelector('.arena-ask-mask');
+  if (old) old.remove();
+  if (MP.arena.askTimer) { clearInterval(MP.arena.askTimer); MP.arena.askTimer = 0; }
+  let left = Math.max(5, Math.round((m.ttl || 30000) / 1000));
+  const mask = el('div', 'modal-mask arena-ask-mask');
+  mask.innerHTML =
+    '<div class="panel modal arena-ask">' +
+      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
+      '<h3>竞 技 场 挑 战</h3>' +
+      '<div class="msub">' + MP.escName(m.fromName || '玩家') + ' · 战力 ' + fmt(m.power || 0) + ' · 最高 ' + (m.level || 1) + ' 层</div>' +
+      '<div class="arena-ask-clock"><b id="arAskLeft">' + left + '</b> 秒后自动拒绝</div>' +
+      '<div class="mfoot"><button class="btn ghost" id="arReject">拒 绝</button>' +
+        '<button class="btn gold" id="arAccept">接 受</button></div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(mask);
+  const close = function () {
+    if (MP.arena.askTimer) { clearInterval(MP.arena.askTimer); MP.arena.askTimer = 0; }
+    mask.remove();
+  };
+  mask.querySelector('#arAccept').onclick = function () {
+    Audio2.click(); close();
+    Net.send({ t: 'arenaAnswer', fromPid: m.fromPid, ok: true });
+  };
+  mask.querySelector('#arReject').onclick = function () {
+    Audio2.click(); close();
+    Net.send({ t: 'arenaAnswer', fromPid: m.fromPid, ok: false });
+  };
+  MP.arena.askTimer = setInterval(function () {
+    left--;
+    const n = mask.querySelector('#arAskLeft');
+    if (n) n.textContent = Math.max(0, left);
+    if (left <= 0) close();
+  }, 1000);
+};
+Net.on('arenaList', function (m) { if (MP.arena.open) MP.renderArena(m); });
+Net.on('arenaAsk', function (m) { MP.showArenaAsk(m); });
+/* p34：排行榜弹层（真人 / AI 分榜，每页 20，自己的排名置顶） */
+MP.openRank = function (board) {
+  MP.rank.open = true;
+  MP.rank.board = board === 'ai' ? 'ai' : 'real';
+  MP.rank.page = 1;
+  MP.rank.sort = 'power';
+  MP.rank.data = null;
+  MP.renderRank();
+  Net.send({ t: 'rankGet', board: MP.rank.board, page: 1, sort: MP.rank.sort });
+};
+MP.closeRank = function () {
+  MP.rank.open = false;
+  const n = document.querySelector('.rank-mask');
+  if (n) n.remove();
+};
+MP.rankGear = function (list) {
+  const arr = (list || []).slice(0, 6);
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    const g = arr[i];
+    if (!g || !g.name || g.name === '—') { out += '<i class="rk-g dim">—</i>'; continue; }
+    const col = (typeof RARITY !== 'undefined' && RARITY[g.rarity] && RARITY[g.rarity].color) || '#e8d8bd';
+    out += '<i class="rk-g" style="color:' + col + ';border-color:' + col + '55">' + MP.escName(g.name) + '</i>';
+  }
+  return out;
+};
+MP.rankRow = function (r, me) {
+  return '<div class="rank-row' + (me ? ' me' : '') + '">' +
+    '<b class="rk-no">' + (r.rank || '-') + '</b>' +
+    '<div class="rk-mid"><div class="rk-name">' + MP.escName(r.name || '无名') +
+      (r.unranked ? '<em class="rk-unranked">第 ' + r.rank + ' 名 · 未上榜</em>' : '') +
+      '<em>最高 ' + (r.maxFloor || 1) + ' 层</em>' +
+      '<em class="rk-wins">竞技胜场 ' + (r.arenaWins || 0) + '</em></div>' +
+      '<div class="rk-gear">' + MP.rankGear(r.gear) + '</div></div>' +
+    '<div class="rk-pw"><span>战力</span><b>' + fmt(r.power || 0) + '</b></div></div>';
+};
+MP.renderRank = function () {
+  const old = document.querySelector('.rank-mask');
+  if (old) old.remove();
+  const d = MP.rank.data;
+  const board = MP.rank.board;
+  const rows = d && d.board === board && Array.isArray(d.rows) ? d.rows : [];
+  const pages = d ? d.pages : 1;
+  const page = d ? d.page : 1;
+  const me = d && d.me ? d.me : null;
+  const mask = el('div', 'modal-mask rank-mask');
+  mask.innerHTML =
+    '<div class="panel modal rank-panel">' +
+      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
+      '<div class="rank-head"><b>全 服 排 行 榜</b><span class="rk-tip">服务端按账号档案重算 · 缓存 60 秒</span>' +
+        '<button class="rk-close" id="rkClose">×</button></div>' +
+      '<div class="rank-tabs">' +
+        '<button data-b="real" class="' + (board === 'real' ? 'on' : '') + '">真 人 榜</button>' +
+        '<button data-b="ai" class="' + (board === 'ai' ? 'on' : '') + '">AI 榜</button>' +
+      '</div>' +
+      (board === 'real'
+        ? '<div class="rank-sort"><span>排序</span>' +
+          '<button data-s="power" class="' + (MP.rank.sort !== 'wins' ? 'on' : '') + '">按战力</button>' +
+          '<button data-s="wins" class="' + (MP.rank.sort === 'wins' ? 'on' : '') + '">按竞技胜场</button></div>'
+        : '') +
+      (board === 'real' && me ? '<div class="rank-my">' + MP.rankRow(me, true) + '</div>' : '') +
+      '<div class="rank-list">' + (rows.length ? rows.map(function (r) { return MP.rankRow(r, false); }).join('')
+        : '<div class="rank-empty">' + (d ? '暂无上榜玩家' : '加载中…') + '</div>') + '</div>' +
+      '<div class="rank-pager">' +
+        '<button class="btn sm ghost" id="rkPrev"' + (page <= 1 ? ' disabled' : '') + '>上一页</button>' +
+        '<span>第 ' + page + ' / ' + pages + ' 页 · 共 ' + (d ? d.total : 0) + ' 人</span>' +
+        '<button class="btn sm ghost" id="rkNext"' + (page >= pages ? ' disabled' : '') + '>下一页</button>' +
+      '</div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(mask);
+  mask.onclick = function (e) { if (e.target === mask) MP.closeRank(); };
+  mask.querySelector('#rkClose').onclick = function () { Audio2.click(); MP.closeRank(); };
+  mask.querySelectorAll('[data-b]').forEach(function (b) {
+    b.onclick = function () {
+      const bd = b.dataset.b;
+      if (bd === MP.rank.board) return;
+      Audio2.click();
+      MP.rank.board = bd;
+      MP.rank.page = 1;
+      MP.rank.data = null;
+      MP.renderRank();
+      Net.send({ t: 'rankGet', board: bd, page: 1, sort: MP.rank.sort });
+    };
+  });
+  mask.querySelectorAll('[data-s]').forEach(function (b) {
+    b.onclick = function () {
+      const s = b.dataset.s === 'wins' ? 'wins' : 'power';
+      if (s === MP.rank.sort) return;
+      Audio2.click();
+      MP.rank.sort = s;
+      MP.rank.page = 1;
+      MP.rank.data = null;
+      MP.renderRank();
+      Net.send({ t: 'rankGet', board: 'real', page: 1, sort: s });
+    };
+  });
+  mask.querySelector('#rkPrev').onclick = function () {
+    if (page <= 1) return;
+    Audio2.click();
+    Net.send({ t: 'rankGet', board: board, page: page - 1, sort: MP.rank.sort });
+  };
+  mask.querySelector('#rkNext').onclick = function () {
+    if (page >= pages) return;
+    Audio2.click();
+    Net.send({ t: 'rankGet', board: board, page: page + 1, sort: MP.rank.sort });
+  };
+};
+MP.renderQueueBar = function () {  const node = document.querySelector('#mpQueued');
   if (!node) return;
   if (!MP.queued) { node.style.display = 'none'; node.innerHTML = ''; return; }
   const q = MP.queued;
@@ -530,10 +799,15 @@ MP.updateHallCounts = function () {
   if (hc) hc.textContent = h.hall != null ? h.hall : '--';
   const cp = document.querySelector('#mpCap');
   if (cp) cp.textContent = cap;
+  const cc = document.querySelector('#mpClickCount');
+  if (cc) cc.textContent = MP.modeCount('click') + ' 人在线';
+  const tc = document.querySelector('#mpTurnCount');
+  if (tc) tc.textContent = MP.modeCount('turn') + ' 人在线';
+  const md = (h.modes && h.modes[MP.combatMode]) || { floors: h.floors || {}, queues: h.queues || {} };
   document.querySelectorAll('.mp-floor').forEach(function (b) {
     const f = parseInt(b.dataset.floor, 10);
-    const c = (h.floors && h.floors[f]) || 0;
-    const q = (h.queues && h.queues[f]) || 0;
+    const c = (md.floors && md.floors[f]) || 0;
+    const q = (md.queues && md.queues[f]) || 0;
     const cnt = b.querySelector('.cnt');
     if (cnt) cnt.textContent = c + '/' + cap;
     b.classList.toggle('full', c >= cap);
@@ -546,22 +820,26 @@ MP.updateHallCounts = function () {
   });
   MP.renderQueueBar();
 };
-MP.sendEnterFloor = function (floor) {
+MP.sendEnterFloor = function (floor, mode) {
+  mode = mode === 'turn' ? 'turn' : (mode === 'click' ? 'click' : MP.combatMode);
   Net.send({
-    t: 'enterFloor', floor: floor, stats: MP.stats(), build: MP.build(),
+    t: 'enterFloor', floor: floor, mode: mode, modeSwitch: mode !== (MP.serverMode || mode),
+    stats: MP.stats(), build: MP.build(),
     maxFloor: S.maxFloor || 1, hero: MP.hero, name: MP.name, card: MP.cardInfo()
   });
 };
-MP.enterFloor = function (floor) {
+MP.enterFloor = function (floor, mode) {
   floor = clamp(Math.round(floor) || 1, 1, 99);
-  if (MP.active && MP.floor === floor) { toast('你已在本层', '#c8b89a'); return; }
+  mode = mode === 'turn' ? 'turn' : (mode === 'click' ? 'click' : MP.combatMode);
+  if (MP.active && MP.floor === floor && MP.combatMode === mode) { toast('你已在本层', '#c8b89a'); return; }
   MP.pendingFloor = floor;
   MP.queued = null;
+  if (mode !== MP.combatMode && !MP.active) { MP.combatMode = mode; MP.saveIdentity(); }
   if (Net.connected && MP.helloDone) {
-    MP.sendEnterFloor(floor);
-    toast('正在进入第 ' + floor + ' 层…', '#ffe0a0');
+    MP.sendEnterFloor(floor, mode);
+    toast('正在进入第 ' + floor + ' 层 · ' + MP.modeLabel(mode) + '…', '#ffe0a0');
   } else {
-    MP.queueAction(function () { MP.sendEnterFloor(floor); });
+    MP.queueAction(function () { MP.sendEnterFloor(floor, mode); });
     toast('正在连接联机服务…', '#ffe0a0');
   }
 };
@@ -571,8 +849,8 @@ MP.openFloorSwitch = function () {
   if (old) old.remove();
   const wrap = el('div', 'mp-switch show');
   wrap.innerHTML = '<div class="mp-switch-card">' +
-    '<div class="mp-switch-head"><b>切 换 楼 层</b><span>当前第 ' + (MP.floor || '?') + ' 层 · 人数实时刷新</span></div>' +
-    '<div class="mp-floors mp-floors-switch">' + MP.floorsHTML() + '</div>' +
+    '<div class="mp-switch-head"><b>切 换 楼 层</b><span>当前第 ' + (MP.floor || '?') + ' 层 · ' + MP.modeLabel(MP.serverMode || MP.combatMode) + '</span></div>' +
+    '<div class="mp-floors mp-floors-switch">' + MP.floorsHTML(MP.serverMode || MP.combatMode) + '</div>' +
     '<div class="mp-switch-foot"><button class="btn ghost" id="mpSwitchClose">返 回 本 层</button></div>' +
     '</div>';
   document.getElementById('ui').appendChild(wrap);
@@ -582,7 +860,7 @@ MP.openFloorSwitch = function () {
     const b = e.target.closest('.mp-floor');
     if (!b) return;
     const f = parseInt(b.dataset.floor, 10);
-    MP.enterFloor(f);
+    MP.enterFloor(f, b.dataset.mode || MP.serverMode || MP.combatMode);
     wrap.remove();
   });
   MP.updateHallCounts();
@@ -809,6 +1087,8 @@ MP.onLayout = function (m) {
   }
   MP.layout = layout;
   MP.floor = layout.floor;
+  MP.serverMode = m.mode || (layout.diff && layout.diff.mode) || MP.serverMode || MP.combatMode;
+  if (m.mode) MP.combatMode = m.mode;
   MP.pendingFloor = 0;
   MP.queued = null;
   MP.selfPos = m.you || MP.selfPos;
@@ -915,9 +1195,10 @@ MP.dropMine = function (d) {
 MP.onSnap = function (s) {
   MP.snap = s;
   MP.stairs = s.stairs;
+  if (s.ts) MP.serverOffset = s.ts - Date.now();
   MP.diff = s.diff || MP.diff;
   if (s.diff && MP.layout) MP.layout.diff = s.diff;
-  MP.floorCount = s.players.length;
+  MP.floorCount = s.players.filter(function (p) { return !p.bot; }).length;
   const me = s.players.find(function (p) { return p.pid === MP.pid; });
   if (me) {
     MP.selfPos = { x: me.x, y: me.y };
@@ -937,6 +1218,7 @@ MP.onSnap = function (s) {
     peer.x = p.x; peer.y = p.y;
     peer.hp = p.hp; peer.hpMax = p.hpMax; peer.hero = p.hero; peer.name = p.name;
     peer.down = !!p.down; peer.dir = p.dir || 'down'; peer.team = p.team || null;
+    peer.bot = !!p.bot; peer.level = p.level || p.maxFloor || 1;
     if (MP.team && MP.team.members) {
       const mem = MP.team.members.find(function (x) { return x.pid === p.pid; });
       if (mem) { mem.hp = p.hp; mem.hpMax = p.hpMax; mem.down = !!p.down; mem.floor = s.floor; }
@@ -949,7 +1231,7 @@ MP.onSnap = function (s) {
   }
   for (const m of s.mons) {
     const st = MP.monHP[m.id];
-    if (st) { st.hp = m.hp; st.maxHp = m.maxHp; st.dead = m.dead; st.x = m.x; st.y = m.y; st.dmg = m.dmg; st.lock = m.lock; st.lockUntil = m.lockUntil; }
+    if (st) { st.hp = m.hp; st.maxHp = m.maxHp; st.dead = m.dead; st.x = m.x; st.y = m.y; st.dmg = m.dmg; st.lock = m.lock; st.lockUntil = m.lockUntil; st.respawnAt = m.respawnAt || 0; st.deadAt = m.deadAt || 0; st.first = m.first !== false; }
     else MP.monHP[m.id] = m;
     if (m.dead) MP.dead.add(m.id);
     const ent = MapScreen.entities && MapScreen.entities.find(function (e) { return e.id === m.id; });
@@ -991,6 +1273,52 @@ MP.sendStats = function (force) {
 };
 
 /* ---------- 队友与 HUD ---------- */
+/* p33：头顶聊天气泡。同一玩家只保留最新一条，5 秒淡出。 */
+MP.pushBubble = function (pid, name, text, ch) {
+  if (!pid || !text) return;
+  if (!MP.active) return;
+  const onFloor = pid === MP.pid || !!MP.peers[pid];
+  if (!onFloor) return;
+  MP.bubbles[pid] = {
+    text: String(text).slice(0, 40), ch: ch || 'world', name: name || '',
+    until: Date.now() + 5000, born: Date.now()
+  };
+};
+MP.bubbleColor = function (ch) {
+  return ch === 'team' ? '#7fe0b0' : ch === 'dm' ? '#ffb08a' : '#8cc0ff';
+};
+MP.drawBubbles = function (ctx) {
+  const now = Date.now();
+  for (const pid in MP.bubbles) {
+    const b = MP.bubbles[pid];
+    if (!b || now >= b.until) { delete MP.bubbles[pid]; continue; }
+    let x = null, y = null;
+    if (pid === MP.pid && MP.selfPos) { x = (MP.selfPos.x + 0.5) * TILE; y = MP.selfPos.y * TILE; }
+    else if (MP.peers[pid]) { x = MP.peers[pid].rx; y = MP.peers[pid].ry; }
+    if (x == null) continue;
+    const alpha = Math.min(1, (b.until - now) / 900);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = 'bold 19px "Noto Serif CJK SC",serif';
+    const maxW = 260;
+    let txt = b.text;
+    while (ctx.measureText(txt).width > maxW - 28 && txt.length > 4) txt = txt.slice(0, -2);
+    if (txt !== b.text) txt = txt.slice(0, -1) + '…';
+    const w = Math.min(maxW, ctx.measureText(txt).width + 28);
+    const bx = clamp(x - w / 2, 8, MapScreen.fd.cols * TILE - w - 8);
+    const by = y - 128;
+    ctx.fillStyle = 'rgba(8,6,4,.86)';
+    rrect(ctx, bx, by, w, 38, 10); ctx.fill();
+    ctx.strokeStyle = MP.bubbleColor(b.ch); ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = MP.bubbleColor(b.ch);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, bx + w / 2, by + 20);
+    ctx.beginPath();
+    ctx.moveTo(x - 7, by + 38); ctx.lineTo(x + 7, by + 38); ctx.lineTo(x, by + 47);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+};
 MP.drawPeers = function (ctx) {
   const t = MapScreen.t;
   for (const id in MP.peers) {
@@ -1027,7 +1355,7 @@ MP.drawPeers = function (ctx) {
     // 名牌：队友与近处玩家显示完整名字，远处只留血条，避免 30 人同层时画面糊成一片
     const me = MP.selfPos;
     const near = me && Math.max(Math.abs(p.x - me.x), Math.abs(p.y - me.y)) <= 4;
-    const name = p.name || '玩家';
+    const name = (p.name || '玩家');
     if (mate || near || p.down) {
       ctx.font = 'bold 17px "Noto Serif CJK SC",serif';
       ctx.textAlign = 'center';
@@ -1164,7 +1492,7 @@ MP.updateHud = function () {
   if (modeBtn) {
     modeBtn.textContent = MP.hudModeLabel();
     modeBtn.dataset.mode = MP.combatMode;
-    modeBtn.title = MP.combatMode === 'turn' ? '回合制模式：点怪后全队进入' : '点击模式：贴身 1 格互殴，怪物会反击';
+    modeBtn.title = MP.combatMode === 'turn' ? '回合制模式：点怪进入回合战斗' : '点击模式：贴身 1 格互殴，怪物会反击';
   }
   // 折叠态窄条也要有信息量：队伍人数 / 本层人数 / 房间码
   const tabTxt = hud.querySelector('#mpHudTabTxt');
@@ -1330,7 +1658,6 @@ MP.adjacentSpot = function (ent) {
     .map(function (d) { return { x: ent.x + d[0], y: ent.y + d[1] }; })
     .filter(function (p) {
       if (!walkable(p.x, p.y)) return false;
-      if (MP.peerAt(p.x, p.y)) return false;
       const occ = liveEntityAt(p.x, p.y);
       // 物品格可以站（走上去自动拾取），只有活着的魔物/层主挡路
       if (occ && (occ.kind === 'monster' || occ.kind === 'warden')) return false;
@@ -1413,8 +1740,8 @@ MP.engage = function (ent) {
     MP.walkAndEngage(ent); return;
   }
   if (MapScreen.mpDown) { toast('倒地中，无法攻击','#f0463a'); return; }
-  // p26-B 回合制模式：一人点怪，同层队友全队进入回合战斗（服务端统一结算）
-  if (MP.combatMode === 'turn' && MP.teamBattleReady()) {
+  // p38：回合制模式点任何怪都进回合制战斗，单人也可以
+  if (MP.combatMode === 'turn') {
     // 3 格内即使寻路被队友挡住也直接发起，服务端会再校验距离
     const me = MP.selfCell();
     const close = Math.max(Math.abs(me.x - ent.x), Math.abs(me.y - ent.y)) <= 3;
@@ -1425,7 +1752,7 @@ MP.engage = function (ent) {
     MP.tbRequested = ent.id;
     MP.stopAttack();
     Net.send({ t: 'tbStart', target: ent.id });
-    toast('全队进入战斗…', '#ffe0a0');
+    toast((MP.team && MP.team.members && MP.team.members.length > 1 ? '全队进入战斗…' : '进入回合制战斗…'), '#ffe0a0');
     setTimeout(function () { if (MP.tbRequested === ent.id) MP.tbRequested = null; }, 4000);
     return;
   }
@@ -1528,8 +1855,22 @@ MP.onStrike = function (m) {
   if (!st) return;
   burst((st.x + 0.5) * TILE, st.y * TILE + 46, 'rgba(255,120,80,.9)', 6);
 };
+MP.onRespawn = function (m) {
+  if (!m || !m.id) return;
+  MP.dead.delete(m.id);
+  const st = MP.monHP[m.id];
+  if (st) {
+    st.dead = false; st.hp = m.hp; st.maxHp = m.maxHp;
+    st.respawnAt = 0; st.deadAt = 0; st.first = false;
+  }
+  const ent = MapScreen.entities && MapScreen.entities.find(function (e) { return e.id === m.id; });
+  if (ent && ent.mon) { ent.mon.hp = m.hp; ent.mon.maxHp = m.maxHp; ent.mon.hpMax = m.maxHp; }
+  toast('魔物重生 · ' + (m.name || '') + '（重生收益 60% 金币）', '#e0aa3c');
+};
 MP.onKill = function (m) {
   MP.dead.add(m.id);
+  const st = MP.monHP[m.id];
+  if (st) { st.dead = true; st.respawnAt = m.respawnAt || 0; st.deadAt = m.deadAt || 0; }
   MP.stopAttack();
   const name = m.name || '魔物';
   // 击杀强化反馈：击杀者角色特效放大一档
@@ -1540,7 +1881,8 @@ MP.onKill = function (m) {
   }
   MP.pushFx(killHero, (m.x + 0.5) * TILE, m.y * TILE + 54, 130, false, true);
   const firstTxt = m.first === false ? ' · 本轮首杀奖励已用尽，仅金币' : '';
-  toast('击杀 ' + name + ' · 战利品已掉落' + firstTxt, m.owner === MP.pid ? '#ffe0a0' : '#c8b89a');
+  if (m.drops && m.drops.length) toast('击杀 ' + name + ' · 战利品已掉落' + firstTxt, m.owner === MP.pid ? '#ffe0a0' : '#c8b89a');
+  else toast('击杀 ' + name, m.owner === MP.pid ? '#ffe0a0' : '#c8b89a');
   burst((m.x + 0.5) * TILE, m.y * TILE + 40, '#ffd590', 20);
   Audio2.coin();
   updateHUD();

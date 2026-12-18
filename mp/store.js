@@ -162,6 +162,8 @@ function blocksOf(pid) {
   const p = profiles[pid];
   return p && Array.isArray(p.blocks) ? p.blocks : [];
 }
+/* p34：排行榜需要遍历账号档案（只读） */
+function allProfiles() { return profiles; }
 function scheduleSave() {
   if (saveTimer) return;
   saveTimer = setTimeout(() => { saveTimer = null; flush(); }, 800);
@@ -184,5 +186,5 @@ function stats() {
 module.exports = {
   load, profile, updateProfile, raiseMaxFloor, saveRoom, removeRoom, addLedger, flush, stats,
   DATA_DIR, markFirstKill, takeEquipQuota, gearUsed, addTradeJournal, addReport, saveChat, readChat,
-  setBlocks, blocksOf
+  setBlocks, blocksOf, allProfiles
 };

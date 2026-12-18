@@ -203,6 +203,13 @@ function buildFloorRuntime(n){
         drop:e.drop, diamondChance:e.diamondChance||0, diamondMin:e.diamondMin||1, diamondMax:e.diamondMax||1,
         equipChance:e.equipChance||0, theme:themeOf(n)
       };
+      // p32 单机难度开关：血量 ×1.08、攻击 ×1.05；100 层最终 BOSS 血量保持 16 万
+      if(typeof P32_SOLO_DIFF==='undefined'||P32_SOLO_DIFF){
+        const isFinal = n===100 && (mon.tier>=3);
+        if(!isFinal) mon.stats.hp=Math.max(1,Math.round(mon.stats.hp*1.08));
+        mon.stats.atkMin=Math.max(1,Math.round(mon.stats.atkMin*1.05));
+        mon.stats.atkMax=Math.max(2,Math.round(mon.stats.atkMax*1.05));
+      }
       const ent={uid:e.eid,kind:'monster',x:e.x,y:e.y,mon,rewardFloor:n};
       // p24 裁决：该区域已被封印/斩杀时，本区怪物攻击按区域修正（硬钳制 0.88~1.12）
       if(typeof Verdict!=='undefined') Verdict.attach(ent,n);
@@ -934,7 +941,7 @@ function renderMap(dt){
     drawEntity(ctx,e);
   }
   if(!heroDrawn) drawHero();
-  if(typeof MP!=='undefined'&&MP.active){ MP.drawPeers(ctx); MP.drawFx(ctx); }
+  if(typeof MP!=='undefined'&&MP.active){ MP.drawPeers(ctx); MP.drawBubbles(ctx); MP.drawFx(ctx); }
   // 单机首击：地图上的角色攻击特效（随后进入战斗画面）
   if(MapScreen.soloFx){
     const f=MapScreen.soloFx;
@@ -1012,7 +1019,24 @@ function drawEntity(ctx,e){
     const m=e.mon;
     const size=m.tier>=2?188:m.tier>=1?160:132;
     const dead=isMonsterDead(MapScreen.mapKey,e.uid);
-    if(dead) return;
+    if(dead){
+      // p32：联机重生倒计时，按服务器绝对时间计算，不做本地自减
+      if(typeof MP!=='undefined'&&MP.active){
+        const ms=MP.monHP[e.id];
+        if(ms&&ms.respawnAt){
+          const remain=Math.max(0,ms.respawnAt-(Date.now()+(MP.serverOffset||0)));
+          const txt=remain>=60000?Math.ceil(remain/60000)+'分':Math.ceil(remain/1000)+'秒';
+          ctx.save();
+          ctx.font='bold 18px "Noto Serif CJK SC",serif';
+          ctx.textAlign='center';
+          ctx.fillStyle='rgba(8,5,4,.7)'; rrect(ctx,px+8,py+18,TILE-16,34,8); ctx.fill();
+          ctx.fillStyle='#e8b03c';
+          ctx.fillText('重生 '+txt,px+60,py+42);
+          ctx.restore();
+        }
+      }
+      return;
+    }
     const bob=Math.sin(t*2.2+e.uid)*3;
     // 面光
     glow(ctx,px+60,py+34,size*0.6,'rgba(255,90,60,ALPHA)',m.tier>0?0.26:0.12);
@@ -1530,9 +1554,8 @@ function findPath(sx,sy,tx,ty){
       if(f.blocked&&f.blocked[ni]) continue;
       let cost=1;
       const ent=liveEntityAt(nx,ny);
-      // 联机：魔物与队友都占格，寻路绕开（服务端会拒绝踏入这些格子）
+      // p38：玩家之间不再互相挡路，只有墙和魔物占格
       if(typeof MP!=='undefined'&&MP.active){
-        if(MP.peerAt(nx,ny)) continue;
         if(ent&&(ent.kind==='monster'||ent.kind==='warden')) continue;
       }
       if(ent&&ent.kind==='monster') cost+=8;

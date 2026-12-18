@@ -6,6 +6,9 @@ const { Room, makeCode, MAX_PLAYERS } = require('./room');
 const { Hall } = require('./hall');
 const { computeStats, statsMismatch } = require('./heroes');
 const store = require('./store');
+const aiProfiles = require('./aiprofiles');
+const rank = require('./rank');
+const llm = require('./llm');
 
 const PORT = parseInt(process.env.QM_PORT || '18082', 10);
 const HOST = process.env.QM_HOST || '127.0.0.1';
@@ -33,6 +36,7 @@ function hallPayload() {
   return {
     t: 'hall', mode: 'hall', total: sessions.size, hall: inHall,
     floors: counts, queues: hall.queueCounts(), cap: hall.cap,
+    modes: hall.modeCounts(),
     cycleEndsAt: hall.cycleEndsAt()
   };
 }
@@ -62,7 +66,9 @@ const server = http.createServer((req, res) => {
         ? [...rooms.values()].reduce((a, r) => a + r.players.size, 0)
         : hall.stats().players,
       hall: LEGACY_ROOMS ? null : hall.stats(),
-      store: store.stats()
+      store: store.stats(),
+      ai: aiProfiles.stats(),
+      llm: llm.status()
     });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(body);
@@ -126,7 +132,10 @@ function handleMessage(session, msg) {
         return;
       case 'enterFloor':
         hall.enterFloor(session, msg.floor, msg);
-        log('enterFloor', session.pid, 'floor', msg.floor);
+        log('enterFloor', session.pid, 'mode', msg.mode || session.mode || 'click', 'floor', msg.floor);
+        return;
+      case 'switchMode':
+        hall.switchMode(session, msg.mode);
         return;
       case 'leaveFloor':
         hall.leaveFloor(session);
@@ -135,11 +144,13 @@ function handleMessage(session, msg) {
         hall.cancelQueue(session);
         return;
       case 'step': {
+        if (hall.arena && hall.arena.inBattle(session.pid)) return;
         const f = session.floorRef;
         if (f) f.step(session.pid, msg.x, msg.y);
         return;
       }
       case 'attack': {
+        if (hall.arena && hall.arena.inBattle(session.pid)) return;
         const f = session.floorRef;
         if (f) f.attack(session.pid, String(msg.target || ''));
         return;
@@ -173,10 +184,22 @@ function handleMessage(session, msg) {
         hall.battles.start(session, String(msg.target || ''));
         return;
       case 'tbAct':
-        hall.battles.act(session, msg);
+        if (hall.arena && hall.arena.inBattle(session.pid)) hall.arena.act(session, msg);
+        else hall.battles.act(session, msg);
         return;
       case 'tbState':
-        hall.battles.resync(session);
+        if (hall.arena && hall.arena.inBattle(session.pid)) conn.send(hall.arena.state(hall.arena.byPid.get(session.pid), session.pid));
+        else hall.battles.resync(session);
+        return;
+      /* ---- p35：竞技场 1v1 ---- */
+      case 'arenaList':
+        conn.send(hall.arena.list(session));
+        return;
+      case 'arenaChallenge':
+        hall.arena.challenge(session, String(msg.pid || ''));
+        return;
+      case 'arenaAnswer':
+        hall.arena.answer(session, String(msg.fromPid || ''), !!msg.ok);
         return;
       case 'leave':
         hall.leaveHall(session);
@@ -192,7 +215,18 @@ function handleMessage(session, msg) {
         const p = hall.players.get(session.pid);
         if (p) {
           updateStats(p, msg);
-          if (msg.card) { p.card = msg.card; hall.social.syncInv(p.pid, msg.card); }
+          if (msg.card) {
+            p.card = msg.card;
+            hall.social.syncInv(p.pid, msg.card);
+            if (Array.isArray(msg.card.gear)) {
+              store.updateProfile(p.pid, {
+                cardGear: msg.card.gear.slice(0, 6).map(g => ({
+                  slot: g.slot, name: String(g.name || '').slice(0, 14),
+                  rarity: Math.max(0, Math.min(6, Number(g.rarity) || 0))
+                }))
+              });
+            }
+          }
         }
         return;
       }
@@ -243,6 +277,13 @@ function handleMessage(session, msg) {
         if (p && msg.card) { p.card = msg.card; hall.social.syncInv(p.pid, msg.card); }
         return;
       }
+      /* p34：全服排行榜（真人 / AI 分榜，每页 20，60 秒缓存）
+         p35：真人榜支持按战力 / 竞技胜场排序 */
+      case 'rankGet': {
+        conn.send(Object.assign({ t: 'rankData', ts: Date.now() },
+          rank.get(msg.board, msg.page, session.pid, msg.sort)));
+        return;
+      }
       case 'ping': conn.send({ t: 'pong', ts: Date.now() }); return;
       default: break;
     }
@@ -258,7 +299,18 @@ function handleMessage(session, msg) {
       session.maxFloor = Math.max(1, Math.min(100, Math.round(Number(msg.maxFloor) || 1)));
       session.stats = computeStats(msg.build, msg.hero).stats;
       session.build = msg.build || session.build;
+      session.mode = (msg.mode === 'turn' ? 'turn' : (session.mode || 'click'));
       const prof = store.updateProfile(pid, { name: session.name || '', hero: session.hero || 'sheng' });
+      if (msg.build) store.updateProfile(pid, { build: msg.build });
+      // p34：排行榜需要 6 件装备名称与品质（不含 uid / 金币）
+      if (msg.card && Array.isArray(msg.card.gear)) {
+        store.updateProfile(pid, {
+          cardGear: msg.card.gear.slice(0, 6).map(g => ({
+            slot: g.slot, name: String(g.name || '').slice(0, 14),
+            rarity: Math.max(0, Math.min(6, Number(g.rarity) || 0))
+          }))
+        });
+      }
       store.raiseMaxFloor(pid, session.maxFloor);
       conn.send({ t: 'hello', pid, profile: prof, mode: LEGACY_ROOMS ? 'legacy' : 'hall' });
       if (!LEGACY_ROOMS) {
@@ -266,6 +318,15 @@ function handleMessage(session, msg) {
         hall.social.onHello(session);
       }
       log('hello', pid, session.name || '', LEGACY_ROOMS ? 'legacy' : 'hall');
+      // p35：断线重连回到竞技场战斗（30 秒内）
+      if (!LEGACY_ROOMS) {
+        const ap = hall.players.get(pid);
+        if (ap) {
+          ap.ws = conn; ap.session = session; ap.offlineSince = 0;
+          if (ap.offlineTimer) { clearTimeout(ap.offlineTimer); ap.offlineTimer = null; }
+          hall.arena.onOnline(ap);
+        }
+      }
       break;
     }
     case 'create': {
@@ -398,6 +459,7 @@ function handleMessage(session, msg) {
 const conns = attach(server, '/ws', (conn) => {
   const session = {
     conn, pid: '', name: '', hero: 'sheng', maxFloor: 1, stats: null, build: null,
+    mode: 'click', lastModeAt: 0, queueMode: '',
     room: null, roomRef: null, floorRef: null, floorNum: 0, queueFloor: 0, inHall: false
   };
   sessions.add(session);
@@ -463,8 +525,8 @@ if (!LEGACY_ROOMS) {
   if (hb.unref) hb.unref();
 }
 
-process.on('SIGTERM', () => { log('SIGTERM, flush & exit'); store.flush(); process.exit(0); });
-process.on('SIGINT', () => { log('SIGINT, flush & exit'); store.flush(); process.exit(0); });
+process.on('SIGTERM', () => { log('SIGTERM, flush & exit'); store.flush(); aiProfiles.flush(); process.exit(0); });
+process.on('SIGINT', () => { log('SIGINT, flush & exit'); store.flush(); aiProfiles.flush(); process.exit(0); });
 process.on('uncaughtException', (e) => { console.error('[fatal]', e); });
 process.on('unhandledRejection', (e) => { console.error('[rejection]', e); });
 
@@ -473,4 +535,5 @@ server.listen(PORT, HOST, () => {
   log('千层魔塔联机服务启动 ws://' + HOST + ':' + PORT + '/ws');
   log('模式', LEGACY_ROOMS ? 'LEGACY_ROOMS 房间制' : '共享大厅（每层上限 ' + hall.cap + ' 人）');
   log('数据目录', store.DATA_DIR);
+  log('LLM', llm.enabled ? ('已启用 ' + (process.env.ARK_MODEL || 'deepseek-v4-1-flash-261214')) : '未配置 ARK_API_KEY（全部走模板降级）');
 });

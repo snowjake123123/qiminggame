@@ -1843,8 +1843,8 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .mail-detail .md-attach span{color:#9c8464;font-size:19px}
 .mail-detail .md-attach i{font-style:normal;font-size:18px;color:#ffcf8a}
 
-/* p54 G4：七日签到面板（960 宽，可关闭） */
-.signin-mask .signin-panel{max-width:96vw;display:flex;flex-direction:column}
+/* p54 G4：七日签到面板（960 宽，可关闭；p55：去掉 96vw 上限，实际保持 960） */
+.signin-mask .signin-panel{width:960px;max-width:none;display:flex;flex-direction:column}
 .signin-head{display:flex;align-items:center;gap:16px;padding:22px 30px 12px;border-bottom:1px solid rgba(240,200,140,.14)}
 .signin-head b{font-size:34px;letter-spacing:6px;color:#f4e2c0}
 .signin-head span{flex:1;font-size:19px;color:#8f7858}

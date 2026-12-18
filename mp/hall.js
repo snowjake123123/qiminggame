@@ -20,6 +20,7 @@ const aiProfiles = require('./aiprofiles');
 const llm = require('./llm');
 const Claim = require('./claim');
 const TBC = require('./tbconfig');
+const HPState = require('./hpstate');
 
 /* 装备词条覆盖的 Buff 种类由客户端 build 上报，服务端只接受白名单值 */
 const BUFF_IDS = ['poison', 'stealth', 'shield'];
@@ -119,26 +120,58 @@ class Floor {
     this.buildRuntime();
   }
   get cycleEndsAt() { return (this.cycle + 1) * this.hall.cycleMs; }
-  /* p48：选一个离入口 4–14 格、可走且无怪无物品的格子作为洞窟入口 */
+  /* p48：选一个离入口 4–14 格、可走且无怪无物品的格子作为洞窟入口
+     p55：入口必须有至少一个「可达且空闲」的相邻格，避免生成在死角或被物件/怪堆堵住 */
   pickCaveGate() {
     const spawn = this.layout.spawn || this.layout.stairDown || { x: 1, y: 1 };
-    const cands = [];
-    for (let y = 1; y < this.layout.rows - 1; y++) {
-      for (let x = 1; x < this.layout.cols - 1; x++) {
-        if (!this.walkableCell(x, y)) continue;
-        if (this.monsterAt(x, y) || this.itemAt(x, y)) continue;
-        if (this.layout.stairUp && this.layout.stairUp.x === x && this.layout.stairUp.y === y) continue;
-        if (this.layout.stairDown && this.layout.stairDown.x === x && this.layout.stairDown.y === y) continue;
-        const d = Math.abs(x - spawn.x) + Math.abs(y - spawn.y);
-        if (d < 4 || d > 14) continue;
-        cands.push({ x, y });
+    const cols = this.layout.cols, rows = this.layout.rows;
+    const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows) ? '#' : this.layout.tiles[y][x];
+    /* 从出生点做一次 BFS，只保留真正能走到的格子 */
+    const reach = new Set();
+    const q = [[spawn.x, spawn.y]];
+    reach.add(spawn.x + ',' + spawn.y);
+    while (q.length) {
+      const [x, y] = q.shift();
+      for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + d[0], ny = y + d[1], k = nx + ',' + ny;
+        if (reach.has(k)) continue;
+        if (!G.walkableChar(at(nx, ny))) continue;
+        reach.add(k); q.push([nx, ny]);
       }
     }
-    if (!cands.length) return null;
+    const stair = (x, y) =>
+      (this.layout.stairUp && this.layout.stairUp.x === x && this.layout.stairUp.y === y) ||
+      (this.layout.stairDown && this.layout.stairDown.x === x && this.layout.stairDown.y === y);
+    /* 相邻可站立格：可走、与出生点连通、无怪无物品、不是楼梯 */
+    const freeNbr = (x, y) => {
+      if (!G.walkableChar(at(x, y)) || !reach.has(x + ',' + y)) return false;
+      if (this.monsterAt(x, y) || this.itemAt(x, y) || stair(x, y)) return false;
+      return true;
+    };
+    const cands = [];
+    const backup = [];
+    for (let y = 1; y < rows - 1; y++) {
+      for (let x = 1; x < cols - 1; x++) {
+        if (!this.walkableCell(x, y) || !reach.has(x + ',' + y)) continue;
+        if (this.monsterAt(x, y) || this.itemAt(x, y) || stair(x, y)) continue;
+        const d = Math.abs(x - spawn.x) + Math.abs(y - spawn.y);
+        if (d < 1 || d > 14) continue;
+        let n = 0;
+        if (freeNbr(x + 1, y)) n++;
+        if (freeNbr(x - 1, y)) n++;
+        if (freeNbr(x, y + 1)) n++;
+        if (freeNbr(x, y - 1)) n++;
+        if (!n) continue;
+        if (d >= 4) cands.push({ x, y }); else backup.push({ x, y });
+      }
+    }
+    /* 4–14 格内没有合适位置时，退回最近的可用格，保证洞窟总能开 */
+    const pool = cands.length ? cands : backup;
+    if (!pool.length) return null;
     // 按种子稳定选择，同一层所有玩家看到同一个入口
     let h = this.seed >>> 0;
     h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
-    return cands[h % cands.length];
+    return pool[h % pool.length];
   }
   buildRuntime() {
     this.caveGate = null;
@@ -1593,6 +1626,8 @@ class Hall {
     p.session = session;
     p.ws = session.conn;
     p.offlineSince = 0;
+    /* p55：刷新重连时客户端上报刷新前的残血；只接受更低值，服务端血量绝不被抬高 */
+    p.hp = HPState.mergeReportedHp(p.hp, msg.hp, p.hpMax);
     if (msg.card) p.card = msg.card;
     p.send({ t: 'levelState', level: p.level, exp: p.exp, need: expNeed(p.level), gain: 0, up: 0, synced: true });
     // p49 G2：重连后钱包以服务端为准
@@ -1978,12 +2013,18 @@ class Hall {
     if (p) { p.floor = null; p.floorNum = 0; }
   }
   /* p49 hotfix：非战斗状态下的倒地/残血恢复（进层、回大厅、重连、救援结束后调用）
-     p52：hp<=1 视为卡血一并修复（正常残血 30%/50% 不会被刷新回满） */
+     p52：hp<=1 视为卡血一并修复（正常残血 30%/50% 不会被刷新回满）
+     p55：只有「0/1 血」才回满；down 但仍有血量时只清倒地标记，保留残血并下发 hpState */
   reviveIfIdle(p) {
     if (!p || p.bot || p.battleId) return false;
     if (!p.down && p.hp > 1) return false;
     p.down = false;
     p.downUntil = 0;
+    /* p55：倒地标记但血量仍 >1（状态残留）——不回血，只同步权威血量 */
+    if (p.hp > 1) {
+      this.pushHp(p);
+      return false;
+    }
     p.hp = Math.max(1, Math.round(p.hpMax || 1));
     p.safeUntil = Date.now() + 4000;
     /* p53：在原地复活后若身边有活怪，先挪到附近安全格，否则满血也会立刻再倒 */

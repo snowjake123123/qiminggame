@@ -18,6 +18,21 @@ const MP = {
 
 MP.storageKey = 'qianceng_mota_mp_v1';
 MP.sessionKey = 'qianceng_mota_mp_room_v1';
+/* p55：刷新前最后一帧的血量（sessionStorage，仅本标签页），用于重连时上报残血 */
+MP.hpKey = 'qianceng_mota_mp_hp_v1';
+/* 页面启动即记住刷新前的残血：标题页/关闭浮层可能先清 sessionStorage，这里留一份内存副本 */
+MP.lastHpHint = (function () {
+  try { return Math.max(0, Math.round(Number(sessionStorage.getItem(MP.hpKey)) || 0)); } catch (e) { return 0; }
+})();
+MP.rememberHp = function () {
+  const hp = Math.max(0, Math.round(Number(S.hp) || 0));
+  MP.lastHpHint = hp;
+  try { sessionStorage.setItem(MP.hpKey, String(hp)); } catch (e) {}
+};
+MP.clearHp = function () {
+  MP.lastHpHint = 0;
+  try { sessionStorage.removeItem(MP.hpKey); } catch (e) {}
+};
 
 /* 联机属性唯一来源：所选角色模板 + 装备/天赋/套装，显示与上报完全同源 */
 /* B2：玩家名会进 innerHTML，统一转义，避免昵称注入 */
@@ -600,9 +615,12 @@ MP.resume = function () {
   MP.name = d.name || MP.name;
   MP.resuming = true;
   if (d.combat) MP.combatMode = d.combat === 'turn' ? 'turn' : 'click';
+  /* p55：刷新前客户端最后一次显示的残血，随进层上报；服务端只接受更低值，避免残血被补满 */
+  let memHp = MP.lastHpHint || 0;
+  if (!memHp) { try { memHp = Math.round(Number(sessionStorage.getItem(MP.hpKey)) || 0); } catch (e) {} }
   toast('正在回到联机楼层…', '#ffe0a0');
   MP.queueAction(function () {
-    if (MP.mode === 'hall' && d.floor) MP.sendEnterFloor(d.floor, MP.combatMode);
+    if (MP.mode === 'hall' && d.floor) MP.sendEnterFloor(d.floor, MP.combatMode, memHp);
     else if (d.code) Net.send({ t: 'join', code: d.code, stats: MP.stats(), build: MP.build(), level: MP.level || 1, exp: MP.exp || 0, maxFloor: S.maxFloor || 1, hero: MP.hero, name: MP.name });
   });
   setTimeout(function () { if (!MP.active) MP.resuming = false; }, 12000);
@@ -942,6 +960,7 @@ Net.on('hpState', function (m) {
   const max = Math.max(1, Math.round(Number(m.hpMax) || playerStats().hpMax));
   S.hp = m.down ? 0 : Math.max(1, Math.min(max, Math.round(m.hp)));
   MapScreen.mpDown = !!m.down;
+  MP.rememberHp();
   if (m.down) { if (MP.showDownBanner) MP.showDownBanner(true); }
   else if (MP.downBanner) MP.showDownBanner(false);
   if (typeof updateHUD === 'function') updateHUD();
@@ -1508,13 +1527,16 @@ MP.keyBag = function () {
   for (let i = 1; i <= 6; i++) out[i] = countKey(i);
   return out;
 };
-MP.sendEnterFloor = function (floor, mode) {
+MP.sendEnterFloor = function (floor, mode, hp) {
   mode = mode === 'turn' ? 'turn' : (mode === 'click' ? 'click' : MP.combatMode);
-  Net.send({
+  const msg = {
     t: 'enterFloor', floor: floor, mode: mode, modeSwitch: mode !== (MP.serverMode || mode),
     stats: MP.stats(), build: MP.build(), keys: MP.keyBag(),
     level: MP.level || 1, exp: MP.exp || 0, maxFloor: S.maxFloor || 1, hero: MP.hero, name: MP.name, card: MP.cardInfo()
-  });
+  };
+  /* p55：仅刷新重连时带上刷新前的残血；服务端取更低值，正常进层不带 hp */
+  if (Number(hp) > 1) msg.hp = Math.round(Number(hp));
+  Net.send(msg);
 };
 MP.enterFloor = function (floor, mode) {
   floor = clamp(Math.round(floor) || 1, 1, 99);
@@ -1914,6 +1936,7 @@ MP.onSnap = function (s) {
   if (me) {
     MP.selfPos = { x: me.x, y: me.y };
     if (me.down) S.hp = 0; else S.hp = Math.max(1, Math.round(me.hp));
+    MP.rememberHp();
     MapScreen.mpDown = !!me.down;
     // p49 hotfix：服务端已复活时同步清掉倒地横幅，避免刷新后残留
     if (!me.down && MP.downBanner) MP.showDownBanner(false);
@@ -2648,8 +2671,19 @@ MP.walkToCaveGate = function (ent) {
   const me = MP.selfCell();
   if (Math.abs(me.x - ent.x) + Math.abs(me.y - ent.y) <= 1) { MP.openCaveDialog(); return; }
   const spot = MP.adjacentSpot(ent);
-  if (!spot) { toast('洞窟入口被挡住了', '#e0aa3c'); return; }
-  walkTo(spot.x, spot.y, function () { MP.openCaveDialog(); });
+  if (spot) { walkTo(spot.x, spot.y, function () { MP.openCaveDialog(); }); return; }
+  /* p55：贴身位被玩家/怪物占住或入口在墙角时，退回任意可走相邻格；
+     服务端开洞校验到入口的距离为 2 格内，走不到贴身位也能开启 */
+  let alt = null, bestLen = 1e9;
+  [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+    const x = ent.x + d[0], y = ent.y + d[1];
+    if (!walkable(x, y)) return;
+    const path = findPath(me.x, me.y, x, y);
+    if (path && path.length < bestLen) { bestLen = path.length; alt = { x: x, y: y }; }
+  });
+  if (alt) { walkTo(alt.x, alt.y, function () { MP.openCaveDialog(); }); return; }
+  if (Math.max(Math.abs(me.x - ent.x), Math.abs(me.y - ent.y)) <= 2) { MP.openCaveDialog(); return; }
+  toast('洞窟入口被挡住了', '#e0aa3c');
 };
 MP.walkToDrop = function (ent) {
   if (!ent) return;
@@ -2801,6 +2835,7 @@ MP.onHit = function (m) {
 MP.onHitPlayer = function (m) {
   if (m.pid === MP.pid) {
     S.hp = Math.max(1, m.hp);
+    MP.rememberHp();
     floatText(MapScreen.hx, MapScreen.hy - 40, '-' + fmt(m.dmg), '#ff6a4a', 32);
     MapScreen.shake = Math.min(10, MapScreen.shake + 5);
     Audio2.beep(120, 0.08, 'sawtooth', 0.06);
@@ -2894,6 +2929,7 @@ MP.onDown = function (m) {
   if (m.pid === MP.pid) {
     MapScreen.mpDown = true;
     S.hp = 0;
+    MP.rememberHp();
     MP.showDownBanner(true);
     updateHUD();
   } else {
@@ -2906,6 +2942,7 @@ MP.onRevive = function (m) {
   if (m.pid === MP.pid) {
     MapScreen.mpDown = false;
     S.hp = m.hp;
+    MP.rememberHp();
     MP.showDownBanner(false);
     toast('你重新站了起来','#7fe0b0');
     updateHUD();
@@ -2981,6 +3018,8 @@ MP.teardownFloor = function () {
     S.inDungeon = MP.soloPos.inDungeon || null;
     MP.soloPos = null;
   }
+  /* p55：离开联机楼层后清掉刷新血量缓存，避免下次正常进层误带旧残血 */
+  MP.clearHp();
   if (S.started) save();
 };
 MP.leaveFloorToHall = function () {

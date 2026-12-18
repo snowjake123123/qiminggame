@@ -41,6 +41,13 @@ class Mail {
     if (!pid) return { ok: false, code: 'NO_PID' };
     const box = store.mailbox(pid);
     if (box.list.length >= this.cap) {
+      const title = clean(entry.title, TITLE_MAX) || '系统邮件';
+      /* p54：满箱不再静默 —— 在线玩家收到明确 MAIL_FULL 提示，服务端留日志；admin 入口返回 409 */
+      this.notify(pid, {
+        t: 'mailFull', code: 'MAIL_FULL', cap: this.cap, title: title,
+        msg: '邮箱已满（' + this.cap + ' 封），「' + title + '」未送达，请先领取或删除邮件'
+      });
+      console.warn('[mail] MAIL_FULL pid=' + pid + ' title=' + title + ' total=' + box.list.length);
       return { ok: false, code: 'MAIL_FULL', cap: this.cap };
     }
     const e = store.mailAdd(pid, {

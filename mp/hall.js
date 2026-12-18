@@ -11,6 +11,7 @@ const leveling = require('./leveling');
 const { Wallet } = require('./wallet');
 const { Mail } = require('./mail');
 const { Keys } = require('./keys');
+const { Signin } = require('./signin');
 const { PASSIVES } = require('./room');
 const { Social } = require('./social');
 const { BattleManager } = require('./teambattle');
@@ -1386,6 +1387,8 @@ class Floor {
         // p37：AI 的承伤改由「攻击后反击」结算，怪物不再额外追打 AI
         if (p.bot) continue;
         if (p.down || p.hp <= 0 || p.battleId) continue;
+        /* p54：离线/刷新重连期间不再吃怪物伤害，保证重连后血量与断开前一致 */
+        if (!p.ws || p.ws.closed) continue;
         /* p53：进层/复活后 3 秒出生保护，避免刚落地就被相邻怪物秒掉 */
         if (p.safeUntil && p.safeUntil > now) continue;
         if (Math.abs(p.x - m.x) <= 1 && Math.abs(p.y - m.y) <= 1) adj.push(p);
@@ -1516,6 +1519,8 @@ class Hall {
     this.mail = new Mail(this);
     // p52：洞窟钥匙服务端账本
     this.keys = new Keys();
+    // p54 G4：七日签到
+    this.signin = new Signin(this);
     this.social = new Social(this);
     // Phase C：回合制组队战斗
     this.battles = new BattleManager(this);
@@ -1682,6 +1687,10 @@ class Hall {
     // p53：战斗已不存在但还挂着 battleId 时先自愈，再做复活
     if (p.battleId && !this.battles.byPid.get(p.pid) && !(this.arena && this.arena.inBattle(p.pid))) p.battleId = null;
     this.reviveIfIdle(p);
+    /* p54：首次进入联机楼层发新手礼包（带附件系统邮件），走正常玩法触发 */
+    this.starterGift(p);
+    /* p54：血量以服务端为准下发，客户端重连/进层不再沿用本地旧血 */
+    this.pushHp(p);
     // p44：跟队进层后收拢到队长身后，避免队员散落在全图各处
     if (opts && opts.followLeader && opts.leaderPid && !p.bot) {
       const lead = this.players.get(opts.leaderPid);
@@ -1980,6 +1989,34 @@ class Hall {
     /* p53：在原地复活后若身边有活怪，先挪到附近安全格，否则满血也会立刻再倒 */
     if (p.floor && typeof p.floor.relocateSafe === 'function') p.floor.relocateSafe(p);
     p.send({ t: 'revive', self: true, pid: p.pid, hp: p.hp, hpMax: p.hpMax });
+    this.pushHp(p);
+    return true;
+  }
+  /* p54：下发服务端权威血量（重连/进层/复活后），客户端不再沿用本地旧血 */
+  pushHp(p) {
+    if (!p || p.bot || !p.send) return;
+    p.send({
+      t: 'hpState', hp: Math.max(0, Math.round(p.hp || 0)),
+      hpMax: Math.max(1, Math.round(p.hpMax || 1)), down: !!p.down
+    });
+  }
+  /* p54：新手礼包 —— 首次进入联机楼层时发带附件的系统邮件，可自然验证领取/ALREADY/流水 */
+  starterGift(p) {
+    if (!p || p.bot) return false;
+    const prof = store.profile(p.pid);
+    if (prof.starterGiftAt) return false;
+    const r = this.mail.system(p.pid, {
+      title: '新手礼包 · 联机启程',
+      body: '欢迎来到千层大厅。附件含金币 800、钻石 8、白色钥匙 3 把，请到邮箱领取；邮件满 50 封时请先清理。',
+      attach: { gold: 800, diamond: 8, items: [{ kind: 'key', id: 1, count: 3 }] },
+      refId: 'starter:gift'
+    });
+    if (!r.ok) {
+      /* 邮箱满时不写标记，下次进层再试；满箱提示由 Mail.add 统一推送 */
+      console.warn('[starter] gift not delivered pid=' + p.pid + ' code=' + r.code);
+      return false;
+    }
+    store.updateProfile(p.pid, { starterGiftAt: Date.now() });
     return true;
   }
   leaveFloor(session) {

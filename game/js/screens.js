@@ -1554,7 +1554,7 @@ Screens.confirm=function(opt){
 Screens.modal=function(opt){
   const mask=el('div','modal-mask');
   const iconHTML=opt.icon?'<div style="display:flex;justify-content:center;margin-bottom:14px" id="mdIc"></div>':'';
-  mask.innerHTML='<div class="panel modal" style="width:820px">'+
+  mask.innerHTML='<div class="panel modal" style="width:'+(opt.width||820)+'px">'+
     '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>'+
     '<button class="modal-x" id="mdX" aria-label="关闭">×</button>'+
     '<h3>'+opt.title+'</h3><div class="msub">'+(opt.sub||'')+'</div>'+

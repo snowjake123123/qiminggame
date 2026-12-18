@@ -180,6 +180,8 @@ TBB.open = function (b) {
   TBB.rootTimer = setInterval(function () { TBB.tickClock(); }, 100);
   TBB.render(b);
   TBB.pulseTarget();
+  /* p54 G4：新手引导 · 战斗节点 */
+  if (typeof Guide !== 'undefined') Guide.node('battle');
 };
 
 TBB.close = function (silent) {

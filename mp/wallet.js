@@ -8,7 +8,7 @@ const store = require('./store');
 const CAP_GOLD = 1000000;      // 迁移上限：100 万金币
 const CAP_DIAMOND = 10000;     // 迁移上限：1 万钻石
 const RECENT_KEEP = 100;       // 每个玩家保留的最近流水（展示用）
-const TX_KINDS = ['import', 'kill', 'chest', 'arena', 'trade', 'shop', 'talent', 'cave', 'admin', 'compensate', 'mail'];
+const TX_KINDS = ['import', 'kill', 'chest', 'arena', 'trade', 'shop', 'talent', 'cave', 'admin', 'compensate', 'mail', 'signin'];
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function int(v) { return Math.round(Number(v) || 0); }

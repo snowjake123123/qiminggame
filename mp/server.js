@@ -373,10 +373,22 @@ function handleMessage(session, msg) {
         });
         return;
       }
+      /* ---- p54 G4：七日签到 ---- */
+      case 'signinState':
+        conn.send(hall.signin.state(session.pid));
+        return;
+      case 'signinClaim': {
+        const r = hall.signin.claim(session.pid);
+        conn.send({
+          t: 'signinAck', op: 'claim', ok: r.ok, code: r.code || '',
+          day: r.day || 0, gold: r.gold || 0, diamond: r.diamond || 0,
+          state: r.state || hall.signin.state(session.pid)
+        });
+        return;
+      }
       case 'shopBuy':
         handleShopBuy(session, msg);
-        return;
-      case 'talentBuy':
+        return;      case 'talentBuy':
         handleTalentBuy(session, msg);
         return;
       case 'chestOpen':
@@ -628,6 +640,8 @@ function handleMessage(session, msg) {
         conn.send({ t: 'mailState', unread: hall.mail.state(pid).unread, total: hall.mail.state(pid).total, cap: hall.mail.state(pid).cap });
         /* p53：下发服务端商品价格，客户端展示与扣费从此保持同一份数据 */
         conn.send({ t: 'shopPrices', keys: shop.KEY_PRICES, keyDiamond: shop.KEY_DIAMOND });
+        /* p54 G4：登录即下发签到状态，大厅可直接显示「今日可签」 */
+        conn.send(hall.signin.state(pid));
       }
       log('hello', pid, session.name || '', LEGACY_ROOMS ? 'legacy' : 'hall');
       // p35：断线重连回到竞技场战斗（30 秒内）
@@ -649,6 +663,8 @@ function handleMessage(session, msg) {
             session.inHall = false;
             try { ap.floor.reattach(ap); ap.floor.sendLayout(ap); } catch (e) { console.error('[hello] reattach floor failed', e.message); }
           }
+          /* p54：重连后由服务端下发权威血量；残血保留，只有 0/1 血才在 reviveIfIdle 中回满 */
+          hall.pushHp(ap);
           hall.arena.onOnline(ap);
         }
       }

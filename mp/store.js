@@ -73,7 +73,9 @@ function profile(pid) {
       level: 1, exp: 0, totalExp: 0, levelVersion: 0, starterExpGranted: false,
       gold: 0, diamond: 0, walletVersion: 0, walletImportedAt: 0,
       // p52：洞窟钥匙服务端账本
-      keys: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }, keyVersion: 0, keyImportedAt: 0
+      keys: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }, keyVersion: 0, keyImportedAt: 0,
+      // p54：七日签到与新手礼包
+      signin: { last: '', streak: 0, cycle: 0, total: 0 }, starterGiftAt: 0
     };
   }
   return profiles[pid];

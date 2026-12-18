@@ -130,7 +130,7 @@ MP.applyLevelState = function (m) {
 /* ---------- p49 G2：服务端钱包 ---------- */
 MP.WALLET_LABEL = {
   import: '资产迁移', kill: '击杀', chest: '宝箱', arena: '竞技', trade: '交易',
-  shop: '商店', talent: '天赋', cave: '洞窟', admin: '管理', compensate: '补偿', mail: '邮件附件'
+  shop: '商店', talent: '天赋', cave: '洞窟', admin: '管理', compensate: '补偿', mail: '邮件附件', signin: '七日签到'
 };
 MP.walletActive = function () {
   return !!(MP.wallet && MP.wallet.ready && typeof Net !== 'undefined' && Net.connected);
@@ -265,6 +265,8 @@ MP.applyChestAck = function (m) {
 };
 /* ---------- p51 G3：邮箱（系统邮件 / 奖励附件 / 离线私聊 / 好友申请） ---------- */
 MP.mail = { rows: [], unread: 0, cap: 50, open: false, sel: '' };
+/* p54 G4：七日签到面板状态 */
+MP.signin = { open: false, state: null, pending: false };
 MP.mailBadge = function () {
   const b = document.querySelector('#mpMailBadge');
   if (b) {
@@ -350,6 +352,75 @@ MP.renderMail = function () {
   mask.querySelectorAll('[data-mid]').forEach(function (b) {
     b.onclick = function () { Audio2.click(); MP.openMailDetail(b.dataset.mid); };
   });
+};
+/* ---------- p54 G4：七日签到 ---------- */
+MP.openSignin = function () {
+  if (!Net.connected) { toast('请先连接联机服务', '#ffb08a'); return; }
+  MP.signin.open = true;
+  MP.renderSignin();
+  Net.send({ t: 'signinState' });
+};
+MP.closeSignin = function () {
+  MP.signin.open = false;
+  const n = document.querySelector('.signin-mask');
+  if (n) n.remove();
+  if (MP._signinEsc) { Screens.removeEsc(MP._signinEsc); MP._signinEsc = null; }
+};
+MP.signinBadge = function () {
+  const b = document.querySelector('#mpSignBadge');
+  if (!b) return;
+  const st = MP.signin.state;
+  b.style.display = (st && st.canClaim) ? '' : 'none';
+};
+MP.claimSignin = function () {
+  if (MP.signin.pending) return;
+  const st = MP.signin.state;
+  if (!st || !st.canClaim) return;
+  MP.signin.pending = true;
+  Net.send({ t: 'signinClaim' });
+  MP.renderSignin();
+};
+MP.renderSignin = function () {
+  const old = document.querySelector('.signin-mask');
+  if (old) old.remove();
+  if (!MP.signin.open) return;
+  const st = MP.signin.state || { day: 1, streak: 0, canClaim: false, rewards: [], total: 0 };
+  const rewards = st.rewards || [];
+  const cards = rewards.map(function (r, i) {
+    const d = i + 1;
+    const claimed = st.claimedToday ? d <= (st.streak || 0) : d < (st.day || 1);
+    const today = !claimed && d === st.day && st.canClaim;
+    const cls = claimed ? ' done' : today ? ' today' : '';
+    const tag = claimed ? '已领取' : today ? '今日可领' : '未解锁';
+    const parts = [];
+    if (r.gold) parts.push('金币 ' + r.gold);
+    if (r.diamond) parts.push('钻石 ' + r.diamond);
+    return '<div class="signin-day' + cls + '">' +
+      '<div class="sd-n">第 ' + d + ' 天</div>' +
+      '<div class="sd-ic">' + (r.diamond ? '钻' : '金') + '</div>' +
+      '<div class="sd-r">' + (parts.join(' · ') || r.label || '奖励') + '</div>' +
+      '<div class="sd-t">' + tag + '</div></div>';
+  }).join('');
+  const mask = el('div', 'modal-mask signin-mask');
+  mask.innerHTML =
+    '<div class="panel modal signin-panel" style="width:960px">' +
+      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
+      '<div class="signin-head"><b>七 日 签 到</b><span>每日 00:00 重置 · 连续 7 天为一轮 · 断签从第 1 天重来</span>' +
+        '<button class="mail-close" id="signinClose">×</button></div>' +
+      '<div class="signin-days">' + cards + '</div>' +
+      '<div class="signin-foot">' +
+        '<span class="signin-stat">已连续 ' + (st.streak || 0) + ' 天 · 累计签到 ' + (st.total || 0) + ' 次</span>' +
+        '<button class="btn gold" id="signinClaim" ' + ((!st.canClaim || MP.signin.pending) ? 'disabled' : '') + '>' +
+          (st.canClaim ? (MP.signin.pending ? '领 取 中…' : '领 取 今 日 奖 励') : '今 日 已 签 到') + '</button>' +
+      '</div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(mask);
+  mask.onclick = function (e) { if (e.target === mask) MP.closeSignin(); };
+  mask.querySelector('#signinClose').onclick = function () { Audio2.click(); MP.closeSignin(); };
+  const btn = mask.querySelector('#signinClaim');
+  if (btn) btn.onclick = function () { Audio2.click(); MP.claimSignin(); };
+  if (MP._signinEsc) Screens.removeEsc(MP._signinEsc);
+  MP._signinEsc = Screens.pushEsc(function () { MP.closeSignin(); return true; });
 };
 MP.mailRow = function (id) {
   return (MP.mail.rows || []).find(function (m) { return m.id === id; }) || null;
@@ -644,6 +715,8 @@ Net.on('team', function (m) {
   if (MP.team) {
     const names = MP.team.members.map(function (x) { return x.name; }).join(' · ');
     toast('队伍：' + names, '#7fe0b0');
+    /* p54 G4：新手引导 · 组队节点 */
+    if (typeof Guide !== 'undefined') Guide.node('team');
   }
 });
 Net.on('invite', function (m) {
@@ -858,6 +931,38 @@ Net.on('mailNew', function (m) {
 Net.on('chatAck', function (m) {
   if (m && !m.ok) toast(m.msg || (m.code === 'MAIL_FULL' ? '对方邮箱已满，消息未送达' : '消息未送达'), '#ffb08a');
 });
+/* p54：系统邮件满箱时服务端明确提示，不再静默 */
+Net.on('mailFull', function (m) {
+  if (!m) return;
+  toast(m.msg || ('邮箱已满（' + (m.cap || 50) + ' 封），「' + (m.title || '系统邮件') + '」未送达，请先领取或删除邮件'), '#ff7a4a');
+});
+/* p54：服务端权威血量 —— 重连/进层/复活以服务端为准，残血保留 */
+Net.on('hpState', function (m) {
+  if (!m || typeof m.hp !== 'number') return;
+  const max = Math.max(1, Math.round(Number(m.hpMax) || playerStats().hpMax));
+  S.hp = m.down ? 0 : Math.max(1, Math.min(max, Math.round(m.hp)));
+  MapScreen.mpDown = !!m.down;
+  if (m.down) { if (MP.showDownBanner) MP.showDownBanner(true); }
+  else if (MP.downBanner) MP.showDownBanner(false);
+  if (typeof updateHUD === 'function') updateHUD();
+});
+/* p54 G4：七日签到 */
+Net.on('signinState', function (m) {
+  if (!m) return;
+  MP.signin.state = m;
+  MP.signin.pending = false;
+  MP.signinBadge();
+  if (MP.signin.open) MP.renderSignin();
+});
+Net.on('signinAck', function (m) {
+  MP.signin.pending = false;
+  if (!m) return;
+  if (m.state) MP.signin.state = m.state;
+  if (m.ok) toast('签到成功 · 第 ' + m.day + ' 天' + (m.gold ? ' · 金币 +' + m.gold : '') + (m.diamond ? ' · 钻石 +' + m.diamond : ''), '#ffe0a0');
+  else toast(m.code === 'ALREADY' ? '今天已经签到过了' : '签到失败，请稍后再试', '#ffb08a');
+  MP.signinBadge();
+  if (MP.signin.open) MP.renderSignin();
+});
 Net.on('mailAck', function (m) { MP.applyMailAck(m); });
 /* p53：商品价格以服务端为准，避免界面价格与实际扣费不一致 */
 Net.on('shopPrices', function (m) {
@@ -911,6 +1016,8 @@ Net.on('caveResult', function (m) {
 Net.on('caveEntered', function (m) {
   if (!m) return;
   toast((m.byName ? m.byName + ' 开启了洞窟 · ' : '') + (m.name || '洞窟') + ' · 全队已进入', '#8ed178');
+  /* p54 G4：新手引导 · 洞窟节点 */
+  if (typeof Guide !== 'undefined') Guide.node('cave');
 });
 Net.on('caveLeft', function (m) {
   MP.cave = false;
@@ -1009,6 +1116,7 @@ MP.renderHall = function () {
         '<button class="mp-tb-back" id="mpBackTop">‹ 返 回 标 题</button>' +
         '<div class="mp-tb-title"><span class="k">CO-OP · SHARED FLOORS</span><b>联 机 · 千 层 大 厅</b></div>' +
         '<button class="mp-tb-mail" id="mpMailBtn">✉ 邮 箱<i class="fnum" id="mpMailBadge" style="display:none">0</i></button>' +
+        '<button class="mp-tb-mail" id="mpSignBtn">签 到<i class="fnum" id="mpSignBadge" style="display:none">!</i></button>' +
         '<div class="mp-tb-status"><i></i><span>在线</span><b id="mpTotal">--</b></div>' +
       '</div>' +
       '<div class="mp-tb-row2 mp-tb-four">' +
@@ -1118,6 +1226,16 @@ MP.renderHall = function () {
     MP.openMail();
   };
   MP.mailBadge();
+  /* p54 G4：签到入口 */
+  const signBtn = wrap.querySelector('#mpSignBtn');
+  if (signBtn) signBtn.onclick = function (e) {
+    e.stopPropagation();
+    Audio2.click();
+    MP.openSignin();
+  };
+  MP.signinBadge();
+  /* p54 G4：新手引导 · 大厅节点 */
+  if (typeof Guide !== 'undefined') { Guide.boot(); Guide.node('hall'); }
   // p48：进入大厅即拉取好友与申请，顶部功能带显示待处理数量
   if (typeof Social !== 'undefined') Net.send({ t: 'friendList' });
   // p48：同步当前选中角色，PvP 立绘与资料卡不再回落成第一位角色
@@ -1702,6 +1820,8 @@ MP.onLayout = function (m) {
     } else {
       toast('进入第 ' + layout.floor + ' 层 · ' + (layout.name || ''), '#ffe0a0');
     }
+    /* p54 G4：新手引导 · 进层节点 */
+    if (typeof Guide !== 'undefined') Guide.node(layout.cave ? 'cave' : 'floor');
   };
   const fade = document.getElementById('fade');
   if (wasActive && fade) {

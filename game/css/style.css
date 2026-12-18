@@ -1842,3 +1842,33 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
   background:rgba(240,200,140,.06);display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:22px;color:#f0d8ac}
 .mail-detail .md-attach span{color:#9c8464;font-size:19px}
 .mail-detail .md-attach i{font-style:normal;font-size:18px;color:#ffcf8a}
+
+/* p54 G4：七日签到面板（960 宽，可关闭） */
+.signin-mask .signin-panel{max-width:96vw;display:flex;flex-direction:column}
+.signin-head{display:flex;align-items:center;gap:16px;padding:22px 30px 12px;border-bottom:1px solid rgba(240,200,140,.14)}
+.signin-head b{font-size:34px;letter-spacing:6px;color:#f4e2c0}
+.signin-head span{flex:1;font-size:19px;color:#8f7858}
+.signin-days{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;padding:22px 26px 8px}
+.signin-day{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 8px 14px;
+  border-radius:16px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03)}
+.signin-day .sd-n{font-size:19px;color:#9c8464}
+.signin-day .sd-ic{width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:26px;color:#2a1c10;background:linear-gradient(160deg,#f2d59a,#c99b55);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.signin-day .sd-r{font-size:18px;color:#e8d8bd;text-align:center;line-height:1.5;min-height:54px}
+.signin-day .sd-t{font-size:17px;color:#8f7858}
+.signin-day.today{border-color:rgba(255,196,110,.7);background:rgba(255,196,110,.09);box-shadow:0 0 22px rgba(255,196,110,.12)}
+.signin-day.today .sd-t{color:#ffcf8a}
+.signin-day.done{opacity:.62}
+.signin-day.done .sd-t{color:#7ed08a}
+.signin-foot{display:flex;align-items:center;gap:20px;padding:16px 30px 26px;border-top:1px solid rgba(240,200,140,.12)}
+.signin-foot .signin-stat{flex:1;font-size:20px;color:#9c8464}
+/* p54 G4：新手引导小卡片（不阻挡操作） */
+.guide-tip{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:70;width:760px;max-width:92vw;
+  padding:22px 26px 18px;border-radius:18px;border:1px solid rgba(240,200,140,.42);
+  background:linear-gradient(180deg,rgba(34,24,14,.97),rgba(24,17,10,.97));box-shadow:0 18px 48px rgba(0,0,0,.55)}
+.guide-tip .guide-k{font-size:22px;letter-spacing:3px;color:#ffcf8a;margin-bottom:10px}
+.guide-tip .guide-d{font-size:23px;line-height:1.7;color:#e8d8bd}
+.guide-tip .guide-btns{display:flex;justify-content:flex-end;gap:14px;margin-top:14px}
+.guide-tip button{font-size:20px;padding:8px 22px;border-radius:12px;cursor:pointer}
+.guide-tip .guide-ok{color:#2a1c10;border:0;background:linear-gradient(160deg,#f2d59a,#c99b55)}
+.guide-tip .guide-skip{color:#9c8464;border:1px solid rgba(240,200,140,.28);background:transparent}

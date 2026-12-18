@@ -97,10 +97,12 @@ TBB.open = function (b) {
   TBB.floats = [];
   TBB.anim = null;
   TBB.shake = 0;
+  // p43：战斗层不再保留大厅聊天坞（竞技场从大厅进入时尤其会压住回合计时）
   if (b.pvp || b.arena) {
     try { if (MP.closeArena) MP.closeArena(); } catch (e) {}
-    const dock = document.querySelector('.mp-chat-dock');
-    if (dock) dock.classList.add('folded');
+  }
+  if (typeof Social !== 'undefined' && Social.unmountLobbyChat) {
+    try { Social.unmountLobbyChat(); } catch (e) {}
   }
   if (typeof Social !== 'undefined' && Social.renderFoot) { try { Social.renderFoot(); } catch (e) {} }
   root.querySelectorAll('.tbx-act').forEach(function (btn) {
@@ -162,7 +164,8 @@ TBB.render = function (b) {
     if (b.deadlineAt) TBB.deadlineAt = b.deadlineAt - TBB.offset;
     else TBB.deadlineAt = Date.now() + (b.remain || 0);
   }
-  root.querySelector('#tbxTitle').textContent = pvp ? '竞 技 场 · 回 合 决 斗' : '回 合 制 · 组 队 战 斗';
+  root.querySelector('#tbxTitle').textContent = pvp ? '竞 技 场 · 回 合 决 斗'
+    : ((b.members || []).filter(function (x) { return !x.left; }).length > 1 ? '回 合 制 · 组 队 战 斗' : '回 合 制 · 单 人 战 斗');
   root.querySelector('#tbxSub').textContent = pvp ? '1v1 公平竞技' : ('第 ' + (b.floor || 1) + ' 层 · 队伍移动已锁定');
   root.querySelector('#tbxRound').innerHTML = '<b>第 ' + (b.round || 1) + '</b><i>/ ' + (b.maxRounds || (pvp ? 20 : 30)) + ' 回合</i>';
   root.querySelector('#tbxMonName').textContent = pvp ? (mon.name || '对手') : ((mon.bossLabel ? mon.bossLabel + ' · ' : '') + (mon.name || '魔物'));
@@ -208,18 +211,23 @@ TBB.render = function (b) {
   }).join('');
 
   const canAct = !!(b.me && b.me.canAct) && myTurn && TBB.target;
-  const meSkills = (me && me.skills) || [];
+  const meSkills = (me && me.skills && me.skills.length) ? me.skills : ((b.me && b.me.skills) || []);
   root.querySelectorAll('.tbx-act').forEach(function (btn) {
     const act = btn.dataset.a;
     let off = !canAct;
     if (act === 'skill') {
       const i = Number(btn.dataset.i);
       const sk = meSkills[i];
-      btn.style.display = sk ? '' : 'none';
+      // p43：三个战技槽固定占位，未装配时置灰，避免按钮数量变化导致底栏重排
+      btn.style.display = '';
       if (sk) {
         btn.querySelector('.sk').textContent = sk.name;
         btn.querySelector('.cd').textContent = sk.ready ? '可释放' : ('冷却 ' + sk.cd + ' 回合');
         if (!sk.ready) off = true;
+      } else {
+        btn.querySelector('.sk').textContent = '未装配';
+        btn.querySelector('.cd').textContent = '战技槽 ' + (i + 1);
+        off = true;
       }
     }
     if (act === 'potion' && me) {
@@ -233,11 +241,6 @@ TBB.render = function (b) {
     btn.disabled = !!off;
     btn.classList.toggle('armed', !off);
   });
-  if (me && me.skills && !me.skills.length) {
-    const first = root.querySelector('.tbx-act.skill');
-    if (first) first.style.display = '';
-    if (first) { first.querySelector('.sk').textContent = '五雷轰顶'; first.querySelector('.cd').textContent = me.skillReady ? '可释放' : ('冷却 ' + (me.skillCd || 0) + ' 回合'); }
-  }
   const hint = root.querySelector('#tbxHint');
   if (me && me.down) hint.innerHTML = '<b class="warn">你已倒地</b> · 8 秒后自动复起';
   else if (myTurn && TBB.target) hint.innerHTML = '<b class="gold">轮到你行动</b> · <span id="tbxClock2">15</span> 秒后自动普攻';
@@ -300,9 +303,13 @@ TBB.act = function (action, skillIdx) {
   if (TBB.sentTurn === seq) return;
   let skillId = null;
   if (action === 'skill') {
-    const sk = (b.me.skills || [])[skillIdx || 0];
-    if (!sk || !sk.ready) { toast('技能冷却中', '#ff8a6a'); return; }
-    skillId = sk.id;
+    // p43：PvE 快照的 members[].skills 才是权威来源；b.me.skills 仅作兜底
+    const me = (b.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
+    const list = (me && me.skills && me.skills.length) ? me.skills : ((b.me && b.me.skills) || []);
+    const sk = list[skillIdx || 0];
+    if (sk && !sk.ready) { toast('战技冷却中 · 还需 ' + Math.max(1, sk.cd || 1) + ' 回合', '#ff8a6a'); return; }
+    // id 缺失时交给服务端回退到第一个可释放战技，不再本地拦截
+    skillId = (sk && sk.id) ? sk.id : null;
   }
   TBB.sentTurn = seq;
   try { Audio2.click(); } catch (e) {}
@@ -573,11 +580,11 @@ TBB.draw = function () {
   const sky = ctx.createLinearGradient(0, 0, 0, H);
   sky.addColorStop(0, P[0]); sky.addColorStop(0.45, P[1]); sky.addColorStop(1, '#08070b');
   ctx.fillStyle = sky; ctx.fillRect(-40, -40, W + 80, H + 80);
-  // 月亮
-  const mg = ctx.createRadialGradient(790, 300, 20, 790, 300, 260);
+  // 月亮（p43：避开左侧怪物面板与右侧战斗记录，避免叠成暗色圆盘）
+  const mg = ctx.createRadialGradient(530, 470, 20, 530, 470, 190);
   mg.addColorStop(0, 'rgba(255,224,174,.55)'); mg.addColorStop(0.25, 'rgba(255,190,120,.16)'); mg.addColorStop(1, 'rgba(255,190,120,0)');
-  ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(790, 300, 260, 0, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(255,232,192,.72)'; ctx.beginPath(); ctx.arc(790, 300, 92, 0, 7); ctx.fill();
+  ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(530, 470, 190, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,232,192,.72)'; ctx.beginPath(); ctx.arc(530, 470, 96, 0, 7); ctx.fill();
   // 远山
   ctx.fillStyle = 'rgba(8,8,14,.62)';
   ctx.beginPath(); ctx.moveTo(-40, 720);
@@ -614,15 +621,22 @@ TBB.draw = function () {
     ctx.fillStyle = gr; ctx.fillRect(0, y, W, 180);
   }
   // 队伍立绘
-  const members = (b.members || []).filter(x => !x.left);
+  // p43：PvP 的左场只画我方，对手由右侧立绘承担，避免同一对手画两遍且左侧朝左
+  const sideMembers = (b.members || []).filter(x => !x.left);
+  let members = sideMembers;
+  if (pvp) {
+    const mine = sideMembers.filter(x => x.pid === TBB.myPid);
+    if (mine.length) members = mine;
+  }
   const frontCount = members.filter(x => x.row === 'front').length;
   let fi = 0, bi = 0;
   for (const mm of members) {
     const front = mm.row === 'front';
     const idx = front ? fi++ : bi++;
-    const x = front ? 240 + idx * 190 : 300 + idx * 190;
-    const y = front ? 1035 : 940;
-    const size = front ? 380 : 330;
+    // p43：前后排拉开间距（横 85 / 纵 200），2 人时不再几乎重叠
+    const x = front ? 250 + idx * 215 : 335 + idx * 215;
+    const y = front ? 1085 : 885;
+    const size = front ? 372 : 318;
     ctx.save();
     if (mm.down) { ctx.globalAlpha = 0.35; ctx.translate(x, y); ctx.rotate(-0.28); ctx.translate(-x, -y); }
     const attacking = TBB.anim && TBB.anim.by === mm.pid && performance.now() - TBB.anim.at < 260;
@@ -673,28 +687,6 @@ TBB.draw = function () {
     }
   }
   ctx.restore();
-  // 怪物头顶铭牌：名字 + 等级 + 血条，保证战场内也能直接读到
-  if (!pvp) {
-    const label = (mon.bossLabel ? mon.bossLabel + ' · ' : '') + (mon.name || '魔物');
-    const ly = my + 170;
-    ctx.save();
-    ctx.font = 'bold 28px "Noto Serif CJK SC",serif';
-    ctx.textAlign = 'center';
-    const lw = Math.max(240, ctx.measureText(label).width + 56);
-    ctx.fillStyle = 'rgba(8,5,4,.74)';
-    if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(mx - lw / 2, ly - 34, lw, 58, 12); ctx.fill(); }
-    else ctx.fillRect(mx - lw / 2, ly - 34, lw, 58);
-    ctx.fillStyle = 'rgba(255,236,204,.95)';
-    ctx.fillText(label, mx, ly);
-    const br = Math.max(0, Math.min(1, (mon.hp || 0) / Math.max(1, mon.maxHp || 1)));
-    ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(mx - 130, ly + 8, 260, 12);
-    ctx.fillStyle = br > 0.5 ? '#67d27e' : br > 0.25 ? '#e8b03c' : '#e04a30';
-    ctx.fillRect(mx - 128, ly + 10, 256 * br, 8);
-    ctx.font = '600 20px "Noto Serif CJK SC",serif';
-    ctx.fillStyle = '#e8d8bd';
-    ctx.fillText('Lv.' + (mon.level || 1) + '  ' + Math.round(mon.hp || 0) + ' / ' + Math.round(mon.maxHp || 0), mx, ly + 48);
-    ctx.restore();
-  }
   // 死亡余烬
   if (dying && deathK < 1) {
     ctx.save();

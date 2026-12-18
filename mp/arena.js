@@ -208,8 +208,9 @@ class Arena {
     const st = calc.stats;
     const skill = G.skillBuild((prof.build && prof.build.skills) || {});
     const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list : [skill];
-    const skills = srcList.map(s => ({
-      id: s.id || '', name: String(s.name || '五雷轰顶').slice(0, 12),
+    // p43：同 PvE，战技 id 不能为空，避免客户端 skillId 判定失败
+    const skills = srcList.map((s, i) => ({
+      id: s.id || ('sk' + i), name: String(s.name || '五雷轰顶').slice(0, 12),
       mult: clamp(Number(s.mult) || 2.4, 1, 4),
       cdRounds: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
     }));

@@ -997,6 +997,8 @@ class Floor {
     if (m.hp <= 0) this.killMonster(m, pid);
   }
   killMonster(m, killerPid) {
+    // p43：同一次击杀只广播一次（重复调用直接忽略），避免重刷/击杀提示叠两遍
+    if (!m || m.dead) return;
     m.dead = true;
     m.deadAt = Date.now();
     const respawned = m.first === false;

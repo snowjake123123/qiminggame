@@ -598,16 +598,16 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .mp-hall-top .mh-tag{font-size:16px;margin-top:2px;}
 .mp-hall-top .mh-stat{font-size:14px;margin-top:2px;}
 .mp-hall-top .mh-pas{font-size:15px;margin-top:2px;}
-.mp-floor-head{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 8px;font-size:23px;color:#e0aa54;letter-spacing:.08em;}
-.mp-floor-hint{font-size:16px;color:#8a7356;letter-spacing:.02em;}
+.mp-floor-head{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 8px;font-size:23px;color:#f0be6a;letter-spacing:.08em;}
+.mp-floor-hint{font-size:16px;color:#a8916f;letter-spacing:.02em;}
 .mp-floors{max-height:560px;overflow-y:auto;padding-right:6px;scrollbar-width:thin;}
 .mp-floor-group{margin-bottom:8px;}
-.mp-floor-region{font-size:16px;color:#8a7356;letter-spacing:.1em;margin:6px 2px 4px;}
+.mp-floor-region{font-size:16px;color:#b69c78;letter-spacing:.1em;margin:6px 2px 4px;}
 .mp-floor-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;}
-.mp-floor{position:relative;display:flex;align-items:center;gap:7px;min-width:0;padding:8px 10px;background:rgba(10,7,5,.62);border:1px solid rgba(206,154,80,.18);border-radius:9px;color:#e8d8bd;font-family:var(--serif);cursor:pointer;text-align:left;transition:all .14s;}
+.mp-floor{position:relative;display:flex;align-items:center;gap:7px;min-width:0;padding:8px 10px;background:rgba(18,12,8,.78);border:1px solid rgba(206,154,80,.26);border-radius:9px;color:#f0e2c8;font-family:var(--serif);cursor:pointer;text-align:left;transition:all .14s;}
 .mp-floor:hover{border-color:rgba(240,196,128,.62);background:rgba(52,34,18,.72);}
 .mp-floor b{flex:0 0 30px;font-size:21px;color:#ffe0a0;letter-spacing:.02em;}
-.mp-floor .nm{flex:1;min-width:0;font-size:15px;color:#b69c78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.mp-floor .nm{flex:1;min-width:0;font-size:15px;color:#d8c3a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mp-floor .cnt{flex:0 0 auto;font-style:normal;font-size:14px;color:#7fe0b0;}
 .mp-floor.full .cnt{color:#ff8a6a;}
 .mp-floor.rec{border-color:rgba(240,196,120,.55);box-shadow:inset 0 0 16px rgba(230,170,80,.12);}
@@ -1237,13 +1237,20 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .sc-chat-fixed .sc-thread-head b{font-size:15px}
 .sc-chat-fixed .sc-back{font-size:13px}
 
-/* 大厅聊天窗口：固定尺寸，右下角，可收起 */
-.mp-chat-dock{position:fixed;right:16px;bottom:16px;z-index:1200;display:flex;flex-direction:column;
-  width:min(340px,92vw);height:min(360px,52vh);overflow:hidden;border-radius:14px;
-  border:1px solid rgba(206,154,80,.45);background:linear-gradient(180deg,rgba(22,15,10,.98),rgba(8,5,4,.99));
-  box-shadow:0 16px 44px rgba(0,0,0,.66);font-family:var(--serif);transition:height .18s ease}
-.mp-chat-dock.folded{height:46px}
+/* 大厅聊天窗口：p43 默认折叠成右上角胶囊，展开为居中浮层，任何状态都不遮挡大厅入口 */
+.mp-chat-dock{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;
+  background:rgba(3,2,2,.68);font-family:var(--serif)}
+.mp-chat-dock.folded{inset:auto;right:34px;top:92px;display:block;background:none;width:auto;height:auto}
+.mpc-panel{display:flex;flex-direction:column;width:min(620px,92vw);height:min(720px,72vh);overflow:hidden;
+  border-radius:14px;border:1px solid rgba(206,154,80,.45);
+  background:linear-gradient(180deg,rgba(22,15,10,.98),rgba(8,5,4,.99));
+  box-shadow:0 16px 44px rgba(0,0,0,.66)}
+.mp-chat-dock.folded .mpc-panel{width:auto;height:44px;border-radius:12px;
+  box-shadow:0 10px 26px rgba(0,0,0,.6)}
 .mp-chat-dock.folded .mpc-body,.mp-chat-dock.folded .mpc-foot{display:none}
+.mp-chat-dock.folded .mpc-head{border-bottom:0;border-radius:12px;height:44px;padding:0 8px 0 14px;
+  background:linear-gradient(180deg,rgba(56,37,20,.96),rgba(20,13,8,.97));cursor:pointer}
+.mp-chat-dock.folded .mpc-head span{display:none}
 .mpc-head{flex:0 0 46px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;
   border-bottom:1px solid rgba(206,154,80,.22);background:rgba(40,27,16,.6)}
 .mpc-head b{font-size:16px;font-weight:400;color:#ffe0a0;letter-spacing:.12em}
@@ -1270,7 +1277,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
   .mp-mode-seg button{padding:7px 6px}
   .mp-mode-seg button b{font-size:17px}
   .mp-mode-seg button i{font-size:11px}
-  .mp-chat-dock{right:10px;bottom:10px;width:calc(100vw - 20px);height:min(300px,46vh)}
+  .mp-chat-dock.folded{right:12px;top:78px}
   .mpc-head{flex-basis:42px}
 }
 /* p32：联机双入口与重生倒计时 */
@@ -1419,7 +1426,8 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .tbx-mem .tag.pot{background:rgba(120,255,160,.12);color:#8ff0b0}
 .tbx-hint{position:absolute;left:36px;right:36px;bottom:300px;height:48px;display:flex;align-items:center;justify-content:center;font-size:20px;color:rgba(232,216,189,.8);z-index:3;text-align:center}
 .tbx-hint b{color:#ffe0a0}.tbx-hint b.warn{color:#ff8a6a}.tbx-hint b.gold{color:#ffd27a}
-.tbx-actions{position:absolute;left:36px;right:36px;bottom:82px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;z-index:4}
+/* p43：底栏固定两行四列 —— 第一行 攻击 + 战技槽 1/2/3，第二行 防御/药水/逃跑（跨两列） */
+.tbx-actions{position:absolute;left:36px;right:36px;bottom:82px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:92px;gap:12px;z-index:4}
 .tbx-act{position:relative;height:92px;border-radius:10px;border:1px solid rgba(255,205,130,.22);background:linear-gradient(180deg,rgba(54,32,24,.96),rgba(20,13,12,.96));color:#ffe6bd;cursor:pointer;transition:transform .08s,filter .15s,border-color .15s;overflow:hidden}
 .tbx-act:after{content:'';position:absolute;left:8px;right:8px;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,225,170,.5),transparent)}
 .tbx-act b{display:block;font-size:22px;letter-spacing:2px;color:#ffe0a0;text-shadow:0 1px 0 #2a120c}
@@ -1427,9 +1435,11 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .tbx-act:active{transform:scale(.97)}
 .tbx-act[disabled]{opacity:.32;filter:grayscale(.65);pointer-events:none}
 .tbx-act.armed{border-color:rgba(255,205,120,.5)}
-.tbx-act.attack{background:linear-gradient(180deg,rgba(120,44,32,.98),rgba(48,16,14,.98));border-color:rgba(255,130,90,.55);grid-row:span 2;height:196px}
-.tbx-act.attack b{font-size:30px;line-height:1.4}
-.tbx-act.attack i{margin-top:10px;font-size:14px}
+.tbx-act.attack{background:linear-gradient(180deg,rgba(120,44,32,.98),rgba(48,16,14,.98));border-color:rgba(255,130,90,.55)}
+.tbx-act.attack b{font-size:26px;letter-spacing:2px}
+.tbx-act.attack i{margin-top:6px;font-size:13px}
+.tbx-act.skill b{font-size:20px}
+.tbx-act.flee{grid-column:span 2}
 .tbx-act.skill{background:linear-gradient(180deg,rgba(40,34,58,.96),rgba(14,12,22,.96))}
 .tbx-act.guard,.tbx-act.potion{background:linear-gradient(180deg,rgba(32,38,40,.96),rgba(12,14,15,.96))}
 .tbx-act.flee{background:linear-gradient(180deg,rgba(36,24,24,.96),rgba(14,10,10,.96));border-color:rgba(180,150,130,.2)}

@@ -1337,6 +1337,8 @@ MP.drawBubbles = function (ctx) {
 };
 MP.drawPeers = function (ctx) {
   const t = MapScreen.t;
+  // p43：同帧名牌占位表，用于避免多名玩家/AI 的名牌互相压叠
+  const usedTags = [];
   for (const id in MP.peers) {
     const p = MP.peers[id];
     if (p.rx == null) continue;
@@ -1376,36 +1378,50 @@ MP.drawPeers = function (ctx) {
         { dir: p.dir, state: state, phase: p.ph || 0, attackK: p.atk || 0, low: MapScreen.mobile, fxColor: Art.heroFxColor(p.hero) });
       if (!ok) Art.drawHero(ctx, p.rx, p.ry, 120, t, p.dir, { walk: p.moving });
     }
-    // 名牌：队友与近处玩家显示完整名字，远处只留血条，避免 30 人同层时画面糊成一片
+    // 名牌：p43 抬到立绘头顶以上，并做同屏矩形避让 + 画布/HUD 边界钳制
     const me = MP.selfPos;
     const near = me && Math.max(Math.abs(p.x - me.x), Math.abs(p.y - me.y)) <= 4;
     const name = (p.name || '玩家');
     if (mate || near || p.down || p.bot) {
       const isBot = !!p.bot;
-      // p42：AI 铭牌缩小并轻微错位，避免多名 AI 靠近时文字互相遮挡
-      const botOff = isBot ? ((p.pid || '').charCodeAt((p.pid || '').length - 1) % 3) * 28 : 0;
       const label = (isBot ? 'AI ' : '') + name + (isBot ? ' · Lv.' + (p.level || 1) : '');
-      ctx.font = (isBot ? 'bold 13px ' : 'bold 17px ') + '"Noto Serif CJK SC",serif';
+      ctx.font = (isBot ? 'bold 13px ' : 'bold 16px ') + '"Noto Serif CJK SC",serif';
       ctx.textAlign = 'center';
-      const tagH = isBot ? 28 : 40;
-      const w = Math.max(ctx.measureText(label).width + (isBot ? 12 : 18), isBot ? 92 : 92);
-      const tagY = p.ry - (isBot ? 62 : 78) - botOff;
-      ctx.fillStyle = 'rgba(8,6,4,.72)';
-      rrect(ctx, p.rx - w / 2, tagY, w, tagH, 7);
+      const tagH = isBot ? 26 : 34;
+      const w = Math.max(ctx.measureText(label).width + (isBot ? 14 : 20), isBot ? 96 : 96);
+      // 立绘主体约在 p.ry-160 ~ p.ry+40，名牌统一放在头顶上方
+      let tagX = p.rx, tagY = p.ry - 130;
+      const minY = 96; // 顶部 HUD 安全区
+      if (tagY < minY) tagY = minY;
+      const clash = function (x, y) {
+        const l = x - w / 2, r = x + w / 2, b = y + tagH;
+        return usedTags.some(function (u) { return !(r < u.l || l > u.r || b < u.t || y > u.b); });
+      };
+      let tries = 0;
+      while (clash(tagX, tagY) && tries < 6) {
+        tries++;
+        tagY -= tagH + 4;
+        if (tagY < minY) { tagY = p.ry - 130 - (tries % 3) * 10; tagX += (tries % 2 ? 1 : -1) * (w * 0.58); }
+      }
+      tagX = clamp(tagX, w / 2 + 8, 1080 - w / 2 - 8);
+      tagY = clamp(tagY, minY, 1920 - tagH - 8);
+      usedTags.push({ l: tagX - w / 2, r: tagX + w / 2, t: tagY, b: tagY + tagH });
+      ctx.fillStyle = 'rgba(8,6,4,.78)';
+      rrect(ctx, tagX - w / 2, tagY, w, tagH, 7);
       ctx.fill();
       ctx.fillStyle = mate ? '#ffd88a' : (isBot ? '#a9d4ff' : hd.tone);
-      ctx.fillText((mate ? '◆ ' : '') + label, p.rx, tagY + (isBot ? 19 : 26));
+      ctx.fillText((mate ? '◆ ' : '') + label, tagX, tagY + (isBot ? 17 : 23));
       const ratio = clamp((p.hp || 0) / Math.max(1, p.hpMax || 1), 0, 1);
       ctx.fillStyle = 'rgba(0,0,0,.6)';
-      ctx.fillRect(p.rx - w / 2 + 8, tagY + tagH - 8, w - 16, 8);
+      ctx.fillRect(tagX - w / 2 + 8, tagY + tagH - 8, w - 16, 8);
       ctx.fillStyle = p.down ? '#7a2a22' : (ratio > 0.4 ? '#5fd07a' : '#e8b03c');
-      ctx.fillRect(p.rx - w / 2 + 9, tagY + tagH - 7, (w - 18) * ratio, 6);
+      ctx.fillRect(tagX - w / 2 + 9, tagY + tagH - 7, (w - 18) * ratio, 6);
     } else {
       const ratio = clamp((p.hp || 0) / Math.max(1, p.hpMax || 1), 0, 1);
       ctx.fillStyle = 'rgba(0,0,0,.55)';
-      ctx.fillRect(p.rx - 26, p.ry - 58, 52, 6);
+      ctx.fillRect(p.rx - 26, p.ry - 126, 52, 6);
       ctx.fillStyle = p.down ? '#7a2a22' : (ratio > 0.4 ? '#5fd07a' : '#e8b03c');
-      ctx.fillRect(p.rx - 25, p.ry - 57, 50 * ratio, 4);
+      ctx.fillRect(p.rx - 25, p.ry - 125, 50 * ratio, 4);
     }
   }
 };
@@ -1887,6 +1903,11 @@ MP.onStrike = function (m) {
 };
 MP.onRespawn = function (m) {
   if (!m || !m.id) return;
+  // p43：同一只魔物的重生只提示一次（服务端 2 秒内重复广播时忽略）
+  MP.seenRespawn = MP.seenRespawn || {};
+  const now = Date.now();
+  if (MP.seenRespawn[m.id] && now - MP.seenRespawn[m.id] < 2000) return;
+  MP.seenRespawn[m.id] = now;
   MP.dead.delete(m.id);
   const st = MP.monHP[m.id];
   if (st) {
@@ -1897,11 +1918,21 @@ MP.onRespawn = function (m) {
   if (ent && ent.mon) { ent.mon.hp = m.hp; ent.mon.maxHp = m.maxHp; ent.mon.hpMax = m.maxHp; }
   toast('魔物重生 · ' + (m.name || '') + '（重生收益 60% 金币）', '#e0aa3c');
 };
+MP.seenKills = {};
 MP.onKill = function (m) {
+  if (!m || !m.id) return;
+  // p43：同一次击杀的去重键，服务端重复广播时只提示一次
+  const killKey = m.id + ':' + (m.deadAt || 0);
+  const dup = !!MP.seenKills[killKey];
+  MP.seenKills[killKey] = Date.now();
+  const keys = Object.keys(MP.seenKills);
+  if (keys.length > 200) keys.slice(0, keys.length - 200).forEach(function (k) { delete MP.seenKills[k]; });
   MP.dead.add(m.id);
   const st = MP.monHP[m.id];
   if (st) { st.dead = true; st.respawnAt = m.respawnAt || 0; st.deadAt = m.deadAt || 0; }
   MP.stopAttack();
+  // 回合制结算面板已经展示战果，同一次战斗击杀不再重复弹击杀提示
+  if (dup || (m.viaBattle && typeof TBB !== 'undefined' && TBB.active)) return;
   const name = m.name || '魔物';
   // 击杀强化反馈：击杀者角色特效放大一档
   let killHero = S.hero;

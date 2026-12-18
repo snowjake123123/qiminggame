@@ -500,17 +500,27 @@ Social.mountLobbyChat = function () {
     Social.renderLobbyChat();
     return;
   }
-  const dock = el('div', 'mp-chat-dock');
+  const dock = el('div', 'mp-chat-dock folded');
   dock.innerHTML =
-    '<div class="mpc-head"><b>大 厅 聊 天</b><span>世界频道</span>' +
-      '<button class="mpc-min" id="mpcMin" title="收起 / 展开">—</button></div>' +
-    '<div class="mpc-body" id="mpcBody"></div>' +
-    '<div class="mpc-foot">' +
-      '<input id="mpcInput" maxlength="120" placeholder="对全服说点什么…" autocomplete="off">' +
-      '<button class="btn sm gold" id="mpcSend">发送</button>' +
+    '<div class="mpc-panel">' +
+      '<div class="mpc-head"><b>大 厅 聊 天</b><span>世界频道</span>' +
+        '<button class="mpc-min" id="mpcMin" title="展开 / 收起">聊</button></div>' +
+      '<div class="mpc-body" id="mpcBody"></div>' +
+      '<div class="mpc-foot">' +
+        '<input id="mpcInput" maxlength="120" placeholder="对全服说点什么…" autocomplete="off">' +
+        '<button class="btn sm gold" id="mpcSend">发送</button>' +
+      '</div>' +
     '</div>';
   document.body.appendChild(dock);
   Social.lobbyChat = dock;
+  // p43：默认折叠成右上角小胶囊；展开为居中浮层，不再压住竞技场/排行榜/聊天/返回主页入口
+  const fold = function (on) {
+    const folded = on == null ? !dock.classList.contains('folded') : !!on;
+    dock.classList.toggle('folded', folded);
+    const btn = dock.querySelector('#mpcMin');
+    if (btn) btn.textContent = folded ? '聊' : '—';
+  };
+  Social.foldLobbyChat = fold;
   const send = function () { Social.sendLobbyChat(); };
   dock.querySelector('#mpcSend').onclick = function (e) { e.stopPropagation(); Audio2.click(); send(); };
   dock.querySelector('#mpcInput').onkeydown = function (e) {
@@ -519,7 +529,15 @@ Social.mountLobbyChat = function () {
   };
   dock.querySelector('#mpcMin').onclick = function (e) {
     e.stopPropagation();
-    dock.classList.toggle('folded');
+    fold();
+  };
+  dock.querySelector('.mpc-head').onclick = function (e) {
+    e.stopPropagation();
+    if (dock.classList.contains('folded')) fold(false);
+  };
+  dock.onclick = function (e) {
+    // 点击浮层外的暗色遮罩收起聊天
+    if (e.target === dock) fold(true);
   };
   Net.send({ t: 'chatHistory', ch: 'world' });
   Social.renderLobbyChat();

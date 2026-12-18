@@ -80,12 +80,13 @@ class TeamBattle {
       const st = p.stats || computeStats({ hero: p.hero }).stats;
       const skill = p.skill || { power: 0, mult: SKILL_MULT, name: '五雷轰顶', cd: 12, equipped: false };
       const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list : [skill];
-      const skills = srcList.map(s => ({
-        id: s.id || '', name: String(s.name || '五雷轰顶').slice(0, 12),
+      // p43：战技必须带非空 id，否则客户端 tbAct.skillId 为空会被判定为冷却中
+      const skills = srcList.map((s, i) => ({
+        id: s.id || ('sk' + i), name: String(s.name || '五雷轰顶').slice(0, 12),
         mult: clamp(Number(s.mult) || SKILL_MULT, 1, 4),
         cdMax: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
       }));
-      const first = skills[0] || { id: '', name: '五雷轰顶', mult: SKILL_MULT, cdMax: 2, cd: 0 };
+      const first = skills[0] || { id: 'sk0', name: '五雷轰顶', mult: SKILL_MULT, cdMax: 2, cd: 0 };
       return {
         pid: p.pid, name: p.name, hero: p.hero, stats: st,
         hp: Math.max(1, Math.round(p.hp || st.hpMax)),
@@ -325,11 +326,12 @@ class TeamBattle {
     }
     let mult = 1, label = '挥出一击';
     if (action === 'skill') {
-      let ready = null;
-      if (opt.skillId) ready = (mm.skills || []).find(s => s.id === opt.skillId && s.cd <= 0) || null;
-      else ready = (mm.skills || []).find(s => s.cd <= 0) || null;
+      // p43：id 命中但冷却中 -> 明确提示冷却；id 缺失/未知 -> 回退到第一个可释放战技
+      const list = mm.skills || [];
+      const wanted = opt.skillId ? list.find(s => s.id === opt.skillId) : null;
+      let ready = wanted ? (wanted.cd <= 0 ? wanted : null) : (list.find(s => s.cd <= 0) || null);
       if (!ready) {
-        const cd = Math.min.apply(null, (mm.skills || [{ cd: 1 }]).map(s => s.cd));
+        const cd = Math.min.apply(null, (list.length ? list : [{ cd: 1 }]).map(s => s.cd));
         return this.deny(mm.pid, 'SKILL_COOLDOWN', '技能冷却中（' + Math.max(1, cd) + ' 回合）');
       }
       ready.cd = ready.cdMax + 1;
@@ -510,7 +512,9 @@ class TeamBattle {
         t: 'kill', id: m.id, x: m.x, y: m.y, by: this.initiator, owner: this.initiator,
         team: this.teamId, name: m.mon.name, gold: gold, damage: {}, drops: items,
         first: first, respawned: respawned, dropId: drop ? drop.id : null,
-        deadAt: m.deadAt, respawnAt: m.respawnAt
+        deadAt: m.deadAt, respawnAt: m.respawnAt,
+        // p43：回合制结算面板已经展示战果，客户端对同一次击杀不再重复弹提示
+        viaBattle: true
       });
       closedTickets = Claim.markWin(m, now);
       floor.checkStairsOpen();
@@ -642,7 +646,16 @@ class TeamBattle {
         members: this.publicMembers(),
         fx: this.fx,
         log: this.log.slice(-12),
-        me: { canAct: canAct }
+        // p43：PvE 快照此前只下发 canAct，客户端取 b.me.skills 恒为空 -> 战技永远提示冷却
+        me: {
+          canAct: canAct,
+          potions: mm ? mm.potions : 0,
+          guard: !!(mm && mm.guard),
+          skillReady: !!(mm && (mm.skills || []).some(s => s.cd <= 0)),
+          skills: mm ? (mm.skills || []).map(s => ({
+            id: s.id, name: s.name, cd: s.cd, cdMax: s.cdMax, mult: s.mult, ready: s.cd <= 0
+          })) : []
+        }
       }
     };
   }

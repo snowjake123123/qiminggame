@@ -181,6 +181,8 @@ class Floor {
   removeBots() {
     for (const p of Array.from(this.players.values())) {
       if (!p.bot) continue;
+      // p40：组队中的 AI 不因本层暂时没有真人而被清除，否则队长上楼/回大厅时会误退队
+      if (this.hall.keepTeamBot(p)) continue;
       // p34：离场前把成长/钱包/当前层写回档案
       aiProfiles.save(p.profId || p.pid, {
         level: p.level, exp: p.exp || 0, kills: p.kills || 0, wallet: p.wallet || 0,
@@ -260,7 +262,7 @@ class Floor {
       if (n >= 3) return false;
     }
     this.hall.battles.leave(bot.pid, 'leave');
-    this.hall.leaveTeam(bot, true);
+    // p40：AI 换层不再自动退队；组队 AI 只由队长带队换层
     this.players.delete(bot.pid);
     bot.floor = null;
     bot.down = false;
@@ -363,6 +365,30 @@ class Floor {
     for (const bot of Array.from(this.players.values())) {
       if (!bot.bot) continue;
       if (bot.battleId) continue;
+      // p40：组队 AI 队员只跟随队长，不自行寻怪、上楼或游走
+      const team = bot.teamId ? this.hall.teams.get(bot.teamId) : null;
+      if (team) {
+        const lead = this.hall.players.get(team.leader);
+        if (!lead || lead.bot) {
+          // 队伍已失效（队长离线/异常），清掉残留关系，下一轮按普通 AI 处理
+          this.hall.leaveTeam(bot, true);
+          continue;
+        }
+        if (bot.down) {
+          if (now < bot.downUntil) continue;
+          // 组队 AI 倒地后在队长所在层复活，队伍关系保持不变
+          if (lead.floor && lead.floor !== bot.floor) {
+            this.hall.moveBotWithTeam(bot, lead.floor.floor, lead.floor.mode);
+          } else {
+            bot.down = false;
+            bot.downUntil = 0;
+            bot.hp = bot.hpMax;
+            this.placeBot(bot);
+          }
+          if (bot.floor) bot.floor.broadcast({ t: 'revive', pid: bot.pid, hp: Math.round(bot.hp), hpMax: Math.round(bot.hpMax) });
+        }
+        continue;
+      }
       if (bot.down) {
         if (now < bot.downUntil) continue;
         // p37：倒地 10 秒后从 max(1, 当前层-2) 满血重来
@@ -727,7 +753,7 @@ class Floor {
     let prevX = oldX, prevY = oldY;
     for (const pid of order) {
       const q = this.players.get(pid);
-      if (!q || q.bot || q.down || q.battleId || q.floor !== this) continue;
+      if (!q || q.down || q.battleId || q.floor !== this) continue;
       let nx = prevX, ny = prevY;
       if (!this.walkableCell(nx, ny) || this.monsterAt(nx, ny)) {
         const step = this.stepToward(q.x, q.y, nx, ny);
@@ -1688,6 +1714,15 @@ class Hall {
       from.send({ t: 'teamInviteResult', ok: false, name: to.name, pid: to.pid });
     }
   }
+  /* p40：判断 AI 是否仍需留在队伍中（队长为在线真人）。
+     用于空层清理时保留组队 AI，避免队长上楼/回大厅的瞬间被误清退队。 */
+  keepTeamBot(bot) {
+    if (!bot || !bot.bot || !bot.teamId) return false;
+    const team = this.teams.get(bot.teamId);
+    if (!team || team.leader === bot.pid) return false;
+    const lead = this.players.get(team.leader);
+    return !!(lead && !lead.bot);
+  }
   leaveTeam(p, silent) {
     if (!p || !p.teamId) return;
     const team = this.teams.get(p.teamId);
@@ -1699,7 +1734,27 @@ class Hall {
       if (!silent) p.send({ t: 'team', team: null });
       return;
     }
-    if (team.leader === p.pid) team.leader = team.members.values().next().value;
+    if (team.leader === p.pid) {
+      // p40：队长移交给真人；只剩 AI 时直接解散，避免 AI 当队长后无法带队
+      let next = null;
+      for (const pid of team.members) {
+        const q = this.players.get(pid);
+        if (q && !q.bot) { next = pid; break; }
+      }
+      if (!next) {
+        for (const pid of team.members) {
+          const q = this.players.get(pid);
+          if (!q) continue;
+          q.teamId = null;
+          q.send({ t: 'team', team: null });
+        }
+        this.teams.delete(team.id);
+        if (!silent) p.send({ t: 'team', team: null });
+        this.notify();
+        return;
+      }
+      team.leader = next;
+    }
     if (!silent) p.send({ t: 'team', team: null });
     this.broadcastTeam(team.id);
     this.notify();
@@ -1791,6 +1846,8 @@ class Hall {
         this.enterFloor(q.session, floor, { mode: mode }, { followLeader: true });
       }
     }
+    // p40：跨层完成后同步队伍状态，客户端立刻看到 AI 队友的新楼层
+    this.broadcastTeam(team.id);
   }
   /* p38：AI 队友换层但保留队伍关系 */
   moveBotWithTeam(bot, floor, mode) {
@@ -1808,6 +1865,7 @@ class Hall {
     }
     bot.floor = null;
     target.players.set(bot.pid, bot);
+    bot.floor = target;   // p40：同步 AI 的所在层，跟随/队伍状态判断都依赖它
     target.placeBot(bot);
     bot.hp = bot.hpMax;
     bot.down = false;

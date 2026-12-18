@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>千层魔塔 · NPC 与地图细节优化稿</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="gallery-head">
+  <div class="kick">QIAN CENG MO TA · NPC &amp; MAP · 2026.12</div>
+  <h1>NPC 与地图细节 · 界面优化稿</h1>
+  <p>延续厚涂国风：墨褐底、金色描边、衬线题字。本轮聚焦 NPC 的立绘、身份牌、对话与交易入口，以及楼层主题、地面墙体、交互标记、光照雾气与行走遮挡。所有画板均为 1080 × 1920 设计尺寸，点击任意画板可 1:1 放大。</p>
+  <div class="chips">
+    <span class="chip">画布 <b>1080 × 1920</b></span>
+    <span class="chip">地图格 <b>120 px</b></span>
+    <span class="chip">可视 <b>9 × 12 格</b></span>
+    <span class="chip">NPC 令牌 <b>116 × 146</b></span>
+    <span class="chip">对话框 <b>984 × 648</b></span>
+    <span class="chip">HUD <b>1032 × 300</b></span>
+  </div>
+</header>
+
+<main class="gallery">
+
+<!-- ================= 01 第1层 地图 ================= -->
+<figure class="board" id="b1">
+  <div class="slot">
+    <div class="ab">
+      <div class="scene">
+        <div class="scene-img" style="background-image:url(assets/tex_tower_crop.jpg)"></div>
+        <div class="scene-tint tint-tower"></div>
+        <div class="grid"></div>
+
+        <div class="floor-patch" style="left:120px;top:390px;width:240px;height:120px"></div>
+        <div class="floor-patch dark" style="left:480px;top:750px;width:360px;height:240px"></div>
+        <div class="floor-patch" style="left:240px;top:1110px;width:240px;height:120px"></div>
+
+        <div class="wall-seg" style="left:0;top:150px;width:1080px;height:120px"></div>
+        <div class="wall-seg" style="left:0;top:270px;width:120px;height:360px"></div>
+        <div class="wall-seg" style="left:960px;top:270px;width:120px;height:480px"></div>
+        <div class="wall-seg foreground" style="left:330px;top:1330px;width:460px;height:52px;background-image:url(assets/tex_tower_crop.jpg);background-size:560px auto;background-position:center 72%;filter:brightness(.62)"></div>
+
+        <div class="banner" style="left:470px;top:196px"></div>
+        <div class="torch" style="left:220px;top:196px"><i></i><b></b></div>
+        <div class="torch" style="left:840px;top:196px"><i></i><b></b></div>
+        <div class="torch" style="left:54px;top:330px"><i></i><b></b></div>
+        <div class="pillar" style="left:690px;top:520px;height:300px"></div>
+
+        <div class="mon" style="left:150px;top:1140px;z-index:1140">
+          <div class="body"><img src="assets/mon_brute.jpg" alt=""></div>
+          <div class="hp"><i style="width:86%"></i></div>
+          <div class="mn">石魈 · 12</div>
+        </div>
+        <div class="mon" style="left:810px;top:840px;z-index:840">
+          <div class="body"><img src="assets/mon_beast.jpg" alt=""></div>
+          <div class="hp"><i style="width:64%"></i></div>
+          <div class="mn">灰爪 · 9</div>
+        </div>
+
+        <div class="mark" style="left:900px;top:1044px;z-index:1044">
+          <div class="chest"><span class="glow"></span><span class="lid"></span><span class="box"></span><span class="lock"></span></div>
+          <span class="mlabel gold">宝箱 · 未开启</span>
+        </div>
+
+        <div class="mark" style="left:900px;top:1288px;z-index:1288">
+          <div class="stairs"></div>
+          <span class="mlabel gold">下层 · 第 2 层</span>
+        </div>
+
+        <div class="ent player" style="left:540px;top:1360px;z-index:1360">
+          <span class="shadow"></span>
+          <img src="assets/player_sheng.png" alt="">
+          <span class="pname">笙 · Lv.9</span>
+        </div>
+
+        <div class="ent npc hl" style="left:300px;top:862px;z-index:862">
+          <span class="ring"></span>
+          <span class="token"><img src="assets/npc_laochen_crop.jpg" alt="老陈"></span>
+          <span class="plate"><b>老 陈</b><span>塔底守门人 · 旧军械匠</span></span>
+        </div>
+
+        <div class="bubble" style="left:170px;top:486px">
+          <div class="bn">老 陈</div>
+          <div class="bt">又来了个活人……这塔里的东西，认人，也认命。</div>
+        </div>
+
+        <div class="fog f1" style="left:520px;top:1080px"></div>
+        <div class="fog f2" style="left:-80px;top:760px"></div>
+        <div class="motes">
+          <i class="mote" style="left:180px;top:720px;animation-delay:0s"></i>
+          <i class="mote" style="left:420px;top:980px;animation-delay:2.4s"></i>
+          <i class="mote" style="left:760px;top:620px;animation-delay:4.6s"></i>
+          <i class="mote" style="left:930px;top:1120px;animation-delay:1.6s"></i>
+          <i class="mote" style="left:600px;top:520px;animation-delay:6.2s"></i>
+          <i class="mote" style="left:250px;top:1220px;animation-delay:3.4s"></i>
+        </div>
+        <div class="vignette"></div>
+      </div>
+
+      <div class="hud-top">
+        <div class="floor-tag">
+          <div class="fl-n">第 1 层</div>
+          <div class="fl-t">破碎砖塔 · 新手区 · 探索 68%</div>
+        </div>
+        <div class="hud-tools">
+          <button class="tool"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M8 12l11-4 10 4 11-4v28l-11 4-10-4-11 4z"/><path d="M19 8v28M29 12v28"/></svg>地图</button>
+          <button class="tool"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M12 15h24l-2 24H14z"/><path d="M18 15V11a6 6 0 0 1 12 0v4"/></svg>背包</button>
+          <button class="tool"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><circle cx="24" cy="24" r="7"/><path d="M24 6v6M24 36v6M6 24h6M36 24h6M11 11l4 4M33 33l4 4M37 11l-4 4M15 33l-4 4"/></svg>设置</button>
+        </div>
+      </div>
+
+      <div class="prompt">
+        <span class="key">空格</span>
+        <span class="pt">与 <b>老 陈</b> 交谈</span>
+        <span class="key">点击</span>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hud-r1">
+          <div class="hp">
+            <div class="hp-top"><span>生命</span><b>328 / 420</b></div>
+            <div class="hp-bar"><i style="width:78%"></i></div>
+          </div>
+          <div class="gold-box"><span>金币</span><b>1,280</b></div>
+        </div>
+        <div class="chips">
+          <div class="chip2">攻击 <b>42</b></div>
+          <div class="chip2">防御 <b>18</b></div>
+          <div class="chip2"><i class="ic"></i>黄钥 <b>2</b></div>
+          <div class="chip2"><i class="ic b"></i>蓝钥 <b>1</b></div>
+          <div class="chip2">战力 <b>63,200</b></div>
+        </div>
+        <div class="hud-btns">
+          <button class="hbtn">背包</button>
+          <button class="hbtn">技能</button>
+          <button class="hbtn auto">自动探索</button>
+          <button class="hbtn">设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>01 · 第 1 层 · 破碎砖塔</b><span>地图全貌：老陈可交互高亮、气泡、名字身份牌、宝箱 / 下层标记、迷雾与 HUD</span></figcaption>
+</figure>
+
+<!-- ================= 02 NPC 对话 ================= -->
+<figure class="board" id="b2">
+  <div class="slot">
+    <div class="ab">
+      <div class="scene dlg-scene">
+        <div class="scene-img" style="background-image:url(assets/tex_tower_crop.jpg)"></div>
+        <div class="scene-tint tint-tower"></div>
+        <div class="dlg-shade"></div>
+      </div>
+
+      <div class="portrait-tag">TOWER WARDEN · 塔 底 守 门 人</div>
+      <div class="portrait-wrap">
+        <img src="assets/npc_laochen_crop.jpg" alt="老陈半身像">
+      </div>
+      <i class="pframe-corner tl"></i>
+      <i class="pframe-corner tr"></i>
+
+      <div class="info-card">
+        <h4>人物档案</h4>
+        <div class="info-row"><span>身份</span><b>塔底守门人</b></div>
+        <div class="info-row"><span>旧职</span><b>第七队军械匠</b></div>
+        <div class="info-row"><span>立场</span><b>中立 · 可交易</b></div>
+        <div class="info-row"><span>相识</span><b>第 3 次</b></div>
+        <div class="info-row" style="display:block"><span>信任</span><div class="trust"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div></div>
+      </div>
+
+      <div class="nameplate">
+        <div class="np-name">老 陈</div>
+        <div class="np-role">塔底守门人 · 旧军械匠</div>
+        <div class="np-tags"><span class="tag2">可交易</span><span class="tag2 jade">已相识</span><span class="tag2">赠礼 1/1</span></div>
+      </div>
+
+      <div class="dlg-panel">
+        <div class="dp-head">
+          <span class="dp-name">老 陈</span>
+          <span class="dp-role">塔底守门人</span>
+          <i class="dp-line"></i>
+          <span class="dp-hint">点击继续</span>
+        </div>
+        <div class="dlg-text">又来了个活人……这塔里的东西，认人，也认命。你要往上走，先看看自己还剩几条命。<b>要换点东西，还是听我说两句？</b></div>
+        <div class="dlg-opts">
+          <button class="opt"><span class="k">一</span><span class="ot">你这儿有什么能用的？</span><span class="oe"><span class="tag2">商店</span></span></button>
+          <button class="opt"><span class="k">二</span><span class="ot">塔里最近可有什么异动？</span><span class="oe"><span class="tag2 jade">线索</span></span></button>
+          <button class="opt"><span class="k">三</span><span class="ot">我先走了。</span><span class="oe"><span class="tag2">离开</span></span></button>
+        </div>
+        <div class="dp-foot"><span>老陈的旧军械箱 · 每次登塔可购 1 件</span><span class="blink">▼ 选择一项</span></div>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>02 · NPC 对话 · 老陈</b><span>648×940 半身立绘、508 宽身份牌、984×648 对话框；商店 / 任务线索 / 离开三入口</span></figcaption>
+</figure>
+
+<!-- ================= 03 第20层 朽木之塔 ================= -->
+<figure class="board" id="b3">
+  <div class="slot">
+    <div class="ab">
+      <div class="scene">
+        <div class="scene-img rot" style="background-image:url(assets/tex_rot_crop.jpg)"></div>
+        <div class="scene-tint tint-rot"></div>
+        <div class="grid"></div>
+
+        <div class="floor-patch" style="left:120px;top:630px;width:360px;height:240px"></div>
+        <div class="floor-patch dark" style="left:600px;top:990px;width:360px;height:240px"></div>
+
+        <div class="wall-seg rot" style="left:0;top:150px;width:1080px;height:120px"></div>
+        <div class="wall-seg rot" style="left:0;top:270px;width:120px;height:240px"></div>
+        <div class="wall-seg rot" style="left:960px;top:270px;width:120px;height:600px"></div>
+
+        
+
+        <div class="mark" style="left:900px;top:536px;z-index:536">
+          <div class="cave"></div>
+          <span class="mlabel jade">洞窟 · 需绿钥匙</span>
+        </div>
+
+        <div class="mark" style="left:660px;top:1188px;z-index:1188">
+          <div class="chest"><span class="glow"></span><span class="lid"></span><span class="box"></span><span class="lock"></span></div>
+          <span class="mlabel gold">宝箱 · 已发现</span>
+        </div>
+
+        <div class="mark" style="left:180px;top:1332px;z-index:1332">
+          <div class="stairs up"></div>
+          <span class="mlabel">上层 · 第 19 层</span>
+        </div>
+        <div class="mark" style="left:900px;top:1332px;z-index:1332">
+          <div class="stairs"></div>
+          <span class="mlabel gold">下层 · 第 21 层</span>
+        </div>
+
+        <div class="mon" style="left:780px;top:700px;z-index:700">
+          <div class="body"><img src="assets/mon_beast.jpg" alt=""></div>
+          <div class="hp"><i style="width:72%"></i></div>
+          <div class="mn">腐枝兽 · 15</div>
+        </div>
+
+        <div class="ent player" style="left:540px;top:1080px;z-index:1080">
+          <span class="shadow"></span>
+          <img src="assets/player_sheng.png" alt="">
+          <span class="pname">笙 · Lv.17</span>
+        </div>
+
+<div class="ent npc hl" style="left:300px;top:824px;z-index:824">
+          <span class="ring"></span>
+          <span class="qmark">!</span>
+          <span class="token"><img src="assets/npc_anian_crop.jpg" alt="阿念"></span>
+          <span class="plate"><b>阿 念</b><span>拾荒少女 · 委托发布</span></span>
+        </div>
+
+        <div class="fog f1 green" style="left:400px;top:880px"></div>
+        <div class="fog f2 green" style="left:620px;top:380px"></div>
+        <div class="motes">
+          <i class="mote g" style="left:220px;top:980px;animation-delay:1s"></i>
+          <i class="mote g" style="left:520px;top:720px;animation-delay:3.2s"></i>
+          <i class="mote g" style="left:820px;top:1080px;animation-delay:5.4s"></i>
+          <i class="mote g" style="left:660px;top:500px;animation-delay:7.1s"></i>
+          <i class="mote g" style="left:380px;top:1280px;animation-delay:2.2s"></i>
+        </div>
+        <div class="vignette"></div>
+      </div>
+
+      <div class="hud-top">
+        <div class="floor-tag">
+          <div class="fl-n">第 20 层</div>
+          <div class="fl-t">朽木之塔 · 缠绕 · 探索 41%</div>
+        </div>
+        <div class="hud-tools">
+          <button class="tool"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M8 12l11-4 10 4 11-4v28l-11 4-10-4-11 4z"/><path d="M19 8v28M29 12v28"/></svg>地图</button>
+          <button class="tool"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M12 15h24l-2 24H14z"/><path d="M18 15V11a6 6 0 0 1 12 0v4"/></svg>背包</button>
+          <button class="tool"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><circle cx="24" cy="24" r="7"/><path d="M24 6v6M24 36v6M6 24h6M36 24h6M11 11l4 4M33 33l4 4M37 11l-4 4M15 33l-4 4"/></svg>设置</button>
+        </div>
+      </div>
+
+      <div class="prompt">
+        <span class="key">空格</span>
+        <span class="pt">查看 <b>阿 念</b> 的委托</span>
+        <span class="key">点击</span>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hud-r1">
+          <div class="hp">
+            <div class="hp-top"><span>生命</span><b>362 / 560</b></div>
+            <div class="hp-bar"><i style="width:65%"></i></div>
+          </div>
+          <div class="gold-box"><span>金币</span><b>2,460</b></div>
+        </div>
+        <div class="chips">
+          <div class="chip2">攻击 <b>76</b></div>
+          <div class="chip2">防御 <b>34</b></div>
+          <div class="chip2"><i class="ic"></i>黄钥 <b>1</b></div>
+          <div class="chip2"><i class="ic g"></i>绿钥 <b>1</b></div>
+          <div class="chip2">中毒 <b style="color:#9fe8a0">2 回合</b></div>
+        </div>
+        <div class="hud-btns">
+          <button class="hbtn">背包</button>
+          <button class="hbtn">技能</button>
+          <button class="hbtn auto">自动探索</button>
+          <button class="hbtn">设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>03 · 第 20 层 · 朽木之塔</b><span>主题差异：苔藓腐木、根系遮挡、绿色雾气与孢子；洞窟 / 宝箱 / 双向楼梯标记</span></figcaption>
+</figure>
+
+<!-- ================= 04 第40层 商店/委托 ================= -->
+<figure class="board" id="b4">
+  <div class="slot">
+    <div class="ab">
+      <div class="scene shop-scene">
+        <div class="scene-img bone" style="background-image:url(assets/tex_bone_crop.jpg)"></div>
+        <div class="scene-tint tint-purple"></div>
+        <div class="fog f1 blue" style="left:520px;top:900px"></div>
+        <div class="vignette"></div>
+      </div>
+
+      <div class="panel2 shop-panel">
+        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+
+        <div class="shop-head">
+          <div class="shop-ava"><img src="assets/npc_meiniang_crop.jpg" alt="梅娘"></div>
+          <div class="shop-tt">
+            <h3>梅 娘 · 行 脚 货 郎</h3>
+            <div class="sub">幽冥尖塔 · 第 40 层停留 · 只在子时开张</div>
+          </div>
+          <span class="shop-lv">好感 3 / 5</span>
+          <button class="shop-close">×</button>
+        </div>
+
+        <div class="shop-tabs">
+          <button class="shop-tab on">商 店<em>6</em></button>
+          <button class="shop-tab">委 托<em>2</em></button>
+          <button class="shop-tab">兑 换</button>
+        </div>
+
+        <div class="shop-cur">
+          持有 <b>金币 1,280</b> <b style="color:#d8c4ff">魂灯 3</b>
+          <span class="sp"></span>
+          <span>货架刷新 02:41:20</span>
+        </div>
+
+        <div class="task-strip">
+          <div class="task-ic"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M13 10h22v26H13z"/><path d="M18 17h12M18 23h9M18 29h7"/></svg></div>
+          <div class="task-tx">
+            <b>委托 · 寻回三盏魂灯</b>
+            <span>在第 40 层点亮 3 处骨灯 · 奖励 金币 ×300、魂灯 ×1</span>
+            <div class="task-prog"><i class="on"></i><i></i><i></i></div>
+          </div>
+          <button class="task-btn">追 踪</button>
+        </div>
+
+        <div class="shop-list">
+          <div class="srow">
+            <span class="sicon">香</span>
+            <div class="stx"><b>还魂香 <span class="r" style="color:#c8b89a">凡品</span></b><span>战斗外使用 · 恢复 30% 生命，并解除中毒</span></div>
+            <div class="sprice">单价<b>80</b></div>
+            <button class="sbuy">购 买</button>
+          </div>
+          <div class="srow">
+            <span class="sicon blue">镜</span>
+            <div class="stx"><b>护心镜 <span class="r" style="color:#8cc0ff">蓝品</span></b><span>副手 · 防御 +12，受到暴击时减伤 8%</span></div>
+            <div class="sprice">单价<b>240</b></div>
+            <button class="sbuy">购 买</button>
+          </div>
+          <div class="srow">
+            <span class="sicon">油</span>
+            <div class="stx"><b>幽冥灯油 <span class="r" style="color:#c8b89a">任务</span></b><span>点亮骨灯的必要之物 · 本层限购 3</span></div>
+            <div class="sprice">单价<b>120</b></div>
+            <button class="sbuy">购 买</button>
+          </div>
+          <div class="srow sold">
+            <span class="sicon purple">笛</span>
+            <div class="stx"><b>骨笛 <span class="r" style="color:#d8c4ff">紫品</span></b><span>饰品 · 攻击 +26，每 5 回合召唤一次骨仆</span></div>
+            <div class="sprice">单价<b>480</b></div>
+            <button class="sbuy" disabled>今 日 售 罄</button>
+          </div>
+          <div class="srow">
+            <span class="sicon">人</span>
+            <div class="stx"><b>替身纸人 <span class="r" style="color:#c8b89a">凡品</span></b><span>携带生效 · 抵挡一次致命伤害后化为灰烬</span></div>
+            <div class="sprice">单价<b>160</b></div>
+            <button class="sbuy">购 买</button>
+          </div>
+          <div class="srow">
+            <span class="sicon purple">片</span>
+            <div class="stx"><b>魂灯残片 <span class="r" style="color:#d8c4ff">兑换</span></b><span>集齐 3 片可换取「引魂灯」· 当前 1 / 3</span></div>
+            <div class="sprice">消耗<b>魂灯 3</b></div>
+            <button class="sbuy">兑 换</button>
+          </div>
+        </div>
+
+        <div class="shop-foot">
+          <span class="quote"><b>梅娘：</b>塔里的东西都有价，命也是。想清楚了再开口。</span>
+          <button class="refresh">刷 新 货 架</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>04 · 第 40 层 · 梅娘商店</b><span>960×1424 交易面板：商店 / 委托 / 兑换页签、委托进度条、售罄禁用态与货币信息</span></figcaption>
+</figure>
+
+<!-- ================= 05 第60层 白骨墓室 ================= -->
+<figure class="board" id="b5">
+  <div class="slot">
+    <div class="ab">
+      <div class="scene">
+        <div class="scene-img bone" style="background-image:url(assets/tex_bone_crop.jpg)"></div>
+        <div class="scene-tint tint-bone"></div>
+        <div class="grid"></div>
+
+        <div class="floor-patch" style="left:240px;top:750px;width:480px;height:240px"></div>
+        <div class="floor-patch dark" style="left:600px;top:1110px;width:360px;height:240px"></div>
+
+        <div class="wall-seg bone" style="left:0;top:150px;width:1080px;height:120px"></div>
+        <div class="wall-seg bone" style="left:0;top:270px;width:120px;height:480px"></div>
+        <div class="wall-seg bone" style="left:960px;top:270px;width:120px;height:480px"></div>
+
+        <div class="bone-pile" style="left:60px;top:1240px"></div>
+        <div class="bone-pile" style="left:760px;top:880px;opacity:.7"></div>
+        <div class="bone-pile" style="left:700px;top:1480px"></div>
+        <div class="bone-pile" style="left:860px;top:1390px;opacity:.7"></div>
+
+        <div class="mark" style="left:140px;top:810px;z-index:810">
+          <div class="cage"></div>
+          <span class="mlabel red">囚笼 · 1/3</span>
+        </div>
+
+        <div class="mark" style="left:860px;top:786px;z-index:786">
+          <div class="portal"></div>
+          <span class="mlabel violet">传送门 · 需 3 盏魂灯</span>
+        </div>
+
+        <div class="mark" style="left:700px;top:1200px;z-index:1200">
+          <div class="sarc"></div>
+          <span class="mlabel">石棺 · 已开启</span>
+        </div>
+
+        <div class="mark" style="left:420px;top:1352px;z-index:1352">
+          <div class="stairs"></div>
+          <span class="mlabel gold">下层 · 第 61 层</span>
+        </div>
+
+        <div class="mon" style="left:800px;top:1080px;z-index:1080">
+          <div class="body" style="width:116px;height:116px;border-color:rgba(180,140,255,.6)"><img src="assets/mon_brute.jpg" style="filter:hue-rotate(175deg) saturate(.6) brightness(1.15)" alt=""></div>
+          <div class="hp"><i style="width:48%"></i></div>
+          <div class="mn" style="color:#d8c4ff">白骨卫 · 22</div>
+        </div>
+
+        <div class="ent player" style="left:420px;top:1210px;z-index:1210">
+          <span class="shadow"></span>
+          <img src="assets/player_sheng.png" alt="">
+          <span class="pname">笙 · Lv.38</span>
+        </div>
+
+        <div class="ent npc" style="left:380px;top:920px;z-index:920">
+          <span class="gate">需净化 3 处骨灯</span>
+          <span class="token" style="border-color:rgba(127,224,176,.45)"><img src="assets/npc_anian_crop.jpg" alt="阿念"></span>
+          <span class="plate" style="border-color:rgba(127,224,176,.32)"><b>阿 念</b><span>守灯人 · 洞窟入口</span></span>
+        </div>
+
+        <div class="fog f1 blue" style="left:520px;top:780px"></div>
+        <div class="fog f2 blue" style="left:80px;top:1080px"></div>
+        <div class="motes">
+          <i class="mote b" style="left:260px;top:760px;animation-delay:0.6s"></i>
+          <i class="mote b" style="left:620px;top:980px;animation-delay:2.8s"></i>
+          <i class="mote b" style="left:880px;top:700px;animation-delay:5s"></i>
+          <i class="mote b" style="left:500px;top:1200px;animation-delay:7.2s"></i>
+          <i class="mote b" style="left:740px;top:560px;animation-delay:3.6s"></i>
+        </div>
+        <div class="vignette"></div>
+      </div>
+
+      <div class="hud-top">
+        <div class="floor-tag">
+          <div class="fl-n">第 60 层</div>
+          <div class="fl-t">白骨墓室 · 寒雾 · 探索 23%</div>
+        </div>
+        <div class="hud-tools">
+          <button class="tool"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M8 12l11-4 10 4 11-4v28l-11 4-10-4-11 4z"/><path d="M19 8v28M29 12v28"/></svg>地图</button>
+          <button class="tool"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M12 15h24l-2 24H14z"/><path d="M18 15V11a6 6 0 0 1 12 0v4"/></svg>背包</button>
+          <button class="tool"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><circle cx="24" cy="24" r="7"/><path d="M24 6v6M24 36v6M6 24h6M36 24h6M11 11l4 4M33 33l4 4M37 11l-4 4M15 33l-4 4"/></svg>设置</button>
+        </div>
+      </div>
+
+      <div class="threat"><b>威胁</b> 白骨卫队巡逻中 · 每 3 回合召唤骨仆</div>
+
+      <div class="prompt" style="border-color:rgba(255,150,100,.55)">
+        <span class="key" style="border-color:rgba(255,150,100,.5);color:#ffc0a8">骨灯</span>
+        <span class="pt">净化骨灯 <b>1 / 3</b> · 传送门未开启</span>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hud-r1">
+          <div class="hp">
+            <div class="hp-top"><span>生命</span><b style="color:#ff9b7a">168 / 760</b></div>
+            <div class="hp-bar"><i style="width:22%"></i></div>
+          </div>
+          <div class="gold-box"><span>金币</span><b>5,840</b></div>
+        </div>
+        <div class="chips">
+          <div class="chip2">攻击 <b>142</b></div>
+          <div class="chip2">防御 <b>63</b></div>
+          <div class="chip2"><i class="ic"></i>黄钥 <b>3</b></div>
+          <div class="chip2"><i class="ic b"></i>蓝钥 <b>2</b></div>
+          <div class="chip2" style="border-color:rgba(180,140,255,.3)">诅咒 <b style="color:#d8c4ff">3 层</b></div>
+          <div class="chip2" style="border-color:rgba(255,140,100,.3)">骨灯 <b style="color:#ffc0a8">1 / 3</b></div>
+        </div>
+        <div class="hud-btns">
+          <button class="hbtn">背包</button>
+          <button class="hbtn">技能</button>
+          <button class="hbtn auto">自动探索</button>
+          <button class="hbtn">设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>05 · 第 60 层 · 白骨墓室</b><span>冷蓝骨室：囚笼、传送门、石棺、骨堆与重雾；6 项 HUD 与威胁提示</span></figcaption>
+</figure>
+
+<!-- ================= 06 NPC 立绘与状态 ================= -->
+<figure class="board" id="b6">
+  <div class="slot">
+    <div class="ab ab-spec">
+      <div class="spec-bg"></div>
+      <div class="spec-grid-bg"></div>
+
+      <div style="position:absolute;left:48px;right:48px;top:46px">
+        <div class="spec-kicker">NPC ASSET · STATE · PLATE</div>
+        <h2 class="spec-h">NPC 立绘 · 身份牌 · 交互状态</h2>
+        <p class="spec-lead">半身立绘 648×940（对话）/ 地图令牌 116×146 / 身份牌 264×64 · 待机与高亮遵循同一套锚点</p>
+      </div>
+
+      <div class="npc-row" style="left:48px;top:214px;width:984px">
+        <div class="npc-pic"><img src="assets/npc_laochen_crop.jpg" alt="老陈"></div>
+        <div class="npc-info">
+          <h3>老 陈 <small>LAO CHEN · 第 1 层</small></h3>
+          <div class="nrole">塔底守门人 · 旧军械匠 · 中立</div>
+          <div class="npc-states">
+            <span class="stchip on"><i></i>待机 · 呼吸 3.2s</span>
+            <span class="stchip on"><i></i>可交谈</span>
+            <span class="stchip jade"><i></i>已赠礼 1/1</span>
+          </div>
+          <div class="note"><b>动作：</b>肩部起伏 2px，袖摆 1.5°；交互时头部转向玩家 12°。<br><b>入口：</b>交谈 → 商店 / 线索 / 离开；赠礼每档一次。</div>
+        </div>
+        <div class="npc-mini" style="border-radius:52px 52px 10px 10px"><img src="assets/npc_laochen_crop.jpg" alt=""></div>
+      </div>
+
+      <div class="npc-row" style="left:48px;top:524px;width:984px">
+        <div class="npc-pic"><img src="assets/npc_anian_crop.jpg" alt="阿念"></div>
+        <div class="npc-info">
+          <h3>阿 念 <small>A NIAN · 第 20 层</small></h3>
+          <div class="nrole">拾荒少女 · 委托发布 · 友善</div>
+          <div class="npc-states">
+            <span class="stchip on"><i></i>待机 · 提篮微摆</span>
+            <span class="stchip red"><i></i>任务 ! 可接取</span>
+            <span class="stchip jade"><i></i>已完成 ✓</span>
+          </div>
+          <div class="note"><b>动作：</b>双髻 4.6s 轻晃，提篮 3.8s 摆动；任务可接取时头顶感叹号 1.6s 上下浮动。<br><b>入口：</b>委托列表 → 追踪 → 交付；完成后切换为 ✓。</div>
+        </div>
+        <div class="npc-mini" style="border-radius:52px 52px 10px 10px;border-color:rgba(255,150,100,.5)"><img src="assets/npc_anian_crop.jpg" alt=""></div>
+      </div>
+
+      <div class="npc-row" style="left:48px;top:834px;width:984px">
+        <div class="npc-pic"><img src="assets/npc_meiniang_crop.jpg" alt="梅娘"></div>
+        <div class="npc-info">
+          <h3>梅 娘 <small>MEI NIANG · 第 40 层</small></h3>
+          <div class="nrole">幽冥尖塔 · 行脚货郎 · 中立</div>
+          <div class="npc-states">
+            <span class="stchip on"><i></i>待机 · 灯火 2.4s</span>
+            <span class="stchip on"><i></i>商店可开</span>
+            <span class="stchip red"><i></i>骨笛售罄</span>
+          </div>
+          <div class="note"><b>动作：</b>灯笼火光 2.4s 呼吸，发丝 6s 轻摆；交易时灯笼抬至胸前。<br><b>入口：</b>商店 / 委托 / 兑换三页签；售罄商品保留货位并灰化。</div>
+        </div>
+        <div class="npc-mini" style="border-radius:52px 52px 10px 10px;border-color:rgba(180,140,255,.5)"><img src="assets/npc_meiniang_crop.jpg" alt=""></div>
+      </div>
+
+      <div class="npc-row" style="left:48px;top:1144px;width:984px">
+        <div class="npc-pic"><img src="assets/npc_ruan_crop.jpg" alt="阮婆婆"></div>
+        <div class="npc-info">
+          <h3>阮婆婆 <small>GRANNY RUAN · 第 90 层</small></h3>
+          <div class="nrole">星霜高阁 · 兑换人 · 中立</div>
+          <div class="npc-states">
+            <span class="stchip on"><i></i>待机 · 算盘 5s</span>
+            <span class="stchip on"><i></i>兑换可开</span>
+            <span class="stchip red"><i></i>锁定 · 需 90 层</span>
+          </div>
+          <div class="note"><b>动作：</b>算盘珠 5s 轻响，银发 7s 微动；未解锁时不显示交互光圈，仅保留灰色条件牌。<br><b>入口：</b>魂灯兑换 / 赛季商店；解锁后高亮恢复。</div>
+        </div>
+        <div class="npc-mini" style="border-radius:52px 52px 10px 10px;filter:grayscale(.6);opacity:.7"><img src="assets/npc_ruan_crop.jpg" alt=""></div>
+      </div>
+
+      <div style="position:absolute;left:48px;right:48px;top:1512px">
+        <div class="sec-h"><b>05</b><span>交互高亮三态</span><em>地图内 1:1 效果</em></div>
+        <div style="display:flex;gap:24px">
+          <div style="flex:1;height:312px;border:1px solid rgba(206,154,80,.22);border-radius:16px;background:rgba(10,7,5,.5);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px">
+            <div style="position:relative;width:96px;height:122px;border-radius:48px 48px 10px 10px;overflow:hidden;border:2px solid rgba(206,154,80,.35)"><img src="assets/npc_laochen_crop.jpg" style="width:100%;height:100%;object-fit:cover;object-position:50% 12%" alt=""></div>
+            <div style="font-size:22px;letter-spacing:.12em;color:#e8d8bd">待 机</div>
+            <div style="font-size:15px;color:#8a7356;letter-spacing:.04em">无光圈 · 呼吸 3.2s · 不抢焦点</div>
+          </div>
+          <div style="flex:1;height:312px;border:2px solid rgba(240,196,128,.5);border-radius:16px;background:rgba(50,34,18,.4);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;box-shadow:0 0 30px rgba(220,160,80,.15)">
+            <div style="position:relative;width:96px;height:122px;border-radius:48px 48px 10px 10px;overflow:hidden;border:2px solid #ffe0a0;box-shadow:0 0 26px rgba(240,190,110,.5)"><img src="assets/npc_laochen_crop.jpg" style="width:100%;height:100%;object-fit:cover;object-position:50% 12%" alt=""></div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:22px;letter-spacing:.12em;color:#ffe0a0">可 交 谈 <span style="font-size:14px;padding:3px 8px;border-radius:99px;background:linear-gradient(180deg,#f8dc9c,#d8a458);color:#1a1108">空格</span></div>
+            <div style="font-size:15px;color:#a08a68;letter-spacing:.04em">196×64 金圈 · 1.8s 脉冲 · 名牌提亮</div>
+          </div>
+          <div style="flex:1;height:312px;border:1px solid rgba(120,120,120,.25);border-radius:16px;background:rgba(10,7,5,.5);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px">
+            <div style="position:relative;width:96px;height:122px;border-radius:48px 48px 10px 10px;overflow:hidden;border:2px solid rgba(160,160,160,.3);filter:grayscale(.75);opacity:.55"><img src="assets/npc_ruan_crop.jpg" style="width:100%;height:100%;object-fit:cover;object-position:50% 12%" alt=""></div>
+            <div style="font-size:22px;letter-spacing:.12em;color:#9a9a9a">锁 定</div>
+            <div style="font-size:15px;color:#7a6a56;letter-spacing:.04em">灰度 75% · 仅显示条件 · 不响应点击</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>06 · NPC 立绘与状态</b><span>四位 NPC 的立绘、地图令牌与状态入口；待机 / 可交互 / 锁定三态同屏对比</span></figcaption>
+</figure>
+
+<!-- ================= 07 规格 ================= -->
+<figure class="board" id="b7">
+  <div class="slot">
+    <div class="ab ab-spec">
+      <div class="spec-bg"></div>
+      <div class="spec-grid-bg"></div>
+
+      <div style="position:absolute;left:56px;right:56px;top:46px">
+        <div class="spec-kicker">SPEC · NPC &amp; MAP · 1080 × 1920</div>
+        <h2 class="spec-h">NPC 与地图 · 尺寸规格</h2>
+        <p class="spec-lead">地图格 <b>120</b> · 可视 <b>9 × 12</b> · 实体锚点 <b>脚底中点</b> · 交互半径 <b>1.5 格</b> · 底部 HUD <b>300</b></p>
+      </div>
+
+      <div style="position:absolute;left:56px;right:56px;top:196px">
+        <div class="sec-h"><b>01</b><span>地图视口与网格</span><em>1080 宽 · 120 格</em></div>
+        <div class="diagram" style="height:286px;display:flex;gap:26px;align-items:center">
+          <div style="position:relative;width:252px;height:264px;border:1px solid rgba(206,154,80,.28);background:#0a0705;flex:0 0 auto">
+            <div style="position:absolute;left:0;right:0;top:0;height:34px;background:rgba(90,60,30,.35);border-bottom:1px solid rgba(206,154,80,.3);display:flex;align-items:center;justify-content:center;font-size:13px;color:#d8b477;letter-spacing:.1em">HUD 顶 150</div>
+            <div style="position:absolute;left:0;right:0;top:34px;bottom:40px;background-image:linear-gradient(90deg,rgba(206,154,80,.22) 1px,transparent 1px),linear-gradient(180deg,rgba(206,154,80,.22) 1px,transparent 1px);background-size:24px 24px"></div>
+            <div style="position:absolute;left:0;right:0;bottom:0;height:40px;background:rgba(90,60,30,.35);border-top:1px solid rgba(206,154,80,.3);display:flex;align-items:center;justify-content:center;font-size:13px;color:#d8b477;letter-spacing:.1em">HUD 底 300</div>
+            <div style="position:absolute;left:108px;top:130px;width:10px;height:10px;border-radius:50%;background:#ffe0a0;box-shadow:0 0 10px #ffe0a0"></div>
+            <div style="position:absolute;left:60px;top:120px;width:106px;height:30px;border:1px solid rgba(240,196,128,.7);border-radius:50%"></div>
+            <div style="position:absolute;left:8px;bottom:48px;font-size:12px;color:#c8a468">9 列 × 120 = 1080</div>
+          </div>
+          <div class="matrix" style="flex:1;grid-template-columns:1fr 1fr">
+            <div class="mcell"><div class="k">地图格</div><div class="v">120 × 120 <small>px</small></div></div>
+            <div class="mcell"><div class="k">可视区域</div><div class="v">9 × 12 <small>格</small></div></div>
+            <div class="mcell"><div class="k">地图起点</div><div class="v">y = 150 <small>顶部 HUD 下沿</small></div></div>
+            <div class="mcell"><div class="k">底部 HUD</div><div class="v">1032 × 300 <small>y = 1596</small></div></div>
+            <div class="mcell"><div class="k">实体锚点</div><div class="v">脚底中点 <small>translate(-50%,-100%)</small></div></div>
+            <div class="mcell"><div class="k">交互半径</div><div class="v">1.5 格 <small>180 px</small></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="position:absolute;left:56px;right:56px;top:540px">
+        <div class="sec-h"><b>02</b><span>NPC 令牌 / 高亮 / 名牌</span><em>对话立绘 648 × 940</em></div>
+        <div class="diagram" style="height:276px;display:flex;gap:26px;align-items:center">
+          <div style="position:relative;width:264px;height:250px;flex:0 0 auto">
+            <div style="position:absolute;left:50%;top:0;transform:translateX(-50%);width:116px;height:146px;border-radius:60px 60px 14px 14px;overflow:hidden;border:2px solid #ffe0a0;box-shadow:0 0 28px rgba(240,190,110,.4)">
+              <img src="assets/npc_laochen_crop.jpg" style="width:100%;height:100%;object-fit:cover;object-position:50% 12%" alt="">
+            </div>
+            <div style="position:absolute;left:50%;top:142px;transform:translateX(-50%);width:196px;height:64px;border:2px solid rgba(240,196,128,.7);border-radius:50%;box-shadow:0 0 22px rgba(240,180,90,.4)"></div>
+            <div style="position:absolute;left:50%;top:200px;transform:translateX(-50%);width:264px;height:64px;border:1px solid rgba(206,154,80,.45);border-radius:10px;background:rgba(20,13,9,.92);display:flex;align-items:center;justify-content:center;font-size:16px;letter-spacing:.08em;color:#ffe0a0">老 陈 · 塔底守门人</div>
+          </div>
+          <div class="matrix" style="flex:1;grid-template-columns:1fr 1fr">
+            <div class="mcell"><div class="k">地图令牌</div><div class="v">116 × 146 <small>拱形裁切</small></div></div>
+            <div class="mcell"><div class="k">高亮光圈</div><div class="v">196 × 64 <small>椭圆</small></div></div>
+            <div class="mcell"><div class="k">名字 / 身份牌</div><div class="v">264 × 64 <small>名字 27 / 身份 16</small></div></div>
+            <div class="mcell"><div class="k">对话立绘</div><div class="v">648 × 940 <small>拱形，顶部圆角 326</small></div></div>
+            <div class="mcell"><div class="k">身份牌（对话）</div><div class="v">508 × 150 <small>名字 44 / 身份 19</small></div></div>
+            <div class="mcell"><div class="k">对话框</div><div class="v">984 × 648 <small>距底 78</small></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="position:absolute;left:56px;right:56px;top:900px">
+        <div class="sec-h"><b>03</b><span>交互标记</span><em>全部落在 120 格内或跨 1 格</em></div>
+        <div class="matrix" style="grid-template-columns:repeat(5,1fr)">
+          <div class="mcell"><div class="k">楼梯 / 上下层</div><div class="v">124 × 124 <small>箭头 22</small></div></div>
+          <div class="mcell"><div class="k">宝箱</div><div class="v">96 × 78 <small>光晕 220</small></div></div>
+          <div class="mcell"><div class="k">洞窟</div><div class="v">154 × 176 <small>拱形 1.3 格</small></div></div>
+          <div class="mcell"><div class="k">传送门</div><div class="v">116 × 158 <small>紫环 2px</small></div></div>
+          <div class="mcell"><div class="k">囚笼</div><div class="v">126 × 154 <small>栏距 19</small></div></div>
+        </div>
+        <div class="rules" style="margin-top:10px">
+          <div class="rule"><i></i><span><b>标签：</b>胶囊高 34，字号 17，位于标记下方 8px；颜色随类型——金＝宝箱/楼梯，青＝洞窟，紫＝传送门，红＝限制。</span></div>
+          <div class="rule"><i></i><span><b>可达性：</b>标记中心与玩家距离 ≤ 180（1.5 格）才显示标签；不可达时只留图标，不显示文字。</span></div>
+        </div>
+      </div>
+
+      <div style="position:absolute;left:56px;right:56px;top:1126px">
+        <div class="sec-h"><b>04</b><span>HUD 信息密度</span><em>最多 6 枚状态芯片 · 4 个操作</em></div>
+        <div class="diagram" style="height:356px;padding:14px 18px">
+          <div style="display:flex;gap:14px;align-items:flex-start">
+            <div style="width:346px;height:100px;border:1px solid rgba(206,154,80,.4);border-radius:14px;background:rgba(30,20,13,.7);padding:10px 14px;flex:0 0 auto">
+              <div style="font-size:25px;color:#f8dc9c;letter-spacing:.1em">第 60 层</div>
+              <div style="font-size:14px;color:#b69c78;margin-top:4px;letter-spacing:.08em">白骨墓室 · 寒雾 · 探索 23%</div>
+            </div>
+            <div style="display:flex;gap:10px">
+              <div style="width:62px;height:62px;border:1px solid rgba(206,154,80,.35);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#d8c3a0">地图</div>
+              <div style="width:62px;height:62px;border:1px solid rgba(206,154,80,.35);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#d8c3a0">背包</div>
+              <div style="width:62px;height:62px;border:1px solid rgba(206,154,80,.35);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#d8c3a0">设置</div>
+            </div>
+            <div style="margin-left:auto;font-size:14px;color:#8a7356;line-height:1.7;text-align:right">顶部标签 346 × 112<br>工具 76 × 76 · 间距 12</div>
+          </div>
+          <div style="margin-top:14px;height:164px;border:1px solid rgba(206,154,80,.4);border-radius:14px;background:rgba(30,20,13,.7);padding:12px 16px">
+            <div style="display:flex;gap:10px;align-items:center">
+              <div style="flex:1;height:20px;border-radius:99px;background:linear-gradient(90deg,#8a1f18,#e04a30);border:1px solid rgba(200,120,90,.35)"></div>
+              <div style="width:150px;height:44px;border:1px solid rgba(206,154,80,.25);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#ffe0a0">金币 5,840</div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <div style="flex:1;height:30px;border:1px solid rgba(206,154,80,.18);border-radius:7px"></div>
+              <div style="flex:1;height:30px;border:1px solid rgba(206,154,80,.18);border-radius:7px"></div>
+              <div style="flex:1;height:30px;border:1px solid rgba(206,154,80,.18);border-radius:7px"></div>
+              <div style="flex:1;height:30px;border:1px solid rgba(206,154,80,.18);border-radius:7px"></div>
+              <div style="flex:1;height:30px;border:1px solid rgba(206,154,80,.18);border-radius:7px"></div>
+              <div style="flex:1;height:30px;border:1px solid rgba(206,154,80,.18);border-radius:7px"></div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <div style="flex:1;height:34px;border:1px solid rgba(206,154,80,.35);border-radius:7px;background:rgba(56,38,24,.5)"></div>
+              <div style="flex:1;height:34px;border:1px solid rgba(206,154,80,.35);border-radius:7px;background:rgba(56,38,24,.5)"></div>
+              <div style="flex:1;height:34px;border:1px solid rgba(240,196,128,.55);border-radius:7px;background:rgba(90,60,26,.5)"></div>
+              <div style="flex:1;height:34px;border:1px solid rgba(206,154,80,.35);border-radius:7px;background:rgba(56,38,24,.5)"></div>
+            </div>
+          </div>
+          <div class="dim" style="margin-top:10px">HUD 底：<b>1032 × 300</b>（y=1596） · 生命条 24 · 芯片 54 · 操作 66 · 外框圆角 20</div>
+        </div>
+      </div>
+
+      <div style="position:absolute;left:56px;right:56px;top:1590px">
+        <div class="sec-h"><b>05</b><span>层级与动态</span><em>y 排序 + 固定前景层</em></div>
+        <div class="matrix" style="grid-template-columns:1fr 1fr">
+          <div class="mcell"><div class="k">层级顺序</div><div class="v" style="font-size:15px;line-height:1.6">地面 0 ＜ 标记 100 ＜ 实体（z = 脚底 y）＜ 前景墙 1400 ＜ 雾 1500 ＜ HUD 1600 ＜ 对话 2000</div></div>
+          <div class="mcell"><div class="k">遮挡规则</div><div class="v" style="font-size:15px;line-height:1.6">脚底 y 大者在前；前景墙固定 1400，可挡住脚底 y &lt; 墙底 的角色下半身</div></div>
+          <div class="mcell"><div class="k">待机 / 高亮</div><div class="v" style="font-size:15px;line-height:1.6">呼吸 3.2s ↔ 2px；袖摆 4.6s / 1.5°；金圈 1.8s 脉冲；感叹号 1.6s 上下 6px</div></div>
+          <div class="mcell"><div class="k">环境动态</div><div class="v" style="font-size:15px;line-height:1.6">火把 0.18s 随机闪烁；雾 26s / 90px 漂移；粒子 9–14s 上升；传送门 6s 旋转</div></div>
+        </div>
+        <div class="rules" style="margin-top:10px">
+          <div class="rule"><i></i><span><b>性能：</b>同屏粒子 ≤ 24，雾层 ≤ 2，光圈与感叹号只在玩家 3 格内启用；静态装饰合批。</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption><b>07 · 规格</b><span>网格、锚点、NPC 令牌、交互标记、HUD 密度、层级与动态参数，可直接交给开发</span></figcaption>
+</figure>
+
+<!-- MORE -->
+</main>
+
+<div class="gallery-foot">千层魔塔 · NPC 与地图细节优化稿 · 仅设计演示，不修改线上文件</div>
+
+<div class="zoom">
+  <button class="zoom-close">×</button>
+  <div class="slot"></div>
+  <div class="hint">点击空白处或按 ESC 关闭</div>
+</div>
+
+<script>
+(function(){
+  var zoom=document.querySelector('.zoom'),slot=zoom.querySelector('.slot');
+  function fit(){
+    var s=Math.min((window.innerHeight-120)/1920,(window.innerWidth-80)/1080,.92);
+    slot.style.setProperty('--s',s);
+    slot.style.width=(1080*s)+'px';slot.style.height=(1920*s)+'px';
+    slot.querySelectorAll('.ab').forEach(function(ab){ab.style.setProperty('--s',s);});
+  }
+  function close(){zoom.classList.remove('on');slot.innerHTML='';}
+  document.querySelectorAll('.board').forEach(function(b){
+    b.addEventListener('click',function(){
+      var src=b.querySelector('.ab');if(!src)return;
+      slot.innerHTML='';slot.appendChild(src.cloneNode(true));
+      zoom.classList.add('on');fit();
+    });
+  });
+  zoom.addEventListener('click',function(e){
+    if(e.target===zoom||e.target.classList.contains('zoom-close')||e.target.classList.contains('hint'))close();
+  });
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
+  window.addEventListener('resize',function(){if(zoom.classList.contains('on'))fit();});
+  function galleryScale(){
+    var w=window.innerWidth;document.documentElement.style.setProperty('--s',w<760?.3:(w<1100?.36:.46));
+  }
+  galleryScale();
+  function sole(){
+    var b=location.hash?document.querySelector(location.hash):null;
+    if(!b||!b.classList.contains('board'))return false;
+    document.documentElement.style.setProperty('--s',1);
+    document.body.classList.add('sole');b.classList.add('sole-on');window.scrollTo(0,0);return true;
+  }
+  if(!sole())window.addEventListener('resize',galleryScale);
+})();
+</script>
+</body>
+</html>

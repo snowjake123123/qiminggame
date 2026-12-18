@@ -32,6 +32,12 @@ hall.wallet.attachNotifier(function (pid, payload) {
     if (s.pid === pid && s.conn) s.conn.send(payload);
   }
 });
+/* p51 G3：新邮件 / 未读数实时推送 */
+hall.mail.attachNotifier(function (pid, payload) {
+  for (const s of sessions) {
+    if (s.pid === pid && s.conn) s.conn.send(payload);
+  }
+});
 /* 管理/补偿入口：需配置 QM_ADMIN_TOKEN；未配置时接口关闭 */
 const ADMIN_TOKEN = process.env.QM_ADMIN_TOKEN || '';
 
@@ -110,7 +116,8 @@ function handleAdminWallet(req, res) {
     if (!pid) return sendJSON(res, 400, { ok: false, error: '缺少 pid' });
     return sendJSON(res, 200, {
       ok: true, pid: pid, wallet: hall.wallet.state(pid),
-      recent: hall.wallet.recent(pid, 50), chestEnt: hall.wallet.chestEntOf(pid)
+      recent: hall.wallet.recent(pid, 50), chestEnt: hall.wallet.chestEntOf(pid),
+      mail: hall.mail.state(pid), mails: hall.mail.list(pid)
     });
   }
   if (req.method !== 'POST') return sendJSON(res, 405, { ok: false, error: 'method not allowed' });
@@ -127,6 +134,18 @@ function handleAdminWallet(req, res) {
     const type = body.type === 'compensate' ? 'compensate' : 'admin';
     if (!gold && !diamond) return sendJSON(res, 400, { ok: false, error: 'gold/diamond 至少一项非 0' });
     leveling.ensureProfile(pid);
+    /* p51 G3：可指定 asMail，把补偿变成带附件的系统邮件（离线也能领取） */
+    if (body.asMail) {
+      const r = hall.mail.system(pid, {
+        title: String(body.title || '系统补偿').slice(0, 24),
+        body: String(body.body || reason).slice(0, 300),
+        attach: { gold: Math.max(0, gold), diamond: Math.max(0, diamond) },
+        refId: 'admin:' + Date.now().toString(36)
+      });
+      console.log('[admin] mail pid=' + pid + ' gold=' + gold + ' diamond=' + diamond + ' ok=' + r.ok);
+      if (!r.ok) return sendJSON(res, 409, { ok: false, error: r.code });
+      return sendJSON(res, 200, { ok: true, mail: r.mail, wallet: hall.wallet.state(pid) });
+    }
     const r = hall.wallet.adjust(pid, gold, diamond, reason, type);
     console.log('[admin] wallet pid=' + pid + ' gold=' + gold + ' diamond=' + diamond + ' reason=' + reason + ' ok=' + r.ok);
     if (!r.ok) return sendJSON(res, 409, { ok: false, error: r.code, state: r.state });
@@ -272,12 +291,67 @@ function handleMessage(session, msg) {
       case 'walletGet':
         hall.wallet.push(session.pid);
         return;
+      /* p51：大厅/标题页按需拉取服务端等级，避免本地存档被改写后显示异常等级 */
+      case 'levelGet': {
+        const prof = leveling.ensureProfile(session.pid);
+        conn.send({
+          t: 'levelState', level: prof.level, exp: prof.exp || 0,
+          need: leveling.expNeed(prof.level), gain: 0, up: 0, synced: true
+        });
+        return;
+      }
       case 'walletLedger':
         conn.send({ t: 'walletLedger', rows: hall.wallet.recent(session.pid, 50) });
         return;
       case 'walletImport': {
         const r = hall.wallet.importOnce(session.pid, msg.gold, msg.diamond);
         hall.wallet.push(session.pid, r.imported ? { imported: true, capped: r.capped || null } : null);
+        return;
+      }
+      /* ---- p51 G3：邮件与离线消息 ---- */
+      case 'mailList':
+        conn.send({ t: 'mailList', rows: hall.mail.list(session.pid), state: hall.mail.state(session.pid) });
+        return;
+      case 'mailState':
+        conn.send(Object.assign({ t: 'mailState' }, hall.mail.state(session.pid)));
+        return;
+      case 'mailRead': {
+        const r = hall.mail.read(session.pid, msg.id);
+        conn.send({ t: 'mailAck', op: 'read', ok: r.ok, code: r.code || '', mail: r.mail || null, state: hall.mail.state(session.pid) });
+        return;
+      }
+      case 'mailClaim': {
+        const r = hall.mail.claim(session.pid, msg.id);
+        conn.send({
+          t: 'mailAck', op: 'claim', ok: r.ok, code: r.code || '',
+          gold: r.gold || 0, diamond: r.diamond || 0, items: r.items || [],
+          mail: r.mail || null, state: hall.mail.state(session.pid)
+        });
+        return;
+      }
+      case 'mailDelete': {
+        const ids = Array.isArray(msg.ids) ? msg.ids.map(String) : [String(msg.id || '')];
+        const r = hall.mail.remove(session.pid, ids);
+        conn.send({ t: 'mailAck', op: 'delete', ok: true, ids: ids, removed: r.removed, state: hall.mail.state(session.pid) });
+        return;
+      }
+      /* 邮件里的好友申请：通过 / 拒绝，直接联动好友关系 */
+      case 'mailAction': {
+        const id = String(msg.id || '');
+        const mail = store.mailOf(session.pid, id);
+        if (!mail || !mail.action || mail.action.type !== 'friend' || mail.action.state !== 'pending') {
+          conn.send({ t: 'mailAck', op: 'action', ok: false, code: 'INVALID', state: hall.mail.state(session.pid) });
+          return;
+        }
+        const fromPid = String(mail.action.pid || '');
+        const accept = msg.action === 'accept';
+        if (accept) hall.social.friendAccept(session, fromPid);
+        else hall.social.friendReject(session, fromPid);
+        hall.mail.resolveFriend(session.pid, fromPid, accept ? 'accepted' : 'declined');
+        conn.send({
+          t: 'mailAck', op: 'action', ok: true, id: id,
+          action: accept ? 'accepted' : 'declined', state: hall.mail.state(session.pid)
+        });
         return;
       }
       case 'shopBuy':
@@ -523,10 +597,16 @@ function handleMessage(session, msg) {
         });
       }
       store.raiseMaxFloor(pid, session.maxFloor);
-      conn.send({ t: 'hello', pid, profile: prof, mode: LEGACY_ROOMS ? 'legacy' : 'hall' });
+      /* p51：等级/经验以服务端档案为准，登录即下发，避免大厅沿用本地被篡改的等级 */
+      const lvProf = leveling.ensureProfile(pid);
+      conn.send({
+        t: 'hello', pid, profile: prof, mode: LEGACY_ROOMS ? 'legacy' : 'hall',
+        level: lvProf.level, exp: lvProf.exp || 0, need: leveling.expNeed(lvProf.level)
+      });
       if (!LEGACY_ROOMS) {
         conn.send(hallPayload());
         hall.social.onHello(session);
+        conn.send({ t: 'mailState', unread: hall.mail.state(pid).unread, total: hall.mail.state(pid).total, cap: hall.mail.state(pid).cap });
       }
       log('hello', pid, session.name || '', LEGACY_ROOMS ? 'legacy' : 'hall');
       // p35：断线重连回到竞技场战斗（30 秒内）
@@ -535,6 +615,12 @@ function handleMessage(session, msg) {
         if (ap) {
           ap.ws = conn; ap.session = session; ap.offlineSince = 0;
           if (ap.offlineTimer) { clearTimeout(ap.offlineTimer); ap.offlineTimer = null; }
+          /* p51：战斗引用自愈 —— 战斗已不存在但玩家仍挂着 battleId 时清掉，再按非战斗状态复活 */
+          if (ap.battleId && !hall.battles.byPid.get(pid) && !(hall.arena && hall.arena.inBattle(pid))) {
+            ap.battleId = null;
+          }
+          /* p51：刷新重连回原层时也要解除倒地并回血，不再依赖“先回大厅再进层” */
+          hall.reviveIfIdle(ap);
           hall.arena.onOnline(ap);
         }
       }

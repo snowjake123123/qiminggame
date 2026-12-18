@@ -5,6 +5,7 @@
             成交写 trade_journal；拒绝 / 取消 / 掉线 / 超时一律解锁
    - 聊天：世界 / 队伍 / 私聊；限频、同文去重、屏蔽双向、举报落盘、历史与未读补发 */
 const store = require('./store');
+const leveling = require('./leveling');
 
 const BAG_MAX = 999;            // 与服务端背包上限一致（state.js 的 999 格）
 const ITEM_MAX = 6;             // 单次交易最多放 6 件装备
@@ -210,7 +211,8 @@ class Social {
       // p47：等级取真实成长等级；经验进度用于角色面板展示
       level: target.level || target.maxFloor || 1,
       exp: Math.max(0, Math.round(Number(target.exp) || 0)),
-      expNeed: 100 + ((Math.max(1, Math.round(Number(target.level) || 1))) - 1) * 80,
+      /* p51：经验分母与服务端升级曲线一致（旧公式 100+80*(lv-1) 会让 Lv.1 显示 100） */
+      expNeed: leveling.expNeed(target.level || target.maxFloor || 1),
       floor: target.floor && target.floor.floor ? target.floor.floor : 0,
       online: target.bot ? true : !!target.ws,
       bot: !!target.bot,
@@ -612,6 +614,11 @@ class Social {
     store.updateProfile(pid, { friends: me.friends });
     this.notice(session, '好友申请已发送');
     this.noticePid(tid, (session.name || '玩家') + ' 请求添加你为好友', '#7fe0b0');
+    /* p51 G3：对方离线时把好友申请补发到邮箱，上线后可一键通过 */
+    if (!target || !target.ws) {
+      const r = this.hall.mail.friendRequest(tid, { pid: pid, name: session.name || '玩家' });
+      if (r.ok) this.notice(session, '对方离线，好友申请已存入其邮箱');
+    }
     this.sendFriendState(pid); this.sendFriendState(tid);
   }
   friendAccept(session, fromPid) {
@@ -632,6 +639,7 @@ class Social {
     store.updateProfile(fid, { friends: other.friends, friendReq: other.friendReq });
     this.notice(session, '已添加好友');
     this.noticePid(fid, (session.name || '玩家') + ' 已通过你的好友申请', '#7fe0b0');
+    this.hall.mail.resolveFriend(pid, fid, 'accepted');
     this.sendFriendState(pid); this.sendFriendState(fid);
   }
   friendReject(session, fromPid) {
@@ -641,6 +649,7 @@ class Social {
     const me = store.profile(pid);
     me.friendReq = Array.isArray(me.friendReq) ? me.friendReq.filter(x => String(x) !== fid) : [];
     store.updateProfile(pid, { friendReq: me.friendReq });
+    this.hall.mail.resolveFriend(pid, fid, 'declined');
     this.sendFriendState(pid);
   }
   friendDel(session, targetPid) {
@@ -767,6 +776,14 @@ class Social {
     if (ch === 'dm') m.to = to;
     this.record(m, team, to);
     this.deliver(m, team, to);
+    /* p51 G3：私聊对象离线时转入邮箱，上线后补发 */
+    if (ch === 'dm') {
+      const online = this.sessions().some(function (s) { return s && s.pid === to && s.conn; });
+      if (!online) {
+        const r = this.hall.mail.pm(to, m.from, text);
+        session.conn.send({ t: 'notice', msg: r.ok ? '对方离线，消息已存入其邮箱' : '对方邮箱已满，消息未送达' });
+      }
+    }
   }
   history(session, msg) {
     const pid = session.pid;

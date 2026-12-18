@@ -5,7 +5,8 @@ const TBB = {
   active: false, battle: null, root: null, myPid: '', lastFx: 0,
   turnKey: '', sentTurn: 0, deadlineAt: 0, offset: 0,
   rootTimer: 0, raf: 0, t: 0, result: null, wait: null,
-  target: true, floats: [], shake: 0, anim: null, theme: 0
+  target: true, floats: [], shake: 0, anim: null, theme: 0,
+  endBattleId: '', endClosed: false
 };
 
 TBB.esc = function (v) {
@@ -51,6 +52,8 @@ TBB.itemLabel = function (it) {
 TBB.onState = function (m) {
   if (!m || !m.battle) return;
   const b = m.battle;
+  /* p51：已返回地图后，本场战斗的迟到 tbState 不再重新打开面板 */
+  if (TBB.endClosed && TBB.endBattleId && b.id === TBB.endBattleId) return;
   TBB.lastStateAt = Date.now();
   TBB.stateAskedAt = 0;
   TBB.myPid = m.you || (typeof MP !== 'undefined' ? MP.pid : '');
@@ -70,6 +73,10 @@ TBB.onState = function (m) {
 
 TBB.open = function (b) {
   TBB.close(true);
+  /* p51：新一场战斗开始时重置结算去重状态，旧场的迟到结束包不能再打开面板 */
+  TBB.endBattleId = '';
+  TBB.endClosed = false;
+  TBB.stateAskedAt = 0;
   if (typeof MP !== 'undefined') {
     try { MP.stopAttack(); } catch (e) {}
     MP.tbRequested = null;
@@ -181,6 +188,9 @@ TBB.close = function (silent) {
   TBB.deathAt = 0;
   TBB.wait = null;
   TBB.sentTurn = 0;
+  /* p51：关面板即视为本场结束，之后到达的 tbEnd（含 endCache 重放）一律忽略，不再重开 */
+  TBB.endClosed = true;
+  TBB.stateAskedAt = 0;
   if (typeof Social !== 'undefined' && Social.renderFoot) { try { Social.renderFoot(); } catch (e) {} }
   if (!silent) toast('战斗结束 · 已恢复地图行动', '#c8b89a');
 };
@@ -273,6 +283,12 @@ TBB.render = function (b) {
   const meSkills = (me && me.skills && me.skills.length) ? me.skills : ((b.me && b.me.skills) || []);
   root.querySelectorAll('.tbx-act').forEach(function (btn) {
     const act = btn.dataset.a;
+    /* p51：结算面板出现后底部技能键一律禁用，避免面板下方仍可点技能 */
+    if (TBB.result) {
+      btn.disabled = true;
+      btn.classList.remove('armed');
+      return;
+    }
     let off = !canAct;
     if (act === 'skill') {
       const i = Number(btn.dataset.i);
@@ -350,6 +366,8 @@ TBB.buffHtml = function (list) {
 
 TBB.tickClock = function (silent) {
   if (!TBB.active) return;
+  /* p51：结算面板已出现后彻底停止回合看门狗轮询，避免每 100ms 发 tbState 触发 tbEnd 风暴 */
+  if (TBB.result) return;
   /* p49 hotfix：回合序号长时间不推进时主动补拉状态；仍无进展则退出战斗界面 */
   const bb = TBB.battle;
   if (bb) {
@@ -579,16 +597,23 @@ TBB.onWaitClosed = function (m) {
 /* ---------- 结算 ---------- */
 TBB.onEnd = function (m) {
   if (!m) return;
+  const bid = String(m.battleId || '');
+  /* p51：结算只处理一次。返回地图/大厅后到达的结束包（含服务端 endCache 重放）一律忽略 */
+  if (TBB.endClosed) return;
+  if (TBB.result && bid && TBB.result.battleId === bid) return;
   TBB.lastStateAt = 0;
-  TBB.stateAskedAt = 0;
   /* p49 hotfix：服务端已无这场战斗（刷新/重连丢失结束包）时直接退出战斗界面 */
   if (m.noBattle || m.reason === 'gone') {
+    const had = !!TBB.root;
     if (TBB.root) TBB.close(true);
-    toast('战斗已结束 · 已同步当前楼层', '#c8b89a');
+    TBB.endClosed = true;
+    TBB.stateAskedAt = 0;
+    if (had) toast('战斗已结束 · 已同步当前楼层', '#c8b89a');
     return;
   }
-  // 晚到的重复结束包（服务端 endCache 重放）不再二次展示
-  if (TBB.result && TBB.result.battleId && m.battleId && TBB.result.battleId === m.battleId) return;
+  // 同一场战斗的重复结束包不再二次展示
+  if (TBB.endBattleId && TBB.endBattleId === bid) return;
+  TBB.endBattleId = bid;
   if (TBB.wait) TBB.hideWait(true);
   if (!TBB.root || !TBB.active) {
     const fake = {
@@ -597,6 +622,9 @@ TBB.onEnd = function (m) {
     };
     TBB.myPid = TBB.myPid || (typeof MP !== 'undefined' ? MP.pid : '');
     TBB.open(fake);
+    /* open 会重置去重状态，这里补回本场结束标记，避免重复结束包再次展示 */
+    TBB.endBattleId = bid;
+    TBB.endClosed = false;
   }
   const mine = (m.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
   if (mine) { S.hp = mine.down ? 0 : Math.max(1, Math.round(mine.hp)); }
@@ -612,6 +640,10 @@ TBB.onEnd = function (m) {
 TBB.showResult = function (m) {
   const root = TBB.root;
   if (!root) return;
+  /* p51：结算面板出现时立刻锁死底部技能键与自动战斗 */
+  root.querySelectorAll('.tbx-act').forEach(function (btn) { btn.disabled = true; btn.classList.remove('armed'); });
+  const autoBtn0 = root.querySelector('#tbxAuto');
+  if (autoBtn0) { autoBtn0.disabled = true; autoBtn0.classList.remove('on'); }
   const box = root.querySelector('#tbxResult');
   if (!box) return;
   const result = m.result;

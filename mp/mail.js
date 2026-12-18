@@ -1,0 +1,162 @@
+/* p51 G3：邮件与离线消息
+   - 系统邮件（战报 / 补偿）、奖励附件（金币/钻石/物品/宝箱凭据）
+   - 离线私聊、离线好友申请补发；已读状态；容量上限
+   - 附件领取走服务端钱包与掉落包，领取幂等，防重复领取 */
+const store = require('./store');
+
+const CAP = Math.max(20, parseInt(process.env.QM_MAIL_CAP || '', 10) || 50);
+const TEXT_MAX = 300;
+const TITLE_MAX = 24;
+
+function clean(v, max) {
+  return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+}
+function hasUnclaimed(m) { return !!(m && m.attach && !m.claimed); }
+
+class Mail {
+  constructor(hall) {
+    this.hall = hall;
+    this.cap = CAP;
+    this.notifier = null;
+    this.seq = 0;
+  }
+  attachNotifier(fn) { this.notifier = fn || null; }
+  notify(pid, payload) {
+    if (!this.notifier) return;
+    try { this.notifier(pid, payload); } catch (e) { console.error('[mail] notify failed', e.message); }
+  }
+  state(pid) {
+    const list = store.mailList(pid);
+    let unread = 0;
+    for (const m of list) if (!m.read) unread++;
+    return { unread: unread, total: list.length, cap: this.cap };
+  }
+  pushState(pid) {
+    const st = this.state(pid);
+    this.notify(pid, Object.assign({ t: 'mailState' }, st));
+    return st;
+  }
+  /* 容量控制：优先清掉已读且附件已领的旧邮件，绝不主动丢弃未领取附件 */
+  makeRoom(box) {
+    const list = box.list;
+    if (list.length < this.cap) return true;
+    const idx = (fn) => list.findIndex(fn);
+    let i = idx(function (m) { return m.read && !hasUnclaimed(m); });
+    if (i < 0) i = idx(function (m) { return !hasUnclaimed(m) && m.kind === 'pm'; });
+    if (i < 0) i = idx(function (m) { return !hasUnclaimed(m) && m.kind === 'friend' && m.action && m.action.state !== 'pending'; });
+    if (i < 0) i = idx(function (m) { return !hasUnclaimed(m); });
+    if (i < 0) i = idx(function (m) { return !hasUnclaimed(m) && !m.read; });
+    if (i < 0) return false;
+    list.splice(i, 1);
+    return true;
+  }
+  add(pid, entry) {
+    if (!pid) return { ok: false, code: 'NO_PID' };
+    const box = store.mailbox(pid);
+    if (!this.makeRoom(box)) {
+      return { ok: false, code: 'MAIL_FULL' };
+    }
+    const e = store.mailAdd(pid, {
+      kind: entry.kind || 'system',
+      from: entry.from || null,
+      title: clean(entry.title, TITLE_MAX) || '系统邮件',
+      body: clean(entry.body, TEXT_MAX),
+      attach: entry.attach || null,
+      claimed: false,
+      claimedAt: 0,
+      refId: entry.refId ? String(entry.refId).slice(0, 64) : '',
+      action: entry.action || null
+    });
+    this.notify(pid, { t: 'mailNew', mail: e });
+    this.pushState(pid);
+    return { ok: true, mail: e };
+  }
+  list(pid) {
+    const list = store.mailList(pid);
+    return list.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+  }
+  read(pid, id) {
+    const m = store.mailOf(pid, String(id || ''));
+    if (!m) return { ok: false, code: 'NOT_FOUND' };
+    if (!m.read) store.mailUpdate(pid, m.id, { read: true });
+    this.pushState(pid);
+    return { ok: true, mail: store.mailOf(pid, m.id) };
+  }
+  /* 领取附件：幂等；金币/钻石入钱包，物品进入掉落包，宝箱进凭据 */
+  claim(pid, id) {
+    const m = store.mailOf(pid, String(id || ''));
+    if (!m) return { ok: false, code: 'NOT_FOUND' };
+    if (!m.attach) return { ok: false, code: 'NO_ATTACH' };
+    if (m.claimed) return { ok: false, code: 'ALREADY', mail: m };
+    const a = m.attach;
+    const gold = Math.max(0, Math.round(Number(a.gold) || 0));
+    const diamond = Math.max(0, Math.round(Number(a.diamond) || 0));
+    // 先标记已领，再入账；钱包异常时回滚标记，保证下次还能领
+    const marked = store.mailUpdate(pid, m.id, { claimed: true, claimedAt: Date.now(), read: true });
+    if (!marked) return { ok: false, code: 'NOT_FOUND' };
+    const r = this.hall.wallet.credit(pid, { gold: gold, diamond: diamond }, 'mail', m.id);
+    if (!r.ok) {
+      // 钱包异常时回滚领取标记，保证下次还能领
+      store.mailUpdate(pid, m.id, { claimed: false, claimedAt: 0 });
+      return { ok: false, code: r.code || 'WALLET' };
+    }
+    const items = Array.isArray(a.items) ? a.items.slice(0, 20) : [];
+    if (Array.isArray(a.chests)) {
+      for (const c of a.chests.slice(0, 10)) {
+        this.hall.wallet.addChestEnt(pid, c && c.level, c && c.count);
+        items.push({ kind: 'chest', level: Math.max(1, Math.round(Number(c && c.level) || 1)), count: Math.max(1, Math.round(Number(c && c.count) || 1)) });
+      }
+    }
+    const p = this.hall.players.get(pid);
+    if (p && items.length) p.send({ t: 'loot', from: 'mail', items: items });
+    this.pushState(pid);
+    return { ok: true, gold: gold, diamond: diamond, items: items, mail: store.mailOf(pid, m.id) };
+  }
+  remove(pid, ids) {
+    const n = store.mailDelete(pid, ids);
+    this.pushState(pid);
+    return { ok: true, removed: n };
+  }
+  /* ---------- 业务入口 ---------- */
+  system(pid, opts) {
+    return this.add(pid, {
+      kind: 'system', title: opts.title || '系统邮件', body: opts.body || '',
+      attach: opts.attach || null, refId: opts.refId || ''
+    });
+  }
+  pm(pid, from, text) {
+    return this.add(pid, {
+      kind: 'pm', from: { pid: from.pid, name: clean(from.name, 12) },
+      title: '私聊消息 · ' + clean(from.name, 12),
+      body: clean(text, TEXT_MAX),
+      refId: 'pm:' + from.pid
+    });
+  }
+  /* 离线好友申请：同一个人只保留一条待处理 */
+  friendRequest(pid, from) {
+    const list = store.mailList(pid);
+    const dup = list.find(function (m) {
+      return m.kind === 'friend' && m.action && m.action.state === 'pending' && m.action.pid === from.pid;
+    });
+    if (dup) return { ok: true, mail: dup, dup: true };
+    return this.add(pid, {
+      kind: 'friend',
+      from: { pid: from.pid, name: clean(from.name, 12) },
+      title: '好友申请',
+      body: clean(from.name, 12) + ' 请求添加你为好友',
+      action: { type: 'friend', pid: from.pid, name: clean(from.name, 12), state: 'pending' },
+      refId: 'friend:' + from.pid
+    });
+  }
+  resolveFriend(pid, fromPid, state) {
+    const list = store.mailList(pid);
+    for (const m of list) {
+      if (m.kind === 'friend' && m.action && m.action.pid === fromPid && m.action.state === 'pending') {
+        store.mailUpdate(pid, m.id, { read: true, action: Object.assign({}, m.action, { state: state }) });
+      }
+    }
+    this.pushState(pid);
+  }
+}
+
+module.exports = { Mail, CAP };

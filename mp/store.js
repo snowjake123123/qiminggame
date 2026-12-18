@@ -11,7 +11,8 @@ const FILES = {
   trades: path.join(DATA_DIR, 'trade_journal.json'),
   reports: path.join(DATA_DIR, 'reports.json'),
   chat: path.join(DATA_DIR, 'chat-history.json'),
-  walletTx: path.join(DATA_DIR, 'wallet-tx.json')
+  walletTx: path.join(DATA_DIR, 'wallet-tx.json'),
+  mail: path.join(DATA_DIR, 'mail.json')
 };
 
 let profiles = {};
@@ -21,12 +22,14 @@ let tradeJournal = [];
 let reports = [];
 let chatHistory = null;
 let walletTxs = [];
+let mails = {};            // pid -> { seq, list: [] }（p51 G3 邮箱）
 let ledgerDirty = false;
 let roomsDirty = false;
 let tradesDirty = false;
 let reportsDirty = false;
 let chatDirty = false;
 let walletDirty = false;
+let mailDirty = false;
 let saveTimer = null;
 
 function ensureDir() {
@@ -58,6 +61,8 @@ function load() {
   chatHistory = readJSON(FILES.chat, null) || null;
   walletTxs = readJSON(FILES.walletTx, []) || [];
   if (!Array.isArray(walletTxs)) walletTxs = [];
+  mails = readJSON(FILES.mail, {}) || {};
+  if (typeof mails !== 'object' || Array.isArray(mails)) mails = {};
 }
 
 function profile(pid) {
@@ -200,6 +205,44 @@ function blocksOf(pid) {
   const p = profiles[pid];
   return p && Array.isArray(p.blocks) ? p.blocks : [];
 }
+/* p51 G3：邮箱。按 pid 分箱，entry 结构由 mail 模块定义；这里只负责持久化与增删改查 */
+function mailbox(pid) {
+  if (!mails[pid] || typeof mails[pid] !== 'object') mails[pid] = { seq: 0, list: [] };
+  if (!Array.isArray(mails[pid].list)) mails[pid].list = [];
+  return mails[pid];
+}
+function mailAdd(pid, entry) {
+  const box = mailbox(pid);
+  box.seq = (box.seq || 0) + 1;
+  const e = Object.assign({ id: 'm' + box.seq, at: Date.now(), read: false }, entry || {});
+  box.list.push(e);
+  mailDirty = true;
+  scheduleSave();
+  return e;
+}
+function mailList(pid) { return mailbox(pid).list; }
+function mailOf(pid, id) { return mailbox(pid).list.find(function (m) { return m.id === id; }) || null; }
+function mailUpdate(pid, id, patch) {
+  const m = mailOf(pid, id);
+  if (!m) return null;
+  Object.assign(m, patch || {});
+  mailDirty = true;
+  scheduleSave();
+  return m;
+}
+function mailDelete(pid, ids) {
+  const box = mailbox(pid);
+  const set = new Set(Array.isArray(ids) ? ids.map(String) : [String(ids || '')]);
+  const before = box.list.length;
+  box.list = box.list.filter(function (m) { return !set.has(m.id); });
+  if (box.list.length !== before) { mailDirty = true; scheduleSave(); }
+  return before - box.list.length;
+}
+function mailCount() {
+  let n = 0;
+  for (const k of Object.keys(mails)) n += (mails[k] && mails[k].list ? mails[k].list.length : 0);
+  return n;
+}
 /* p34：排行榜需要遍历账号档案（只读） */
 function allProfiles() { return profiles; }
 function scheduleSave() {
@@ -213,18 +256,20 @@ function flush() {
   if (reportsDirty) { writeJSON(FILES.reports, reports); reportsDirty = false; }
   if (chatDirty) { writeJSON(FILES.chat, chatHistory || {}); chatDirty = false; }
   if (walletDirty) { writeJSON(FILES.walletTx, walletTxs); walletDirty = false; }
+  if (mailDirty) { writeJSON(FILES.mail, mails); mailDirty = false; }
   writeJSON(FILES.profiles, profiles);
 }
 function stats() {
   return {
     dataDir: DATA_DIR, profiles: Object.keys(profiles).length, rooms: Object.keys(rooms).length,
     ledger: ledger.length, trades: tradeJournal.length, reports: reports.length,
-    walletTx: walletTxs.length
+    walletTx: walletTxs.length, mail: mailCount()
   };
 }
 
 module.exports = {
   load, profile, updateProfile, raiseMaxFloor, saveRoom, removeRoom, addLedger, flush, stats,
   DATA_DIR, markFirstKill, takeEquipQuota, gearUsed, addTradeJournal, addReport, saveChat, readChat,
-  setBlocks, blocksOf, allProfiles, addWalletTx, walletTxOf, walletTotals
+  setBlocks, blocksOf, allProfiles, addWalletTx, walletTxOf, walletTotals,
+  mailbox, mailAdd, mailList, mailOf, mailUpdate, mailDelete, mailCount
 };

@@ -551,6 +551,23 @@ class Arena {
       patch.arenaDay = day;
       patch.arenaDayCount = (prof.arenaDay === day ? Math.max(0, Number(prof.arenaDayCount) || 0) : 0) + 1;
       store.updateProfile(mm.pid, patch);
+      /* p51 G3：竞技战报写入邮箱（离线也能看到结果与奖励明细） */
+      if (!mm.bot) {
+        try {
+          const op = this.opponent(battle, mm.pid);
+          const win = winnerPid === mm.pid;
+          const resText = winnerPid ? (win ? '胜 利' : '失 败') : '平 局';
+          const gold = win ? rewards.gold : 0;
+          const diamond = win ? rewards.diamond : 0;
+          const gain = levelRes[mm.pid] && levelRes[mm.pid].gain ? levelRes[mm.pid].gain : 0;
+          this.hall.mail.system(mm.pid, {
+            title: '竞技场战报 · ' + resText,
+            body: '对手 ' + (op ? op.name : '未知') + ' · ' + resText + ' · 金币 +' + gold + ' · 钻石 +' + diamond + ' · 经验 +' + gain +
+              (rewards.decayed ? ' · 今日超额场次奖励已衰减' : ''),
+            refId: 'arena:' + battle.id
+          });
+        } catch (e) { console.error('[mail] arena report failed', e && e.message); }
+      }
     }
     const payload = (pid) => {
       const mm = this.member(battle, pid);

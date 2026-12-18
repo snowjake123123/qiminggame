@@ -9,6 +9,7 @@ const store = require('./store');
 const { computeStats, statsMismatch, HEROES } = require('./heroes');
 const leveling = require('./leveling');
 const { Wallet } = require('./wallet');
+const { Mail } = require('./mail');
 const { PASSIVES } = require('./room');
 const { Social } = require('./social');
 const { BattleManager } = require('./teambattle');
@@ -1481,6 +1482,8 @@ class Hall {
     this.lastCleanup = 0;
     // B2：资料卡 / 交易 / 聊天
     this.wallet = new Wallet();
+    // p51 G3：邮件与离线消息
+    this.mail = new Mail(this);
     this.social = new Social(this);
     // Phase C：回合制组队战斗
     this.battles = new BattleManager(this);

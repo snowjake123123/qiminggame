@@ -112,6 +112,8 @@ class Rank {
       if (hit) {
         me = pick(hit);
         me.unranked = hit.rank > TOP;
+        /* p51：未上榜时按实际参与人数展示，不再给出误导性的绝对名次 */
+        me.total = total;
       }
     }
     return { board, page: p, pages, total, pageSize: PAGE, sort: sort, rows: out, me, cachedAt: this.cache[board].at };

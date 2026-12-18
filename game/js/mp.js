@@ -130,7 +130,7 @@ MP.applyLevelState = function (m) {
 /* ---------- p49 G2：服务端钱包 ---------- */
 MP.WALLET_LABEL = {
   import: '资产迁移', kill: '击杀', chest: '宝箱', arena: '竞技', trade: '交易',
-  shop: '商店', talent: '天赋', cave: '洞窟', admin: '管理', compensate: '补偿'
+  shop: '商店', talent: '天赋', cave: '洞窟', admin: '管理', compensate: '补偿', mail: '邮件附件'
 };
 MP.walletActive = function () {
   return !!(MP.wallet && MP.wallet.ready && typeof Net !== 'undefined' && Net.connected);
@@ -158,7 +158,14 @@ MP.applyWallet = function (m) {
   if (typeof updateHUD === 'function') updateHUD();
   MP.refreshWalletUI();
   if (m.imported && !m.tx) {
-    toast('资产已迁移到服务端 · 金币 ' + fmt(MP.wallet.gold) + ' · 钻石 ' + MP.wallet.diamond, '#ffe0a0');
+    /* p51：资产迁移提示每个账号只弹一次，之后进大厅不再重复 */
+    const key = 'qmMigrated_' + (MP.pid || '');
+    let seen = false;
+    try { seen = localStorage.getItem(key) === '1'; } catch (e) {}
+    if (!seen) {
+      toast('资产已迁移到服务端 · 金币 ' + fmt(MP.wallet.gold) + ' · 钻石 ' + MP.wallet.diamond, '#ffe0a0');
+      try { localStorage.setItem(key, '1'); } catch (e) {}
+    }
   }
   if (m.capped && (m.capped.gold || m.capped.diamond)) {
     toast('本地资产超出迁移上限，已按上限导入（金币 100 万 / 钻石 1 万）', '#ffb08a');
@@ -255,6 +262,174 @@ MP.applyChestAck = function (m) {
     buttons: [{ label: '收下' }]
   });
   if (MP._chestCb) { const cb = MP._chestCb; MP._chestCb = null; try { cb(m); } catch (e) {} }
+};
+/* ---------- p51 G3：邮箱（系统邮件 / 奖励附件 / 离线私聊 / 好友申请） ---------- */
+MP.mail = { rows: [], unread: 0, cap: 50, open: false, sel: '' };
+MP.mailBadge = function () {
+  const b = document.querySelector('#mpMailBadge');
+  if (b) {
+    b.textContent = MP.mail.unread > 0 ? String(MP.mail.unread) : '0';
+    b.style.display = MP.mail.unread > 0 ? 'inline-flex' : 'none';
+  }
+  const head = document.querySelector('#mpMailHead');
+  if (head) head.textContent = '未读 ' + MP.mail.unread + ' · 共 ' + MP.mail.rows.length + ' / ' + MP.mail.cap;
+};
+MP.applyMailState = function (m) {
+  if (!m) return;
+  MP.mail.unread = Math.max(0, Number(m.unread) || 0);
+  MP.mail.cap = Math.max(1, Number(m.cap) || 50);
+  MP.mailBadge();
+};
+MP.mailTime = function (at) {
+  const d = new Date(Number(at) || Date.now());
+  const p = function (n) { return n < 10 ? '0' + n : String(n); };
+  return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+};
+MP.mailKind = function (m) {
+  if (m.kind === 'friend') return '好友';
+  if (m.kind === 'pm') return '私聊';
+  if (m.kind === 'system') return '系统';
+  return '邮件';
+};
+MP.mailAttachHtml = function (m) {
+  const a = m && m.attach;
+  if (!a) return '';
+  const parts = [];
+  if (a.gold) parts.push('金币 ' + fmt(a.gold));
+  if (a.diamond) parts.push('钻石 ' + a.diamond);
+  (a.items || []).forEach(function (it) {
+    if (it.kind === 'equip') { let n = '装备'; try { n = eqTpl(it.tplId).name; } catch (e) {} parts.push(n); }
+    else if (it.kind === 'potion') { let n = '药水'; try { n = potionDef(it.id || 0).name; } catch (e) {} parts.push(n + ' ×' + (it.count || 1)); }
+    else if (it.kind === 'key') parts.push(keyLabel(it.id || 1) + ' ×' + (it.count || 1));
+    else parts.push('物品');
+  });
+  (a.chests || []).forEach(function (c) { parts.push('宝箱 Lv' + (c.level || 1) + ' ×' + (c.count || 1)); });
+  return parts.join(' · ');
+};
+MP.openMail = function () {
+  if (!Net.connected) { toast('请先连接联机服务', '#ffb08a'); return; }
+  MP.mail.open = true;
+  MP.renderMail();
+  Net.send({ t: 'mailList' });
+};
+MP.closeMail = function () {
+  MP.mail.open = false;
+  const n = document.querySelector('.mail-mask');
+  if (n) n.remove();
+  if (MP._mailEsc) { Screens.removeEsc(MP._mailEsc); MP._mailEsc = null; }
+};
+MP.renderMail = function () {
+  const old = document.querySelector('.mail-mask');
+  if (old) old.remove();
+  if (!MP.mail.open) return;
+  const rows = MP.mail.rows || [];
+  const list = rows.length
+    ? rows.map(function (m) {
+      const attach = MP.mailAttachHtml(m);
+      const tag = attach ? '<span class="mail-tag' + (m.claimed ? ' done' : '') + '">' + (m.claimed ? '已领' : '附件') + '</span>' : '';
+      return '<button class="mail-row' + (m.read ? '' : ' unread') + '" data-mid="' + m.id + '">' +
+        '<i class="mail-dot"></i>' +
+        '<span class="mail-ic">' + (m.kind === 'friend' ? '友' : m.kind === 'pm' ? '聊' : '邮') + '</span>' +
+        '<span class="mail-main"><b>' + MP.escName(m.title || '邮件') + '</b>' +
+        '<em>' + MP.mailKind(m) + (m.from && m.from.name ? ' · ' + MP.escName(m.from.name) : '') + ' · ' + MP.mailTime(m.at) + '</em></span>' +
+        tag + '</button>';
+    }).join('')
+    : '<div class="mail-empty">邮箱空空如也</div>';
+  const mask = el('div', 'modal-mask mail-mask');
+  mask.innerHTML =
+    '<div class="panel modal mail-panel">' +
+      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
+      '<div class="mail-head"><b>邮 箱</b><span id="mpMailHead">未读 ' + MP.mail.unread + ' · 共 ' + rows.length + ' / ' + MP.mail.cap + '</span>' +
+        '<button class="mail-close" id="mailClose">×</button></div>' +
+      '<div class="mail-list" id="mpMailList">' + list + '</div>' +
+      '<div class="mail-foot">奖励附件需手动领取 · 邮箱上限 ' + MP.mail.cap + ' 封</div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(mask);
+  mask.onclick = function (e) { if (e.target === mask) MP.closeMail(); };
+  mask.querySelector('#mailClose').onclick = function () { Audio2.click(); MP.closeMail(); };
+  mask.querySelectorAll('[data-mid]').forEach(function (b) {
+    b.onclick = function () { Audio2.click(); MP.openMailDetail(b.dataset.mid); };
+  });
+};
+MP.mailRow = function (id) {
+  return (MP.mail.rows || []).find(function (m) { return m.id === id; }) || null;
+};
+MP.openMailDetail = function (id) {
+  const m = MP.mailRow(id);
+  if (!m) return;
+  if (!m.read) { m.read = true; Net.send({ t: 'mailRead', id: id }); }
+  const attach = MP.mailAttachHtml(m);
+  const body = '<div class="mail-detail">' +
+    '<div class="md-top"><span>' + MP.mailKind(m) + '</span><em>' + MP.mailTime(m.at) + '</em></div>' +
+    '<div class="md-body">' + MP.escName(m.body || '（无正文）') + '</div>' +
+    (attach ? '<div class="md-attach"><span>奖励附件</span><b>' + MP.escName(attach) + '</b>' +
+      '<i>' + (m.claimed ? '已领取' : '未领取') + '</i></div>' : '') +
+    '</div>';
+  const buttons = [];
+  if (m.attach && !m.claimed) buttons.push({ label: '领 取 附 件', cls: 'gold', fn: function () { MP.mailClaim(id); } });
+  if (m.kind === 'friend' && m.action && m.action.state === 'pending') {
+    buttons.push({ label: '通 过', cls: 'gold', fn: function () { MP.mailAction(id, 'accept'); } });
+    buttons.push({ label: '拒 绝', fn: function () { MP.mailAction(id, 'decline'); } });
+  }
+  buttons.push({ label: '删 除', fn: function () { MP.mailDelete(id); } });
+  buttons.push({ label: '关 闭' });
+  MP.renderMail();
+  Screens.modal({
+    title: MP.escName(m.title || '邮件'),
+    sub: (m.from && m.from.name ? MP.escName(m.from.name) + ' · ' : '') + MP.mailTime(m.at),
+    body: body, buttons: buttons
+  });
+};
+MP.mailClaim = function (id) {
+  if (!Net.connected) { toast('请先连接联机服务', '#ffb08a'); return; }
+  Net.send({ t: 'mailClaim', id: id });
+};
+MP.mailDelete = function (id) {
+  if (!Net.connected) return;
+  Net.send({ t: 'mailDelete', id: id });
+};
+MP.mailAction = function (id, action) {
+  if (!Net.connected) return;
+  Net.send({ t: 'mailAction', id: id, action: action === 'accept' ? 'accept' : 'decline' });
+};
+MP.applyMailAck = function (m) {
+  if (!m) return;
+  if (m.state) MP.applyMailState(m.state);
+  if (m.op === 'claim') {
+    if (!m.ok) {
+      toast(m.code === 'ALREADY' ? '附件已领取过' : (m.code === 'NO_ATTACH' ? '这封邮件没有附件' : '领取失败，请稍后再试'), '#ffb08a');
+    } else {
+      const parts = [];
+      if (m.gold) parts.push('金币 +' + fmt(m.gold));
+      if (m.diamond) parts.push('钻石 +' + m.diamond);
+      toast('附件已领取' + (parts.length ? ' · ' + parts.join(' · ') : ''), '#ffe0a0');
+      Audio2.coin();
+      // 物品由服务端 loot 包结算；这里只更新邮件状态
+      const row = MP.mailRow(m.mail && m.mail.id);
+      if (row) { row.claimed = true; row.read = true; }
+      MP.renderMail();
+    }
+    return;
+  }
+  if (m.op === 'delete') {
+    const ids = m.ids || [];
+    if (m.removed) MP.mail.rows = MP.mail.rows.filter(function (x) { return ids.indexOf(x.id) < 0; });
+    MP.renderMail();
+    return;
+  }
+  if (m.op === 'read') {
+    const row = MP.mailRow(m.mail && m.mail.id);
+    if (row) row.read = true;
+    return;
+  }
+  if (m.op === 'action') {
+    if (!m.ok) { toast('申请已失效', '#ffb08a'); return; }
+    const row = MP.mailRow(m.id);
+    if (row && row.action) row.action.state = m.action;
+    toast(m.action === 'accepted' ? '已通过好友申请' : '已拒绝好友申请', '#7fe0b0');
+    if (typeof Social !== 'undefined' && m.action === 'accepted') Net.send({ t: 'friendList' });
+    MP.renderMail();
+  }
 };
 /* p32：切换模式必须回大厅、5 秒冷却、战斗中禁止；服务端二次校验 */
 MP.setCombatMode = function (mode, silent) {
@@ -395,6 +570,10 @@ Net.on('hello', function (m) {
   MP.profile = m.profile || null;
   MP.mode = m.mode === 'legacy' ? 'legacy' : 'hall';
   MP.helloDone = true;
+  /* p51：等级/经验以服务端快照为准，本地存档被改写也不会在大厅显示 Lv.60 */
+  if (Number(m.level) > 0) {
+    MP.applyLevelState({ level: m.level, exp: m.exp, need: m.need, gain: 0, up: 0 });
+  }
   // p46：标题页只取在线人数，不重建大厅
   if (MP.wantTitleOnline && !MP.inLobby && !MP.active) Net.send({ t: 'hall' });
   if (MP.inLobby && !MP.active) {
@@ -660,6 +839,21 @@ Net.on('talentAck', function (m) {
   if (cb) { try { cb(m); } catch (e) {} }
 });
 Net.on('chestAck', function (m) { MP.applyChestAck(m); });
+/* p51 G3：邮箱回包 */
+Net.on('mailState', function (m) { MP.applyMailState(m); });
+Net.on('mailList', function (m) {
+  MP.mail.rows = Array.isArray(m.rows) ? m.rows : [];
+  if (m.state) MP.applyMailState(m.state);
+  MP.renderMail();
+});
+Net.on('mailNew', function (m) {
+  if (!m || !m.mail) return;
+  MP.mail.rows = (MP.mail.rows || []).filter(function (x) { return x.id !== m.mail.id; });
+  MP.mail.rows.unshift(m.mail);
+  toast('收到新邮件 · ' + (m.mail.title || '邮件') + (m.mail.attach ? '（含附件）' : ''), '#ffe0a0');
+  if (MP.mail.open) MP.renderMail();
+});
+Net.on('mailAck', function (m) { MP.applyMailAck(m); });
 /* p46：队伍洞窟。服务端负责队长/钥匙/实例隔离校验，客户端只做表现与本地钥匙扣减 */
 Net.on('caveResult', function (m) {
   if (!m) return;
@@ -710,6 +904,9 @@ MP.openLobby = function () {
   MP.inLobby = true;
   MP.queued = null;
   MP.queueAction(function () { Net.send({ t: 'hall' }); });
+  /* p51：进大厅重新拉服务端等级快照，覆盖本地可能被改写的等级 */
+  if (Net.connected && MP.helloDone) Net.send({ t: 'levelGet' });
+  else MP.queueAction(function () { Net.send({ t: 'levelGet' }); });
   if (MP.mode === 'legacy') MP.renderLegacyLobby(); else MP.renderHall();
 };
 
@@ -766,6 +963,7 @@ MP.renderHall = function () {
       '<div class="mp-tb-row1">' +
         '<button class="mp-tb-back" id="mpBackTop">‹ 返 回 标 题</button>' +
         '<div class="mp-tb-title"><span class="k">CO-OP · SHARED FLOORS</span><b>联 机 · 千 层 大 厅</b></div>' +
+        '<button class="mp-tb-mail" id="mpMailBtn">✉ 邮 箱<i class="fnum" id="mpMailBadge" style="display:none">0</i></button>' +
         '<div class="mp-tb-status"><i></i><span>在线</span><b id="mpTotal">--</b></div>' +
       '</div>' +
       '<div class="mp-tb-row2 mp-tb-four">' +
@@ -867,6 +1065,14 @@ MP.renderHall = function () {
     Audio2.click();
     if (typeof Social !== 'undefined') Social.openFriends();
   };
+  /* p51 G3：邮箱入口（系统邮件 / 离线私聊 / 好友申请） */
+  const mailBtn = wrap.querySelector('#mpMailBtn');
+  if (mailBtn) mailBtn.onclick = function (e) {
+    e.stopPropagation();
+    Audio2.click();
+    MP.openMail();
+  };
+  MP.mailBadge();
   // p48：进入大厅即拉取好友与申请，顶部功能带显示待处理数量
   if (typeof Social !== 'undefined') Net.send({ t: 'friendList' });
   // p48：同步当前选中角色，PvP 立绘与资料卡不再回落成第一位角色
@@ -1003,10 +1209,11 @@ MP.rankGear = function (list) {
   return out;
 };
 MP.rankRow = function (r, me) {
+  const unranked = !!r.unranked;
   return '<div class="rank-row' + (me ? ' me' : '') + '">' +
-    '<b class="rk-no">' + (r.rank || '-') + '</b>' +
+    '<b class="rk-no">' + (unranked ? '—' : (r.rank || '-')) + '</b>' +
     '<div class="rk-mid"><div class="rk-name">' + MP.escName(r.name || '无名') +
-      (r.unranked ? '<em class="rk-unranked">第 ' + r.rank + ' 名 · 未上榜</em>' : '') +
+      (unranked ? '<em class="rk-unranked">未上榜 · 共 ' + (r.total || 0) + ' 人</em>' : '') +
       '<em>Lv.' + (r.level || 1) + ' · 最高 ' + (r.maxFloor || 1) + ' 层</em>' +
       '<em class="rk-wins">竞技胜场 ' + (r.arenaWins || 0) + '</em></div>' +
       '<div class="rk-gear">' + MP.rankGear(r.gear) + '</div></div>' +
@@ -1850,7 +2057,9 @@ MP.attachHud = function () {
   };
   hud.querySelector('#mpHudLeave').onclick = function (e) {
     e.stopPropagation();
-    if (MP.mode === 'hall') MP.leaveFloorToHall(); else MP.leave();
+    /* p51：洞窟内先走洞窟退出确认，按钮语义与文案一致 */
+    if (MP.cave) MP.askExitCave();
+    else if (MP.mode === 'hall') MP.leaveFloorToHall(); else MP.leave();
   };
   hud.querySelector('#mpHudStairs').onclick = function (e) { e.stopPropagation(); MP.onStairsButton(); };
   const sw = hud.querySelector('#mpHudSwitch');
@@ -1892,6 +2101,9 @@ MP.updateHud = function () {
   // p48：洞窟与模式切换按钮已从层人数卡片移除，洞窟改走地图入口
   const swNode = hud.querySelector('#mpHudSwitch');
   if (swNode) swNode.style.display = MP.cave ? 'none' : '';
+  /* p51：洞窟内离层按钮文案改为「离开洞窟」，避免与大厅概念混淆 */
+  const leaveNode = hud.querySelector('#mpHudLeave');
+  if (leaveNode) leaveNode.textContent = MP.cave ? '离开洞窟' : (MP.mode === 'hall' ? '回大厅' : '离开');
   // 折叠态窄条也要有信息量：队伍人数 / 本层人数 / 房间码
   const tabTxt = hud.querySelector('#mpHudTabTxt');
   if (tabTxt) {

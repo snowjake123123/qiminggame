@@ -1075,8 +1075,13 @@ class BattleManager {
         monster: { id: battle.monsterId, name: battle.mon ? battle.mon.name : '', level: battle.mon ? (battle.mon.level || 1) : 1, tier: 0, dead: false, respawnAt: 0 },
         serverNow: now, log: []
       };
-      this.rememberEnd(mm.pid, payload);
-      if (p) p.send(payload);
+      /* p51：同一场战斗的 tbEnd 只发一次；结算已发过的成员不再补发 */
+      const cached = this.endCache.get(mm.pid);
+      const already = !!(cached && cached.payload && cached.payload.battleId === battle.id);
+      if (!already) {
+        this.rememberEnd(mm.pid, payload);
+        if (p) p.send(payload);
+      }
       this.byPid.delete(mm.pid);
     }
     this.battles.delete(battle.id);
@@ -1194,6 +1199,8 @@ class BattleManager {
       battle = new TeamBattle(this, floor, info.id, mates, m, p);
       battle.leaderPid = info.leaderPid || p.pid;
       this.battles.set(battle.id, battle);
+      /* p51：新战斗开始，允许之后的 resync 再次下发结束包 */
+      if (session) { session.noBattleSent = false; session.endReplayId = ''; }
     } catch (e) {
       console.error('[tb] create failed', e);
       Claim.releaseFree(m, now);
@@ -1355,16 +1362,24 @@ class BattleManager {
   resync(session) {
     const b = this.byPid.get(session.pid);
     if (b) {
+      session.noBattleSent = false;
       const p = this.hall.players.get(session.pid);
       if (p) p.send(b.statePayload(session.pid));
       return;
     }
     const cached = this.endCache.get(session.pid);
     if (cached && cached.until > Date.now()) {
+      /* p51：同一连接对同一场战斗只重放一次 tbEnd，避免客户端补拉时出现结束包风暴 */
+      const bid = (cached.payload && cached.payload.battleId) || '';
+      if (bid && session.endReplayId === bid) return;
+      session.endReplayId = bid;
       session.conn.send(cached.payload);
       return;
     }
     // p49 hotfix：服务端已无这场战斗时必须明确回包，客户端据此退出战斗界面
+    // p51：每条连接只回一次，避免轮询时反复下发结束包
+    if (session.noBattleSent) return;
+    session.noBattleSent = true;
     session.conn.send({
       t: 'tbEnd', battleId: '', result: 'flee', reason: 'gone', noBattle: true,
       pvp: false, rewards: { gold: 0, exp: 0, items: [] }, members: []

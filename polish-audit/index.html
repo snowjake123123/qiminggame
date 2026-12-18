@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>千层魔塔 p56 · 体验打磨审查</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0a0705;--panel:#14100c;--line:rgba(214,170,104,.22);--gold:#e8c17a;--txt:#e8ddca;--dim:#9c8a76;--p0:#ff5d4a;--p1:#f0a93c;--p2:#5fc9a8}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 800px at 50% -10%,#1a120c 0%,#0a0705 60%);color:var(--txt);font-family:"Noto Serif CJK SC","Songti SC",Georgia,serif;-webkit-font-smoothing:antialiased}
+a{color:var(--gold)}
+.wrap{max-width:1680px;margin:0 auto;padding:56px 40px 120px}
+header.hero{border-bottom:1px solid var(--line);padding-bottom:32px;margin-bottom:32px}
+.kicker{font-size:13px;letter-spacing:.42em;color:#8a7457;text-transform:uppercase}
+h1{font-family:inherit;font-size:44px;letter-spacing:.08em;margin:14px 0 10px;color:#f2dcae}
+.sub{color:#b9a488;font-size:15px;line-height:1.9;max-width:1100px}
+.metachips{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-size:13px;color:#cbb691;background:rgba(255,220,160,.03)}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin:30px 0 10px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:20px 18px;background:linear-gradient(180deg,rgba(40,28,18,.55),rgba(14,10,8,.6))}
+.kpi b{display:block;font-size:36px;color:#f2dcae;line-height:1.1}
+.kpi span{font-size:13px;color:#a08a6c;letter-spacing:.12em}
+.kpi.p0 b{color:var(--p0)} .kpi.p1 b{color:var(--p1)} .kpi.p2 b{color:var(--p2)}
+.filters{position:sticky;top:0;z-index:30;background:rgba(10,7,5,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 0;margin:24px 0 34px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fbtn{font-family:inherit;cursor:pointer;background:transparent;border:1px solid var(--line);color:#bda98a;border-radius:999px;padding:8px 16px;font-size:13px;letter-spacing:.06em}
+.fbtn em{font-style:normal;color:#8a7457;margin-left:4px}
+.fbtn.on{color:#2a1c10;background:linear-gradient(180deg,#f0d29a,#c99b55);border-color:transparent}
+.vline{width:1px;height:22px;background:var(--line);margin:0 8px}
+select{font-family:inherit;background:#161009;color:#c9b28c;border:1px solid var(--line);border-radius:999px;padding:8px 34px 8px 14px;font-size:13px;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#8a7457 50%),linear-gradient(135deg,#8a7457 50%,transparent 50%);background-position:calc(100% - 18px) 17px,calc(100% - 13px) 17px;background-size:5px 5px,5px 5px;background-repeat:no-repeat;outline:none;cursor:pointer;max-width:320px}
+.grid{display:grid;grid-template-columns:1fr;gap:30px}
+.card{border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,rgba(24,18,13,.92),rgba(12,9,7,.94));overflow:hidden;scroll-margin-top:90px;display:grid;grid-template-columns:480px minmax(0,1fr)}
+.card.hide{display:none}
+.media{padding:20px;border-right:1px solid rgba(214,170,104,.12);background:rgba(0,0,0,.22);display:flex;flex-wrap:wrap;gap:10px;align-content:flex-start}
+.content{min-width:0}
+.cardhead{display:flex;align-items:flex-start;gap:14px;padding:22px 26px 0}
+.cardhead h3{margin:0;font-size:20px;line-height:1.5;letter-spacing:.02em;color:#f0e2c8;font-weight:600}
+.sev{flex:0 0 auto;font-size:12px;letter-spacing:.1em;padding:5px 10px;border-radius:6px;font-weight:700;margin-top:3px}
+.sev.p0{background:rgba(255,93,74,.16);color:#ff8a77;border:1px solid rgba(255,93,74,.45)}
+.sev.p1{background:rgba(240,169,60,.14);color:#f5bd63;border:1px solid rgba(240,169,60,.42)}
+.sev.p2{background:rgba(95,201,168,.12);color:#7fd8ba;border:1px solid rgba(95,201,168,.4)}
+.shot{margin:0;position:relative;width:calc(50% - 5px);border-radius:10px;overflow:hidden;border:1px solid rgba(214,170,104,.16);background:#000}
+.shot.lead{width:100%}
+.shot.lead.phone{width:80%;margin:0 auto}
+.more{width:100%;font-size:11.5px;color:#8d7a60;margin-top:2px;line-height:1.9}
+.more a{color:#c2a878;text-decoration:none;margin-left:8px;border-bottom:1px dotted rgba(194,168,120,.5);cursor:pointer}
+.shot img{display:block;width:100%;height:auto;cursor:zoom-in}
+.shot figcaption{font-size:11px;color:#9a8568;padding:6px 8px;letter-spacing:.04em;background:rgba(0,0,0,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk{position:absolute;border:2px solid #ff6a52;border-radius:4px;pointer-events:none;background:rgba(255,106,82,.07)}
+.mk s{position:absolute;left:2px;top:2px;width:20px;height:20px;border-radius:50%;background:#ff6a52;color:#240c06;font-family:system-ui,sans-serif;font-size:12px;font-weight:700;line-height:20px;text-align:center;text-decoration:none}
+.mk b{position:absolute;left:0;bottom:100%;margin-bottom:4px;background:#1a0b07;border:1px solid #ff6a52;color:#ffd2c8;font-family:system-ui,sans-serif;font-size:11px;font-weight:500;padding:3px 7px;border-radius:4px;white-space:nowrap;opacity:0;transition:.15s}
+.shot:hover .mk b{opacity:1}
+.legend{margin:8px 0 0;padding:0;list-style:none;width:100%}
+.legend li{font-size:11px;color:#a89170;line-height:1.7;display:flex;gap:6px;align-items:flex-start}
+.legend s{flex:0 0 auto;width:16px;height:16px;border-radius:50%;background:rgba(255,106,82,.85);color:#240c06;font-size:10px;font-weight:700;line-height:16px;text-align:center;text-decoration:none;margin-top:2px}
+.body{padding:14px 26px 26px}
+.prob{margin:6px 0 16px;font-size:14px;line-height:1.95;color:#cdbb9f}
+.fix .lb,.meta span{font-size:11px;letter-spacing:.22em;color:#8d7a60;display:block;margin-bottom:8px}
+.fix ul{margin:0 0 18px;padding-left:18px}
+.fix li{font-size:14px;line-height:1.9;color:#c6b394;margin-bottom:5px}
+.fix li b{color:#f0c478;font-weight:600}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:18px;border-top:1px solid rgba(214,170,104,.12);padding-top:16px}
+.meta p{margin:0;font-size:13.5px;color:#bfa985;line-height:1.7}
+.tags{margin-top:14px;display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:11px;color:#9a8768;border:1px solid rgba(214,170,104,.2);border-radius:999px;padding:4px 10px}
+h2.sec{font-size:26px;letter-spacing:.1em;color:#efd9ac;margin:70px 0 8px}
+p.note{color:#a08a6c;font-size:13.5px;line-height:1.9;margin:0 0 22px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-bottom:16px}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid rgba(214,170,104,.13);color:#c6b394;vertical-align:top}
+th{color:#8d7a60;font-weight:400;font-size:11px;letter-spacing:.18em}
+td b{color:#f0c478}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:16px}
+.gallery .shot{width:100%}
+.lb-mask{position:fixed;inset:0;background:rgba(4,2,1,.94);display:none;z-index:100;align-items:center;justify-content:center;padding:30px}
+.lb-mask.on{display:flex}
+.lb-mask img{max-height:92vh;max-width:70vw;border:1px solid var(--line);border-radius:8px}
+.lb-nav{position:absolute;right:32px;top:24px;color:#c9b28c;font-size:13px;letter-spacing:.1em;cursor:pointer}
+footer{margin-top:80px;border-top:1px solid var(--line);padding-top:24px;color:#7d6a52;font-size:12.5px;line-height:2}
+@media (max-width:1280px){.card{grid-template-columns:1fr}.media{border-right:0;border-bottom:1px solid rgba(214,170,104,.12);flex-wrap:nowrap;overflow-x:auto}.shot{min-width:240px}}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.wrap{padding:28px 18px 80px}.shot{min-width:200px}}
+</style></head><body>
+<div class="wrap">
+<header class="hero">
+  <div class="kicker">Tower of a Hundred Floors · Experience Polish Audit</div>
+  <h1>千层魔塔 · p56 体验打磨审查</h1>
+  <div class="sub">以线上 p56（20261219p56）为对象，覆盖标题页、联机大厅、楼层地图与 HUD、点击战斗、回合制战斗、商店、背包与装备详情、设置、签到、邮箱、竞技场、排行榜、好友、队伍管理、聊天与新手引导。全部截图在 1080×1920（设计基准）/ 390×844（手机验证） 下实拍，问题按 P0/P1/P2 排序，每条给出量测数据、建议方案（尺寸 / 字号 / 层级 / 交互）、影响范围与实现成本。</div>
+  <div class="metachips">
+    <span class="chip">线上地址 http://114.55.154.26:18081/</span>
+    <span class="chip">版本 20261219p56</span>
+    <span class="chip">截图 28 张 · 全部 1:1 设计像素</span>
+    <span class="chip">审查日期 2026-12-19</span>
+    <span class="chip">未修改线上文件与代码</span>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><b>29</b><span>问题总数</span></div>
+    <div class="kpi p0"><b>4</b><span>P0 阻断</span></div>
+    <div class="kpi p1"><b>13</b><span>P1 重要</span></div>
+    <div class="kpi p2"><b>12</b><span>P2 打磨</span></div>
+    <div class="kpi"><b>28</b><span>覆盖界面 / 状态</span></div>
+    <div class="kpi"><b>~20</b><span>预估总人日（含回归）</span></div>
+  </div>
+</header>
+
+<div class="filters"><button class="fbtn on" data-f="ALL">全部 <em>29</em></button><button class="fbtn" data-f="P0">P0 阻断 <em>4</em></button><button class="fbtn" data-f="P1">P1 重要 <em>13</em></button><button class="fbtn" data-f="P2">P2 打磨 <em>12</em></button><span class="vline"></span><select id="scrSel"><option value="">按界面筛选：全部</option><option value="联机大厅">联机大厅</option><option value="竞技场">竞技场</option><option value="排行榜">排行榜</option><option value="背包">背包</option><option value="楼层地图">楼层地图</option><option value="回合制战斗">回合制战斗</option><option value="聊天">聊天</option><option value="私聊">私聊</option><option value="队伍频道">队伍频道</option><option value="联机楼层">联机楼层</option><option value="组队态">组队态</option><option value="回合制楼层">回合制楼层</option><option value="新手引导">新手引导</option><option value="玩家资料卡">玩家资料卡</option><option value="标题页">标题页</option><option value="签到">签到</option><option value="邮箱">邮箱</option><option value="好友">好友</option><option value="设置">设置</option><option value="装备详情">装备详情</option><option value="单人楼层">单人楼层</option><option value="商店">商店</option><option value="委托">委托</option><option value="兑换">兑换</option><option value="队伍管理">队伍管理</option><option value="手机端大厅">手机端大厅</option><option value="手机端楼层">手机端楼层</option><option value="手机端竞技场">手机端竞技场</option></select></div>
+<div class="grid" id="grid">
+<article class="card p0" data-sev="P0" data-screens="联机大厅|竞技场|排行榜|背包|楼层地图|回合制战斗">
+  <div class="media"><figure class="shot lead" data-full="shots/04-lobby.jpg"><img loading="eager" src="shots/04-lobby.jpg" alt=""><i class="mk" style="left:7.500%;top:36.719%;width:85.000%;height:48.125%"><s>1</s><b>楼层格：层名 15px / 人数 13px</b></i><i class="mk" style="left:17.500%;top:21.927%;width:72.222%;height:4.792%"><s>2</s><b>英雄卡数值 13px</b></i><figcaption>联机大厅 · 楼层矩阵</figcaption><ol class="legend"><li><s>1</s>楼层格：层名 15px / 人数 13px</li><li><s>2</s>英雄卡数值 13px</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/08-rank.jpg">排行榜 · 真人榜</a><a href="#" data-full="shots/21-settings.jpg">设置 · 系统设置</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p0">P0-1</span><h3>全站正文字号按 1080 设计稿写死，手机端仅 4.7–7.9px</h3></div>
+    <div class="body">
+      <p class="prob">舞台固定 1080×1920 后整体等比缩放，但字号是按设计像素写死的。实测大厅 364 个文本节点中 247 个 ≤22px（68%），排行榜 444/607，背包 56/81，回合制战斗 56/74（弹窗页叠加底层大厅，计数偏高）。在 390×844 手机上 1 设计 px ≈ 0.361 CSS px，13px→4.7px、22px→7.9px，而移动端可读下限约 11–12 CSS px（对应设计稿 30–33px）。楼层人数、竞技场副信息、排行榜装备名、背包物品描述等关键信息实际处于「看不清」状态。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>字号</b>：建立令牌：正文 32 / 次要 28 / 标签 24 / 注释 20（设计 px），禁止新增 <24px 的业务文案；先覆盖 7 个高频面：楼层格、竞技场行、排行榜行、背包卡、HUD chips、弹窗副标题、战斗日志。</li><li><b>尺寸</b>：配合字号上调重排列高：列表行 112→128、楼层格 88→112、chip 高 54→72，避免放大后挤压。</li><li><b>层级</b>：同一屏最多 3 级字号（32/28/20），用颜色与字重而非更小字号区分次要信息。</li><li><b>交互</b>：加 CI 脚本：DOM 扫描 computed font-size <24px 的业务节点即失败；上线前 390/430/768 三档真机过一遍。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>全部 16 个界面（含线上大厅/竞技场/排行榜/背包/战斗）</p></div><div><span>实现成本</span><p>L · 3–5 人日 + 全量回归</p></div></div>
+      <div class="tags"><span class="tag">联机大厅</span><span class="tag">竞技场</span><span class="tag">排行榜</span><span class="tag">背包</span><span class="tag">楼层地图</span><span class="tag">回合制战斗</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p0" data-sev="P0" data-screens="聊天|私聊|队伍频道">
+  <div class="media"><figure class="shot lead phone" data-full="shots/24-phone-chat.jpg"><img loading="eager" src="shots/24-phone-chat.jpg" alt=""><i class="mk" style="left:0.000%;top:0.000%;width:100.000%;height:100.000%"><s>1</s><b>390×844：面板 366×660，占宽 94%，字号仍为 18 CSS px</b></i><figcaption>聊天 · 390×844 手机</figcaption><ol class="legend"><li><s>1</s>390×844：面板 366×660，占宽 94%，字号仍为 18 CSS px</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/09-chat.jpg">聊天 · 世界频道</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p0">P0-2</span><h3>聊天浮层挂在 body 上，不随舞台缩放，手机端比例完全失控</h3></div>
+    <div class="body">
+      <p class="prob">Social.renderChat 用 document.body.appendChild 挂载（social.js:910），尺寸与字号走 CSS px，不随 #stage 的 1080×1920 缩放。结果：1080 设计稿里聊天只占宽 44%，在 390 手机上却撑到 94%；内部正文固定 15 CSS px，换算到设计稿相当于 42px，而大厅正文只有 13–22px 设计（手机端 4.7–7.9 CSS px）——聊天文字比游戏本体大 2 倍以上，两者像两个不同产品。Guide 在 p56 已改为挂 #stage（guide.js:58），聊天没有跟上。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>层级</b>：把 .sc-chat-mask 挂到 #stage 内（与 Guide 一致），继承舞台缩放；或统一使用 --scale 变量换算。</li><li><b>尺寸</b>：面板 960×1100（89%×57%），底部贴安全区；输入框高 88，发送按钮 180×88。</li><li><b>字号</b>：消息正文 30、昵称 24、时间 22、底部规则 20（设计 px）；规则文案收进「?」气泡。</li><li><b>交互</b>：移动端改为底部抽屉（高 60%、可下拉关闭），桌面保留浮窗；面板宽度 <420 时自动切全宽。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>聊天 / 私聊 / 队伍频道（核心社交链路）</p></div><div><span>实现成本</span><p>M · 1 人日</p></div></div>
+      <div class="tags"><span class="tag">聊天</span><span class="tag">私聊</span><span class="tag">队伍频道</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p0" data-sev="P0" data-screens="联机楼层|组队态|回合制楼层">
+  <div class="media"><figure class="shot lead" data-full="shots/10-floor-hud.jpg"><img loading="eager" src="shots/10-floor-hud.jpg" alt=""><i class="mk" style="left:64.815%;top:10.417%;width:32.037%;height:11.771%"><s>1</s><b>队伍 HUD：346×226 覆盖地图视口（y=150 起）</b></i><i class="mk" style="left:3.333%;top:1.771%;width:32.037%;height:5.833%"><s>2</s><b>左上「第 1 层」与 HUD 内「第 1 层」重复</b></i><i class="mk" style="left:59.722%;top:10.990%;width:5.185%;height:7.917%"><s>3</s><b>竖排折叠标「第1层·2人」插入地图</b></i><figcaption>楼层地图 · 联机 HUD</figcaption><ol class="legend"><li><s>1</s>队伍 HUD：346×226 覆盖地图视口（y=150 起）</li><li><s>2</s>左上「第 1 层」与 HUD 内「第 1 层」重复</li><li><s>3</s>竖排折叠标「第1层·2人」插入地图</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/11-floor-team.jpg">楼层地图 · 组队态</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p0">P0-3</span><h3>联机楼层 HUD 压在地图与顶栏上，且楼层名重复、队伍信息挤成一团</h3></div>
+    <div class="body">
+      <p class="prob">MP.attachHud 把队伍面板固定在地图右上（x700/y200，346×226），而 p55 的地图视口从 y=150 开始，面板直接压住可走格与物品；折叠标签（56×152）竖插在格子中间。面板内部在 312px 宽里塞了「队伍 2/4 + 队伍管理 + 退出队伍 + 3 名成员血条 + 上楼/回大厅」，未组队文案折行后只剩一个「请」落在下一行。楼层名同时出现在左上楼层牌与 HUD，形成重复信息。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：右侧改为 300 宽竖向抽屉，默认折叠为 72×160 标签；展开时占 x=760–1060，与地图视口不重叠（地图视口右边距同步收窄）。</li><li><b>层级</b>：楼层名只保留左上楼层牌；HUD 顶部改为「本层 2 人 · 队伍 2/4」，字号 26。</li><li><b>字号</b>：成员名 26、血量 24、按钮 24；未组队文案拆两行：「未组队」「点同层玩家邀请」，每行 ≤8 字。</li><li><b>交互</b>：上楼/回大厅改为底栏固定按钮（高 88，各 240 宽），HUD 内不再放操作；点击折叠标签展开，点击地图自动收起。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>联机共享楼层（核心玩法）、洞窟、回合制楼层</p></div><div><span>实现成本</span><p>M · 1.5–2 人日</p></div></div>
+      <div class="tags"><span class="tag">联机楼层</span><span class="tag">组队态</span><span class="tag">回合制楼层</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p0" data-sev="P0" data-screens="新手引导|玩家资料卡|回合制战斗|联机大厅">
+  <div class="media"><figure class="shot lead" data-full="shots/13-profile-card.jpg"><img loading="eager" src="shots/13-profile-card.jpg" alt=""><i class="mk" style="left:11.852%;top:68.229%;width:76.296%;height:14.062%"><s>1</s><b>引导卡盖住「邀请组队/交易/屏蔽/举报/关闭」</b></i><figcaption>好友 · 玩家资料卡</figcaption><ol class="legend"><li><s>1</s>引导卡盖住「邀请组队/交易/屏蔽/举报/关闭」</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/16-turn-battle.jpg">回合制战斗 · 回合 1</a><a href="#" data-full="shots/03-lobby-guide.jpg">新手引导 · 大厅节点</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p0">P0-4</span><h3>新手引导卡遮挡可交互内容：资料卡按钮、战斗队友卡、大厅楼层</h3></div>
+    <div class="body">
+      <p class="prob">guide-tip 固定 bottom:340、宽 820、z-index 70，位置与内容无关：在资料卡上正好盖住第 2–3 排操作按钮（邀请组队/交易/屏蔽/举报/关闭），在回合制战斗里盖住队友状态卡，在大厅盖住整片楼层格。代码注释写的是「不阻挡操作的小卡片」，实际表现相反；「跳过引导」仅 19px 文字按钮，热区约 124×40。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>交互</b>：改锚定气泡：定位到目标控件上方/下方 24px，带指向箭头；无锚点时置顶条（top 170、高 200、宽 900）。</li><li><b>尺寸</b>：「跳过引导」改为 120×64 描边按钮，「知道了」160×64；卡片内边距 24，最大宽 900。</li><li><b>层级</b>：z-index 降到 60 以下，禁止盖住 .modal 与 .tbx-actions；打开弹窗/战斗时自动收起。</li><li><b>交互</b>：12 秒自动收起改为「点击任意空白处收起 + 12 秒淡出」，且不拦截下层点击（除卡片本体）。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>5 个引导节点（大厅/进层/战斗/组队/洞窟）</p></div><div><span>实现成本</span><p>S–M · 1 人日</p></div></div>
+      <div class="tags"><span class="tag">新手引导</span><span class="tag">玩家资料卡</span><span class="tag">回合制战斗</span><span class="tag">联机大厅</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="标题页|回合制战斗">
+  <div class="media"><figure class="shot lead" data-full="shots/01-title-toast.jpg"><img loading="eager" src="shots/01-title-toast.jpg" alt=""><i class="mk" style="left:12.963%;top:15.625%;width:74.074%;height:3.438%"><s>1</s><b>toast 覆盖「千层魔塔」下半（logo 231–370）</b></i><figcaption>标题页 · 首屏 + 资产迁移提示</figcaption><ol class="legend"><li><s>1</s>toast 覆盖「千层魔塔」下半（logo 231–370）</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/16-turn-battle.jpg">回合制战斗 · 回合 1</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-1</span><h3>Toast 固定 top:300，压住标题 Logo 与回合制怪物血条</h3></div>
+    <div class="body">
+      <p class="prob">所有提示共用 #toasts{top:300}。首次进游戏「资产已迁移到服务端」正好横穿主标题；回合制开战提示「进入回合制战斗…」压住 .tbx-moninfo 的血条与「目标」角标，玩家第一眼看不到敌方血量。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>层级</b>：通知分容器：全局 toast 移到底部安全区上方（bottom 220），战斗内使用 bottom 1140 的独立槽位。</li><li><b>尺寸</b>：单条最大宽 820、字号 28、行高 1.4；同屏最多 2 条，超出排队。</li><li><b>交互</b>：重要提示（资产迁移）改为一次性弹窗或首屏横幅，不用 toast。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>全局提示（标题、大厅、地图、战斗、商店）</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">标题页</span><span class="tag">回合制战斗</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="回合制战斗">
+  <div class="media"><figure class="shot lead" data-full="shots/16-turn-battle.jpg"><img loading="eager" src="shots/16-turn-battle.jpg" alt=""><i class="mk" style="left:76.481%;top:1.667%;width:6.296%;height:2.917%"><s>1</s><b>「自动」按钮</b></i><i class="mk" style="left:83.333%;top:1.354%;width:13.333%;height:5.000%"><s>2</s><b>回合块：大号 1 + 14px「/30 回合」</b></i><i class="mk" style="left:67.222%;top:11.458%;width:29.444%;height:15.208%"><s>3</s><b>战斗记录仅 318×292，正文 15px</b></i><figcaption>回合制战斗 · 回合 1</figcaption><ol class="legend"><li><s>1</s>「自动」按钮</li><li><s>2</s>回合块：大号 1 + 14px「/30 回合」</li><li><s>3</s>战斗记录仅 318×292，正文 15px</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/zoom-tb-top.jpg">zoom-tb-top</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-2</span><h3>回合制战斗顶部控件拥挤，「自动」与回合计数几乎粘在一起</h3></div>
+    <div class="body">
+      <p class="prob">顶部右侧「自动」按钮与回合块间距不足 10px，视觉上连成「自动 1」；回合块的「/30 回合」只有 14px，几乎不可读。战斗记录被挤在 318 宽的右上角，正文 15px，进战斗只有一行字，信息层级弱于场景美术。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：顶部改为三段：[标题+层数] · [自动 5 · 回合 1/30 合并胶囊 320×72] · [15 秒环 96×96]，段间距 24。</li><li><b>字号</b>：回合计数 26（数字 34），战斗记录正文 22、标题 24。</li><li><b>层级</b>：日志改为右侧可展开抽屉（宽 420），默认显示最近 3 条并淡出，点击展开全量。</li><li><b>交互</b>：自动按钮加二次确认（消耗 5 回合），开启后按钮态改为倒计时进度环。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>回合制战斗（PVE / 组队 / 竞技场共用）</p></div><div><span>实现成本</span><p>S · 1 人日</p></div></div>
+      <div class="tags"><span class="tag">回合制战斗</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="回合制战斗">
+  <div class="media"><figure class="shot lead" data-full="shots/16-turn-battle.jpg"><img loading="eager" src="shots/16-turn-battle.jpg" alt=""><i class="mk" style="left:3.333%;top:85.521%;width:93.333%;height:10.208%"><s>1</s><b>4 列栅格 + 7 个按钮：第二行仅 3 个，逃跑跨 2 列</b></i><figcaption>回合制战斗 · 回合 1</figcaption><ol class="legend"><li><s>1</s>4 列栅格 + 7 个按钮：第二行仅 3 个，逃跑跨 2 列</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/16-turn-battle.jpg">回合制战斗 · 回合 1</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-3</span><h3>回合制行动区 7 个按钮排成 4+3 不齐，两个「未装配」占位稀释主操作</h3></div>
+    <div class="body">
+      <p class="prob">行动区是 4 列栅格、行高 92，7 个按钮排成 4+3，「逃跑」用 span 2 补齐，导致两行列宽不一致；两个「未装配」槽位占掉 50% 的首行面积，却不可点（opacity .32）。攻击/技能/防御/药水/逃跑的视觉权重几乎相同，玩家每一回合都要重新找位置。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：改 3×2 栅格：攻击 / 技能Ⅰ / 技能Ⅱ ＋ 防御 / 药水 / 逃跑，单键 320×112，行间距 16。</li><li><b>层级</b>：主操作（攻击）用金色实心，次操作描边，逃跑用低饱和红；未解锁技能槽合并为一枚「战技空位 · 去解锁」（占 1 格）。</li><li><b>字号</b>：动作名 34、副信息 22（冷却/减伤），统一两行结构。</li><li><b>交互</b>：长按技能显示说明；回合倒计时最后 3 秒按钮轻微呼吸，避免误操作。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>回合制战斗行动区</p></div><div><span>实现成本</span><p>M · 1 人日</p></div></div>
+      <div class="tags"><span class="tag">回合制战斗</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="签到|邮箱|竞技场|排行榜|好友|背包|设置|装备详情">
+  <div class="media"><figure class="shot lead" data-full="shots/08-rank.jpg"><img loading="eager" src="shots/08-rank.jpg" alt=""><i class="mk" style="left:55.185%;top:15.365%;width:2.500%;height:1.667%"><s>1</s><b>× 仅 27×32，且位于副标题右侧（距右边缘 364px）</b></i><figcaption>排行榜 · 真人榜</figcaption><ol class="legend"><li><s>1</s>× 仅 27×32，且位于副标题右侧（距右边缘 364px）</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/07-arena.jpg">竞技场 · 1v1 列表</a><a href="#" data-full="shots/21-settings.jpg">设置 · 系统设置</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-4</span><h3>弹窗关闭按钮尺寸/位置各不相同，排行榜的 × 还插在副标题旁</h3></div>
+    <div class="body">
+      <p class="prob">实测 8 个弹窗的关闭控件：签到/邮箱 62×62、竞技场 27×32、排行榜 27×32、好友/队伍 72×72、背包/设置 86×86、装备详情 58×58、商店 66×66。排行榜的 × 紧贴副标题「服务端按账号档案重算」右侧，既不在右上角也不居中，拇指很难命中（27px ≈ 10 CSS px）。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：统一触控盒 88×88（视觉图标 48），固定 right 32 / top 32。</li><li><b>层级</b>：标题行右侧预留 120px 安全区，副标题不得进入；× 永远在右上角第一层。</li><li><b>交互</b>：全部补 aria-label="关闭"；移动端命中区可外扩到 96×96 但不改变视觉位置。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>全部模态弹窗（8 处以上）</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">签到</span><span class="tag">邮箱</span><span class="tag">竞技场</span><span class="tag">排行榜</span><span class="tag">好友</span><span class="tag">背包</span><span class="tag">设置</span><span class="tag">装备详情</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="邮箱|竞技场|排行榜|聊天">
+  <div class="media"><figure class="shot lead" data-full="shots/06-mail.jpg"><img loading="eager" src="shots/06-mail.jpg" alt=""><i class="mk" style="left:5.556%;top:38.594%;width:88.889%;height:22.812%"><s>1</s><b>邮箱：ESC 与遮罩均未注册关闭</b></i><figcaption>邮箱 · 空态</figcaption><ol class="legend"><li><s>1</s>邮箱：ESC 与遮罩均未注册关闭</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/08-rank.jpg">排行榜 · 真人榜</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-5</span><h3>ESC / 返回键关闭不一致：邮箱、竞技场、排行榜、聊天关不掉</h3></div>
+    <div class="body">
+      <p class="prob">逐项实测 9 个弹层，ESC 可关闭 5 个（签到/好友/背包/商店/设置），不可关闭 4 个（邮箱/竞技场/排行榜/聊天）。根因有两处：Screens.clearUI() 会把 escStack 整体清空（screens.js:42），聊天在 social.js:1057 的全局注册因此在进入大厅时被抹掉；邮箱/竞技场/排行榜则根本没有 pushEsc。桌面端表现为「按 ESC 没反应」，移动端浏览器返回键也无处理（会直接退出页面）。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>交互</b>：ESC 栈拆成两层：常驻 handler（聊天/资料卡）+ 面板栈（弹窗），clearUI 只清面板栈。</li><li><b>交互</b>：邮箱/竞技场/排行榜补 pushEsc；移动端监听 popstate，优先关闭最上层而不是退出。</li><li><b>层级</b>：所有关闭路径（× / 遮罩 / ESC / 返回键）统一走同一个 close 函数，避免状态残留。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>全部弹层 + 移动端返回键</p></div><div><span>实现成本</span><p>S · 0.5–1 人日</p></div></div>
+      <div class="tags"><span class="tag">邮箱</span><span class="tag">竞技场</span><span class="tag">排行榜</span><span class="tag">聊天</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="联机大厅">
+  <div class="media"><figure class="shot lead" data-full="shots/04-lobby.jpg"><img loading="eager" src="shots/04-lobby.jpg" alt=""><i class="mk" style="left:4.444%;top:8.125%;width:21.852%;height:5.625%"><s>1</s><b>副标题 13px 且被 ellipsis 截成「今日前…」</b></i><i class="mk" style="left:60.370%;top:3.021%;width:23.889%;height:3.333%"><s>2</s><b>邮箱/签到：红点溢出按钮右上角</b></i><figcaption>联机大厅 · 楼层矩阵</figcaption><ol class="legend"><li><s>1</s>副标题 13px 且被 ellipsis 截成「今日前…」</li><li><s>2</s>邮箱/签到：红点溢出按钮右上角</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/04-lobby.jpg">联机大厅 · 楼层矩阵</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-6</span><h3>大厅顶部功能带：竞技场副标题被截断，签到红点压在按钮边框上</h3></div>
+    <div class="body">
+      <p class="prob">四个功能卡各 236×108，图标 50 + 两行文字 22/13，副标题实测被截断为「1v1 · 回合制 · 今日前…」（DOM 标记 trunc=1）。签到红点用绝对定位挂在按钮外沿，压在金色边框上，看起来像渲染错误。整条功能带只有 108px 高，文字与图标几乎贴边。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>字号</b>：标题 26、副标题 22 且限制 12 字（「1v1 · 今日 3 场全额」），禁用 ellipsis 改为短文案。</li><li><b>尺寸</b>：功能卡高度 108→128，图标 56，文字左对齐距图标 16；四列等宽 gap 16。</li><li><b>层级</b>：红点移入图标右上内侧（右 8 / 上 8，直径 28），不再跨出按钮边界。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>联机大厅顶部功能带</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">联机大厅</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="联机大厅">
+  <div class="media"><figure class="shot lead" data-full="shots/04-lobby.jpg"><img loading="eager" src="shots/04-lobby.jpg" alt=""><i class="mk" style="left:7.500%;top:36.719%;width:85.000%;height:48.125%"><s>1</s><b>滚动容器 918×924，内含 10 组共 99 格，内容约为容器 2 倍高</b></i><i class="mk" style="left:7.500%;top:79.167%;width:85.000%;height:5.729%"><s>2</s><b>「41–50 铁锈回廊」被容器下沿截断</b></i><figcaption>联机大厅 · 楼层矩阵</figcaption><ol class="legend"><li><s>1</s>滚动容器 918×924，内含 10 组共 99 格，内容约为容器 2 倍高</li><li><s>2</s>「41–50 铁锈回廊」被容器下沿截断</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/zoom-lobby-floors.jpg">zoom-lobby-floors</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-7</span><h3>大厅楼层矩阵：99 层塞进 924px 滚动区，无滚动提示且末行被切断</h3></div>
+    <div class="body">
+      <p class="prob">楼层格 175×88、5 列，99 层共 10 组，全部塞进 918×924 的滚动容器（内容高度约为容器 2 倍）；没有可见滚动条、没有渐隐遮罩，首屏底部恰好切在第 41–50 组的行中间，视觉上像布局错位。格子内层号 21、层名 15、人数 13，选中态仅靠 1px 边框。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：改区域折叠：默认只展开含当前层的 1 组（10 格），其余 9 组显示为 88 高的组头（区域名 + 在线人数）。</li><li><b>层级</b>：当前层置顶并高亮；格内层号 30、层名 22、人数 22，选中态用金色描边 + 底色。</li><li><b>交互</b>：容器右侧加 8px 常显滚动条 + 底部 40px 渐隐；滚到组头时吸顶。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>联机大厅楼层选择（进入玩法的唯一入口）</p></div><div><span>实现成本</span><p>M · 1–1.5 人日</p></div></div>
+      <div class="tags"><span class="tag">联机大厅</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="单人楼层|联机楼层">
+  <div class="media"><figure class="shot lead" data-full="shots/27-map-solo.jpg"><img loading="eager" src="shots/27-map-solo.jpg" alt=""><i class="mk" style="left:73.333%;top:1.771%;width:23.333%;height:3.958%"><s>1</s><b>顶栏 图/商/包/设：76×76，标签 14px</b></i><i class="mk" style="left:4.722%;top:92.135%;width:90.556%;height:3.438%"><s>2</s><b>底栏 背包/技能/自动探索/设置：高 66</b></i><figcaption>楼层地图 · 单人 HUD</figcaption><ol class="legend"><li><s>1</s>顶栏 图/商/包/设：76×76，标签 14px</li><li><s>2</s>底栏 背包/技能/自动探索/设置：高 66</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/10-floor-hud.jpg">楼层地图 · 联机 HUD</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-8</span><h3>地图顶栏/底栏入口重复，单字图标语义弱且热区仅 76×76</h3></div>
+    <div class="body">
+      <p class="prob">单人模式同屏有 8 个入口：顶栏「图/商/包/设」+ 底栏「背包/技能/自动探索·稳健/设置」，其中背包与设置各出现两次（联机模式才去重）。顶栏按钮 76×76（手机上 27 CSS px），单字「包/商/设」需要读标签才知道含义，而标签只有 14px。底栏按钮高 66（24 CSS px），低于 44 CSS px 触控下限。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：顶栏收敛为 地图 / 商店 / 设置 三个，96×96，图标 40 + 标签 26；背包只留底栏。</li><li><b>尺寸</b>：底栏按钮高 104，四项等宽；「自动探索 · 稳健」拆成主文案 + 22px 副文案。</li><li><b>层级</b>：顶栏用于「换位置」，底栏用于「操作」，同功能不得两处出现。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>单人楼层、联机楼层、洞窟</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">单人楼层</span><span class="tag">联机楼层</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="单人楼层|联机楼层">
+  <div class="media"><figure class="shot lead" data-full="shots/27-map-solo.jpg"><img loading="eager" src="shots/27-map-solo.jpg" alt=""><i class="mk" style="left:4.722%;top:88.698%;width:90.556%;height:2.812%"><s>1</s><b>攻击/防御/白钥0/绿钥0/蓝钥0/战力 一行 54 高</b></i><i class="mk" style="left:78.056%;top:84.219%;width:17.222%;height:3.854%"><s>2</s><b>金币块与血条同排，右边缘仅留 27px</b></i><figcaption>楼层地图 · 单人 HUD</figcaption><ol class="legend"><li><s>1</s>攻击/防御/白钥0/绿钥0/蓝钥0/战力 一行 54 高</li><li><s>2</s>金币块与血条同排，右边缘仅留 27px</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-9</span><h3>底部状态条：6 个 chip 挤成一行、3 个 0 值钥匙占位、金币块压边</h3></div>
+    <div class="body">
+      <p class="prob">生命条、金币块、6 个 chip、4 个按钮全部堆在 300px 高的底栏里。chip 文字 22px，三把钥匙长期为 0 仍各占一格；金币块 186×74 与生命条同排，视觉重心与血条打架。手机端整条底栏 108 CSS px 高，chip 文字约 8px。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：两行结构：第一行 生命条 72 + 金币块 200×72；第二行 chip 改 2×3 网格（行高 72）。</li><li><b>层级</b>：常显只有 攻击/防御/战力；钥匙、石板收进「更多」，有值时自动上浮并加红点。</li><li><b>字号</b>：chip 26、金币数字 34。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>楼层 HUD（单人与联机）</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">单人楼层</span><span class="tag">联机楼层</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="商店|委托|兑换">
+  <div class="media"><figure class="shot lead" data-full="shots/28-shop-exchange.jpg"><img loading="eager" src="shots/28-shop-exchange.jpg" alt=""><i class="mk" style="left:8.704%;top:28.646%;width:82.593%;height:5.729%"><s>1</s><b>「斩首令」横幅在兑换页依然渲染</b></i><figcaption>商店 · 兑换页</figcaption><ol class="legend"><li><s>1</s>「斩首令」横幅在兑换页依然渲染</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/18-shop-task.jpg">商店 · 委托页</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-10</span><h3>商店委托横幅串页到「商店/兑换」，筛选区三行挤占 130px</h3></div>
+    <div class="body">
+      <p class="prob">p55-task 横幅在三个 tab 下都渲染：兑换页顶部顶着一条与兑换无关的「斩首令·进行中」；委托页里同一委托又以横幅 + 列表行出现两次，玩家会以为接了两个任务。兑换页筛选 chips 占三行（16px 字），列表只剩 5 行可见。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>层级</b>：横幅仅在「委托」页渲染；委托页去掉重复列表行，改为横幅 + 进度详情。</li><li><b>交互</b>：筛选（部位/品质/排序）收进「筛选 (2)」抽屉，主列表高度 +130。</li><li><b>尺寸</b>：商品行 126→132，购买按钮 150×64→176×80，价格列固定 160 右对齐。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>商店 / 委托 / 兑换（经济入口）</p></div><div><span>实现成本</span><p>M · 1 人日</p></div></div>
+      <div class="tags"><span class="tag">商店</span><span class="tag">委托</span><span class="tag">兑换</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="装备详情">
+  <div class="media"><figure class="shot lead" data-full="shots/20-equip-detail.jpg"><img loading="eager" src="shots/20-equip-detail.jpg" alt=""><i class="mk" style="left:15.833%;top:64.792%;width:68.333%;height:9.844%"><s>1</s><b>按钮区 738×189，单键 171×189</b></i><i class="mk" style="left:15.833%;top:37.031%;width:68.333%;height:26.302%"><s>2</s><b>属性区 6 行，其中攻速/暴击/幸运 恒为 0</b></i><figcaption>背包 · 装备详情</figcaption><ol class="legend"><li><s>1</s>按钮区 738×189，单键 171×189</li><li><s>2</s>属性区 6 行，其中攻速/暴击/幸运 恒为 0</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/zoom-equip-foot.jpg">zoom-equip-foot</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-11</span><h3>装备详情：4 个按钮 171×189 近正方形，文案折成 2–3 行</h3></div>
+    <div class="body">
+      <p class="prob">Screens.modal 的按钮统一 171×189（近正方形），「出售 12 金」「强化 +1 · 140 金」被折成 2–3 行，四个按钮基线不齐；「装备」金色块比其它按钮更抢眼但面积相同。属性区 6 行里有 3 行恒为 0，占了 1/3 高度；套装说明挤在 505 高的正文末尾。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：按钮改 236×112 等高、gap 16；主操作（装备）宽 268。</li><li><b>字号</b>：文案两行固定结构：动作 34 / 代价 24；属性行 26。</li><li><b>层级</b>：0 值属性合并为一行「攻速 / 暴击 / 幸运 0」；套装与强化说明各占独立一行。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>背包装备详情（高频操作）</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">装备详情</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="队伍管理|好友">
+  <div class="media"><figure class="shot lead" data-full="shots/22-friends.jpg"><img loading="eager" src="shots/22-friends.jpg" alt=""><i class="mk" style="left:5.648%;top:57.135%;width:88.704%;height:5.677%"><s>1</s><b>整行 878×64 的 ghost「关 闭」</b></i><i class="mk" style="left:82.037%;top:39.479%;width:5.556%;height:3.125%"><s>2</s><b>右上 × 60×60</b></i><figcaption>好友 · 1 位好友</figcaption><ol class="legend"><li><s>1</s>整行 878×64 的 ghost「关 闭」</li><li><s>2</s>右上 × 60×60</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/12-team-manage.jpg">队伍管理 · 2 人队</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-12</span><h3>队伍/好友面板底部「关闭」占 109px 且长得像输入框，与右上 × 重复</h3></div>
+    <div class="body">
+      <p class="prob">panel 底部固定一条 109px 高的关闭区，按钮是整行描边 + ◇ 装饰，视觉上更像只读输入框而不是按钮；同时右上已有 ×。两个关闭控件叠加，挤压了列表高度（好友列表只剩 261px）。行内「私聊/删除」按钮文字 18px，热区 90×40。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>层级</b>：删掉底部整行关闭，仅保留右上 88 热区；或改为右下角 240×88 主按钮。</li><li><b>尺寸</b>：列表区至少 420 高；行内按钮 120×72，字号 24。</li><li><b>交互</b>：点遮罩关闭保留；面板宽度 <900 时改为全宽底部抽屉。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>队伍管理、好友、（同结构的）洞窟对话框</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">队伍管理</span><span class="tag">好友</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p1" data-sev="P1" data-screens="手机端大厅|手机端楼层|手机端竞技场">
+  <div class="media"><figure class="shot lead phone" data-full="shots/23-phone-lobby.jpg"><img loading="eager" src="shots/23-phone-lobby.jpg" alt=""><i class="mk" style="left:0.000%;top:0.000%;width:100.000%;height:8.886%"><s>1</s><b>顶部黑边 75.7 CSS px</b></i><i class="mk" style="left:0.000%;top:91.114%;width:100.000%;height:8.886%"><s>2</s><b>底部黑边 75.7 CSS px</b></i><figcaption>联机大厅 · 390×844 手机</figcaption><ol class="legend"><li><s>1</s>顶部黑边 75.7 CSS px</li><li><s>2</s>底部黑边 75.7 CSS px</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/25-phone-floor.jpg">楼层地图 · 390×844 手机</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p1">P1-13</span><h3>1080×1920 固定比例：390×844 手机上下各留 75px 黑边</h3></div>
+    <div class="body">
+      <p class="prob">fitStage 用 min(vw/1080, vh/1920) 等比缩放：390×844（19.5:9）下舞台只有 390×693，上下各 75.7px 黑边，占屏 17.9%。背景图、遮罩都止步于舞台边界，视觉上像把 9:16 的画框塞进长屏手机；同时 --sat/--sab 安全区换算已经就绪，却没有被利用来扩展画面。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：背景层（bgimg/bgdimmer）改为 cover 铺满视口，舞台内容仍按 9:16 居中，黑边消失。</li><li><b>层级</b>：关键 HUD（顶栏/底栏）用 --sat/--sab 贴安全区，避免被刘海与手势条压住。</li><li><b>交互</b>：若后续要利用长屏空间，可把底栏改为「延伸区」（多出 150 高度放背包快捷栏）。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>全站适配（移动端为主）</p></div><div><span>实现成本</span><p>M · 1 人日 + 20 机型回归</p></div></div>
+      <div class="tags"><span class="tag">手机端大厅</span><span class="tag">手机端楼层</span><span class="tag">手机端竞技场</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="标题页">
+  <div class="media"><figure class="shot lead" data-full="shots/02-title.jpg"><img loading="eager" src="shots/02-title.jpg" alt=""><i class="mk" style="left:1.204%;top:9.375%;width:97.500%;height:1.823%"><s>1</s><b>kicker 20px，rgba(...) 低对比</b></i><i class="mk" style="left:9.259%;top:76.979%;width:81.481%;height:1.354%"><s>2</s><b>「千层大厅·最多 30 人同层」18px</b></i><i class="mk" style="left:0.000%;top:93.906%;width:100.000%;height:1.510%"><s>3</s><b>页脚 20px</b></i><figcaption>标题页 · 干净态</figcaption><ol class="legend"><li><s>1</s>kicker 20px，rgba(...) 低对比</li><li><s>2</s>「千层大厅·最多 30 人同层」18px</li><li><s>3</s>页脚 20px</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-1</span><h3>标题页三处小字对比度过低（kicker / 提示 / 页脚）</h3></div>
+    <div class="body">
+      <p class="prob">kicker「MOTA · TOWER OF A HUNDRED FLOORS」20px、联机提示 18px、页脚 20px，颜色透明度 0.28–0.4，在深色背景上几乎融掉；「传承图鉴 | 设置」只有 21px 文字，热区约 120×40。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>字号</b>：三处统一 ≥26px，透明度提到 0.62；页脚可为 24px 但需 ≥4.5:1 对比。</li><li><b>尺寸</b>：「传承图鉴/设置」改为 160×72 描边按钮，两者间距 32。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>标题页</p></div><div><span>实现成本</span><p>S · 0.3 人日</p></div></div>
+      <div class="tags"><span class="tag">标题页</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="排行榜">
+  <div class="media"><figure class="shot lead" data-full="shots/08-rank.jpg"><img loading="eager" src="shots/08-rank.jpg" alt=""><i class="mk" style="left:78.519%;top:26.042%;width:10.926%;height:0.885%"><s>1</s><b>每行右侧重复「战力」标签</b></i><i class="mk" style="left:15.741%;top:28.073%;width:2.315%;height:1.094%"><s>2</s><b>装备小图标 25×21，名字 12px</b></i><figcaption>排行榜 · 真人榜</figcaption><ol class="legend"><li><s>1</s>每行右侧重复「战力」标签</li><li><s>2</s>装备小图标 25×21，名字 12px</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/zoom-rank-head.jpg">zoom-rank-head</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-2</span><h3>排行榜：列头缺失、每行重复「战力」、装备图标 12px、自己显示「—」</h3></div>
+    <div class="body">
+      <p class="prob">榜单没有列头，靠每行重复的「战力」二字说明含义（10 行重复 10 次）；6 个装备图标连名字一起挤在 25px 高的一行里，12px 完全不可读；自己那一行名次显示「—」而不是「未上榜/本榜 821」。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>层级</b>：顶部加固定列头（名次 / 玩家 / 装备 / 战力）；装备图标只在当前行 hover/点击展开详情。</li><li><b>字号</b>：玩家名 28、副信息 22、战力 34；未上榜显示「未上榜 · 共 821 人」。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>排行榜（真人榜 / AI 榜）</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">排行榜</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="竞技场">
+  <div class="media"><figure class="shot lead" data-full="shots/07-arena.jpg"><img loading="eager" src="shots/07-arena.jpg" alt=""><i class="mk" style="left:71.481%;top:10.990%;width:17.222%;height:4.167%"><s>1</s><b>「挑战」按钮 186×80 × 13 行</b></i><i class="mk" style="left:13.148%;top:13.646%;width:33.333%;height:1.094%"><s>2</s><b>副信息 15px</b></i><figcaption>竞技场 · 1v1 列表</figcaption><ol class="legend"><li><s>1</s>「挑战」按钮 186×80 × 13 行</li><li><s>2</s>副信息 15px</li></ol></figure><div class="more">其他截图：<a href="#" data-full="shots/zoom-arena-row.jpg">zoom-arena-row</a></div></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-3</span><h3>竞技场：13 行 ×「挑战」造成视觉噪音，行内副信息 15px</h3></div>
+    <div class="body">
+      <p class="prob">可视区一次铺 13 行，每行一枚金色「挑战」，金色噪音盖过玩家名；副信息「笙 · Lv.1 · 最高 1 层 · 胜场 0」15px 不可读；底部规则行 15px 与「刷新」108×67 同排。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：每页 6 行、行高 132，挑战按钮 176×88 改为描边+金色文字。</li><li><b>字号</b>：玩家名 30、副信息 22、战力 38。</li><li><b>层级</b>：顶部加「战力接近」筛选，默认按战力差排序。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>竞技场</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">竞技场</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="签到">
+  <div class="media"><figure class="shot lead" data-full="shots/05-signin.jpg"><img loading="eager" src="shots/05-signin.jpg" alt=""><i class="mk" style="left:32.500%;top:39.635%;width:48.241%;height:1.406%"><s>1</s><b>「每日 00:00 重置…」与标题同行</b></i><i class="mk" style="left:13.426%;top:50.052%;width:6.574%;height:2.812%"><s>2</s><b>奖励文案 18px 折两行</b></i><figcaption>签到 · 七日签到</figcaption><ol class="legend"><li><s>1</s>「每日 00:00 重置…」与标题同行</li><li><s>2</s>奖励文案 18px 折两行</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-4</span><h3>签到弹窗副标题挤在标题右侧（521×27），卡片内文案 18px</h3></div>
+    <div class="body">
+      <p class="prob">标题「七 日 签 到」与 521px 宽的规则说明同行，右侧紧接 ×；7 张日卡各 108 宽，奖励文案 18px 折两行；领取按钮 346×91 与左侧统计文字同排，重心偏右。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>层级</b>：规则说明独立一行置于标题下方（字号 24），标题行只留标题 + ×。</li><li><b>尺寸</b>：日卡 108→124 宽，奖励文案 22px 单行；领取按钮 360×96 居中。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>签到</p></div><div><span>实现成本</span><p>S · 0.3 人日</p></div></div>
+      <div class="tags"><span class="tag">签到</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="邮箱">
+  <div class="media"><figure class="shot lead" data-full="shots/06-mail.jpg"><img loading="eager" src="shots/06-mail.jpg" alt=""><i class="mk" style="left:9.352%;top:46.198%;width:81.296%;height:10.052%"><s>1</s><b>空态区：居中一句话，无按钮</b></i><i class="mk" style="left:21.667%;top:42.917%;width:58.796%;height:1.562%"><s>2</s><b>「未读 0 · 共 0 / 50」19px 与标题同行</b></i><figcaption>邮箱 · 空态</figcaption><ol class="legend"><li><s>1</s>空态区：居中一句话，无按钮</li><li><s>2</s>「未读 0 · 共 0 / 50」19px 与标题同行</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-5</span><h3>邮箱空态只有一句「邮箱空空如也」，没有任何行动指引</h3></div>
+    <div class="body">
+      <p class="prob">新账号进邮箱只看到「邮箱空空如也」，不说明何时会收到邮件（奖励/好友申请/系统公告），也没有返回或去大厅的入口；标题右侧的「未读 0 · 共 0 / 50」19px 贴在标题旁。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>内容</b>：空态补一句说明 + 主按钮「去大厅」/「查看签到」，图标 160。</li><li><b>层级</b>：统计信息移到标题下方一行（22px），不进入标题行。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>邮箱</p></div><div><span>实现成本</span><p>S · 0.3 人日</p></div></div>
+      <div class="tags"><span class="tag">邮箱</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="背包">
+  <div class="media"><figure class="shot lead" data-full="shots/19-bag.jpg"><img loading="eager" src="shots/19-bag.jpg" alt=""><i class="mk" style="left:4.074%;top:63.958%;width:91.852%;height:33.750%"><s>1</s><b>网格 648 高，仅 6 件道具，下方约 580px 空白</b></i><i class="mk" style="left:41.759%;top:60.573%;width:54.167%;height:2.760%"><s>2</s><b>一键装备/喝药/开箱/卖白绿/锻造 同排</b></i><i class="mk" style="left:4.074%;top:14.271%;width:91.852%;height:35.208%"><s>3</s><b>装备栏 + 立绘占 676 高</b></i><figcaption>背包 · 行囊·装备</figcaption><ol class="legend"><li><s>1</s>网格 648 高，仅 6 件道具，下方约 580px 空白</li><li><s>2</s>一键装备/喝药/开箱/卖白绿/锻造 同排</li><li><s>3</s>装备栏 + 立绘占 676 高</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-6</span><h3>背包：网格下方留约 264px 空白，5 个功能按钮同排 18px</h3></div>
+    <div class="body">
+      <p class="prob">装备区 676 + 套装箱 29 + tabs 71 + 工具行 53，留给网格 648；6 件道具只铺 2 行（348），网格下方留约 264px 空白；「共 6 件 · 背包 8 格」与 5 个功能按钮挤在 53px 高的一行里，字号 18–22px。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：装备区压到 560，网格改 3 列 × 224 宽（卡片更大、更少空白）。</li><li><b>层级</b>：5 个功能按钮移到列表底部固定条（高 96），或收进「整理」菜单。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>背包</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">背包</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="设置">
+  <div class="media"><figure class="shot lead" data-full="shots/21-settings.jpg"><img loading="eager" src="shots/21-settings.jpg" alt=""><i class="mk" style="left:4.074%;top:10.000%;width:91.852%;height:23.698%"><s>1</s><b>5 个按钮平铺，无分组标题</b></i><i class="mk" style="left:4.074%;top:27.604%;width:91.852%;height:6.250%"><s>2</s><b>退出游戏（红色）直接执行</b></i><figcaption>设置 · 系统设置</figcaption><ol class="legend"><li><s>1</s>5 个按钮平铺，无分组标题</li><li><s>2</s>退出游戏（红色）直接执行</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-7</span><h3>设置页无分组、下方 60% 空白，「退出游戏」无二次确认</h3></div>
+    <div class="body">
+      <p class="prob">设置只有 5 个整行按钮：音效/音乐/画质/返回标题/退出游戏，没有分组标题，下方约 1100px 空白；「退出游戏」为红色按钮但无二次确认；右上 × 与「返回标题」重复。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>层级</b>：分三组：声音（音效/音乐）、画面（画质/特效）、数据（语言/存档/客服），危险区单列。</li><li><b>交互</b>：退出游戏加确认弹窗（Screens.confirm），并把「返回标题」移到分组之外。</li><li><b>尺寸</b>：行高 112，左侧标签 + 右侧开关/值，替代居中文案。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>设置</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">设置</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="玩家资料卡">
+  <div class="media"><figure class="shot lead" data-full="shots/13-profile-card.jpg"><img loading="eager" src="shots/13-profile-card.jpg" alt=""><i class="mk" style="left:8.704%;top:26.042%;width:82.593%;height:3.229%"><s>1</s><b>「在线 在线」标签与值重复</b></i><i class="mk" style="left:8.704%;top:33.333%;width:82.593%;height:6.771%"><s>2</s><b>6 个空装备位（—）占 130 高</b></i><i class="mk" style="left:8.704%;top:40.104%;width:82.593%;height:6.250%"><s>3</s><b>7 个操作按钮分两行 + 被引导卡遮挡</b></i><figcaption>好友 · 玩家资料卡</figcaption><ol class="legend"><li><s>1</s>「在线 在线」标签与值重复</li><li><s>2</s>6 个空装备位（—）占 130 高</li><li><s>3</s>7 个操作按钮分两行 + 被引导卡遮挡</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-8</span><h3>玩家资料卡：「在线 在线」重复、6 个空装备位、7 个按钮两行</h3></div>
+    <div class="body">
+      <p class="prob">状态行是「战力 383 / 等级 1 / 在线 在线」，标签与值同名；装备概览 6 个格子全是「—」，占 130px；底部 7 个同权重按钮（发起挑战/私聊/加好友/邀请组队/交易/屏蔽/举报/关闭）分两行，主次不分。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>文案</b>：第三列改为「状态 / 在线」，或直接显示绿点 + 在线。</li><li><b>层级</b>：空装备位合并为「暂无装备」一行；按钮分主（挑战/邀请组队）+ 更多（私聊/加好友/交易/屏蔽/举报）。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>玩家资料卡（好友/组队/交易入口）</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">玩家资料卡</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="聊天">
+  <div class="media"><figure class="shot lead" data-full="shots/09-chat.jpg"><img loading="eager" src="shots/09-chat.jpg" alt=""><i class="mk" style="left:29.352%;top:65.677%;width:41.296%;height:0.833%"><s>1</s><b>规则行 11px，两行挤在 16 高内</b></i><i class="mk" style="left:29.352%;top:62.813%;width:32.778%;height:2.188%"><s>2</s><b>输入框 354×42</b></i><i class="mk" style="left:62.870%;top:62.813%;width:7.778%;height:2.552%"><s>3</s><b>发送 84×49</b></i><figcaption>聊天 · 世界频道</figcaption><ol class="legend"><li><s>1</s>规则行 11px，两行挤在 16 高内</li><li><s>2</s>输入框 354×42</li><li><s>3</s>发送 84×49</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-9</span><h3>聊天：底部规则 11px、输入框高 42、发送按钮 84 宽</h3></div>
+    <div class="body">
+      <p class="prob">底部规则「世界 1 条/2 秒 · 队伍/私聊 1 条/1 秒 · 同文 10 秒去重 · 战斗内世界频道只读」用 11px 塞进 446×16，实际折成两行还被裁；输入框只有 42 高、发送键 84 宽，长句输入体验差。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：输入框高 88、发送 176×88；规则改为「?」图标 + 点击展开说明。</li><li><b>层级</b>：标签页（世界/队伍/私聊）加未读点；当前频道用底部下划线而非小胶囊。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>聊天 / 私聊</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">聊天</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="联机大厅">
+  <div class="media"><figure class="shot lead" data-full="shots/04-lobby.jpg"><img loading="eager" src="shots/04-lobby.jpg" alt=""><i class="mk" style="left:17.500%;top:21.927%;width:72.222%;height:4.792%"><s>1</s><b>四张英雄卡：名字 22 / 数值 13 / 被动 15</b></i><figcaption>联机大厅 · 楼层矩阵</figcaption><ol class="legend"><li><s>1</s>四张英雄卡：名字 22 / 数值 13 / 被动 15</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-10</span><h3>大厅英雄选择：数值 13px、被动 15px，四张卡挤在 780 宽内</h3></div>
+    <div class="body">
+      <p class="prob">四张英雄卡横排在 780px 内，每张约 190 宽：名字 22、定位 16、生命/攻击 13、被动名 15。玩家在选择「用谁进塔」时最需要对比的数值反而最小。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：改 2×2 网格（每卡 380×180），或横向滚动卡片（宽 300）。</li><li><b>字号</b>：生命/攻击 26，被动名 24；数值用等宽字体对齐。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>联机大厅身份区</p></div><div><span>实现成本</span><p>S · 0.5 人日</p></div></div>
+      <div class="tags"><span class="tag">联机大厅</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="单人楼层">
+  <div class="media"><figure class="shot lead" data-full="shots/27-map-solo.jpg"><img loading="eager" src="shots/27-map-solo.jpg" alt=""><i class="mk" style="left:17.593%;top:28.125%;width:38.889%;height:6.771%"><s>1</s><b>NPC 名牌「塔底的守人·旧军械匠」压住「生命药水(白)」</b></i><figcaption>楼层地图 · 单人 HUD</figcaption><ol class="legend"><li><s>1</s>NPC 名牌「塔底的守人·旧军械匠」压住「生命药水(白)」</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-11</span><h3>地图物件标签互相压字：NPC 名牌盖住道具名与层主标签</h3></div>
+    <div class="body">
+      <p class="prob">NPC 名牌、道具标签、层主名字三类浮动文本没有避让规则：老陈的名牌与相邻格「生命药水(白)」重叠，右侧「层主·断墙…」被截断成省略号；文字都是 16–20px 且带半透明底板，叠在一起变成灰块。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>层级</b>：同屏只显示一个「当前焦点」名牌（距离最近），其余缩为小圆点。</li><li><b>尺寸</b>：名牌最小宽 180、高 44，字号 24；超出格子时自动上移 24px 避让。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>楼层地图（NPC/道具/层主标签）</p></div><div><span>实现成本</span><p>M · 1 人日</p></div></div>
+      <div class="tags"><span class="tag">单人楼层</span></div>
+    </div>
+  </div>
+</article>
+<article class="card p2" data-sev="P2" data-screens="楼层地图">
+  <div class="media"><figure class="shot lead" data-full="shots/10-floor-hud.jpg"><img loading="eager" src="shots/10-floor-hud.jpg" alt=""><i class="mk" style="left:3.333%;top:5.000%;width:32.037%;height:2.604%"><s>1</s><b>楼层牌内「探索 0%」19px + 细进度条</b></i><figcaption>楼层地图 · 联机 HUD</figcaption><ol class="legend"><li><s>1</s>楼层牌内「探索 0%」19px + 细进度条</li></ol></figure></div>
+  <div class="content">
+    <div class="cardhead"><span class="sev p2">P2-12</span><h3>楼层探索进度：6px 细条 + 19px 数字，几乎不可见</h3></div>
+    <div class="body">
+      <p class="prob">楼层牌里「破碎砖塔 · RUIN · 探索 0%」19px，下面一条 6px 的进度条，颜色与底板接近；这是驱动玩家「清完再上楼」的核心反馈，却最不显眼。</p>
+      <div class="fix"><div class="lb">建议方案</div><ul><li><b>尺寸</b>：进度条高 14、圆角 7，填充用金色渐变，数字 26 放在条右端。</li><li><b>层级</b>：楼层牌改为两行：第 N 层（40）/ 区域名 + 探索百分比（24）。</li></ul></div>
+      <div class="meta"><div><span>影响范围</span><p>楼层地图顶栏</p></div><div><span>实现成本</span><p>S · 0.3 人日</p></div></div>
+      <div class="tags"><span class="tag">楼层地图</span></div>
+    </div>
+  </div>
+</article>
+</div>
+
+<h2 class="sec">一、字号与热区基线</h2>
+<p class="note">设计基准 1080×1920，等比缩放到手机后 1 设计 px = 0.361 CSS px（390 宽）。下表是建议采用的四级字数令牌与触控尺寸，可直接作为开发验收口径。</p>
+<table>
+<tr><th>用途</th><th>设计 px</th><th>390 手机实测</th><th>现在常见值</th></tr>
+<tr><td>页面主标题</td><td><b>56–72</b></td><td>20–26 css</td><td>56–152（标题页 logo 152）</td></tr>
+<tr><td>区块标题 / 主要数值</td><td><b>34–40</b></td><td>12.3–14.4 css</td><td>26–38</td></tr>
+<tr><td>正文 / 玩家名</td><td><b>30–32</b></td><td>10.8–11.6 css</td><td>13–24（大量 13–21）</td></tr>
+<tr><td>次要信息 / 副标题</td><td><b>26–28</b></td><td>9.4–10.1 css</td><td>13–19</td></tr>
+<tr><td>标签 / 注释（下限）</td><td><b>24</b></td><td>8.7 css</td><td>10–16（共 456 条 CSS 规则 ≤22）</td></tr>
+<tr><td>触控最小热区</td><td><b>120×120</b></td><td>43×43 css</td><td>27×32（排行榜 ×）、76×76（地图工具）</td></tr>
+</table>
+
+<h2 class="sec">二、适配结论</h2>
+<p class="note">舞台按 min(vw/1080, vh/1920) 等比缩放，这套机制本身成立，问题集中在「没有跟随舞台的东西」和「固定比例带来的留白」。</p>
+<table>
+<tr><th>场景</th><th>实测</th><th>结论</th></tr>
+<tr><td>390×844（iPhone 14 常规）</td><td>舞台 390×693，上下各 75.7px 黑边（占屏 17.9%）</td><td>P1-13：背景未铺满，长屏被切出两条黑边</td></tr>
+<tr><td>390 宽下的文字</td><td>13px 设计 → 4.7 css；22px → 7.9 css</td><td>P0-1：低于 11–12 css 可读下限</td></tr>
+<tr><td>聊天浮层（body 挂载）</td><td>1080 下 480 宽（44%）；390 下 366 宽（94%），字号不变</td><td>P0-2：脱离舞台缩放，比例与字号双失真</td></tr>
+<tr><td>右上队伍 HUD</td><td>1080 与 390 下均为 346×226，起点 y=200</td><td>P0-3：与地图视口（y=150）永久重叠</td></tr>
+<tr><td>安全区变量</td><td>--sat/--sab 已按 env() 换算（main.js:10-17）</td><td>机制就绪，但 HUD 未使用；建议顶栏/底栏接入</td></tr>
+</table>
+
+<h2 class="sec">三、截图总览（28 张）</h2>
+<p class="note">点击任意截图可查看 1080×1920 原图；红色框为问题标注位置，鼠标悬停显示说明。</p>
+<div class="gallery">
+<figure class="shot gal" data-full="shots/01-title-toast.jpg"><img loading="lazy" src="shots/01-title-toast.jpg" alt="标题页"><figcaption>标题页 · 首屏 + 资产迁移提示</figcaption></figure><figure class="shot gal" data-full="shots/02-title.jpg"><img loading="lazy" src="shots/02-title.jpg" alt="标题页"><figcaption>标题页 · 干净态</figcaption></figure><figure class="shot gal" data-full="shots/04-lobby.jpg"><img loading="lazy" src="shots/04-lobby.jpg" alt="联机大厅"><figcaption>联机大厅 · 楼层矩阵</figcaption></figure><figure class="shot gal" data-full="shots/03-lobby-guide.jpg"><img loading="lazy" src="shots/03-lobby-guide.jpg" alt="新手引导"><figcaption>新手引导 · 大厅节点</figcaption></figure><figure class="shot gal" data-full="shots/05-signin.jpg"><img loading="lazy" src="shots/05-signin.jpg" alt="签到"><figcaption>签到 · 七日签到</figcaption></figure><figure class="shot gal" data-full="shots/06-mail.jpg"><img loading="lazy" src="shots/06-mail.jpg" alt="邮箱"><figcaption>邮箱 · 空态</figcaption></figure><figure class="shot gal" data-full="shots/07-arena.jpg"><img loading="lazy" src="shots/07-arena.jpg" alt="竞技场"><figcaption>竞技场 · 1v1 列表</figcaption></figure><figure class="shot gal" data-full="shots/08-rank.jpg"><img loading="lazy" src="shots/08-rank.jpg" alt="排行榜"><figcaption>排行榜 · 真人榜</figcaption></figure><figure class="shot gal" data-full="shots/22-friends.jpg"><img loading="lazy" src="shots/22-friends.jpg" alt="好友"><figcaption>好友 · 1 位好友</figcaption></figure><figure class="shot gal" data-full="shots/09-chat.jpg"><img loading="lazy" src="shots/09-chat.jpg" alt="聊天"><figcaption>聊天 · 世界频道</figcaption></figure><figure class="shot gal" data-full="shots/27-map-solo.jpg"><img loading="lazy" src="shots/27-map-solo.jpg" alt="楼层地图"><figcaption>楼层地图 · 单人 HUD</figcaption></figure><figure class="shot gal" data-full="shots/10-floor-hud.jpg"><img loading="lazy" src="shots/10-floor-hud.jpg" alt="楼层地图"><figcaption>楼层地图 · 联机 HUD</figcaption></figure><figure class="shot gal" data-full="shots/11-floor-team.jpg"><img loading="lazy" src="shots/11-floor-team.jpg" alt="楼层地图"><figcaption>楼层地图 · 组队态</figcaption></figure><figure class="shot gal" data-full="shots/12-team-manage.jpg"><img loading="lazy" src="shots/12-team-manage.jpg" alt="队伍管理"><figcaption>队伍管理 · 2 人队</figcaption></figure><figure class="shot gal" data-full="shots/13-profile-card.jpg"><img loading="lazy" src="shots/13-profile-card.jpg" alt="好友"><figcaption>好友 · 玩家资料卡</figcaption></figure><figure class="shot gal" data-full="shots/14-click-battle.jpg"><img loading="lazy" src="shots/14-click-battle.jpg" alt="点击战斗"><figcaption>点击战斗 · 实时战斗</figcaption></figure><figure class="shot gal" data-full="shots/15-battle-result.jpg"><img loading="lazy" src="shots/15-battle-result.jpg" alt="点击战斗"><figcaption>点击战斗 · 结算面板</figcaption></figure><figure class="shot gal" data-full="shots/16-turn-battle.jpg"><img loading="lazy" src="shots/16-turn-battle.jpg" alt="回合制战斗"><figcaption>回合制战斗 · 回合 1</figcaption></figure><figure class="shot gal" data-full="shots/17-shop.jpg"><img loading="lazy" src="shots/17-shop.jpg" alt="商店"><figcaption>商店 · 梅娘·货架</figcaption></figure><figure class="shot gal" data-full="shots/18-shop-task.jpg"><img loading="lazy" src="shots/18-shop-task.jpg" alt="商店"><figcaption>商店 · 委托页</figcaption></figure><figure class="shot gal" data-full="shots/28-shop-exchange.jpg"><img loading="lazy" src="shots/28-shop-exchange.jpg" alt="商店"><figcaption>商店 · 兑换页</figcaption></figure><figure class="shot gal" data-full="shots/19-bag.jpg"><img loading="lazy" src="shots/19-bag.jpg" alt="背包"><figcaption>背包 · 行囊·装备</figcaption></figure><figure class="shot gal" data-full="shots/20-equip-detail.jpg"><img loading="lazy" src="shots/20-equip-detail.jpg" alt="背包"><figcaption>背包 · 装备详情</figcaption></figure><figure class="shot gal" data-full="shots/21-settings.jpg"><img loading="lazy" src="shots/21-settings.jpg" alt="设置"><figcaption>设置 · 系统设置</figcaption></figure><figure class="shot gal" data-full="shots/24-phone-chat.jpg"><img loading="lazy" src="shots/24-phone-chat.jpg" alt="聊天"><figcaption>聊天 · 390×844 手机</figcaption></figure><figure class="shot gal" data-full="shots/23-phone-lobby.jpg"><img loading="lazy" src="shots/23-phone-lobby.jpg" alt="联机大厅"><figcaption>联机大厅 · 390×844 手机</figcaption></figure><figure class="shot gal" data-full="shots/25-phone-floor.jpg"><img loading="lazy" src="shots/25-phone-floor.jpg" alt="楼层地图"><figcaption>楼层地图 · 390×844 手机</figcaption></figure><figure class="shot gal" data-full="shots/26-phone-arena.jpg"><img loading="lazy" src="shots/26-phone-arena.jpg" alt="竞技场"><figcaption>竞技场 · 390×844 手机</figcaption></figure>
+</div>
+
+<h2 class="sec">四、优先级与排期建议</h2>
+<table>
+<tr><th>批次</th><th>包含</th><th>目标</th><th>预估</th></tr>
+<tr><td><b>第 1 批（必须）</b></td><td>P0-1 字号令牌 · P0-3 HUD 重排 · P0-4 引导改气泡</td><td>手机可读、地图不遮挡、引导不挡操作</td><td>5–8 人日</td></tr>
+<tr><td><b>第 2 批（本迭代）</b></td><td>P0-2 聊天入舞台 · P1-1~P1-6（toast / 战斗顶栏 / 行动栅格 / 关闭键 / ESC / 功能带）</td><td>战斗与社交链路的操作一致性</td><td>3–5 人日</td></tr>
+<tr><td><b>第 3 批（打磨）</b></td><td>P1-7~P1-13 · P2 全量</td><td>信息密度、留白、跨端一致性</td><td>6–8 人日</td></tr>
+</table>
+
+<footer>
+审查方式：Playwright · Chromium 149 · 1080×1920 视口 1:1 截图 + DOM 量测（getBoundingClientRect / computed font-size / scrollWidth）。<br>
+实时数据来自线上服（大厅 8 人在线，楼层 1/2/3 人，组队 2 人）· 未写入任何线上数据 · 未修改线上文件与仓库代码。<br>
+配套文档：spec.md（同目录）· 截图目录：shots/（28 张 1080×1920 + 9 张局部放大）。
+</footer>
+</div>
+<div class="lb-mask" id="lb"><img id="lbimg" alt=""><div class="lb-nav" id="lbclose">关闭 ✕</div></div>
+<script>
+const cards=[...document.querySelectorAll('.card')];
+const fb=[...document.querySelectorAll('.fbtn')];
+let fsev='ALL', fscr='';
+function apply(){
+  cards.forEach(c=>{
+    const okS = fsev==='ALL' || c.dataset.sev===fsev;
+    const okR = !fscr || c.dataset.screens.split('|').includes(fscr);
+    c.classList.toggle('hide', !(okS&&okR));
+  });
+}
+fb.forEach(b=>b.onclick=()=>{
+  if(b.dataset.f){ fsev=b.dataset.f; fb.filter(x=>x.dataset.f).forEach(x=>x.classList.toggle('on',x===b)); }
+  apply();
+});
+const sel=document.getElementById('scrSel');
+sel.onchange=()=>{ fscr=sel.value; apply(); };
+const lb=document.getElementById('lb'), lbimg=document.getElementById('lbimg');
+document.querySelectorAll('.shot,.more a').forEach(s=>s.onclick=(e)=>{ e.preventDefault(); const f=s.dataset.full; if(!f) return; lbimg.src=f; lb.classList.add('on'); });
+lb.onclick=()=>lb.classList.remove('on');
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') lb.classList.remove('on'); });
+</script>
+</body></html>

@@ -709,6 +709,20 @@ class BattleManager {
     }
     return out;
   }
+  /* p42：AI 也用同一套 Claim/TeamBattle 开战，禁止实时绕锁 */
+  startBot(bot, targetId) {
+    if (!bot || !bot.bot || !bot.floor) return { ok: false, code: 'NO_BOT' };
+    const fake = {
+      pid: bot.pid, mode: bot.floor.mode, floorRef: bot.floor,
+      conn: { send() {} }
+    };
+    const r = this.start(fake, targetId, { bot: true });
+    if (r && r.ok) {
+      const b = r.battle;
+      if (b) for (const mm of b.members) if (mm.pid === bot.pid) mm.ai = true;
+    }
+    return r;
+  }
   start(session, targetId, opts) {
     opts = opts || {};
     const hall = this.hall;

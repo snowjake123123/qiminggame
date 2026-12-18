@@ -59,6 +59,15 @@ function respawnPolicy() {
 const BOT_NAMES = ['灰烬旅人', '拾灯者', '断阶游侠', '苔衣行者', '残页书生', '冷焰弓手', '背碑客', '无灯僧', '碎星术士', '守夜人'];
 const BOT_CHAT = ['这层的怪比上次硬。', '别抢，我快打完了。', '有人一起上楼吗？', '残血了，先歇一会。', '钥匙还够用。', '前面的精英不好惹。'];
 function modeOf(v) { return v === 'turn' ? 'turn' : 'click'; }
+/* p42：每层 AI 数量 0–4 人随机分布（含空层），按模式与层号稳定生成，
+   大厅层列表与真正进入楼层后生成的 AI 数量一致。 */
+function aiCountFor(mode, floor) {
+  let h = (Math.imul(Number(floor) || 1, 0x9e3779b1) ^ Math.imul(mode === 'turn' ? 0x85ebca6b : 0xc2b2ae35, 0x27d4eb2d)) >>> 0;
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12;
+  // 新手层保底 2–4 个 AI，方便一眼看到大厅有人；高层仍会出现空层
+  if (Number(floor) <= 3) return 2 + (h % 3);
+  return h % 5;
+}
 /* p38：名字去 AI 标识，任何以 AI 开头的昵称都去掉前缀 */
 function cleanName(v, fallback) {
   const s = String(v || '').replace(/^\s*AI[\s·._\-:：]*/i, '').trim().slice(0, 12);
@@ -123,11 +132,11 @@ class Floor {
     this.applyDifficulty(false);
     this.stairsOpen = this.aliveMonsters().length === 0;
   }
-  /* ---------- p33：规则 AI 玩家（每个模式实例每层 2–3 个） ---------- */
+  /* ---------- p33：规则 AI 玩家（p42：每层随机 0–4 个） ---------- */
   spawnBots() {
     if (this.botsSpawned) return;
     this.botsSpawned = true;
-    const count = 2 + (this.floor % 2);
+    const count = aiCountFor(this.mode, this.floor);
     for (let i = 0; i < count; i++) {
       const pid = 'ai_' + this.mode + '_' + this.floor + '_' + i;
       if (this.hall.players.has(pid)) continue;
@@ -262,7 +271,7 @@ class Floor {
     if (capBots) {
       let n = 0;
       for (const q of target.players.values()) if (q.bot) n++;
-      if (n >= 3) return false;
+      if (n >= 4) return false;
     }
     this.hall.battles.leave(bot.pid, 'leave');
     // p40：AI 换层不再自动退队；组队 AI 只由队长带队换层
@@ -354,6 +363,8 @@ class Floor {
   /* p37：AI 攻击后的反击结算：怪物攻击 - AI 防御，至少 1 点；反击按 1.5 倍结算
      p39：再加一条按 AI 自身最大生命 4% 的承伤下限，低层怪也能把 AI 打到 45% 以下 */
   botCounter(bot, m, minHpFrac) {
+    // p42：回合制只允许点怪后进入回合战斗，AI 未开战不承伤
+    if (this.mode === 'turn') return;
     const st = bot.stats || aiProfiles.levelStats(bot.level);
     const raw = rndInt(m.mon.stats.atkMin, m.mon.stats.atkMax) - rndInt(st.defMin, st.defMax);
     const frac = Math.max(0.04, Number(minHpFrac) || 0);
@@ -402,16 +413,7 @@ class Floor {
         }
         continue;
       }
-      // p41：回合制实例的 AI 默认 idle，不实时开怪、不占怪，只保留聊天
-      if (this.mode === 'turn' && !TBC.BOT_TURN_FIGHT) {
-        if (now < bot.botThinkAt) continue;
-        bot.botThinkAt = now + 2500 + rndInt(0, 1500);
-        if (now >= bot.botSayAt) {
-          bot.botSayAt = now + 18000 + rndInt(0, 12000);
-          this.llmSay(bot, 'world', '巡层闲聊', 'world');
-        }
-        continue;
-      }
+      // p41：回合制实例的 AI 也像真人一样巡层、打怪、休息、上楼
       if (now < bot.botThinkAt) continue;
       // p36：行为节奏加快，观察窗内能看到休息/倒地/击杀升级
       bot.botThinkAt = now + 850 + rndInt(0, 450) + (bot.level % 5) * 40;
@@ -490,7 +492,12 @@ class Floor {
         // p36：AI 出手间隔压缩到 0.8–1.3 秒，击杀与升级能在 60 秒观察窗内出现
         if (now - (bot.lastBotAttack || 0) >= 800 + (bot.pid.charCodeAt(bot.pid.length - 1) % 3) * 250) {
           bot.lastBotAttack = now;
-          this.attack(bot.pid, best.id);
+          if (this.mode === 'turn') {
+            // p42：回合制 AI 必须走 Claim 锁与 TeamBattle，不得实时绕锁
+            this.hall.battles.startBot(bot, best.id);
+          } else {
+            this.attack(bot.pid, best.id);
+          }
         }
       } else this.botStep(bot, best);
       if (now >= bot.botSayAt) {
@@ -1145,6 +1152,8 @@ class Floor {
     }
   }
   monsterTick(now) {
+    // p42：回合制模式怪物不能主动攻击地图上的玩家，只有点怪进入战斗后才开打
+    if (this.mode === 'turn') return;
     for (const m of this.mons.values()) {
       if (m.dead) continue;
       // 正在回合制战斗中的魔物由战斗模块结算，不再对地图玩家出手
@@ -1551,6 +1560,8 @@ class Hall {
     if (inst) inst.removePlayer(session.pid, 'leave', true);
     if (p) { p.floor = null; }
     session.inHall = true;
+    // p42：回到大厅后允许立即切换模式，不把进层时的模式冷却带到大厅
+    session.lastModeAt = 0;
     session.conn.send({ t: 'floorLeft' });
     this.notify();
     if (p) this.broadcastTeam(p.teamId);
@@ -1954,14 +1965,22 @@ class Hall {
     for (const [key, q] of this.queues) if (q.length) out[key] = q.length;
     return out;
   }
+  /* p42：层列表展示真实可见人数（真人 + AI）。未创建的楼层按稳定随机 AI 数展示，
+     进入楼层后生成同样数量的 AI，避免大厅全是 0/30。 */
+  floorPopulation(mode, floor) {
+    const inst = this.floors.get(mode + ':' + floor);
+    const n = inst ? inst.players.size : 0;
+    return Math.min(this.cap, Math.max(n, aiCountFor(mode, floor)));
+  }
   modeCounts() {
     const modes = { click: { floors: {}, queues: {}, total: 0 }, turn: { floors: {}, queues: {}, total: 0 } };
-    for (const [key, inst] of this.floors) {
-      const n = inst.humanCount();
-      if (!n) continue;
-      const mode = inst.mode, floor = inst.floor;
-      modes[mode].floors[floor] = n;
-      modes[mode].total += n;
+    for (const mode of ['click', 'turn']) {
+      for (let f = 1; f <= 99; f++) {
+        const n = this.floorPopulation(mode, f);
+        if (!n) continue;
+        modes[mode].floors[f] = n;
+        modes[mode].total += n;
+      }
     }
     for (const [key, q] of this.queues) {
       if (!q.length) continue;

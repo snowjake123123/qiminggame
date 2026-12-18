@@ -86,7 +86,15 @@ MP.setCombatMode = function (mode, silent) {
   mode = mode === 'turn' ? 'turn' : 'click';
   if (mode === MP.combatMode) { MP.updateModeUI(); return; }
   if (MP.active) {
-    toast('请先返回大厅，再切换联机模式', '#ffb08a');
+    // p42：楼层内点模式按钮时自动回大厅再切换，不再只提示“请先返回大厅”
+    if (MP.mode === 'hall') {
+      toast('先返回大厅，正在切换模式…', '#ffb08a');
+      MP.leaveFloorToHall();
+      MP.lastModeSwitchAt = 0;
+      setTimeout(function () { MP.setCombatMode(mode, true); }, 650);
+    } else {
+      toast('请先返回大厅，再切换联机模式', '#ffb08a');
+    }
     return;
   }
   const wait = 5000 - (Date.now() - (MP.lastModeSwitchAt || 0));
@@ -493,6 +501,7 @@ MP.renderHall = function () {
       '</div>';
   }).join('');
   wrap.innerHTML =
+    '<button class="btn ghost mp-back-top" id="mpBackTop">返 回 标 题</button>' +
     '<div class="bgimg" style="background-image:url(art/home_bg.jpg);opacity:.32"></div>' +
     '<div class="bgdimmer"></div>' +
     '<div class="mp-head mp-head-hall">' +
@@ -554,6 +563,12 @@ MP.renderHall = function () {
   wrap.querySelector('#mpBack').onclick = function () {
     Audio2.click();
     MP.leave();
+  };
+  const backTop = wrap.querySelector('#mpBackTop');
+  if (backTop) backTop.onclick = function (e) {
+    e.stopPropagation();
+    Audio2.click();
+    MP.leave(true);
   };
   const chatBtn = wrap.querySelector('#mpChatBtn');
   if (chatBtn) chatBtn.onclick = function (e) {
@@ -1198,7 +1213,8 @@ MP.onSnap = function (s) {
   if (s.ts) MP.serverOffset = s.ts - Date.now();
   MP.diff = s.diff || MP.diff;
   if (s.diff && MP.layout) MP.layout.diff = s.diff;
-  MP.floorCount = s.players.filter(function (p) { return !p.bot; }).length;
+  // p42：本层人数包含 AI，与实际看到的人头一致
+  MP.floorCount = s.players.length;
   const me = s.players.find(function (p) { return p.pid === MP.pid; });
   if (me) {
     MP.selfPos = { x: me.x, y: me.y };
@@ -1327,6 +1343,14 @@ MP.drawPeers = function (ctx) {
     const hd = heroDef(p.hero);
     const mate = !!(MP.team && p.team === MP.team.id);
     ctx.save();
+    // p42：所有玩家/AI 统一脚底阴影，避免立绘悬空
+    ctx.globalAlpha = p.down ? 0.2 : 0.5;
+    const shg = ctx.createRadialGradient(p.rx, p.ry + 32, 4, p.rx, p.ry + 32, 34);
+    shg.addColorStop(0, 'rgba(0,0,0,.62)'); shg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shg;
+    ctx.beginPath(); ctx.ellipse(p.rx, p.ry + 32, 34, 12, 0, 0, 7); ctx.fill();
+    ctx.restore();
+    ctx.save();
     // 地面光圈：队友金色，其他玩家角色色
     ctx.globalAlpha = p.down ? 0.25 : (mate ? 0.8 : 0.45);
     ctx.strokeStyle = mate ? 'rgba(255,216,138,.9)' : hexA(hd.tone, 0.6);
@@ -1356,20 +1380,26 @@ MP.drawPeers = function (ctx) {
     const me = MP.selfPos;
     const near = me && Math.max(Math.abs(p.x - me.x), Math.abs(p.y - me.y)) <= 4;
     const name = (p.name || '玩家');
-    if (mate || near || p.down) {
-      ctx.font = 'bold 17px "Noto Serif CJK SC",serif';
+    if (mate || near || p.down || p.bot) {
+      const isBot = !!p.bot;
+      // p42：AI 铭牌缩小并轻微错位，避免多名 AI 靠近时文字互相遮挡
+      const botOff = isBot ? ((p.pid || '').charCodeAt((p.pid || '').length - 1) % 3) * 28 : 0;
+      const label = (isBot ? 'AI ' : '') + name + (isBot ? ' · Lv.' + (p.level || 1) : '');
+      ctx.font = (isBot ? 'bold 13px ' : 'bold 17px ') + '"Noto Serif CJK SC",serif';
       ctx.textAlign = 'center';
-      const w = Math.max(ctx.measureText(name).width + 18, 92);
+      const tagH = isBot ? 28 : 40;
+      const w = Math.max(ctx.measureText(label).width + (isBot ? 12 : 18), isBot ? 92 : 92);
+      const tagY = p.ry - (isBot ? 62 : 78) - botOff;
       ctx.fillStyle = 'rgba(8,6,4,.72)';
-      rrect(ctx, p.rx - w / 2, p.ry - 78, w, 40, 7);
+      rrect(ctx, p.rx - w / 2, tagY, w, tagH, 7);
       ctx.fill();
-      ctx.fillStyle = mate ? '#ffd88a' : hd.tone;
-      ctx.fillText((mate ? '◆ ' : '') + name, p.rx, p.ry - 60);
+      ctx.fillStyle = mate ? '#ffd88a' : (isBot ? '#a9d4ff' : hd.tone);
+      ctx.fillText((mate ? '◆ ' : '') + label, p.rx, tagY + (isBot ? 19 : 26));
       const ratio = clamp((p.hp || 0) / Math.max(1, p.hpMax || 1), 0, 1);
       ctx.fillStyle = 'rgba(0,0,0,.6)';
-      ctx.fillRect(p.rx - w / 2 + 8, p.ry - 50, w - 16, 8);
+      ctx.fillRect(p.rx - w / 2 + 8, tagY + tagH - 8, w - 16, 8);
       ctx.fillStyle = p.down ? '#7a2a22' : (ratio > 0.4 ? '#5fd07a' : '#e8b03c');
-      ctx.fillRect(p.rx - w / 2 + 9, p.ry - 49, (w - 18) * ratio, 6);
+      ctx.fillRect(p.rx - w / 2 + 9, tagY + tagH - 7, (w - 18) * ratio, 6);
     } else {
       const ratio = clamp((p.hp || 0) / Math.max(1, p.hpMax || 1), 0, 1);
       ctx.fillStyle = 'rgba(0,0,0,.55)';
@@ -2007,14 +2037,16 @@ MP.leaveFloorToHall = function () {
   MP.renderHall();
   toast('已回到大厅', '#c8b89a');
 };
-MP.leave = function () {
+MP.leave = function (toTitle) {
   MP.stopAttack();
   MP.clearSession();
   MP.resuming = false;
-  Net.send({ t: 'leave' });
+  try { Net.send({ t: 'leave' }); } catch (e) {}
   const wasHall = MP.mode === 'hall';
   MP.reset();
-  Screens.home();
+  // p42：明确断开联机连接，避免从标题页又被自动重连拉回大厅
+  setTimeout(function () { try { if (typeof Net.close === 'function') Net.close(); } catch (e) {} }, 120);
+  if (toTitle) Screens.title(); else Screens.home();
   toast(wasHall ? '已退出联机大厅' : '已离开联机房间');
 };
 MP.reset = function () {

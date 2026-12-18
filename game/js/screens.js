@@ -199,6 +199,141 @@ Screens.pickHero=function(){
   });
 };
 
+/* ---------- p46：单人排行榜 ----------
+   数据由服务端记录与校验（层数 1–100、只增不减、3 秒限频），
+   客户端只上报本地单机进度：最高层数 / 累计用时 / 战力 / 昵称。 */
+const SoloRank = { open: false, page: 1, data: null, ack: null, retry: 0 };
+SoloRank.fmtTime = function (sec) {
+  sec = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+};
+SoloRank.local = function () {
+  if (typeof MP !== 'undefined') MP.loadIdentity();
+  const hd = heroDef(S.hero);
+  return {
+    name: (typeof MP !== 'undefined' && MP.name) || '游侠',
+    hero: S.hero || 'sheng',
+    floor: clamp(Math.round(S.maxFloor || 1), 1, 100),
+    time: Math.round(S.playSeconds || 0),
+    power: Math.round(power()),
+    heroName: hd.name + ' · ' + hd.title
+  };
+};
+SoloRank.send = function () {
+  // 还没开始单人游戏时只查榜，不上报，避免空账号占榜
+  if (S.started) {
+    const info = SoloRank.local();
+    Net.send({ t: 'soloRankReport', name: info.name, hero: info.hero, floor: info.floor, time: info.time, power: info.power });
+  }
+  Net.send({ t: 'soloRankGet', page: SoloRank.page });
+};
+/* 单人进度自动上报：回到标题页时同步一次，减少必须打开榜单才记录的依赖 */
+SoloRank.report = function () {
+  if (!S.started || typeof Net === 'undefined') return;
+  const info = SoloRank.local();
+  const send = function () {
+    Net.send({ t: 'soloRankReport', name: info.name, hero: info.hero, floor: info.floor, time: info.time, power: info.power });
+  };
+  if (Net.connected && (typeof MP === 'undefined' || MP.helloDone)) send();
+  else if (typeof MP !== 'undefined') MP.queueAction(send);
+};
+SoloRank.fetch = function (page) {
+  SoloRank.bind();
+  SoloRank.page = Math.max(1, Math.round(page) || 1);
+  SoloRank.open = true;
+  SoloRank.render();
+  if (typeof Net === 'undefined') return;
+  if (typeof MP !== 'undefined') MP.loadIdentity();
+  if (Net.connected && (!MP || MP.helloDone)) SoloRank.send();
+  else if (typeof MP !== 'undefined') MP.queueAction(function () { SoloRank.send(); });
+  clearTimeout(SoloRank.retry);
+  SoloRank.retry = setTimeout(function () {
+    if (SoloRank.open && !SoloRank.data && Net.connected) Net.send({ t: 'soloRankGet', page: SoloRank.page });
+  }, 4000);
+};
+SoloRank.close = function () {
+  SoloRank.open = false;
+  const n = document.querySelector('.solo-rank-mask');
+  if (n) n.remove();
+};
+SoloRank.row = function (r, me) {
+  const hd = heroDef(r.hero || 'sheng');
+  const no = me ? '<span class="no">' + (r.rank || '-') + (r.unranked ? '<em class="rk-unranked">未上榜</em>' : '') + '<span class="mebadge">你</span></span>'
+    : '<span class="no' + (r.rank <= 3 ? ' medal' : '') + '">' + (r.rank || '-') + '</span>';
+  return '<div class="rrow' + (me ? ' me' : '') + '">' + no +
+    '<span class="pn"><b>' + MP.escName(r.name || '无名旅人') + '</b><span>' + hd.name + ' · ' + hd.title + '</span></span>' +
+    '<span class="rfl">' + (r.maxFloor || 1) + '<em>层</em></span>' +
+    '<span class="ceil">' + SoloRank.fmtTime(r.time) + '</span>' +
+    '<span class="ceil pow">' + fmt(r.power || 0) + '</span></div>';
+};
+SoloRank.render = function () {
+  const old = document.querySelector('.solo-rank-mask');
+  if (old) old.remove();
+  if (!SoloRank.open) return;
+  const d = SoloRank.data;
+  const rows = d && Array.isArray(d.rows) ? d.rows : [];
+  const me = d && d.me ? d.me : null;
+  const local = SoloRank.local();
+  const shown = rows.filter(function (r) { return !(me && r.rank === me.rank); });
+  const total = d ? d.total : 0;
+  const pages = d ? d.pages : 1;
+  const page = d ? d.page : SoloRank.page;
+  const mask = el('div', 'modal-mask solo-rank-mask');
+  mask.innerHTML =
+    '<div class="panel modal rank-panel solo-rank-panel">' +
+      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
+      '<div class="phead"><span class="hicon">榜</span>' +
+        '<div class="hp"><h3>单 人 排 行 榜</h3>' +
+        '<div class="psub">按最高到达层数排名 · 同层按用时先后排序 · 仅统计单人模式</div></div>' +
+        '<button class="pclose" id="srClose">×</button></div>' +
+      '<div class="solo-bar"><span class="season">重制版 · 当前赛季</span>' +
+        '<div class="mine"><span>我的最好</span><b>' + (me ? me.maxFloor : local.floor) + ' 层</b><i></i>' +
+        '<span>用时</span><b>' + SoloRank.fmtTime(me ? me.time : local.time) + '</b><i></i>' +
+        '<span>战力</span><b>' + fmt(me ? me.power : local.power) + '</b></div>' +
+        '<span class="sp"></span><span class="sr-total">共 ' + total + ' 人上榜</span></div>' +
+      '<div class="rhead"><span>名次</span><span>玩家</span><span>最高层数</span><span>用时</span><span>战力</span></div>' +
+      (me ? '<div class="sr-mefix">' + SoloRank.row(me, true) + '</div>' : '') +
+      '<div class="rlist">' + (shown.length ? shown.map(function (r) { return SoloRank.row(r, false); }).join('')
+        : '<div class="rank-empty">' + (d ? (me ? '目前只有你上榜，继续向上攀登吧' : '暂无上榜玩家，先通关一层吧') : '正在读取榜单…') + '</div>') + '</div>' +
+      '<div class="pfoot"><span>服务端只保留每位玩家的最高成绩 · 同层按用时排序</span>' +
+        '<div class="pger"><button class="pg" id="srPrev"' + (page <= 1 ? ' disabled' : '') + '>上 一 页</button>' +
+        '<b>' + page + ' / ' + pages + '</b>' +
+        '<button class="pg on" id="srNext"' + (page >= pages ? ' disabled' : '') + '>下 一 页</button></div></div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(mask);
+  mask.onclick = function (e) { if (e.target === mask) SoloRank.close(); };
+  mask.querySelector('#srClose').onclick = function () { Audio2.click(); SoloRank.close(); };
+  mask.querySelector('#srPrev').onclick = function () {
+    if (page <= 1) return;
+    Audio2.click();
+    SoloRank.page = page - 1;
+    SoloRank.data = null;
+    SoloRank.render();
+    Net.send({ t: 'soloRankGet', page: SoloRank.page });
+  };
+  mask.querySelector('#srNext').onclick = function () {
+    if (page >= pages) return;
+    Audio2.click();
+    SoloRank.page = page + 1;
+    SoloRank.data = null;
+    SoloRank.render();
+    Net.send({ t: 'soloRankGet', page: SoloRank.page });
+  };
+};
+/* screens.js 先于 net.js 加载，消息监听延迟到标题页可用时再绑定 */
+SoloRank.bind = function () {
+  if (SoloRank.bound || typeof Net === 'undefined') return;
+  SoloRank.bound = true;
+  Net.on('soloRankData', function (m) {
+    if (!SoloRank.open || !m) return;
+    SoloRank.data = m;
+    SoloRank.page = m.page || 1;
+    SoloRank.render();
+  });
+  Net.on('soloRankAck', function (m) { SoloRank.ack = m || null; });
+};
+
 /* ---------- 标题 ---------- */
 Screens.title=function(){
   Screens.clearUI();
@@ -216,11 +351,21 @@ Screens.title=function(){
         '<div class="logo-line"></div>'+
         '<div class="logo-sub">恶 可 封 · 不 可 杀</div>'+
       '</div>'+
-      '<div class="title-menu">'+
-        '<button class="btn gold" data-act="new"><span>新 的 征 程</span><span class="sub">从塔底第一层开始</span></button>'+
-        '<button class="btn" data-act="continue"><span>继 续 旅 程</span><span class="sub" id="contSub">尚无存档</span></button>'+
-        '<button class="btn ghost" data-act="codex">传 承 图 鉴</button>'+
-        '<button class="btn ghost" data-act="settings">设 置</button>'+
+      '<div class="title-menu title-menu-p46">'+
+        '<div class="tm-ghead"><i></i><span>单 人 征 程</span><em>SOLO</em><b>本地存档 · 离线可玩</b></div>'+
+        '<button class="btn gold title-btn main" data-act="new"><span class="tb-ico">启</span>'+
+          '<span class="tb-tx"><span class="tb-tt">新 的 征 程</span><span class="tb-ts">从塔底第一层开始 · 一百层高塔</span></span><span class="tb-arw">›</span></button>'+
+        '<button class="btn title-btn" data-act="continue"><span class="tb-ico">续</span>'+
+          '<span class="tb-tx"><span class="tb-tt">继 续 征 程</span><span class="tb-ts" id="contSub">尚无存档</span></span><span class="tb-arw">›</span></button>'+
+        '<button class="btn title-btn sub" data-act="soloRank"><span class="tb-ico sm">榜</span>'+
+          '<span class="tb-tx"><span class="tb-tt">单 人 排 行 榜</span><span class="tb-ts">按最高到达层数排名 · 查看我的最好成绩</span></span>'+
+          '<i class="newtag">NEW</i><span class="tb-arw">›</span></button>'+
+        '<div class="tm-div"><i></i><span>联 机 模 式 · ONLINE</span><i></i></div>'+
+        '<button class="btn title-btn mp" data-act="mp"><span class="tb-ico">联</span>'+
+          '<span class="tb-tx"><span class="tb-tt">进 入 联 机 大 厅</span><span class="tb-ts">全服共享楼层 · 竞技场 1v1 · 全服排行榜</span></span>'+
+          '<span class="mp-online"><b id="titleOnline">--</b><small>在线</small></span><span class="tb-arw">›</span></button>'+
+        '<div class="tm-hint"><i></i>千层大厅 · 最多 30 人同层 · 队伍共斗不拆线</div>'+
+        '<div class="tm-links"><button data-act="codex">传 承 图 鉴</button><i></i><button data-act="settings">设 置</button></div>'+
       '</div>'+
       '<div class="title-foot">一场关于恶念与善念的选择 · 十块石板 · 一百层高塔</div>'+
     '</div>';
@@ -228,6 +373,10 @@ Screens.title=function(){
   const has=!!localStorage.getItem(SAVE_KEY);
   wrap.querySelector('#contSub').textContent=has?('续上次 · 第 '+(JSON.parse(localStorage.getItem(SAVE_KEY)).floor||1)+' 层'):'尚无存档';
   wrap.querySelector('[data-act=continue]').disabled=!has;
+  // p46：标题页显示联机在线人数（只握手，不进入大厅）
+  SoloRank.bind();
+  if(typeof MP!=='undefined') MP.watchTitleOnline();
+  if(S.started) setTimeout(function(){ if(S.started && typeof SoloRank!=='undefined') SoloRank.report(); }, 1200);
   wrap.addEventListener('click',e=>{
     const b=e.target.closest('[data-act]'); if(!b) return;
     Audio2.start(); Audio2.click();
@@ -238,6 +387,10 @@ Screens.title=function(){
       }else startNewGame();
     }else if(a==='continue'){
       if(load()){ Audio2.setMuted(S.muted); Screens.home(); } else toast('存档读取失败');
+    }else if(a==='soloRank'){
+      SoloRank.fetch(1);
+    }else if(a==='mp'){
+      if(typeof MP!=='undefined') MP.openLobby();
     }else if(a==='codex'){
       Screens.codex('title');
     }else if(a==='settings'){ Screens.settings('title'); }

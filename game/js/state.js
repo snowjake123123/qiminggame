@@ -626,6 +626,7 @@ function save(){
       lock100Open:S.lock100Open,inDungeon:solo?solo.inDungeon:S.inDungeon,muted:S.muted,
       started:S.started,clearedGame:S.clearedGame,
       talents:S.talents,guideStep:S.guideStep,autoMode:S.autoMode,sys:S.sys,hero:S.hero,ver:5,
+      playSeconds:Math.round(S.playSeconds||0),
       finalChoice:S.finalChoice||null
     };
     localStorage.setItem(SAVE_KEY,JSON.stringify(data));
@@ -655,6 +656,7 @@ function load(){
     S.talents=Object.assign({atk:0,def:0,hp:0},d.talents||{});
     S.guideStep=d.guideStep||0;
     S.autoMode=d.autoMode||'steady';
+    S.playSeconds=Math.max(0,Math.round(Number(d.playSeconds)||0));
     // 旧档没有角色字段：默认第一个角色「笙」
     S.hero=HERO_DEF[d.hero]?d.hero:'sheng';
     // 终局选择：旧档没有该字段时视为尚未选择
@@ -677,6 +679,7 @@ function resetGame(){
   S.bag=[]; S.cleared={}; S.storyDone={}; S.votes=[];
   S.relicExchanged=false; S.lock100Open=false; S.inDungeon=null;
   S.talents={atk:0,def:0,hp:0}; S.guideStep=0; S.autoMode='steady';
+  S.playSeconds=0;
   S.hero='sheng';
   S.sys=defaultSys();
   S.finalChoice=null;

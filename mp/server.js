@@ -8,6 +8,7 @@ const { computeStats, statsMismatch } = require('./heroes');
 const store = require('./store');
 const aiProfiles = require('./aiprofiles');
 const rank = require('./rank');
+const soloRank = require('./solorank');
 const llm = require('./llm');
 
 const PORT = parseInt(process.env.QM_PORT || '18082', 10);
@@ -300,6 +301,22 @@ function handleMessage(session, msg) {
           rank.get(msg.board, msg.page, session.pid, msg.sort)));
         return;
       }
+      /* p46：单人排行榜（服务端记录 + 基础校验） */
+      case 'soloRankReport': {
+        const r = soloRank.report(session, msg);
+        conn.send(Object.assign({ t: 'soloRankAck', ts: Date.now() }, r));
+        return;
+      }
+      case 'soloRankGet':
+        conn.send(Object.assign({ t: 'soloRankData', ts: Date.now() }, soloRank.get(msg.page, session.pid)));
+        return;
+      /* p46：队伍洞窟（队长消耗钥匙开启，全队进入队伍私有实例） */
+      case 'caveOpen':
+        hall.openCave(session, msg);
+        return;
+      case 'caveExit':
+        hall.exitCave(session);
+        return;
       case 'ping': conn.send({ t: 'pong', ts: Date.now() }); return;
       default: break;
     }

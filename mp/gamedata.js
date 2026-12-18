@@ -195,6 +195,130 @@ function rollMonsterDrop(mon, floor) {
 
 const WALK_BLOCK = new Set(['#', '~', 'L']);
 
+/* p46：联机洞窟布局
+   沿用单人洞窟规则：9×16 副本模板、小怪按同层普通怪小幅上调、1 只洞窟 BOSS、
+   1–3 处物资堆、入口与传送门固定；洞窟怪物不重生，离开即重置。
+   keyLevel 只影响金币系数，保证不同颜色钥匙收益有差异。 */
+function buildCave(floor, seed, keyLevel) {
+  const f = clamp(Math.round(floor) || 1, 1, 99);
+  const list = Array.isArray(floors.instances) ? floors.instances : [];
+  const tpl = list.length ? list[(seed >>> 3) % list.length] : null;
+  const cols = (tpl && (tpl.w || tpl.cols)) || 9;
+  const rows = (tpl && (tpl.h || tpl.rows)) || 16;
+  const tiles = [];
+  for (let y = 0; y < rows; y++) {
+    const row = String((tpl && tpl.tiles && tpl.tiles[y]) || '#########').padEnd(cols, '#');
+    tiles.push(row);
+  }
+  const rnd = mulberry32((seed ^ 0x5bf03635) >>> 0);
+  const spawn = { x: Math.floor(cols / 2), y: rows - 3 };
+  const portal = { x: spawn.x, y: rows - 2 };
+  const setTile = (x, y, ch) => {
+    if (y < 0 || y >= rows || x < 0 || x >= cols) return;
+    const row = tiles[y];
+    tiles[y] = row.slice(0, x) + ch + row.slice(x + 1);
+  };
+  setTile(spawn.x, spawn.y, '.');
+  setTile(portal.x, portal.y, '.');
+  const free = [];
+  for (let y = 1; y < rows - 1; y++) {
+    for (let x = 1; x < cols - 1; x++) {
+      if (tiles[y][x] !== '.') continue;
+      if (x === spawn.x && y === spawn.y) continue;
+      if (x === portal.x && y === portal.y) continue;
+      free.push({ x, y });
+    }
+  }
+  for (let i = free.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const tmp = free[i]; free[i] = free[j]; free[j] = tmp;
+  }
+  let idx = 0;
+  const nextCell = () => free[idx++] || { x: spawn.x, y: Math.max(1, spawn.y - 1) };
+  const theme = clamp(Math.floor((f - 1) / 10), 0, 9);
+  const pool = (monsters.skins.normal || []).slice(theme * 20, theme * 20 + 20);
+  const fd = floors.floors[String(f)] || { entities: [] };
+  const floorMon = (fd.entities || []).filter(e => e.kind === 'monster' && (e.tier || 0) === 0);
+  const base = floorMon.length ? monsterStats(floorMon[0])
+    : { hp: 400, atkMin: 20, atkMax: 26, defMin: 4, defMax: 7, spd: 6, crit: 0, luk: 0 };
+  const goldMul = 1 + 0.15 * (clamp(Math.round(keyLevel) || 1, 1, 6) - 1);
+  const entities = [];
+  let nid = 0;
+  const nil = () => 'i' + (nid++);
+  const monCount = clamp(3 + Math.round(f * 0.6), 4, 9);
+  for (let i = 0; i < monCount; i++) {
+    const skin = pool.length ? pool[Math.floor(rnd() * pool.length)] : (monsters.skins.normal[0] || {});
+    const k = 0.9 + rnd() * 0.25;
+    const stats = {
+      hp: Math.max(1, Math.round(base.hp * k * 1.12)),
+      atkMin: Math.max(1, Math.round(base.atkMin * k * 1.12)),
+      atkMax: Math.max(2, Math.round(base.atkMax * k * 1.12)),
+      defMin: Math.max(0, Math.round(base.defMin * k)),
+      defMax: Math.max(1, Math.round(base.defMax * k)),
+      spd: base.spd, crit: base.crit, luk: base.luk
+    };
+    const cell = nextCell();
+    const mid = 'm' + (nid++);
+    entities.push({
+      id: mid, kind: 'monster', x: cell.x, y: cell.y,
+      mon: {
+        id: mid, name: skin.name || '洞窟魔物', sprite: skin.sprite, tier: 0,
+        level: Math.max(1, Math.round(f * 0.9)), stats, hp: stats.hp, maxHp: stats.hp,
+        gold: Math.round((10 + f * 3.4) * goldMul), drop: 'drop:dungeon',
+        diamondChance: 8, equipChance: 30, theme
+      }
+    });
+  }
+  const bossEnt = (fd.entities || []).find(e => e.kind === 'monster' && (e.tier || 0) >= 2);
+  const bossBase = bossEnt ? monsterStats(bossEnt) : {
+    hp: Math.round(base.hp * 3.2), atkMin: Math.round(base.atkMin * 1.35),
+    atkMax: Math.round(base.atkMax * 1.35), defMin: Math.round(base.defMin * 1.3),
+    defMax: Math.round(base.defMax * 1.3), spd: base.spd, crit: base.crit, luk: base.luk
+  };
+  const big = monsters.skins.big || [];
+  const bigSkin = big.length ? big[Math.floor(rnd() * big.length)] : { name: '洞窟 BOSS', sprite: 'big0' };
+  const bstats = {
+    hp: Math.max(1, Math.round(bossBase.hp * 1.25)),
+    atkMin: Math.max(1, Math.round(bossBase.atkMin * 1.05)),
+    atkMax: Math.max(2, Math.round(bossBase.atkMax * 1.05)),
+    defMin: Math.round(bossBase.defMin * 1.05), defMax: Math.round(bossBase.defMax * 1.05),
+    spd: bossBase.spd, crit: bossBase.crit, luk: bossBase.luk
+  };
+  const bc = nextCell();
+  const bid = 'm' + (nid++);
+  entities.push({
+    id: bid, kind: 'monster', x: bc.x, y: bc.y, boss: true,
+    mon: {
+      id: bid, name: bigSkin.name || '洞窟 BOSS', sprite: bigSkin.sprite, tier: 2,
+      bossLabel: '洞窟 BOSS', level: Math.round(f * 1.2), stats: bstats,
+      hp: bstats.hp, maxHp: bstats.hp, gold: Math.round((10 + f * 3.4) * 3.2 * goldMul),
+      drop: 'drop:cave_boss', diamondChance: 100, equipChance: 100, theme
+    }
+  });
+  const piles = 1 + Math.floor(rnd() * 3);
+  for (let i = 0; i < piles; i++) {
+    const cell = nextCell();
+    const r = rnd();
+    if (r < 0.34) entities.push({ id: nil(), kind: 'equip', x: cell.x, y: cell.y, tplId: randomEquipForFloor(f, 1) });
+    else if (r < 0.62) entities.push({ id: nil(), kind: 'gold', x: cell.x, y: cell.y, count: Math.round((12 + f * 3) * goldMul) });
+    else if (r < 0.82) entities.push({ id: nil(), kind: 'potion', x: cell.x, y: cell.y, itemId: rndInt(0, 2), count: 1 });
+    else entities.push({ id: nil(), kind: 'chest', x: cell.x, y: cell.y, level: clamp(f, 1, 99) });
+  }
+  const layout = {
+    floor: f, cols, rows, tiles, entities, stairUp: null, stairDown: null,
+    spawn, portal, cave: true, caveKey: clamp(Math.round(keyLevel) || 1, 1, 6),
+    seed, theme, name: '洞窟 Lv.' + f,
+    wallMat: (tpl && tpl.wallMat) || 'graystone',
+    groundMat: (tpl && tpl.groundMat != null) ? tpl.groundMat : 2,
+    groundVar: (tpl && tpl.groundVar) || 1
+  };
+  layout.layoutHash = crypto.createHash('sha1').update(JSON.stringify({
+    floor: f, cave: true, caveKey: layout.caveKey, cols, rows, tiles,
+    entities: entities.map(e => [e.id, e.kind, e.x, e.y, e.mon ? [e.mon.name, e.mon.stats.hp] : e.level != null ? e.level : e.count])
+  })).digest('hex').slice(0, 16);
+  return layout;
+}
+
 /* 生成楼层布局：几何来自楼层模板，种子决定怪物血量/金币抖动与掉落变体 */
 function buildFloor(n, seed) {
   const fd = floors.floors[String(n)];
@@ -287,6 +411,6 @@ function walkableChar(ch) { return !WALK_BLOCK.has(ch); }
 
 module.exports = {
   floors, monBySprite, equips, potions, chestsCfg, drops, skillsCfg, skillBuild,
-  buildFloor, monsterStats, rollChest, rollMonsterDrop, rollMonsterLoot: rollMonsterDrop,
+  buildFloor, buildCave, monsterStats, rollChest, rollMonsterDrop, rollMonsterLoot: rollMonsterDrop,
   clamp, rndInt, pick, hashSeed, walkableChar
 };

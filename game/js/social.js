@@ -59,11 +59,18 @@ Social.totalUnread = function () {
   return n;
 };
 Social.updateBadge = function () {
-  const b = document.getElementById('scBadge');
-  if (!b) return;
   const n = Social.totalUnread();
-  b.style.display = n > 0 ? 'block' : 'none';
-  b.textContent = n > 99 ? '99+' : String(n);
+  const b = document.getElementById('scBadge');
+  if (b) {
+    b.style.display = n > 0 ? 'block' : 'none';
+    b.textContent = n > 99 ? '99+' : String(n);
+  }
+  // p46：大厅聊天入口移到顶部功能带，未读角标同步到功能卡
+  const c = document.getElementById('mpChatBadge');
+  if (c) {
+    c.style.display = n > 0 ? 'flex' : 'none';
+    c.textContent = n > 99 ? '99+' : String(n);
+  }
 };
 
 /* ---------- 资料卡 ---------- */

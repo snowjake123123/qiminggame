@@ -120,17 +120,14 @@ MP.modeCount = function (mode) {
   const md = MP.hall && MP.hall.modes && MP.hall.modes[mode];
   return md && md.total != null ? md.total : 0;
 };
+/* p46：大厅底栏模式切换（按设计稿收成紧凑分段控件） */
 MP.modeHTML = function () {
   const clickN = MP.modeCount('click'), turnN = MP.modeCount('turn');
-  return '<div class="mp-mode">' +
-    '<div class="mp-mode-top"><span class="mp-mode-lab">选择联机入口</span><b class="mp-mode-now" id="mpModeNote">' +
-      (MP.combatMode === 'turn' ? '当前：回合制模式 · 点怪进入回合战斗' : '当前：点击模式 · 贴身互殴，怪物会反击') +
-    '</b></div>' +
+  return '<div class="mp-mode mp-mode-compact">' +
     '<div class="mp-mode-seg mp-mode-entry">' +
-      '<button data-cmode="click" class="' + (MP.combatMode === 'click' ? 'on' : '') + '"><b>点击模式</b><i>实时贴身战斗</i><em id="mpClickCount">' + clickN + ' 人在线</em></button>' +
-      '<button data-cmode="turn" class="' + (MP.combatMode === 'turn' ? 'on' : '') + '"><b>回合制模式</b><i>全队回合战斗</i><em id="mpTurnCount">' + turnN + ' 人在线</em></button>' +
-    '</div>' +
-    '<div class="mp-mode-tip">两种入口的楼层、队伍、怪物与掉落完全隔离；装备/天赋/金币/战技由账号档案共享。切换需回大厅并等待 5 秒。</div></div>';
+      '<button data-cmode="click" class="' + (MP.combatMode === 'click' ? 'on' : '') + '"><b>点击模式</b><em id="mpClickCount">' + clickN + ' 人在线</em></button>' +
+      '<button data-cmode="turn" class="' + (MP.combatMode === 'turn' ? 'on' : '') + '"><b>回合制</b><em id="mpTurnCount">' + turnN + ' 人在线</em></button>' +
+    '</div></div>';
 };
 MP.bindModeUI = function (root) {
   if (!root) return;
@@ -227,6 +224,8 @@ Net.on('hello', function (m) {
   MP.profile = m.profile || null;
   MP.mode = m.mode === 'legacy' ? 'legacy' : 'hall';
   MP.helloDone = true;
+  // p46：标题页只取在线人数，不重建大厅
+  if (MP.wantTitleOnline && !MP.inLobby && !MP.active) Net.send({ t: 'hall' });
   if (MP.inLobby && !MP.active) {
     if (MP.mode === 'legacy') MP.renderLegacyLobby(); else MP.renderHall();
   }
@@ -259,6 +258,9 @@ Net.on('room', function (m) {
 });
 Net.on('hall', function (m) {
   MP.hall = m;
+  MP.titleOnline = m && m.total != null ? m.total : 0;
+  const node = document.getElementById('titleOnline');
+  if (node) node.textContent = MP.titleOnline;
   MP.updateHallCounts();
 });
 Net.on('queued', function (m) {
@@ -460,6 +462,23 @@ Net.on('notice', function (m) {
     MP.clearSession();
   }
 });
+/* p46：队伍洞窟。服务端负责队长/钥匙/实例隔离校验，客户端只做表现与本地钥匙扣减 */
+Net.on('caveResult', function (m) {
+  if (!m) return;
+  if (!m.ok) { toast(m.msg || '无法开启洞窟', '#ffb08a'); return; }
+  // 服务端已扣钥匙，客户端同步扣一次，避免双扣
+  if (m.keyLevel && countKey(m.keyLevel) > 0) { consumeKey(m.keyLevel); save(); }
+  toast('洞窟已开启 · 消耗' + keyLabel(m.keyLevel || 1) + '钥匙 ×1', '#ffe0a0');
+  MP.closeCaveDialog();
+});
+Net.on('caveEntered', function (m) {
+  if (!m) return;
+  toast((m.byName ? m.byName + ' 开启了洞窟 · ' : '') + (m.name || '洞窟') + ' · 全队已进入', '#8ed178');
+});
+Net.on('caveLeft', function (m) {
+  MP.cave = false;
+  toast('已离开洞窟 · 洞窟内的一切已重置', '#c8b89a');
+});
 Net.on('peerLeft', function (m) {
   if (!m || !m.pid) return;
   delete MP.peers[m.pid];
@@ -479,6 +498,14 @@ Net.on('kicked', function () {
   Screens.home();
 });
 
+/* p46：标题页显示联机在线人数。只做轻量握手，不进入大厅、不恢复楼层。 */
+MP.titleOnline = 0;
+MP.watchTitleOnline = function () {
+  MP.loadIdentity();
+  MP.wantTitleOnline = true;
+  MP.ensureNet();
+  if (Net.connected && MP.helloDone) Net.send({ t: 'hall' });
+};
 /* ---------- 大厅 ---------- */
 MP.openLobby = function () {
   MP.loadIdentity();
@@ -534,41 +561,50 @@ MP.renderHall = function () {
       '</div>';
   }).join('');
   wrap.innerHTML =
-    '<button class="btn ghost mp-back-top" id="mpBackTop">返 回 标 题</button>' +
     '<div class="bgimg" style="background-image:url(art/home_bg.jpg);opacity:.32"></div>' +
     '<div class="bgdimmer"></div>' +
-    '<div class="mp-head mp-head-hall">' +
-      '<div class="mp-kicker">CO-OP · SHARED FLOORS</div>' +
-      '<div class="mp-title gold-text">联 机 · 千 层 大 厅</div>' +
-      '<div class="mp-lead">全服共用一层楼：怪物、宝箱、掉落、楼梯全员共享。每层上限 30 人，满员排队不拆线。<br>' +
-        '单人难度：怪物生命 +8% / 攻击 +5%；联机每多 1 人再叠加生命 +5% / 攻击 +3%（最多按 6 人计算）。</div>' +
+    /* p46：顶部 288 高功能带：返回标题固定左上，竞技场/排行榜/聊天上移 */
+    '<div class="mp-topbar">' +
+      '<div class="mp-tb-row1">' +
+        '<button class="mp-tb-back" id="mpBackTop">‹ 返 回 标 题</button>' +
+        '<div class="mp-tb-title"><span class="k">CO-OP · SHARED FLOORS</span><b>联 机 · 千 层 大 厅</b></div>' +
+        '<div class="mp-tb-status"><i></i><span>在线</span><b id="mpTotal">--</b></div>' +
+      '</div>' +
+      '<div class="mp-tb-row2">' +
+        '<button class="mp-fn" id="mpArenaBtn"><span class="fni red">剑</span>' +
+          '<span class="fnt">竞 技 场<em>1v1 · 回合制 · 今日前 3 场全额</em></span><span class="fchev">›</span></button>' +
+        '<button class="mp-fn" id="mpRankBtn"><span class="fni">榜</span>' +
+          '<span class="fnt">排 行 榜<em>全服 · 战力 / 层数</em></span><span class="fchev">›</span></button>' +
+        '<button class="mp-fn" id="mpChatBtn"><span class="fni jade">聊</span>' +
+          '<span class="fnt">大 厅 聊 天<em>世界频道 · 队伍招募</em></span><span class="fchev">›</span>' +
+          '<i class="fnum" id="mpChatBadge" style="display:none">0</i></button>' +
+      '</div>' +
     '</div>' +
-    '<div class="mp-hall-stats">' +
-      '<div class="mp-hs"><span>联机在线</span><b id="mpTotal">--</b></div>' +
-      '<div class="mp-hs"><span>大厅候场</span><b id="mpHall">--</b></div>' +
-      '<div class="mp-hs"><span>楼层上限</span><b id="mpCap">30</b></div>' +
-      '<div class="mp-hs"><span>连接状态</span><b class="mp-state" id="mpState"></b></div>' +
-    '</div>' +
-    '<div class="mp-mode-wrap">' + MP.modeHTML() + '</div>' +
     '<div id="mpQueued" class="mp-queue-bar" style="display:none"></div>' +
     '<div class="panel mp-hall-card">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
       '<div class="mp-hall-top">' +
-        '<div class="mp-row mp-row-tight"><span class="mp-label">你的称呼</span><input id="mpName" class="mp-input" maxlength="10" value="' + MP.name + '"></div>' +
-        '<div class="mp-row mp-row-tight"><span class="mp-label">你的身影</span></div>' +
-        '<div class="mp-heroes">' + heroes + '</div>' +
+        '<div class="mp-idline"><span class="mp-label">你的称呼</span><input id="mpName" class="mp-input" maxlength="10" value="' + MP.name + '">' +
+          '<span class="mp-idhint">联机身份与本地存档角色保持一致 · 最多 10 字</span></div>' +
+        '<div class="mp-idline"><span class="mp-label">你的身影</span>' +
+          '<div class="mp-heroes">' + heroes + '</div></div>' +
+      '</div>' +
+      '<div class="mp-hall-stats">' +
+        '<div class="mp-hs"><span>联机在线</span><b id="mpHallTotal">--</b></div>' +
+        '<div class="mp-hs"><span>大厅候场</span><b id="mpHall">--</b></div>' +
+        '<div class="mp-hs"><span>楼层上限</span><b id="mpCap">30</b></div>' +
+        '<div class="mp-hs"><span>连接状态</span><b class="mp-state" id="mpState"></b></div>' +
       '</div>' +
       '<div class="mp-floor-head"><span>选择楼层直接进入 · ' + (MP.combatMode === 'turn' ? '回合制模式' : '点击模式') + '</span><span class="mp-floor-hint">两种模式实例隔离 · 满员自动排队</span></div>' +
       '<div class="mp-floors" id="mpFloors">' + MP.floorsHTML(MP.combatMode) + '</div>' +
+      '<div class="mp-hall-foot"><span class="mp-hall-pop" id="mpHallPop">本层 -- 人 · 怪物生命 +8%</span>' + MP.modeHTML() + '</div>' +
     '</div>' +
-    '<div class="mp-back"><button class="btn ghost" id="mpArenaBtn">竞 技 场</button><button class="btn ghost" id="mpRankBtn">全 服 排 行 榜</button><button class="btn ghost" id="mpChatBtn">大 厅 聊 天</button><button class="btn ghost" id="mpBack">返 回 主 页</button></div>';
+    '<div class="mp-hall-bottom">千层大厅 · 同层共享怪物、宝箱与掉落 · 队伍最多 4 人</div>';
   Screens.show(wrap);
-  if (typeof Social !== 'undefined') Social.attach();
   MP.renderLobbyStatus({ status: Net.status });
   MP.updateHallCounts();
   MP.bindModeUI(wrap);
   MP.updateModeUI();
-  if (typeof Social !== 'undefined' && Social.mountLobbyChat) Social.mountLobbyChat();
   wrap.querySelector('#mpName').oninput = function (e) {
     MP.name = (e.target.value || '').slice(0, 10);
     MP.saveIdentity();
@@ -592,10 +628,6 @@ MP.renderHall = function () {
   const qbtn = wrap.querySelector('#mpQueued');
   if (qbtn) qbtn.onclick = function (e) {
     if (e.target.closest('.mp-qcancel')) { Audio2.click(); Net.send({ t: 'leaveQueue' }); }
-  };
-  wrap.querySelector('#mpBack').onclick = function () {
-    Audio2.click();
-    MP.leave();
   };
   const backTop = wrap.querySelector('#mpBackTop');
   if (backTop) backTop.onclick = function (e) {
@@ -627,10 +659,7 @@ MP.renderHall = function () {
    - 战斗复用回合制界面（TBB），服务端结算 */
 MP.arena = { open: false, rows: [], daily: 0, ask: null, askTimer: 0 };
 MP.openArena = function () {
-  if (MP.combatMode !== 'turn') {
-    toast('竞技场仅在回合制模式开放，请先切换模式', '#ffb08a');
-    return;
-  }
+  // p46：入口移到大厅顶部功能带后，任意模式都可打开面板查看；发起挑战仍由服务端校验回合制
   MP.arena.open = true;
   Net.send({ t: 'arenaList' });
   MP.renderArena(null);
@@ -850,15 +879,25 @@ MP.updateHallCounts = function () {
   const cap = h.cap || 30;
   const total = document.querySelector('#mpTotal');
   if (total) total.textContent = h.total != null ? h.total : '--';
+  const total2 = document.querySelector('#mpHallTotal');
+  if (total2) total2.textContent = h.total != null ? h.total : '--';
   const hc = document.querySelector('#mpHall');
   if (hc) hc.textContent = h.hall != null ? h.hall : '--';
   const cp = document.querySelector('#mpCap');
-  if (cp) cp.textContent = cap;
+  if (cp) cp.textContent = cap + ' 人';
   const cc = document.querySelector('#mpClickCount');
   if (cc) cc.textContent = MP.modeCount('click') + ' 人在线';
   const tc = document.querySelector('#mpTurnCount');
   if (tc) tc.textContent = MP.modeCount('turn') + ' 人在线';
   const md = (h.modes && h.modes[MP.combatMode]) || { floors: h.floors || {}, queues: h.queues || {} };
+  const pop = document.querySelector('#mpHallPop');
+  if (pop) {
+    const f = MP.floor || 1;
+    const n = (md.floors && md.floors[f]) || 0;
+    const diff = MP.diff || { hp: 1.08, atk: 1.05 };
+    pop.innerHTML = '本层 <b>' + n + ' / ' + cap + '</b> 人 · 怪物生命 <b>+' + Math.round((diff.hp - 1) * 100) + '%</b> · 攻击 <b>+' + Math.round((diff.atk - 1) * 100) + '%</b>';
+  }
+  if (typeof Social !== 'undefined' && Social.updateBadge) Social.updateBadge();
   document.querySelectorAll('.mp-floor').forEach(function (b) {
     const f = parseInt(b.dataset.floor, 10);
     const c = (md.floors && md.floors[f]) || 0;
@@ -875,11 +914,17 @@ MP.updateHallCounts = function () {
   });
   MP.renderQueueBar();
 };
+/* p46：单人存档里的洞窟钥匙包，随进层同步给服务端做开洞校验 */
+MP.keyBag = function () {
+  const out = {};
+  for (let i = 1; i <= 6; i++) out[i] = countKey(i);
+  return out;
+};
 MP.sendEnterFloor = function (floor, mode) {
   mode = mode === 'turn' ? 'turn' : (mode === 'click' ? 'click' : MP.combatMode);
   Net.send({
     t: 'enterFloor', floor: floor, mode: mode, modeSwitch: mode !== (MP.serverMode || mode),
-    stats: MP.stats(), build: MP.build(),
+    stats: MP.stats(), build: MP.build(), keys: MP.keyBag(),
     maxFloor: S.maxFloor || 1, hero: MP.hero, name: MP.name, card: MP.cardInfo()
   });
 };
@@ -1125,7 +1170,10 @@ MP.buildFD = function (layout) {
     groundMat: layout.groundMat != null ? layout.groundMat : 3,
     groundVar: layout.groundVar || 1,
     theme: layout.theme != null ? layout.theme : themeOf(layout.floor),
-    isDungeon: false, mp: true, layoutHash: layout.layoutHash
+    // p46：联机洞窟沿用单机洞窟的传送门/出口表现
+    cave: !!layout.cave, caveKey: layout.caveKey || 0, caveLevel: layout.floor,
+    portal: layout.portal || null, spawn: layout.spawn || null,
+    isDungeon: !!layout.cave, mp: true, layoutHash: layout.layoutHash
   };
 };
 
@@ -1141,6 +1189,7 @@ MP.onLayout = function (m) {
     MP.soloPos = { px: S.px, py: S.py, floor: S.floor, hp: S.hp, inDungeon: S.inDungeon };
   }
   MP.layout = layout;
+  MP.cave = !!layout.cave;
   MP.floor = layout.floor;
   MP.serverMode = m.mode || (layout.diff && layout.diff.mode) || MP.serverMode || MP.combatMode;
   if (m.mode) MP.combatMode = m.mode;
@@ -1166,7 +1215,11 @@ MP.onLayout = function (m) {
     MP.attachHud();
     MP.syncDrops(m.drops || []);
     MP.sendStats(true);
-    toast('进入第 ' + layout.floor + ' 层 · ' + (layout.name || ''), '#ffe0a0');
+    if (layout.cave) {
+      toast('进入洞窟 · ' + (layout.name || ('Lv.' + layout.floor)) + ' · 离开后洞窟重置', '#ffe0a0');
+    } else {
+      toast('进入第 ' + layout.floor + ' 层 · ' + (layout.name || ''), '#ffe0a0');
+    }
   };
   const fade = document.getElementById('fade');
   if (wasActive && fade) {
@@ -1538,6 +1591,7 @@ MP.attachHud = function () {
     '<div class="mp-hud-btns">' +
       '<button class="btn sm ghost" id="mpHudMode" data-mode="' + MP.combatMode + '" title="' + MP.modeLabel() + '">' + MP.hudModeLabel() + '</button>' +
       (MP.mode === 'hall' ? '<button class="btn sm ghost" id="mpHudSwitch">换层</button>' : '') +
+      (MP.mode === 'hall' ? '<button class="btn sm ghost" id="mpHudCave">洞窟</button>' : '') +
       '<button class="btn sm" id="mpHudStairs">' + (MP.mode === 'hall' ? '上楼' : '发起上楼') + '</button>' +
       '<button class="btn sm ghost" id="mpHudLeave">' + (MP.mode === 'hall' ? '回大厅' : '离开') + '</button>' +
     '</div>';
@@ -1555,6 +1609,12 @@ MP.attachHud = function () {
     if (MP.mode === 'hall') MP.leaveFloorToHall(); else MP.leave();
   };
   hud.querySelector('#mpHudStairs').onclick = function (e) { e.stopPropagation(); MP.onStairsButton(); };
+  const caveBtn = hud.querySelector('#mpHudCave');
+  if (caveBtn) caveBtn.onclick = function (e) {
+    e.stopPropagation();
+    Audio2.click();
+    MP.openCaveDialog();
+  };
   const modeBtn = hud.querySelector('#mpHudMode');
   if (modeBtn) modeBtn.onclick = function (e) {
     e.stopPropagation();
@@ -1588,12 +1648,20 @@ MP.updateHud = function () {
   const hud = MP.hud;
   if (!hud || !hud.isConnected) return;
   const floorNode = hud.querySelector('#mpHudFloor');
-  if (floorNode) floorNode.textContent = '第 ' + (MP.layout ? MP.layout.floor : (S.floor || 1)) + ' 层';
+  if (floorNode) floorNode.textContent = MP.cave
+    ? ('洞窟 Lv.' + (MP.layout ? MP.layout.floor : (S.floor || 1)))
+    : ('第 ' + (MP.layout ? MP.layout.floor : (S.floor || 1)) + ' 层');
   const countNode = hud.querySelector('#mpHudCount');
   if (countNode) {
-    if (MP.mode === 'hall') countNode.textContent = '本层 ' + (MP.floorCount || 1) + ' 人';
+    if (MP.cave) countNode.textContent = '洞窟 · 队伍 ' + (MP.team ? MP.team.members.length : 1) + ' 人';
+    else if (MP.mode === 'hall') countNode.textContent = '本层 ' + (MP.floorCount || 1) + ' 人';
     else countNode.innerHTML = '房间 <b>' + (MP.room ? MP.room.code : (MP.code || '----')) + '</b>';
   }
+  // p46：洞窟内不能换层 / 切换模式，入口一并隐藏
+  const swNode = hud.querySelector('#mpHudSwitch');
+  if (swNode) swNode.style.display = MP.cave ? 'none' : '';
+  const modeNode = hud.querySelector('#mpHudMode');
+  if (modeNode) modeNode.style.display = MP.cave ? 'none' : '';
   const modeBtn = hud.querySelector('#mpHudMode');
   if (modeBtn) {
     modeBtn.textContent = MP.hudModeLabel();
@@ -1667,8 +1735,25 @@ MP.updateHud = function () {
       }
     }
   }
+  const caveBtn = hud.querySelector('#mpHudCave');
+  if (caveBtn) {
+    if (MP.cave || MP.mode !== 'hall') caveBtn.style.display = 'none';
+    else {
+      caveBtn.style.display = '';
+      const isLead = !MP.team || MP.team.leader === MP.pid;
+      caveBtn.textContent = isLead ? '洞窟' : '洞窟 · 队长';
+      caveBtn.title = isLead ? '使用洞窟钥匙开启队伍洞窟' : '只有队长可以开启洞窟';
+    }
+  }
   const btn = hud.querySelector('#mpHudStairs');
   if (!btn) return;
+  // p46：洞窟内没有楼梯，按钮改为离开洞窟（仅队长可带队离开）
+  if (MP.cave) {
+    const isLead = !MP.team || MP.team.leader === MP.pid;
+    btn.textContent = isLead ? '离开洞窟' : '队长带队离开';
+    btn.disabled = !isLead;
+    return;
+  }
   const open = MP.stairs && MP.stairs.open;
   if (MP.mode === 'hall') {
     btn.textContent = open ? '上楼' : '清层后可上楼';
@@ -1750,6 +1835,73 @@ MP.confirmKick = function (pid, name) {
     toast('正在请离…', '#e0aa3c');
   };
 };
+/* p46：洞窟入口。队长选择钥匙开启，队伍进入同一个洞窟实例 */
+MP.openCaveDialog = function () {
+  if (MP.cave) { toast('你已经在洞窟中', '#c8b89a'); return; }
+  if (MP.team && MP.team.leader !== MP.pid) {
+    toast('只有队长可以开启洞窟', '#e0aa3c');
+    return;
+  }
+  if (MapScreen.mpDown) { toast('倒地中无法开启洞窟', '#f0463a'); return; }
+  const old = document.getElementById('mpCaveDlg');
+  if (old) old.remove();
+  const rows = [];
+  for (let i = 1; i <= 6; i++) {
+    const n = countKey(i);
+    rows.push('<div class="mp-cave-row' + (n > 0 ? '' : ' off') + '">' +
+      '<b style="color:' + (['#d8d8dc', '#3fd05f', '#3a9cff', '#b45cf0', '#ff8a2b', '#ff5ec8'][i - 1]) + '">' + keyLabel(i) + '</b>' +
+      '<span>持有 ' + n + ' 把</span>' +
+      '<button class="btn sm ' + (n > 0 ? 'gold' : 'ghost') + '" data-key="' + i + '"' + (n > 0 ? '' : ' disabled') + '>' + (n > 0 ? '开 启' : '钥匙不足') + '</button>' +
+      '</div>');
+  }
+  const layer = document.createElement('div');
+  layer.id = 'mpCaveDlg';
+  layer.className = 'mp-tm-layer cave';
+  layer.innerHTML =
+    '<div class="mp-tm-panel mp-cave-panel">' +
+      '<div class="mp-tm-head"><b>开 启 洞 窟</b><span>当前第 ' + (MP.floor || 1) + ' 层 · ' + MP.modeLabel() + '</span></div>' +
+      '<div class="mp-cave-tip">队长消耗 1 把对应颜色钥匙，全队进入同一个洞窟；<br>洞窟怪物、奖励与退出规则沿用单人洞窟，离开后重置。</div>' +
+      '<div class="mp-cave-list">' + rows.join('') + '</div>' +
+      '<button class="btn ghost" id="mpCaveClose">关 闭</button>' +
+    '</div>';
+  document.getElementById('ui').appendChild(layer);
+  layer.onclick = function (e) {
+    if (e.target === layer) layer.remove();
+    const b = e.target.closest('[data-key]');
+    if (b && !b.disabled) {
+      const keyLevel = parseInt(b.dataset.key, 10);
+      Screens.confirm({
+        title: '开启洞窟',
+        sub: keyLabel(keyLevel) + ' ×1',
+        body: '<div style="text-align:center;font-size:26px;line-height:1.7;color:#e8d8bd">消耗 1 把' + keyLabel(keyLevel) + '，<br>全队进入洞窟 Lv.' + (MP.floor || 1) + '。<br><span style="color:#b69c78">钥匙不返还，离开后洞窟内的一切都会重置。</span></div>',
+        ok: '开启洞窟',
+        cancel: '再想想',
+        onOk: function () { MP.doOpenCave(keyLevel); }
+      });
+    }
+  };
+  layer.querySelector('#mpCaveClose').onclick = function () { layer.remove(); };
+};
+MP.closeCaveDialog = function () {
+  const n = document.getElementById('mpCaveDlg');
+  if (n) n.remove();
+};
+MP.doOpenCave = function (keyLevel) {
+  keyLevel = clamp(Math.round(keyLevel) || 1, 1, 6);
+  if (countKey(keyLevel) <= 0) { toast('缺少' + keyLabel(keyLevel) + '，无法开启洞窟', '#e0aa3c'); return; }
+  Net.send({ t: 'caveOpen', keyLevel: keyLevel, keys: MP.keyBag() });
+};
+MP.askExitCave = function () {
+  if (MP.team && MP.team.leader !== MP.pid) { toast('只有队长可以带队离开洞窟', '#e0aa3c'); return; }
+  Screens.confirm({
+    title: '离开洞窟',
+    sub: '洞窟内的一切都会重置',
+    body: '<div style="text-align:center;font-size:26px;line-height:1.7;color:#e8d8bd">离开后未拾取的战利品与未击杀的魔物都会消失，<br>再次进入需要重新消耗钥匙。</div>',
+    ok: '离开洞窟',
+    cancel: '继续探索',
+    onOk: function () { Net.send({ t: 'caveExit' }); }
+  });
+};
 MP.onStairsButton = function () { MP.tryStairs(); };
 /* p26：清层后踩楼梯直接上楼。
    大厅模式直接进入下一层；房间制由房主发起投票，非房主踩楼梯会收到同意面板。 */
@@ -1761,6 +1913,7 @@ MP.onStairCell = function (x, y) {
 };
 MP.tryStairs = function () {
   if (!MP.active) return;
+  if (MP.cave) { MP.askExitCave(); return; }
   if (MapScreen.mpDown) { toast('倒地中无法行动', '#f0463a'); return; }
   // p44：踩到下行石阶可直接下楼，不要求清怪；上行规则保持不变
   const f = MapScreen.fd, me = MP.selfPos;
@@ -1980,6 +2133,9 @@ MP.arrive = function (ent, x, y, cell) {
       return;
     }
   }
+  // p46：洞窟踩到传送门即询问离开
+  const f = MapScreen.fd;
+  if (MP.cave && f && f.portal && f.portal.x === x && f.portal.y === y) { MP.askExitCave(); return; }
   if (cell === CELL.STAIR_UP || cell === CELL.STAIR_DOWN || MP.onStairCell(x, y)) { MP.tryStairs(); }
 };
 
@@ -2169,6 +2325,8 @@ MP.teardownFloor = function () {
   MP.tbRequested = null;
   MP.active = false;
   MP.room = null; MP.layout = null; MP.snap = null; MP.stairs = null;
+  MP.cave = false;
+  MP.closeCaveDialog();
   MP.peers = {}; MP.dead = new Set(); MP.taken = new Set(); MP.monHP = {};
   MP.fx = []; MP.dropEnts = new Map(); MP.floorCount = 0;
   MP.attackTarget = null; MP.selfPos = null; MP.floor = 0; MP.hud = null;

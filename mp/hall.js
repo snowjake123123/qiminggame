@@ -56,6 +56,13 @@ function respawnPolicy() {
     finalBoss: null, finalBossNote: '100 层最终 BOSS 仅单机，联机重刷不适用'
   };
 }
+/* p46：钥匙颜色与洞窟钥匙包。联机钥匙由客户端单人存档带入，服务端按上报数量扣减。 */
+const KEY_NAMES = ['白色', '绿色', '蓝色', '紫色', '橙色', '彩虹'];
+function normKeys(obj) {
+  const out = {};
+  for (let i = 1; i <= 6; i++) out[i] = clamp(Math.round(Number(obj && obj[i]) || 0), 0, 999);
+  return out;
+}
 const BOT_NAMES = ['灰烬旅人', '拾灯者', '断阶游侠', '苔衣行者', '残页书生', '冷焰弓手', '背碑客', '无灯僧', '碎星术士', '守夜人'];
 const BOT_CHAT = ['这层的怪比上次硬。', '别抢，我快打完了。', '有人一起上楼吗？', '残血了，先歇一会。', '钥匙还够用。', '前面的精英不好惹。'];
 function modeOf(v) { return v === 'turn' ? 'turn' : 'click'; }
@@ -80,12 +87,13 @@ function nowFloor(v) { return clamp(Math.round(Number(v) || 1), 1, 99); }
 function fmtTime(ms) { return Math.max(0, Math.ceil(ms / 1000)); }
 
 class Floor {
-  constructor(hall, floor, cycle, mode) {
+  constructor(hall, floor, cycle, mode, opts) {
     this.hall = hall;
     this.floor = floor;
     this.mode = modeOf(mode);
     this.key = this.mode + ':' + floor;
     this.cycle = cycle;
+    this.cave = opts && opts.cave ? opts.cave : null;
     this.cap = hall.cap;
     this.layout = null;
     this.players = new Map();
@@ -104,8 +112,13 @@ class Floor {
   }
   get cycleEndsAt() { return (this.cycle + 1) * this.hall.cycleMs; }
   buildRuntime() {
-    this.seed = G.hashSeed('hall:' + this.mode + ':floor:' + this.floor + ':cycle:' + this.cycle);
-    this.layout = G.buildFloor(this.floor, this.seed);
+    // p46：洞窟按队伍与本次开启序号取种子，同一队伍每次进入都是新实例
+    this.seed = this.cave
+      ? G.hashSeed('cave:' + this.cave.keyLevel + ':' + this.floor + ':' + this.cave.seed)
+      : G.hashSeed('hall:' + this.mode + ':floor:' + this.floor + ':cycle:' + this.cycle);
+    this.layout = this.cave
+      ? G.buildCave(this.floor, this.seed, this.cave.keyLevel)
+      : G.buildFloor(this.floor, this.seed);
     this.mons = new Map();
     this.items = new Map();
     this.drops = new Map();
@@ -129,11 +142,17 @@ class Floor {
         this.items.set(e.id, { def: e, taken: false });
       }
     }
-    this.applyDifficulty(false);
-    this.stairsOpen = this.aliveMonsters().length === 0;
+    if (this.cave) {
+      // 洞窟沿用单人规则：怪物数值已按同层普通怪上调，不再叠加联机人数难度
+      this.stairsOpen = false;
+    } else {
+      this.applyDifficulty(false);
+      this.stairsOpen = this.aliveMonsters().length === 0;
+    }
   }
   /* ---------- p33：规则 AI 玩家（p42：每层随机 0–4 个） ---------- */
   spawnBots() {
+    if (this.cave) { this.botsSpawned = true; return; }
     if (this.botsSpawned) return;
     this.botsSpawned = true;
     const count = aiCountFor(this.mode, this.floor);
@@ -514,6 +533,8 @@ class Floor {
   diffMuls() {
     // p33：AI 不参与人数难度，避免 AI 进场把整层数值抬高
     const n = Math.min(Math.max(1, this.humanCount()), 8);
+    // p46：洞窟数值固定，不随人数变化
+    if (this.cave) return { n: n, hp: 1, atk: 1, atkFloor: 0, p32: P32_DIFF };
     /* p30：低层单人（n=1、≤30 层）攻击下限。
        按该玩家同档防御与生命反推：单次净伤≈3.5% 最大生命，
        清一层（约 30 次受击）会明显掉血甚至倒地；两人及以上不启用。 */
@@ -544,6 +565,7 @@ class Floor {
     };
   }
   applyDifficulty(keepRatio) {
+    if (this.cave) return;
     const mul = this.diffMuls();
     const floorAtk = Math.max(0, Math.round(mul.atkFloor || 0));
     if (this.layout) this.layout.diff = { hp: mul.hp, atk: mul.atk, atkFloor: floorAtk, players: mul.n, floor: this.floor, mode: this.mode, p32: mul.p32 };
@@ -637,8 +659,8 @@ class Floor {
     p.floor = null;
     if (this.players.size === 0) this.emptySince = Date.now();
     this.updatedAt = Date.now();
-    // p33：没有真人时撤离 AI，避免空层常驻
-    if (!this.hasHuman()) this.removeBots();
+    // p33：没有真人时撤离 AI，避免空层常驻；洞窟由离开流程统一清场，不在这里拆队
+    if (!this.hasHuman() && !this.cave) this.removeBots();
     // p26：人数减少同步下调难度（保留已受伤怪物的血量比例）
     this.applyDifficulty(true);
     this.broadcastDiff();
@@ -686,7 +708,9 @@ class Floor {
     return out;
   }
   placePlayer(p) {
-    const base = this.layout.stairDown || this.layout.stairUp || { x: 1, y: 1 };
+    const base = (this.cave && this.layout.spawn)
+      ? this.layout.spawn
+      : (this.layout.stairDown || this.layout.stairUp || { x: 1, y: 1 });
     const free = (x, y) => this.walkableCell(x, y) && !this.playerAt(x, y) && !this.monsterAt(x, y);
     let cell = null;
     if (free(base.x, base.y)) cell = { x: base.x, y: base.y };
@@ -1030,7 +1054,8 @@ class Floor {
       this.checkStairsOpen();
       return;
     }
-    const first = !respawned && store.markFirstKill(killerPid, this.floor, this.cycle);
+    // p46：洞窟每次进入都是独立实例，怪物一次性掉落，不占用主塔首杀额度
+    const first = this.cave ? true : (!respawned && store.markFirstKill(killerPid, this.floor, this.cycle));
     const roller = G.rollMonsterDrop(m.mon, this.floor);
     const items = [];
     const gold = Math.round((roller.gold || 0) * (respawned ? 0.6 : 1));
@@ -1116,6 +1141,8 @@ class Floor {
   /* p36：重刷时间固定为 小怪 90s / 精英 180s / 区域 BOSS 600s / 最终 BOSS 1800s。
      只保留「最近 120 秒内真人倒地数」的 1~1.5 倍系数，不再按楼层或累计倒地放大。 */
   respawnDelay(m) {
+    // p46：洞窟怪物不重生，离开洞窟后整层重置
+    if (this.cave) return null;
     // p37：100 层最终 BOSS 只开单机，联机不存在该层，重刷时间标记为不适用
     if (this.floor >= 100) {
       console.log('[respawn] floor=100 tier=3 n/a (final boss solo only)');
@@ -1196,6 +1223,8 @@ class Floor {
     }
   }
   checkStairsOpen() {
+    // p46：洞窟没有楼梯，清怪只影响掉落，不触发上楼
+    if (this.cave) return;
     const open = this.aliveMonsters().length === 0;
     if (open && !this.stairsOpen) {
       this.stairsOpen = true;
@@ -1290,6 +1319,9 @@ class Hall {
     this.cycleMs = opts.cycleMs || CYCLE_MS;
     this.emptyMs = opts.emptyMs || EMPTY_MS;
     this.floors = new Map();
+    // p46：队伍私有洞窟实例，不进入大厅层列表/排队
+    this.caves = new Map();
+    this.caveSeq = 0;
     this.players = new Map();
     this.teams = new Map();
     this.invites = new Map();     // 目标 pid -> Map(邀请者 pid -> ts)
@@ -1324,6 +1356,9 @@ class Hall {
       teamId: null, session: session, ws: session.conn, offlineSince: 0,
       affixBuffs: affixBuffsOf(build),
       procBonusByBuff: calc.stats.procBonusByBuff || {},
+      // p46：单人存档带入的洞窟钥匙，服务端扣减并校验
+      caveKeys: normKeys(msg.keys),
+      lastCaveAt: 0,
       floor: null, lastProtectNotice: 0, offlineTimer: null,
       mode: modeOf(session.mode),
       send(obj) { if (this.ws) this.ws.send(obj); }
@@ -1384,6 +1419,11 @@ class Hall {
       return;
     }
     if (p) this.battles.cancelWaitByPid(p.pid, 'switch');
+    // p46：洞窟内不能直接选层，必须先由队长带队离开洞窟
+    if (session.floorRef && session.floorRef.cave && !opts.fromCave) {
+      session.conn.send({ t: 'notice', msg: '请先离开洞窟，再选择楼层' });
+      return;
+    }
     // p38：队员不能单独选层，自动跟随队长所在层
     if (p && p.teamId) {
       const team = this.teams.get(p.teamId);
@@ -1428,6 +1468,8 @@ class Hall {
     }
     if (!p) p = this.makePlayer(session, msg || {});
     else p = this.reattachPlayer(p, session, msg || {});
+    // p46：每次进层同步客户端钥匙包，服务端按此扣减
+    if (msg && msg.keys) p.caveKeys = normKeys(msg.keys);
     // p32：跨模式不保留队伍，避免与另一模式的玩家共享队伍键
     if (p.teamId && oldMode && oldMode !== mode) this.leaveTeam(p, true);
     p.mode = mode;
@@ -1475,6 +1517,127 @@ class Hall {
       this.floors.set(key, inst);
     }
     return inst;
+  }
+
+  /* ---------- p46：队伍洞窟 ----------
+     规则：
+     - 只有队长可以开启，消耗 1 把对应颜色钥匙；钥匙不足/非队长/战斗中都有明确回包
+     - 全队一起进入同一个洞窟实例，实例 key 含队伍键，其他队伍不可见
+     - 洞窟不重生、不排队、不计入大厅楼层人数；离开即销毁并重置 */
+  openCave(session, msg) {
+    if (!session || !session.pid) return;
+    const p = this.players.get(session.pid);
+    const fail = (code, text) => {
+      session.conn.send({ t: 'caveResult', ok: false, code: code, msg: text });
+    };
+    if (!p || !p.floor) return fail('NOT_READY', '请先进入楼层再开启洞窟');
+    if (p.floor.cave) return fail('IN_CAVE', '你已经在洞窟中');
+    if (p.battleId) return fail('BATTLE_ACTIVE', '战斗中无法开启洞窟');
+    if (this.arena && this.arena.inBattle(p.pid)) return fail('BATTLE_ACTIVE', '竞技场中无法开启洞窟');
+    const team = p.teamId ? this.teams.get(p.teamId) : null;
+    if (team && team.leader !== p.pid) return fail('NOT_LEADER', '只有队长可以开启洞窟');
+    // 全队必须都在战斗外，避免开洞把正在战斗的队员强行拉走
+    if (team) {
+      for (const pid of team.members) {
+        if (this.battles.byPid.get(pid)) return fail('BATTLE_ACTIVE', '队友正在战斗中，暂时无法开启洞窟');
+      }
+    }
+    const now = Date.now();
+    if (p.lastCaveAt && now - p.lastCaveAt < 4000) {
+      return fail('RATE_LIMIT', '操作过于频繁，请稍后再试');
+    }
+    if (msg && msg.keys) p.caveKeys = normKeys(msg.keys);
+    const keyLevel = clamp(Math.round(Number(msg && msg.keyLevel) || 1), 1, 6);
+    const keys = p.caveKeys || (p.caveKeys = normKeys({}));
+    if (!(keys[keyLevel] > 0)) {
+      return fail('NO_KEY', '缺少' + KEY_NAMES[keyLevel - 1] + '洞窟钥匙');
+    }
+    keys[keyLevel] -= 1;
+    p.lastCaveAt = now;
+    const srcFloor = p.floor.floor;
+    const mode = p.floor.mode;
+    const teamKey = this.teamKey(p);
+    this.caveSeq++;
+    const cave = new Floor(this, srcFloor, this.cycleNow(), mode, {
+      cave: { keyLevel: keyLevel, teamKey: teamKey, leaderPid: p.pid, srcFloor: srcFloor, srcMode: mode, seed: this.caveSeq }
+    });
+    cave.key = 'cave:' + teamKey + ':' + mode + ':' + srcFloor + ':' + this.caveSeq;
+    this.caves.set(cave.key, cave);
+    const members = team ? Array.from(team.members) : [p.pid];
+    for (const pid of members) {
+      const q = this.players.get(pid);
+      if (q) this.moveInto(q, cave);
+    }
+    session.conn.send({
+      t: 'caveResult', ok: true, keyLevel: keyLevel, keys: keys,
+      cave: { floor: srcFloor, keyLevel: keyLevel, name: cave.layout.name, teamKey: teamKey }
+    });
+    cave.broadcast({
+      t: 'caveEntered', floor: srcFloor, keyLevel: keyLevel,
+      name: cave.layout.name, by: p.pid, byName: p.name
+    }, p.pid);
+    console.log('[cave] open', cave.key, 'leader', p.pid, 'key', keyLevel, 'members', members.length);
+    this.broadcastTeam(p.teamId);
+    this.notify();
+  }
+  /* 把玩家（真人或 AI）从当前层移入洞窟实例 */
+  moveInto(p, cave) {
+    if (!p || !cave || p.floor === cave) return;
+    const old = p.floor;
+    if (old) {
+      if (p.bot) {
+        old.players.delete(p.pid);
+        old.updatedAt = Date.now();
+        if (!old.players.size) old.emptySince = Date.now();
+        old.applyDifficulty(true);
+        old.broadcastDiff();
+      } else {
+        old.removePlayer(p.pid, 'cave', true);
+      }
+    }
+    cave.addPlayer(p);
+    if (p.session) {
+      p.session.floorRef = cave;
+      p.session.floorNum = cave.floor;
+      p.session.inHall = false;
+      cave.sendLayout(p);
+    }
+  }
+  /* 离开洞窟：默认只有队长可以带队离开，全队一起回到进入洞窟前的楼层 */
+  exitCave(session) {
+    if (!session || !session.pid) return;
+    const p = this.players.get(session.pid);
+    const cave = (session.floorRef && session.floorRef.cave) ? session.floorRef : (p && p.floor && p.floor.cave ? p.floor : null);
+    if (!p || !cave) return;
+    const team = p.teamId ? this.teams.get(p.teamId) : null;
+    if (team && team.leader !== p.pid) {
+      return session.conn.send({ t: 'notice', msg: '只有队长可以带队离开洞窟' });
+    }
+    this.leaveCave(cave);
+  }
+  leaveCave(cave) {
+    if (!cave || !cave.cave) return;
+    if (this.caves.get(cave.key) === cave) this.caves.delete(cave.key);
+    const info = cave.cave;
+    const members = Array.from(cave.players.values());
+    for (const q of members) {
+      q.floor = cave;
+      if (q.bot) {
+        this.moveBotWithTeam(q, info.srcFloor, info.srcMode);
+      } else if (q.session) {
+        this.enterFloor(q.session, info.srcFloor, { mode: info.srcMode, keys: q.caveKeys }, { fromCave: true });
+        q.send({ t: 'caveLeft', floor: info.srcFloor });
+      }
+    }
+    cave.destroy();
+    console.log('[cave] close', cave.key, 'members', members.length);
+    this.broadcastTeam(info.teamKey && info.teamKey.charAt(0) === 'T' ? info.teamKey : null);
+    this.notify();
+  }
+  dropCave(cave) {
+    if (!cave) return;
+    if (this.caves.get(cave.key) === cave) this.caves.delete(cave.key);
+    cave.destroy();
   }
   /* p36：切换模式前强制离队。
      普通成员直接退出；队长把职位移交给队伍里剩下的真人，若没有真人接手则解散队伍。
@@ -1571,6 +1734,11 @@ class Hall {
       session.conn.send({ t: 'tbDenied', code: 'BATTLE_ACTIVE', msg: '战斗中无法离开，请先结束战斗' });
       return;
     }
+    // p46：洞窟内离开走洞窟退出流程（队长带队，全队回到进入前楼层）
+    if (inst && inst.cave) {
+      this.exitCave(session);
+      return;
+    }
     if (p) this.battles.cancelWaitByPid(p.pid, 'left');
     session.floorRef = null;
     session.floorNum = 0;
@@ -1587,6 +1755,12 @@ class Hall {
   leaveHall(session) {
     if (!session || !session.pid) return;
     this.cancelQueue(session, true);
+    // p46：队长退出大厅前先带队离开洞窟，避免队友留在已销毁的实例
+    if (session.floorRef && session.floorRef.cave) {
+      const p0 = this.players.get(session.pid);
+      const t0 = p0 && p0.teamId ? this.teams.get(p0.teamId) : null;
+      if (!t0 || t0.leader === session.pid) this.exitCave(session);
+    }
     this.battles.leave(session.pid, 'leave');
     this.battles.cancelWaitByPid(session.pid, 'leave');
     // p35：竞技场中退出大厅视为认输
@@ -1715,6 +1889,10 @@ class Hall {
     if (from.floor.mode !== to.floor.mode) {
       return from.send({ t: 'notice', msg: '不同模式之间不能组队' });
     }
+    // p46：洞窟实例按队伍隔离，不能在洞窟里拉人或跨实例组队
+    if (!!from.floor.cave !== !!to.floor.cave) {
+      return from.send({ t: 'notice', msg: '洞窟中不能组队' });
+    }
     if (to.teamId === from.teamId && from.teamId) return from.send({ t: 'notice', msg: '对方已在你的队伍中' });
     if (to.teamId) return from.send({ t: 'notice', msg: '对方已有队伍' });
     if (from.teamId) {
@@ -1769,6 +1947,10 @@ class Hall {
     if (!from.floor || !to.floor || from.floor.mode !== to.floor.mode) {
       m.delete(fromPid);
       return session.conn.send({ t: 'notice', msg: '不同模式之间不能组队' });
+    }
+    if (!!from.floor.cave !== !!to.floor.cave) {
+      m.delete(fromPid);
+      return session.conn.send({ t: 'notice', msg: '洞窟中不能组队' });
     }
     m.delete(fromPid);
     if (to.teamId) return session.conn.send({ t: 'notice', msg: '你已有队伍' });
@@ -2078,6 +2260,8 @@ class Hall {
     for (const team of this.teams.values()) {
       const lead = this.players.get(team.leader);
       if (!lead || !lead.floor) continue;
+      // p46：洞窟是队伍私有实例，队员跟随由进入/退出流程负责
+      if (lead.floor.cave) continue;
       for (const pid of team.members) {
         if (pid === lead.pid) continue;
         const q = this.players.get(pid);
@@ -2091,6 +2275,10 @@ class Hall {
     const now = Date.now();
     this.enforceTeamFloors();
     for (const inst of this.floors.values()) inst.tick(now);
+    for (const cave of Array.from(this.caves.values())) {
+      if (cave.players.size) cave.tick(now);
+      else this.dropCave(cave);
+    }
     this.battles.tick(now);
     this.arena.tick(now);
     this.social.tick(now);

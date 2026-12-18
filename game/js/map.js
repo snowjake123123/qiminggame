@@ -700,7 +700,7 @@ function buildMapDOM(){
     else if(a==='shop') Screens.shop();
     else if(a==='set') Screens.settings();
     else if(a==='floors'){ if(typeof MP!=='undefined'&&MP.active&&MP.mode==='hall') MP.openFloorSwitch(); else Screens.floorSelect(); }
-    else if(a==='leave') leaveDungeon();
+    else if(a==='leave'){ if(typeof MP!=='undefined'&&MP.active){ MP.askExitCave(); } else leaveDungeon(); }
     else if(a==='auto'){ if(typeof MP!=='undefined'&&MP.active){ toast('联机共享楼层不可自动探索','#e0aa3c'); return; } autoDialog(); }
   });
   // 点击地图：整屏兜底绑定（#world 被 #ui 覆盖，直接绑 canvas 收不到事件）
@@ -758,6 +758,12 @@ function mapLoop(ts){
   const dt=Math.min(0.05,(ts-MapScreen.last)/1000||0.016);
   MapScreen.last=ts;
   MapScreen.t+=dt;
+  // p46：单人排行榜「用时」= 单人模式累计在线时长，联机楼层不计入
+  if(!(typeof MP!=='undefined'&&MP.active)&&S.started){
+    S.playSeconds=(S.playSeconds||0)+dt;
+    MapScreen.ptAcc=(MapScreen.ptAcc||0)+dt;
+    if(MapScreen.ptAcc>=15){ MapScreen.ptAcc=0; save(); }
+  }
   if(MapScreen.attackT>0) MapScreen.attackT=Math.max(0,MapScreen.attackT-dt);
   if(MapScreen.soloFx){
     MapScreen.soloFx.t+=dt;

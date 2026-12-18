@@ -367,6 +367,7 @@ Net.on('rankData', function (m) {
   if (m.board === 'real' && m.sort && m.sort !== MP.rank.sort) return;
   MP.rank.data = m;
   MP.rank.page = m.page || 1;
+  clearTimeout(MP.rank.retry);
   MP.renderRank();
 });
 Net.on('respawn', function (m) { MP.onRespawn(m); });
@@ -698,6 +699,13 @@ MP.openRank = function (board) {
   MP.rank.data = null;
   MP.renderRank();
   Net.send({ t: 'rankGet', board: MP.rank.board, page: 1, sort: MP.rank.sort });
+  // p44：3 秒内没拿到榜单就自动重发一次，避免弱网或首包丢失导致「排行榜一直加载中」
+  clearTimeout(MP.rank.retry);
+  MP.rank.retry = setTimeout(function () {
+    if (MP.rank.open && !MP.rank.data) {
+      Net.send({ t: 'rankGet', board: MP.rank.board, page: 1, sort: MP.rank.sort });
+    }
+  }, 3000);
 };
 MP.closeRank = function () {
   MP.rank.open = false;
@@ -1228,12 +1236,20 @@ MP.onSnap = function (s) {
       peer = MP.peers[p.pid] = { pid: p.pid, rx: (p.x + 0.5) * TILE, ry: (p.y + 0.5) * TILE, x: p.x, y: p.y, moving: false, dir: p.dir || 'down' };
     }
     const tx = (p.x + 0.5) * TILE, ty = (p.y + 0.5) * TILE;
+    // p44：AI/队友换格时用 180ms 缓动插值，并按位移方向转向，避免一格一格跳
+    if (peer.tx == null) {
+      peer.rx = tx; peer.ry = ty; peer.mvDur = 0; peer.moving = false;
+    } else if (Math.abs(tx - peer.tx) > 1 || Math.abs(ty - peer.ty) > 1) {
+      peer.mvX = peer.rx; peer.mvY = peer.ry; peer.mvK = 0; peer.mvDur = 0.18;
+      const dx = p.x - peer.x, dy = p.y - peer.y;
+      if (Math.abs(dx) >= Math.abs(dy)) { if (dx > 0) peer.dir = 'right'; else if (dx < 0) peer.dir = 'left'; }
+      else if (dy > 0) peer.dir = 'down'; else if (dy < 0) peer.dir = 'up';
+    }
     peer.tx = tx; peer.ty = ty;
-    peer.moving = Math.abs(peer.rx - tx) > 2 || Math.abs(peer.ry - ty) > 2;
-    if (!peer.moving) { peer.rx = tx; peer.ry = ty; }
     peer.x = p.x; peer.y = p.y;
     peer.hp = p.hp; peer.hpMax = p.hpMax; peer.hero = p.hero; peer.name = p.name;
-    peer.down = !!p.down; peer.dir = p.dir || 'down'; peer.team = p.team || null;
+    peer.down = !!p.down; peer.team = p.team || null;
+    if (!peer.mvDur) peer.dir = p.dir || peer.dir || 'down';
     peer.bot = !!p.bot; peer.level = p.level || p.maxFloor || 1;
     if (MP.team && MP.team.members) {
       const mem = MP.team.members.find(function (x) { return x.pid === p.pid; });
@@ -1261,14 +1277,20 @@ MP.onSnap = function (s) {
 /* ---------- 帧更新（队友插值 + 攻击节流） ---------- */
 MP.update = function (dt) {
   const peers = MP.peers;
-  const k = 1 - Math.exp(-dt / 0.1);
   for (const id in peers) {
     const p = peers[id];
     if (p.tx == null) continue;
-    p.rx += (p.tx - p.rx) * k;
-    p.ry += (p.ty - p.ry) * k;
-    if (Math.abs(p.tx - p.rx) < 1) p.rx = p.tx;
-    if (Math.abs(p.ty - p.ry) < 1) p.ry = p.ty;
+    if (p.mvDur > 0) {
+      p.mvK = Math.min(1, (p.mvK || 0) + dt / p.mvDur);
+      const k = p.mvK;
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      p.rx = p.mvX + (p.tx - p.mvX) * e;
+      p.ry = p.mvY + (p.ty - p.mvY) * e;
+      p.moving = k < 1;
+      if (k >= 1) { p.rx = p.tx; p.ry = p.ty; p.mvDur = 0; p.moving = false; }
+    } else {
+      p.rx = p.tx; p.ry = p.ty; p.moving = false;
+    }
     // 行走相位与攻击余韵：与主角同一套立绘动作
     if (p.moving) p.ph = ((p.ph || 0) + dt * 2.4) % 1;
     if (p.atk > 0) p.atk = Math.max(0, p.atk - dt * 3.2);
@@ -1384,7 +1406,8 @@ MP.drawPeers = function (ctx) {
     const name = (p.name || '玩家');
     if (mate || near || p.down || p.bot) {
       const isBot = !!p.bot;
-      const label = (isBot ? 'AI ' : '') + name + (isBot ? ' · Lv.' + (p.level || 1) : '');
+      // p44：所有展示位都不再带 AI 标识，使用正常昵称
+      const label = name + (isBot ? ' · Lv.' + (p.level || 1) : '');
       ctx.font = (isBot ? 'bold 13px ' : 'bold 16px ') + '"Noto Serif CJK SC",serif';
       ctx.textAlign = 'center';
       const tagH = isBot ? 26 : 34;
@@ -1638,7 +1661,16 @@ MP.onStairCell = function (x, y) {
 };
 MP.tryStairs = function () {
   if (!MP.active) return;
-  if (MapScreen.mpDown) { toast('倒地中无法上楼', '#f0463a'); return; }
+  if (MapScreen.mpDown) { toast('倒地中无法行动', '#f0463a'); return; }
+  // p44：踩到下行石阶可直接下楼，不要求清怪；上行规则保持不变
+  const f = MapScreen.fd, me = MP.selfPos;
+  const onUp = !!(f && f.stairUp && me && me.x === f.stairUp.x && me.y === f.stairUp.y);
+  const onDown = !!(f && f.stairDown && me && me.x === f.stairDown.x && me.y === f.stairDown.y);
+  if (MP.mode === 'hall' && onDown && !onUp) {
+    MP.stopAttack();
+    Net.send({ t: 'stairs', dir: 'down' });
+    return;
+  }
   const open = MP.stairs && MP.stairs.open;
   if (!open) {
     const left = Object.values(MP.monHP).filter(function (m) { return !m.dead; }).length;

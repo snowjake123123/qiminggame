@@ -9,6 +9,28 @@ const store = require('./store');
 const G = require('./gamedata');
 const Rng = require('./rng');
 const { computeStats } = require('./heroes');
+const aiProfiles = require('./aiprofiles');
+
+/* p44：AI 对手昵称统一去掉 AI 前缀 */
+function aiName(v, fallback) {
+  const s = String(v || '').replace(/^\s*AI[\s·._\-:：]*/i, '').trim().slice(0, 12);
+  return s || fallback || '无名旅人';
+}
+
+/* p44：把 AI 档案转成常驻竞技场对手，保证大厅列表里始终有 AI 可挑战 */
+function buildAi(pid, prof) {
+  const level = Math.max(1, prof.level || prof.maxFloor || prof.floor || 1);
+  const st = aiProfiles.levelStats(level);
+  return {
+    pid, name: aiName(prof.name, '无名旅人'), hero: prof.hero || 'sheng', bot: true,
+    level, stats: st, hp: st.hpMax, hpMax: st.hpMax,
+    maxFloor: Math.max(level, prof.maxFloor || prof.floor || 1),
+    x: -1, y: -1, dir: 'down', down: false, downUntil: 0,
+    teamId: null, session: null, ws: null, floor: null, battleId: null,
+    card: { level, gear: prof.gear || [] },
+    send() {}
+  };
+}
 const { PASSIVES } = require('./room');
 
 const TURN_MS = 15000;
@@ -79,8 +101,18 @@ class Arena {
     session.mode = 'turn';
     return p;
   }
-  send(pid, obj) {
-    const p = this.player(pid);
+  /* p44：常驻 AI 对手池——按与挑战者等级接近程度取 8 个，保证可打而不是必输 */
+  aiOpponents(level) {
+    const all = aiProfiles.all();
+    const ids = Object.keys(all);
+    if (!ids.length) return new Map();
+    const target = Math.max(1, Number(level) || 1);
+    ids.sort((a, b) => Math.abs((all[a].level || 1) - target) - Math.abs((all[b].level || 1) - target));
+    const pool = new Map();
+    for (const id of ids.slice(0, 8)) pool.set(id, buildAi(id, all[id]));
+    return pool;
+  }
+  send(pid, obj) {    const p = this.player(pid);
     if (p && p.send) { p.send(obj); return; }
     const s = this.sessionOf(pid);
     if (s && s.conn) s.conn.send(obj);
@@ -97,7 +129,7 @@ class Arena {
     if (prof.arenaDay !== dayKey()) return 0;
     return Math.max(0, Number(prof.arenaDayCount) || 0);
   }
-  /* 在线且处于回合制模式的真人列表（竞技场面板） */
+  /* 在线且处于回合制模式的真人 + 始终在线的 AI（竞技场面板） */
   list(session) {
     const me = session && session.pid;
     const rows = [];
@@ -107,6 +139,7 @@ class Arena {
       if (!s || !s.pid || !s.conn || seen.has(s.pid)) continue;
       seen.add(s.pid);
       const p = this.ensure(s.pid);
+      // p44：真人只看当前连接（ws），不再依赖过期标记
       if (!p || p.bot || !p.ws) continue;
       if ((p.mode || s.mode) !== 'turn') continue;
       const prof = arenaProfile(p.pid);
@@ -119,7 +152,50 @@ class Arena {
         self: p.pid === me
       });
     }
-    rows.sort((a, b) => b.wins - a.wins || b.power - a.power);
+    // p44：已在玩家表里且仍有连接的真人，直接按连接判定在线
+    for (const p of this.hall.players.values()) {
+      if (!p || p.bot || !p.ws || seen.has(p.pid)) continue;
+      seen.add(p.pid);
+      if ((p.mode || 'click') !== 'turn') continue;
+      const prof = arenaProfile(p.pid);
+      rows.push({
+        pid: p.pid, name: p.name, hero: p.hero,
+        power: powerOf(p.stats), level: Math.max(1, Math.round(p.maxFloor || 1)),
+        wins: Math.max(0, Number(prof.arenaWins) || 0),
+        cdLeft: me ? this.cooldownLeft(me, p.pid) : 0,
+        busy: this.inBattle(p.pid) || !!p.battleId,
+        self: p.pid === me
+      });
+    }
+    // p44：AI 视为在线，固定出现在可挑战列表里（优先楼层里的 AI，其次常驻对手池）
+    for (const p of this.hall.players.values()) {
+      if (!p || !p.bot || seen.has(p.pid)) continue;
+      seen.add(p.pid);
+      const prof = arenaProfile(p.pid);
+      rows.push({
+        pid: p.pid, name: aiName(p.name, '无名旅人'), hero: p.hero,
+        power: powerOf(p.stats), level: Math.max(1, Math.round(p.maxFloor || p.level || 1)),
+        wins: Math.max(0, Number(prof.arenaWins) || 0),
+        cdLeft: me ? this.cooldownLeft(me, p.pid) : 0,
+        busy: this.inBattle(p.pid) || !!p.battleId,
+        self: false, ai: true
+      });
+    }
+    for (const [pid, p] of this.aiOpponents((this.player(me) || {}).maxFloor ? this.player(me).maxFloor * 3 : 1)) {
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      const prof = arenaProfile(pid);
+      rows.push({
+        pid, name: p.name, hero: p.hero,
+        power: powerOf(p.stats), level: Math.max(1, Math.round(p.maxFloor || p.level || 1)),
+        wins: Math.max(0, Number(prof.arenaWins) || 0),
+        cdLeft: me ? this.cooldownLeft(me, pid) : 0,
+        busy: this.inBattle(pid),
+        self: false, ai: true
+      });
+    }
+    // 自己置顶，其余按胜场/战力排序
+    rows.sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || b.wins - a.wins || b.power - a.power);
     return { t: 'arenaList', rows: rows, daily: me ? this.dailyCount(me) : 0, maxDaily: DAILY_FULL };
   }
 
@@ -127,20 +203,28 @@ class Arena {
   challenge(session, targetPid) {
     if (!session || !session.pid) return;
     const sid = session.pid;
-    const tSess = this.sessionOf(String(targetPid || ''));
+    const tid = String(targetPid || '');
+    const tSess = this.sessionOf(tid);
     const me = this.ensure(sid);
-    const target = tSess ? this.ensure(tSess.pid) : null;
+    // p44：AI 没有会话，从玩家表/常驻对手池取；真人仍按当前连接判断在线
+    const aiProf = aiProfiles.get(tid);
+    const target = this.player(tid) || this.ensure(tid) || (aiProf ? buildAi(tid, aiProf) : null);
     if (!me) return;
     if (!target) return this.notice(sid, '对方不在线');
-    if ((session.mode || 'click') !== 'turn' || (tSess.mode || 'click') !== 'turn') {
+    const targetTurn = target.bot ? true : !!tSess && (tSess.mode || 'click') === 'turn';
+    if ((session.mode || 'click') !== 'turn' || !targetTurn) {
       return this.notice(sid, '竞技场仅在回合制模式开放');
     }
-    if (target.bot) return this.notice(sid, '对方无法参与竞技场对战');
     if (target.pid === sid) return this.notice(sid, '不能挑战自己');
     if (this.inBattle(sid)) return this.notice(sid, '你已在竞技场战斗中');
     if (this.inBattle(target.pid) || target.battleId) return this.notice(sid, '对方正在战斗中');
     const cd = this.cooldownLeft(sid, target.pid);
     if (cd > 0) return this.notice(sid, '同一对手 10 分钟冷却，还需 ' + Math.ceil(cd / 1000) + ' 秒');
+    // AI 立刻应战，不再走 30 秒等待
+    if (target.bot) {
+      this.start(me, target);
+      return this.notice(sid, '已向 ' + target.name + ' 发起挑战');
+    }
     const exist = this.pending.get(target.pid);
     if (exist) return this.notice(sid, '对方正在处理其他挑战，请稍后再试');
     this.pending.set(target.pid, { fromPid: sid, at: Date.now() });
@@ -202,6 +286,25 @@ class Arena {
     this.begin(battle, Date.now());
   }
   makeMember(p) {
+    // p44：AI 对手按 AI 档案等级属性直接生成，不依赖账号档案
+    if (p.bot) {
+      const st = p.stats || aiProfiles.levelStats(p.level || 1);
+      const sk = G.skillBuild({});
+      const src = (sk.list && sk.list.length) ? sk.list : [sk];
+      const skills = src.map((s, i) => ({
+        id: s.id || ('sk' + i), name: String(s.name || '五雷轰顶').slice(0, 12),
+        mult: clamp(Number(s.mult) || 2.4, 1, 4),
+        cdRounds: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
+      }));
+      return {
+        pid: p.pid, name: aiName(p.name, '无名旅人'), hero: p.hero || 'sheng',
+        stats: st, hp: Math.max(1, Math.round(st.hpMax)), hpMax: Math.max(1, Math.round(st.hpMax)),
+        power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.level || p.maxFloor || 1)),
+        skills: skills, skillCd: 0, skillName: skills[0] ? skills[0].name : '五雷轰顶',
+        potions: POTION_LIMIT, down: false, guard: false, guardUsed: false,
+        row: 'front', ai: true, left: false
+      };
+    }
     const prof = arenaProfile(p.pid);
     // 只信任账号档案：客户端上报的 stats 一律丢弃，按 build 重新计算
     const calc = computeStats(prof.build || {}, prof.hero || p.hero);
@@ -220,7 +323,7 @@ class Arena {
       power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.maxFloor || 1)),
       skills: skills, skillCd: 0, skillName: skills[0] ? skills[0].name : '五雷轰顶',
       potions: POTION_LIMIT, down: false, guard: false, guardUsed: false,
-      row: 'front', ai: false, left: false
+      row: 'front', ai: !!p.bot, left: false
     };
   }
   begin(battle, now) {
@@ -291,6 +394,12 @@ class Arena {
       if (!mm || mm.down || mm.left) { this.nextTurn(battle, now); continue; }
       if (battle.deadline && now >= battle.deadline) {
         this.doAction(battle, mm, 'attack', { auto: true, timeout: true });
+      }
+      // p44：AI 对手自动行动（约 0.8 秒后普攻），挑战 AI 不再卡在等待
+      if (mm.ai) {
+        const seq = battle.turnSeq || 0;
+        if (battle.aiSeq !== seq) { battle.aiSeq = seq; battle.aiAt = now + 800; }
+        else if (now >= (battle.aiAt || 0)) this.doAction(battle, mm, 'attack', { auto: true });
       }
     }
   }

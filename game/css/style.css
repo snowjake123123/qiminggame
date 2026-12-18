@@ -1397,7 +1397,9 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .tbx-buff b{font-size:10px;background:var(--bc);color:#160c0a;border-radius:2px;padding:0 2px}
 .tbx-buff i{position:absolute;left:0;right:0;bottom:-2px;height:2px;background:rgba(255,255,255,.12)}
 .tbx-buff i em{display:block;height:100%;background:var(--bc)}
-.tbx-log{position:absolute;right:36px;top:220px;width:330px;height:540px;padding:14px 16px;border-radius:12px;border:1px solid rgba(205,190,165,.16);background:linear-gradient(180deg,rgba(18,14,16,.8),rgba(8,7,9,.68));z-index:3;overflow:hidden}
+.tbx-log{position:absolute;right:36px;top:220px;width:318px;max-height:min(292px,32vh);padding:12px 14px;border-radius:12px;border:1px solid rgba(205,190,165,.16);background:linear-gradient(180deg,rgba(18,14,16,.82),rgba(8,7,9,.7));z-index:3;overflow:hidden;display:flex;flex-direction:column}
+#tbxLog{overflow-y:auto;flex:1 1 auto;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(206,154,80,.45) transparent}
+#tbxLog::-webkit-scrollbar{width:4px}#tbxLog::-webkit-scrollbar-thumb{background:rgba(206,154,80,.45);border-radius:2px}
 .tbx-logtitle{font-size:14px;letter-spacing:4px;color:rgba(255,205,130,.6);border-bottom:1px solid rgba(255,205,130,.15);padding-bottom:8px;margin-bottom:8px}
 #tbxLog{display:flex;flex-direction:column;gap:6px}
 .tbx-logline{font-size:15px;line-height:1.4;color:rgba(226,216,198,.72)}

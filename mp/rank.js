@@ -19,6 +19,11 @@ function powerOf(st) {
   return Math.round(st.hpMax * (1 + def / 50) * 0.5 +
     atk * (1 + 0.03 * (st.spd || 0)) * (1 + (st.crit || 0) / 100) * (1 + (st.luk || 0) / 150) * 2);
 }
+function cleanAiName(v, fallback) {
+  // p44：AI 榜昵称去掉任何 AI 前缀
+  const s = String(v || '').replace(/^\s*AI[\s·._\-:：]*/i, '').trim().slice(0, 12);
+  return s || fallback || '无名旅人';
+}
 function normGear(list) {
   const map = {};
   for (const g of (list || [])) {
@@ -46,7 +51,7 @@ class Rank {
       const st = computeStats(p.build || {}, p.hero);
       rows.push({
         pid,
-        name: String(p.name || p.hero || '无名旅人').slice(0, 12),
+        name: cleanAiName(p.name, p.hero || '无名旅人'),
         power: powerOf(st.stats),
         maxFloor: Math.max(1, Math.min(100, Math.round(p.maxFloor || 1))),
         gear: normGear(p.cardGear),
@@ -66,7 +71,7 @@ class Rank {
       const p = all[id];
       const st = aiProfiles.levelStats(p.level || 1);
       rows.push({
-        name: String(p.name || 'AI').slice(0, 12),
+        name: cleanAiName(p.name, '无名旅人'),
         power: powerOf(st),
         maxFloor: Math.max(p.maxFloor || 0, p.floor || 0, 1),
         gear: normGear(p.gear),

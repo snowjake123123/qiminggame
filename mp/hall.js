@@ -378,7 +378,8 @@ class Floor {
   botTick(now) {
     for (const bot of Array.from(this.players.values())) {
       if (!bot.bot) continue;
-      if (bot.battleId) continue;
+      // p44：竞技场战斗中的 AI 不参与地图行为
+      if (bot.battleId || this.hall.arena.inBattle(bot.pid)) continue;
       // p40：组队 AI 队员只跟随队长，不自行寻怪、上楼或游走
       const team = bot.teamId ? this.hall.teams.get(bot.teamId) : null;
       if (team) {
@@ -1203,16 +1204,25 @@ class Floor {
   }
 
   /* ---------- 楼层切换 ---------- */
-  stairs(pid) {
+  stairs(pid, dir) {
     const p = this.players.get(pid);
     if (!p) return;
     const team = p.teamId ? this.hall.teams.get(p.teamId) : null;
-    // p38：只有队长能带队上楼，队员不能单独走
+    const down = dir === 'down';
+    // p38：只有队长能带队走楼梯，队员不能单独走
     if (team && team.leader !== p.pid) {
-      return p.send({ t: 'notice', msg: '只有队长可以带队上楼' });
+      return p.send({ t: 'notice', msg: down ? '只有队长可以带队下楼' : '只有队长可以带队上楼' });
     }
-    if (p.battleId) return p.send({ t: 'notice', msg: '战斗中无法上楼，先结束战斗' });
-    if (p.down) return p.send({ t: 'notice', msg: '倒地中无法上楼' });
+    if (p.battleId) return p.send({ t: 'notice', msg: '战斗中无法移动，先结束战斗' });
+    if (p.down) return p.send({ t: 'notice', msg: down ? '倒地中无法下楼' : '倒地中无法上楼' });
+    // p44：下楼不要求清怪，随时可以返回上一层
+    if (down) {
+      if (this.floor <= 1) return p.send({ t: 'notice', msg: '已经是最底层，无法继续下楼' });
+      const prev = this.floor - 1;
+      this.hall.enterFloor(p.session, prev, { mode: this.mode }, { switchFloor: true, stairsDown: true });
+      if (team) this.hall.moveTeamToFloor(team, prev, this.mode, p.pid);
+      return;
+    }
     if (!this.stairsOpen || this.aliveMonsters().length > 0) {
       return p.send({ t: 'notice', msg: '本层还有 ' + this.aliveMonsters().length + ' 只魔物未清，石阶尚未显现' });
     }
@@ -1424,6 +1434,11 @@ class Hall {
     p.teamId = p.teamId || null;
     if (inst.players.has(p.pid)) inst.reattach(p);
     else inst.addPlayer(p);
+    // p44：跟队进层后收拢到队长身后，避免队员散落在全图各处
+    if (opts && opts.followLeader && opts.leaderPid && !p.bot) {
+      const lead = this.players.get(opts.leaderPid);
+      if (lead && lead !== p && lead.floor === inst) this.clusterBehind(lead, p);
+    }
     // 模式切换后 HP 归一，避免带着残血跨模式
     if (msg && msg.modeSwitch) p.hp = p.hpMax;
     p.session = session;
@@ -1883,6 +1898,33 @@ class Hall {
     inst.destroy();
   }
   /* p38：队长带队跨层，队员跟随；不同层的队员也会被拉回队长所在层 */
+  /* p44：把队员收拢到队长身后（优先正后方队列，其次斜后方与左右横排） */
+  clusterBehind(leader, p) {
+    if (!leader || !p || leader === p) return false;
+    const f = leader.floor;
+    if (!f || p.floor !== f) return false;
+    const dir = leader.dir || 'down';
+    const back = { down: [0, -1], up: [0, 1], left: [1, 0], right: [-1, 0] }[dir] || [0, -1];
+    const side = { down: [1, 0], up: [1, 0], left: [0, 1], right: [0, 1] }[dir] || [1, 0];
+    const offs = [];
+    for (let i = 1; i <= 3; i++) {
+      // 正后方 → 后方两翼 → 队长左右横排
+      offs.push([back[0] * i, back[1] * i]);
+      offs.push([back[0] * i + side[0], back[1] * i + side[1]]);
+      offs.push([back[0] * i - side[0], back[1] * i - side[1]]);
+      offs.push([side[0] * i, side[1] * i]);
+      offs.push([-side[0] * i, -side[1] * i]);
+    }
+    const free = (x, y) => x >= 0 && y >= 0 && f.walkableCell(x, y) && !f.playerAt(x, y) && !f.monsterAt(x, y);
+    for (const [dx, dy] of offs) {
+      const x = leader.x + dx, y = leader.y + dy;
+      if (!free(x, y)) continue;
+      p.x = x; p.y = y; p.dir = dir;
+      p.down = false; p.downUntil = 0;
+      return true;
+    }
+    return false;
+  }
   moveTeamToFloor(team, floor, mode, exceptPid) {
     if (!team) return;
     const target = this.ensureFloor(floor, mode);
@@ -1893,7 +1935,7 @@ class Hall {
       if (q.bot) {
         if (q.floor !== target) this.moveBotWithTeam(q, floor, mode);
       } else if (q.ws && q.session && q.floor !== target) {
-        this.enterFloor(q.session, floor, { mode: mode }, { followLeader: true });
+        this.enterFloor(q.session, floor, { mode: mode }, { followLeader: true, leaderPid: exceptPid });
       }
     }
     // p40：跨层完成后同步队伍状态，客户端立刻看到 AI 队友的新楼层
@@ -1917,6 +1959,10 @@ class Hall {
     target.players.set(bot.pid, bot);
     bot.floor = target;   // p40：同步 AI 的所在层，跟随/队伍状态判断都依赖它
     target.placeBot(bot);
+    // p44：AI 队友也收拢到队长身后
+    const bteam = bot.teamId ? this.teams.get(bot.teamId) : null;
+    const blead = bteam ? this.players.get(bteam.leader) : null;
+    if (blead && blead !== bot && blead.floor === target) this.clusterBehind(blead, bot);
     bot.hp = bot.hpMax;
     bot.down = false;
     bot.downUntil = 0;

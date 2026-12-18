@@ -162,7 +162,8 @@ function handleMessage(session, msg) {
       }
       case 'stairs': {
         const f = session.floorRef;
-        if (f) f.stairs(session.pid);
+        // p44：dir='down' 表示下楼，不要求清怪
+        if (f) f.stairs(session.pid, msg && msg.dir);
         return;
       }
       case 'teamInvite':

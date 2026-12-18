@@ -98,17 +98,26 @@ function p55NpcArt(npc, id) {
   return 'npc_laochen';
 }
 
-/* ---------- 地图视口：顶部 150 / 底部 1596（与楼层牌、HUD 对齐） ---------- */
+/* ---------- 地图视口：顶部 150 / 底部 1596（与楼层牌、HUD 对齐） ----------
+   p57：整图缩放 ×1.6 改为局部视口，相机居中跟随主角并在地图边界内 clamp；
+   所有使用 view.ox/oy/z 的绘制与点击换算仍共用同一份结果。 */
 mapView = function () {
   const f = MapScreen.fd;
-  if (!f) return { ox: 0, oy: 150, mapW: 1080, mapH: 1440, sw: 1080, sh: 1440, z: 1 };
+  if (!f) return { ox: 0, oy: 150, mapW: 1080, mapH: 1440, sw: 1080, sh: 1440, z: 1, vx: 0, vy: 150, vw: 1080, vh: 1446 };
   const mapW = f.cols * TILE, mapH = f.rows * TILE;
   const topM = 150, botM = 1596, availH = botM - topM;
-  const z = clamp(Math.min(1080 / mapW, availH / mapH), 0.3, 1.42);
+  // 基准缩放 = 整图刚好铺满可用区域；再放大 1.6 倍形成局部视野
+  const fit = Math.min(1080 / mapW, availH / mapH);
+  const z = clamp(fit * 1.6, 0.42, 2.0);
   const sw = mapW * z, sh = mapH * z;
-  const ox = (1080 - sw) / 2;
-  const oy = topM + (availH - sh) / 2;
-  return { ox, oy, mapW, mapH, sw, sh, z };
+  const hx = (Number.isFinite(MapScreen.hx) && MapScreen.hx > 0) ? MapScreen.hx : mapW / 2;
+  const hy = (Number.isFinite(MapScreen.hy) && MapScreen.hy > 0) ? MapScreen.hy : mapH / 2;
+  let ox, oy;
+  if (sw <= 1080) ox = (1080 - sw) / 2;
+  else ox = clamp(540 - hx * z, 1080 - sw, 0);
+  if (sh <= availH) oy = topM + (availH - sh) / 2;
+  else oy = clamp(topM + availH / 2 - hy * z, botM - sh, topM);
+  return { ox, oy, mapW, mapH, sw, sh, z, vx: 0, vy: topM, vw: 1080, vh: availH };
 };
 
 /* ---------- 地块：材质叠加 + 120 网格 ---------- */
@@ -1184,6 +1193,8 @@ Screens.shop = function (fromHome) {
       title: '商 品 详 情', sub: SLOT_NAME[tpl.type] + ' · ' + rarityName(tpl.rarity), body,
       buttons: [{ label: '购 买 · ' + (tpl.useDiamond ? '◆ ' : '● ') + fmt(tpl.price), cls: 'gold', fn: function () { buyEquip(tpl); } }, { label: '关 闭', cls: 'ghost' }]
     });
+    /* p57：商店整体在 2100 层，详情弹窗必须再高一层，否则会被货架整屏遮住 */
+    m.style.zIndex = '2200';
     const box = m.querySelector('#p55EqIc');
     if (box) box.appendChild(iconEl('equip', equipIconMeta(tpl), 112));
   }
@@ -1310,8 +1321,9 @@ Screens.shop = function (fromHome) {
       goods.slice(page * PAGE, page * PAGE + PAGE).forEach(function (g) {
         if (g.type === 'potion') {
           const p = g.v;
+          const pColor = ['#e8ecf2', '#5fe07a', '#4aa8ff', '#b46cff', '#ff9b45', '#ff6ad5'][p.id] || '#e8ecf2';
           row({
-            glyph: '药', tone: '', name: p.name, rar: '凡品', rarColor: '#c8b89a',
+            icon: iconEl('potion', { id: p.id, color: pColor }, 78), tone: '', name: p.name, rar: '凡品', rarColor: '#c8b89a',
             desc: '战斗外使用 · 恢复 ' + fmt(p.heal) + ' 生命 · 持有 ' + countOf('potion', p.id),
             priceLabel: '单价', price: fmt(p.price), sold: isSold('potion' + p.id),
             onBuy: function () { buyPotion(p); }
@@ -1327,7 +1339,7 @@ Screens.shop = function (fromHome) {
         } else {
           const d0 = g.v, idx = g.idx;
           row({
-            glyph: '卷', tone: 'p', name: d0.name + '卷轴', rar: '副本', rarColor: '#d8c4ff',
+            icon: iconEl('scroll', { id: idx }, 78), tone: 'p', name: d0.name + '卷轴', rar: '副本', rarColor: '#d8c4ff',
             desc: '第 ' + d0.floor + ' 层使用 · ' + d0.desc,
             priceLabel: d0.diamond ? '钻石' : '单价', price: fmt(d0.price), sold: isSold('scroll' + idx),
             onBuy: function () { buyScroll(idx, d0); }

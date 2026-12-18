@@ -466,7 +466,7 @@ Screens.home=function(){
       '<button class="btn" data-act="forge">锻 造</button>'+
       '<button class="btn" data-act="codex">传承图鉴</button>'+
       '<button class="btn ghost" data-act="settings">设 置</button>'+
-      '<button class="btn ghost" data-act="title">返回标题</button>'+
+      '<button class="btn ghost" data-act="title">返回主页</button>'+
     '</div>';
   Screens.show(wrap);
   const mini=wrap.querySelector('#heroMini').getContext('2d');
@@ -1194,7 +1194,7 @@ Screens.floorSelect=function(fromHome){
 };
 
 /* ---------- 设置 ---------- */
-/* p56：只保留真正生效的五项（音效 / 音乐 / 画质 / 返回标题 / 退出），
+/* p56：只保留真正生效的五项（音效 / 音乐 / 画质 / 返回主页 / 退出），
    去掉全屏、操作说明、篝火、层主试炼、立即存档、重置等冗余或无效按钮 */
 Screens.settings=function(fromHome){
   const soundOn=!S.muted, musicOn=!S.musicOff, highQ=S.quality!=='low';
@@ -1202,7 +1202,7 @@ Screens.settings=function(fromHome){
     '<button class="btn" id="setSound">音效：'+(soundOn?'开启':'关闭')+'</button>'+
     '<button class="btn" id="setMusic">音乐：'+(musicOn?'开启':'关闭')+'</button>'+
     '<button class="btn ghost" id="setQuality">画质：'+(highQ?'高（完整特效）':'低（省电流畅）')+'</button>'+
-    '<button class="btn ghost" id="setTitle">返回标题</button>'+
+    '<button class="btn ghost" id="setTitle">返回主页</button>'+
     '<button class="btn red" id="setExit">退出游戏</button>'+
     '</div>'+
     '<div style="margin-top:24px;font-size:21px;line-height:1.8;color:#6a5a46;text-align:center">'+'千层魔塔 · 重制版<br>关卡结构与剧情取自原作，画面、角色与特效全部重绘</div>',
@@ -1227,7 +1227,7 @@ Screens.settings=function(fromHome){
     Audio2.click(); save();
     Screens.confirm({
       title:'退 出 游 戏',sub:'进度已保存',ok:'退 出',cancel:'再 玩 一 会',
-      body:'<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">浏览器可能不允许脚本直接关闭页面，<br>若无法关闭将返回标题页。</div>',
+      body:'<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">浏览器可能不允许脚本直接关闭页面，<br>若无法关闭将返回主页。</div>',
       onOk:function(){
         try{ window.close(); }catch(e){}
         setTimeout(function(){ if(!document.hidden) Screens.title(); },260);

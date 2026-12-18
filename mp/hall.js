@@ -557,8 +557,8 @@ class Floor {
       // p41：回合制实例的 AI 也像真人一样巡层、打怪、休息、上楼
       if (now < bot.botThinkAt) continue;
       // p48：普通巡层 0.95–1.0 秒/格；AI 行走节奏与客户端插值保持一致
-      // p56：普通巡层提速到 0.85–0.9 秒/格
-      bot.botThinkAt = now + 850 + rndInt(0, 50);
+      // p56：0.85–0.9 秒/格；p57：再提速一倍到 0.42 秒/格
+      bot.botThinkAt = now + 420 + rndInt(0, 30);
 
       // p37：血量 ≤45% 原地休息 4 秒，期间停止找怪，每 tick 回 6%
       if (bot.restUntil) {
@@ -816,8 +816,9 @@ class Floor {
       spd: p.bot ? this.botPace(p) : 0
     };
   }
-  /* p48：AI 每格耗时（毫秒）。p56：普通巡层 850ms；组队跟随时落后 2 格以上改用 700ms 追赶，
-     与客户端插值共用同一数值，避免“服务端走了、画面还在慢慢挪”。 */
+  /* p48：AI 每格耗时（毫秒）。p56：普通巡层 850ms；p57：普通 420ms，
+     组队跟随时落后 2 格以上改用 350ms 追赶，与客户端插值共用同一数值，
+     避免“服务端走了、画面还在慢慢挪”。 */
   botPace(p) {
     if (!p || !p.bot) return 0;
     if (p.teamId) {
@@ -825,10 +826,10 @@ class Floor {
       const lead = team ? this.hall.players.get(team.leader) : null;
       if (lead && lead.floor === p.floor && !lead.bot) {
         const d = Math.abs(lead.x - p.x) + Math.abs(lead.y - p.y);
-        return d >= 2 ? 700 : 850;
+        return d >= 2 ? 350 : 420;
       }
     }
-    return 850;
+    return 420;
   }
   /* ---------- 地图工具 ---------- */
   charAt(x, y) {
@@ -990,14 +991,15 @@ class Floor {
     }
     this.updatedAt = Date.now();
   }
-  /* p48：组队 AI 按与队长的距离追赶。落后 ≥2 格每 0.8 秒走一格，贴身时 0.95 秒，
+  /* p48：组队 AI 按与队长的距离追赶。p56：落后 ≥2 格 700ms、贴身 850ms；
+     p57：统一再提速一倍为 350ms / 420ms，
      优先回到队长身后的空位，位置被占则换相邻格，保证队形收拢且不叠在队长身上。 */
   botFollowLead(bot, lead, now) {
     if (!bot || !lead || bot.floor !== this || lead.floor !== this || bot.down) return;
     const dist = Math.abs(lead.x - bot.x) + Math.abs(lead.y - bot.y);
     if (dist <= 1) { bot.botStepAt = 0; return; }
     if (now < (bot.botStepAt || 0)) return;
-    const wait = dist >= 2 ? 700 : 850;
+    const wait = dist >= 2 ? 350 : 420;
     // 四周都被占/被墙挡住时直接朝队长靠拢（dist≥2，一步不会踩到队长格），优先保证不掉队
     const slot = this.followSlot(bot, lead) || { x: lead.x, y: lead.y };
     if (slot.x === bot.x && slot.y === bot.y) { bot.botStepAt = now + wait; return; }

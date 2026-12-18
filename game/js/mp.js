@@ -8,6 +8,8 @@ const MP = {
   stairs: null, selfPos: null, attackTarget: null, attackTimer: null,
   downBanner: null, hud: null, statsHash: '', statsTick: 0, fx: [],
   lastVote: null, everConnected: false, pending: null, resuming: false,
+  /* p57：已主动返回主页。置位后忽略迟到的房间/楼层/离场回执，避免被自动拉回游戏 */
+  away: false,
   mode: 'hall', floor: 0, hall: null, team: null, queued: null,
   combatMode: 'click', serverMode: 'click', lastModeSwitchAt: 0, diff: null, serverOffset: 0,
   bubbles: {},
@@ -364,6 +366,9 @@ MP.renderMail = function () {
   document.getElementById('ui').appendChild(mask);
   mask.onclick = function (e) { if (e.target === mask) MP.closeMail(); };
   mask.querySelector('#mailClose').onclick = function () { Audio2.click(); MP.closeMail(); };
+  /* p57：与签到一致，× / 点遮罩 / ESC 三种关闭方式 */
+  if (MP._mailEsc) Screens.removeEsc(MP._mailEsc);
+  MP._mailEsc = Screens.pushEsc(function () { MP.closeMail(); return true; });
   mask.querySelectorAll('[data-mid]').forEach(function (b) {
     b.onclick = function () { Audio2.click(); MP.openMailDetail(b.dataset.mid); };
   });
@@ -689,6 +694,7 @@ Net.on('hello', function (m) {
   }
 });
 Net.on('room', function (m) {
+  if (MP.away) return;
   MP.room = m.room;
   if (m.code) MP.code = m.code;
   else if (m.room && m.room.code) MP.code = m.room.code;
@@ -718,6 +724,8 @@ Net.on('queueLeft', function (m) {
   toast('已取消第 ' + m.floor + ' 层排队', '#c8b89a');
 });
 Net.on('floorLeft', function () {
+  /* p57：从联机楼层返回主页后，服务端的离场回执不能再把界面拉回大厅 */
+  if (MP.away) return;
   MP.teardownFloor();
   MP.inLobby = true;
   MP.clearSession();
@@ -1072,6 +1080,7 @@ MP.watchTitleOnline = function () {
 /* ---------- 大厅 ---------- */
 MP.openLobby = function () {
   MP.loadIdentity();
+  MP.away = false;
   MP.inLobby = true;
   MP.queued = null;
   MP.queueAction(function () { Net.send({ t: 'hall' }); });
@@ -1129,10 +1138,10 @@ MP.renderHall = function () {
   wrap.innerHTML =
     '<div class="bgimg" style="background-image:url(art/home_bg.jpg);opacity:.32"></div>' +
     '<div class="bgdimmer"></div>' +
-    /* p46：顶部 288 高功能带：返回标题固定左上，竞技场/排行榜/聊天上移 */
+    /* p46：顶部 288 高功能带：返回主页固定左上，竞技场/排行榜/聊天上移 */
     '<div class="mp-topbar">' +
       '<div class="mp-tb-row1">' +
-        '<button class="mp-tb-back" id="mpBackTop">‹ 返 回 标 题</button>' +
+        '<button class="mp-tb-back" id="mpBackTop">‹ 返 回 主 页</button>' +
         '<div class="mp-tb-title"><span class="k">CO-OP · SHARED FLOORS</span><b>联 机 · 千 层 大 厅</b></div>' +
         /* p56：邮箱/签到移到右侧功能组，标题改为弹性居中，任何宽度下都不再压住标题 */
         '<div class="mp-tb-right">' +
@@ -1544,6 +1553,7 @@ MP.sendEnterFloor = function (floor, mode, hp) {
 MP.enterFloor = function (floor, mode) {
   floor = clamp(Math.round(floor) || 1, 1, 99);
   mode = mode === 'turn' ? 'turn' : (mode === 'click' ? 'click' : MP.combatMode);
+  MP.away = false;
   if (MP.active && MP.floor === floor && MP.combatMode === mode) { toast('你已在本层', '#c8b89a'); return; }
   MP.pendingFloor = floor;
   MP.queued = null;
@@ -1802,6 +1812,8 @@ MP.resetDownUi = function () {
   if (typeof updateHUD === 'function') updateHUD();
 };
 MP.onLayout = function (m) {
+  /* p57：已点「返回主页」时，迟到的楼层下发不得把玩家重新拉进游戏 */
+  if (MP.away) return;
   const layout = m.layout;
   if (!layout) return;
   // 同一层重复下发（如属性同步后的重发）不重建地图，避免已击杀/已拾取状态回滚
@@ -1928,6 +1940,7 @@ MP.dropMine = function (d) {
   return !d || !d.team || d.team === MP.teamKey() || !(d.protectUntil > Date.now());
 };
 MP.onSnap = function (s) {
+  if (MP.away) return;
   MP.snap = s;
   MP.stairs = s.stairs;
   if (s.ts) MP.serverOffset = s.ts - Date.now();
@@ -1968,7 +1981,7 @@ MP.onSnap = function (s) {
     peer.down = !!p.down; peer.team = p.team || null;
     if (!peer.mvDur) peer.dir = p.dir || peer.dir || 'down';
     peer.bot = !!p.bot; peer.level = p.level || p.maxFloor || 1;
-    peer.spd = p.spd || (p.bot ? 950 : 0);
+    peer.spd = p.spd || (p.bot ? 420 : 0);
     if (MP.team && MP.team.members) {
       const mem = MP.team.members.find(function (x) { return x.pid === p.pid; });
       if (mem) { mem.hp = p.hp; mem.hpMax = p.hpMax; mem.down = !!p.down; mem.floor = s.floor; }
@@ -2000,11 +2013,10 @@ MP.update = function (dt) {
     if (!p.queue || !p.queue.length) {
       p.moving = false;
     } else {
-      // p48：AI 步频由服务端下发（普通 950ms，组队落后 ≥2 格 800ms），画面与服务端同步
-      // p56：服务端已提速到普通 850ms / 追赶 700ms，缺省值同步更新
+      // p48：AI 步频由服务端下发；p56：850ms / 700ms；p57：420ms / 350ms
       const target = p.queue[0];
       const tx = (target.x + 0.5) * TILE, ty = (target.y + 0.5) * TILE;
-      const tileMs = p.bot ? (p.spd || 850) : 200;
+      const tileMs = p.bot ? (p.spd || 420) : 200;
       // p49 hotfix：单帧最多走 1/6 格，避免 dt 异常或队列抖动导致“整格瞬移”
       const step = Math.max(1, Math.min(TILE / 6, dt * 1000 * (TILE / tileMs)));
       let dx = tx - p.rx, dy = ty - p.ry;
@@ -3033,6 +3045,7 @@ MP.teardownFloor = function () {
 };
 MP.leaveFloorToHall = function () {
   if (MP.mode !== 'hall') { MP.leave(); return; }
+  MP.away = false;
   MP.clearSession();
   MP.queued = null;
   Net.send({ t: 'leaveFloor' });
@@ -3048,7 +3061,12 @@ MP.leave = function (toTitle) {
   try { Net.send({ t: 'leave' }); } catch (e) {}
   const wasHall = MP.mode === 'hall';
   MP.reset();
-  // p42：明确断开联机连接，避免从标题页又被自动重连拉回大厅
+  /* p57：标记已主动离开，清掉待执行/待重连意图；此后迟到的楼层消息一律忽略 */
+  MP.away = true;
+  MP.pending = null;
+  MP.reconnectFloor = 0;
+  MP.reconnectCode = 0;
+  // p42：明确断开联机连接，避免从主页又被自动重连拉回大厅
   setTimeout(function () { try { if (typeof Net.close === 'function') Net.close(); } catch (e) {} }, 120);
   if (toTitle) Screens.title(); else Screens.home();
   toast(wasHall ? '已退出联机大厅' : '已离开联机房间');
@@ -3058,4 +3076,5 @@ MP.reset = function () {
   MP.inLobby = false;
   MP.team = null; MP.queued = null; MP.code = null;
   MP.pendingFloor = 0; MP.resuming = false;
+  MP.pending = null; MP.reconnectFloor = 0; MP.reconnectCode = 0;
 };

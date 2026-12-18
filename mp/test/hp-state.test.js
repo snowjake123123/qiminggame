@@ -1,7 +1,7 @@
 /* p55：残血重连规则单测（node mp/test/hp-state.test.js）
    覆盖 p54 复测第 1 项：78/104/260 等残血重连后必须保留，只有 0/1 血回满 */
 const assert = require('assert');
-const { mergeReportedHp, needsRevive, reconcileHp } = require('../hpstate');
+const { mergeReportedHp, needsRevive, reconcileHp, arenaCarry, ARENA_HP_TTL } = require('../hpstate');
 
 let n = 0;
 function eq(actual, expected, label) {
@@ -46,5 +46,15 @@ eq(mergeReportedHp(NaN, 78, 520), 0, '服务端空值按 0');
 eq(reconcileHp(NaN, 78, 520).hp, 520, '服务端空值走复活');
 eq(mergeReportedHp(-5, 78, 520), 0, '负值按 0 处理');
 eq(mergeReportedHp(520, -5, 520), 520, '负上报忽略');
+
+/* 8. p59：竞技场结算残血（arenaHp）落档案后，刷新重进层必须按残血恢复 */
+const now = 1700000000000;
+eq(arenaCarry({ arenaHp: 260, arenaHpAt: now - 1000 }, 520, 520, now).hp, 260, '竞技场 260/520 重进恢复 260');
+eq(arenaCarry({ arenaHp: 260, arenaHpAt: now - 1000 }, 520, 520, now).used, true, '竞技场残血标记已采用');
+eq(arenaCarry({ arenaHp: 260, arenaHpAt: now - 1000 }, 78, 520, now).hp, 78, '已有更低血量不回抬');
+eq(arenaCarry({ arenaHp: 1, arenaHpAt: now - 1000 }, 520, 520, now).hp, 520, '0/1 血不写档案，按满血处理');
+eq(arenaCarry({ arenaHp: 260, arenaHpAt: now - ARENA_HP_TTL - 1 }, 520, 520, now).hp, 520, '超过 30 分钟不再采用');
+eq(arenaCarry({}, 520, 520, now).hp, 520, '无档案不改变血量');
+eq(arenaCarry({ arenaHp: 999, arenaHpAt: now }, 520, 520, now).hp, 520, '越界档案不回抬');
 
 console.log('hp-state 单测通过：' + n + ' 项');

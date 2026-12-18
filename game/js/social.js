@@ -887,7 +887,8 @@ Social.renderChat = function () {
   const c = Social.chat;
   if (!c.open) return;
   if (Social.chatNode) { Social.chatNode.remove(); Social.chatNode = null; }
-  const mask = el('div', 'modal-mask sc-mask sc-chat-mask sc-chat-fixed');
+  /* p59：聊天浮层挂进 1080×1920 舞台，跟随舞台缩放；手机上不再撑到满屏 */
+  const mask = el('div', 'modal-mask sc-mask sc-chat-mask sc-chat-stage');
   mask.innerHTML =
     '<div class="panel modal sc-chat">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
@@ -907,7 +908,7 @@ Social.renderChat = function () {
       '</div>' +
       '<div class="sc-chat-hint">世界 1 条/2 秒 · 队伍 / 私聊 1 条/1 秒 · 同文 10 秒去重 · 战斗内世界频道只读</div>' +
     '</div>';
-  document.body.appendChild(mask);
+  (document.getElementById('stage') || document.body).appendChild(mask);
   Social.chatNode = mask;
   mask.querySelector('#scChatClose').onclick = function () { Audio2.click(); Social.closeChat(); };
   mask.onclick = function (e) { if (e.target === mask) Social.closeChat(); };

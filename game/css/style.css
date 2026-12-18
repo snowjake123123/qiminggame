@@ -2138,3 +2138,300 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 /* p58：战斗背景独立画布（低频重绘，主画布只画角色与特效） */
 .p58-bgcv{position:absolute;left:0;top:0;width:1080px;height:1920px;pointer-events:none;z-index:0}
 #battleLayer .battle-canvas,.tbx-layer #tbxCv{z-index:1}
+
+/* ================= p59：可读性 / 触控 / 遮挡（设计 px，舞台 1080×1920） ================= */
+/* 基线：正文 30 / 次要 26 / 标签 24，按钮可视高 ≥56，关闭键 56×56（热区 84） */
+.p59-nw{white-space:nowrap}
+
+/* ---- 弹窗与关闭键统一 ---- */
+.modal{width:960px}
+.modal .msub{font-size:26px}
+.modal-x,.mail-close,.rk-close,.mp-tm-x,.sc-chat-close{position:relative;width:56px;height:56px;flex:0 0 auto;
+  font-size:34px;line-height:1;padding:0}
+.modal-x:after,.mail-close:after,.rk-close:after,.mp-tm-x:after,.sc-chat-close:after{
+  content:"";position:absolute;inset:-14px;border-radius:50%}
+.rank-head,.arena-head,.mail-head,.signin-head,.mp-tm-head{display:flex;align-items:center;gap:16px}
+.rank-head .rk-close,.arena-head .ark-close,.arena-head .rk-close,.mail-close,.signin-head .mail-close,.mp-tm-x{margin-left:auto}
+
+/* ---- 标题页 ---- */
+.logo-kicker{font-size:26px;color:rgba(238,200,140,.86)}
+.logo-sub{font-size:30px}
+.title-badge{font-size:24px;color:rgba(232,192,132,.78)}
+.title-foot{font-size:24px;color:rgba(214,184,144,.62);letter-spacing:.22em}
+.tm-ghead span{font-size:30px}
+.tm-ghead em{font-size:22px}
+.tm-ghead b{font-size:22px}
+.tb-ts{font-size:24px;line-height:1.3}
+.tm-div{font-size:24px}
+.tm-hint{font-size:24px;color:#9a8566}
+.tm-links button{font-size:24px;min-height:60px;padding:0 26px}
+.mp-online small{font-size:22px}
+
+/* ---- 主页 ---- */
+.home-head .sub{font-size:28px}
+.hero-name span{font-size:24px!important}
+.hero-power{font-size:26px}
+.hero-passive{font-size:24px;line-height:1.6}
+.stat-cell .k{font-size:24px}
+.stat-cell .v{font-size:28px}
+.progress-line{font-size:24px}
+.home-menu .btn .sub{font-size:22px}
+
+/* ---- 背包 ---- */
+.bag-cur{font-size:24px}
+.bag-cur.dim{font-size:22px}
+.bag-slot .bs-label{font-size:24px}
+.bag-slot.empty .bs-name{font-size:24px}
+.bag-tools .btn{font-size:24px;min-height:56px}
+.bag-count{font-size:24px}
+.bag-cell .item-nm{font-size:24px}
+.bag-cell .item-sub{font-size:22px;line-height:1.35}
+.bag-cell .item-cnt{font-size:22px}
+.bag-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bag-cell{min-height:196px}
+
+/* ---- 商店 / 委托 / 兑换 ---- */
+.p55-shop-lv{font-size:24px}
+.p55-cur{font-size:24px}
+.shelf-tip{font-size:24px}
+.p55-stx b .r{font-size:22px}
+.p55-task-btn{font-size:24px;min-height:56px}
+.p55-sprice{font-size:24px}
+.p55-sprice b{font-size:30px}
+.p55-sbuy{height:76px;font-size:26px}
+.p55-sicon{font-size:30px}
+.p55-srow{height:148px}
+.p55-fchip{min-height:56px;font-size:24px}
+.p55-search{height:72px}
+.p55-search input{font-size:24px}
+.p55-pbtn{height:60px;font-size:24px}
+
+/* ---- 签到 / 邮箱 / 好友 / 队伍 ---- */
+.signin-head span{font-size:24px}
+.signin-stat{font-size:24px}
+.signin-day .sd-n{font-size:24px}
+.signin-day .sd-r{font-size:22px}
+.signin-day .sd-t{font-size:22px}
+.mail-head span{font-size:24px}
+.mail-row em,.mail-row b{font-size:24px}
+.mail-row .mail-main em{font-size:22px}
+.mail-empty{font-size:26px}
+.mail-foot{font-size:22px}
+.sc-fr-sec{font-size:26px}
+.sc-fr-id span{font-size:24px}
+.sc-fr-act{font-size:24px;min-width:140px;height:64px}
+.sc-fr-empty{font-size:24px}
+.mp-tm-tag{font-size:22px}
+.mp-tm-warn{font-size:22px}
+.mp-tm-tip{font-size:24px}
+.mp-tm-kick{font-size:24px;min-height:60px}
+.mp-tm-name{font-size:28px}
+.mp-tm-foot .btn{height:80px;font-size:26px}
+
+/* ---- 竞技场 / 排行榜 ---- */
+.arena-row{min-height:124px}
+.arena-name{font-size:30px}
+.arena-sub{font-size:24px}
+.arena-pw,.arena-state{font-size:24px}
+.arena-rule{font-size:24px}
+.arena-tip{font-size:24px}
+.arena-go{font-size:26px;min-height:72px}
+.rk-name{font-size:28px}
+.rk-name em,.rk-mid em{font-size:22px}
+.rk-g{font-size:20px;padding:2px 8px}
+.rk-pw span{font-size:22px}
+.rk-pw b{font-size:30px}
+.rk-no{font-size:32px}
+.rk-unranked{font-size:22px!important}
+.rank-pager{font-size:22px}
+.rank-empty{font-size:24px}
+.rank-sort{font-size:22px}
+.rank-sort button{font-size:22px;min-height:48px;padding:0 16px}
+.rk-tip{font-size:24px}
+
+/* ---- 地图 HUD：触控放大 + 探索进度可读 ---- */
+.p55-map .floor-tag .fl-t{font-size:24px}
+.p55-map .floor-tag .explore .eb{height:14px;border-radius:7px}
+.p55-map .tool{width:96px;height:96px}
+.p55-map .tool .ti{font-size:34px}
+.p55-map .tool i{font-size:22px;margin-top:4px}
+.p55-map .chip2{height:68px;font-size:24px}
+.p55-map .chip2 b{font-size:24px}
+.p55-map .hbtn{height:84px;font-size:26px}
+.p55-map .gold-box span{font-size:22px}
+.p55-map .gold-box b{font-size:30px}
+.p55-map .hp-label{font-size:24px}
+.p55-prompt{font-size:22px}
+.p55-prompt .key{font-size:20px;min-height:40px}
+
+/* ---- 联机大厅：功能带不截断、楼层字号与滚动提示 ---- */
+.mp-tb-four .mp-fn{height:128px}
+.mp-tb-four .mp-fn .fni{width:56px;height:56px;font-size:26px}
+.mp-tb-four .mp-fn .fnt{font-size:26px;line-height:1.15;white-space:normal}
+.mp-tb-four .mp-fn .fnt em{font-size:22px;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.2}
+.mp-hall-top .mh-tag{font-size:22px}
+.mp-hall-top .mh-stat{font-size:22px}
+.mp-hall-top .mh-pas{font-size:22px}
+.mp-hall-top .mp-input{font-size:26px;height:56px}
+.mp-floor-head{font-size:24px}
+.mp-floor-hint{font-size:22px;white-space:normal}
+.mp-floor-region{font-size:24px}
+.mp-floor{height:112px;grid-template-columns:48px minmax(0,1fr)}
+.mp-floor b{font-size:30px}
+.mp-floor .nm{font-size:22px}
+.mp-floor .cnt{font-size:22px}
+.mp-floor .qq{font-size:18px}
+.mp-hall-pop{font-size:22px}
+.mp-hall-bottom{font-size:22px}
+.mp-scroll-hint{font-size:22px;color:#8a7356;letter-spacing:.06em;text-align:center;padding:6px 0 2px}
+.mp-floors{scrollbar-width:thin;scrollbar-color:rgba(206,154,80,.5) transparent;
+  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 40px),transparent 100%);
+  mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 40px),transparent 100%)}
+.mp-floors::-webkit-scrollbar{width:10px}
+.mp-floors::-webkit-scrollbar-thumb{background:rgba(206,154,80,.5);border-radius:99px}
+.mp-floors::-webkit-scrollbar-track{background:rgba(255,255,255,.04)}
+
+/* ---- 联机队伍 HUD：挪到右下半透明抽屉，不压地图视口顶部 ---- */
+.mp-hud{top:auto;bottom:calc(var(--sab,0px) + 336px);right:18px;width:308px;background:rgba(8,5,4,.62);opacity:.95}
+.mp-hud-hall{width:308px;top:auto;bottom:calc(var(--sab,0px) + 336px)}
+.mp-hud.collapsed{top:auto;bottom:calc(var(--sab,0px) + 336px);right:0}
+.mp-hud-top{font-size:24px}
+.mp-hud-p{font-size:24px}
+.mp-hud-num{font-size:22px;flex:0 0 64px;width:64px}
+.mp-hud-empty{display:flex;flex-direction:column;gap:2px;font-size:22px;line-height:1.4}
+.mp-hud-btns .btn{font-size:24px;min-height:64px;padding:10px 4px}
+.mp-team-head{font-size:22px}
+.mp-team-leave,.mp-team-manage{font-size:22px;min-height:48px;padding:4px 12px;border-radius:9px}
+.mp-hud-team .mp-hud-p{font-size:24px}
+
+/* ---- 聊天：挂进舞台，960×1100，正文 30 ---- */
+.sc-chat-stage{position:absolute;inset:0;z-index:46;background:rgba(3,2,2,.66);
+  display:flex;align-items:flex-end;justify-content:center;padding:0 0 56px}
+.sc-chat-stage .sc-chat{width:960px;max-width:90%;height:1100px;max-height:88%;padding:26px 30px 22px;border-radius:18px}
+.sc-chat-stage .sc-chat-head{gap:16px}
+.sc-chat-stage .sc-chat-head b{font-size:40px}
+.sc-chat-stage .sc-tab{font-size:26px;min-height:64px;min-width:120px;padding:0 22px;border-radius:10px}
+.sc-chat-stage .sc-tab i{font-size:20px;min-width:26px;height:26px;line-height:26px}
+.sc-chat-stage .sc-chat-close{width:56px;height:56px;font-size:34px}
+.sc-chat-stage .sc-chat-body{padding:14px 16px;border-radius:12px;margin-top:12px}
+.sc-chat-stage .sc-msg{padding:10px 12px;border-radius:10px}
+.sc-chat-stage .sc-msg-h{font-size:24px;gap:10px}
+.sc-chat-stage .sc-msg-h i{font-size:20px}
+.sc-chat-stage .sc-msg-h em{font-size:22px}
+.sc-chat-stage .sc-msg-t{font-size:30px;line-height:1.55;margin-top:4px}
+.sc-chat-stage .sc-chat-foot{gap:12px;margin-top:12px}
+.sc-chat-stage .sc-chat-foot input{height:88px;font-size:28px;padding:0 18px;border-radius:12px}
+.sc-chat-stage .sc-chat-foot .btn{flex:0 0 180px;height:88px;font-size:28px}
+.sc-chat-stage .sc-chat-hint{font-size:20px;margin-top:10px}
+.sc-chat-stage .sc-dm-row{font-size:26px;min-height:88px;padding:14px 16px}
+.sc-chat-stage .sc-dm-last{font-size:22px}
+.sc-chat-stage .sc-dm-unread{font-size:20px}
+.sc-chat-stage .sc-thread-head b{font-size:26px}
+.sc-chat-stage .sc-back{font-size:24px;min-height:56px;padding:0 18px}
+.sc-chat-stage .sc-dim{font-size:24px;line-height:1.6}
+
+/* ---- 回合制战斗：顶部不粘连、日志与队友卡可读、行动区 3×2 ---- */
+.tbx-top{gap:20px}
+.tbx-head i{font-size:24px;margin-top:6px}
+.tbx-head b{font-size:34px}
+.tbx-round{min-width:200px;margin-left:6px;padding:8px 20px}
+.tbx-round b{font-size:34px}
+.tbx-round i{font-size:24px;margin-top:2px}
+.tbx-auto{position:static;height:64px;margin-left:16px;padding:0 24px;font-size:24px;flex:0 0 auto}
+.tbx-order{font-size:22px}
+.tbx-chip{height:56px;font-size:22px;padding:0 16px}
+.tbx-chip i{font-size:18px;width:28px;height:28px}
+.tbx-moninfo{width:700px}
+.tbx-monname b{font-size:32px}
+.tbx-monname i{font-size:24px}
+.tbx-monname em{font-size:22px;padding:5px 12px}
+.tbx-monbar{height:30px}
+.tbx-monbar span{font-size:22px}
+.tbx-log{width:400px;max-height:360px}
+.tbx-logtitle{font-size:24px;letter-spacing:2px}
+.tbx-logline{font-size:22px;line-height:1.45}
+.tbx-team{bottom:398px}
+.tbx-mem{min-height:124px;padding:12px;gap:12px}
+.tbx-mem .face{flex:0 0 84px;width:84px;height:84px}
+.tbx-mem .face span{font-size:20px}
+.tbx-mem .nm b{font-size:26px}
+.tbx-mem .nm i{font-size:20px}
+.tbx-mem .hp{height:26px}
+.tbx-mem .hp span{font-size:20px}
+.tbx-mem .tag{font-size:18px;padding:2px 8px}
+.tbx-hint{bottom:318px;font-size:22px;height:auto}
+.tbx-actions{bottom:80px;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:104px;gap:14px}
+.tbx-act{height:104px}
+.tbx-act b,.tbx-act.attack b,.tbx-act.skill b{font-size:32px;letter-spacing:1px}
+.tbx-act i,.tbx-act.attack i{font-size:22px;margin-top:6px}
+.tbx-act.flee{grid-column:auto}
+.tbx-tip{font-size:20px}
+
+/* ---- 新手引导：按场景换位，不盖可交互控件 ---- */
+.guide-tip{z-index:46;width:900px;max-width:92%;padding:24px 30px;bottom:auto;top:auto}
+.guide-tip.p59-guide-map{bottom:calc(var(--sab,0px) + 330px)}
+.guide-tip.p59-guide-lobby{bottom:calc(var(--sab,0px) + 20px)}
+.guide-tip.p59-guide-battle{top:600px}
+.guide-tip .guide-k{font-size:36px}
+.guide-tip .guide-d{font-size:26px;line-height:1.65}
+.guide-tip .guide-btns{gap:16px;margin-top:18px}
+.guide-tip button{font-size:24px;min-height:64px;padding:0 26px;border-radius:12px}
+.guide-tip .guide-ok{min-width:160px}
+.guide-tip .guide-skip{min-width:120px}
+
+/* ---- Toast：避开标题 Logo 与怪物血条 ---- */
+#toasts{top:auto;bottom:calc(var(--sab,0px) + 360px);z-index:62}
+#toasts.in-battle{bottom:auto;top:1120px}
+.toast{font-size:28px;line-height:1.4;max-width:820px;text-align:center}
+
+/* ---- 长屏手机：舞台外不再留纯黑边，背景铺满视口 ---- */
+body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
+.p59-wide-bg #backdrop{inset:-70px;filter:blur(20px) saturate(.78) brightness(.52)}
+
+/* p59 补：仍有 <22px 的次要文案统一到 22–26 */
+.iconbtn{width:56px;height:56px;font-size:28px}
+.tab{font-size:26px}
+.shop-flabel{font-size:24px}
+.p55-task-tx b{font-size:24px}
+.p55-task-tx span{font-size:22px}
+.signin-day .sd-r,.signin-day .sd-t{font-size:24px}
+.signin-stat{font-size:24px}
+.rk-g{font-size:22px}
+.rk-g.dim{font-size:22px}
+.tbx-mem .nm i{font-size:22px}
+.tbx-mem .hp span{font-size:22px}
+.tbx-mem .tag{font-size:20px}
+.tbx-mem .face span{font-size:22px}
+.p55-prompt .key{font-size:22px}
+.newtag{font-size:20px}
+.mail-tag{font-size:22px}
+.sc-fr-sec span{font-size:22px}
+.mp-hs span{font-size:22px}
+.mp-hs b{font-size:30px}
+.mp-mode-compact .mp-mode-entry button,.mp-mode-compact .mp-mode-entry button b{font-size:22px;height:52px}
+
+/* p59 补 2：引导卡避让与回合制中栏不互相压盖 */
+.guide-tip.p59-guide-narrow{left:36px;transform:none;width:700px}
+.p59-guide-open .mp-floors{padding-bottom:330px}
+.tbx-moninfo{width:620px}
+.tbx-log{width:360px}
+.title-btn .newtag{font-size:22px;padding:4px 12px;letter-spacing:.1em}
+
+/* p59 补 3：大厅引导让出楼层列表、身份行不挤撞 */
+.p59-guide-open .mp-hall-card{padding-bottom:300px}
+.p59-guide-open .mp-floors{padding-bottom:0}
+.mp-idline .mp-label{font-size:24px}
+.mp-idhint{font-size:22px}
+.mp-lv span{font-size:22px}
+.mp-lvline{flex-wrap:wrap;row-gap:6px}
+.mp-lvline .mp-idhint{flex-basis:100%;margin-left:0;text-align:right}
+
+/* p59 补 4：大厅英雄卡按字号自适应高度，立绘/数值不越界 */
+.mp-hall-top .mp-hero{height:auto;min-height:114px;padding:10px 4px;gap:2px}
+.mp-hall-top .mh-name{font-size:28px;line-height:1.15}
+.mp-hall-top .mh-tag,.mp-hall-top .mh-stat,.mp-hall-top .mh-pas{font-size:22px;line-height:1.25;margin-top:0}
+
+/* p59 补 5：楼层列表上下渐隐，滚动时不出现被切一半的行 */
+.mp-floors{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 20px,#000 calc(100% - 40px),transparent 100%);
+  mask-image:linear-gradient(180deg,transparent 0,#000 20px,#000 calc(100% - 40px),transparent 100%)}
+.p59-guide-open .mp-hall-card{padding-bottom:290px}

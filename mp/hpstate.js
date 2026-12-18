@@ -33,4 +33,21 @@ function reconcileHp(prev, reported, hpMax) {
   return { hp: max, revive: true };
 }
 
-module.exports = { mergeReportedHp, needsRevive, reconcileHp, clamp };
+/* p59：竞技场结算残血（档案 arenaHp）只在「30 分钟内、且低于当前血量」时覆盖。
+   规则：胜者满血不写档案；失败者 50% 残血必须跨刷新/重进层保留；只有 0/1 血回满。
+   返回 { hp, used }，used=true 表示本次采用了档案残血，调用方应清空档案避免二次污染。 */
+const ARENA_HP_TTL = 30 * 60 * 1000;
+function arenaCarry(prof, hp, hpMax, now) {
+  const max = Math.max(1, Math.round(Number(hpMax) || 1));
+  const cur = clamp(hp, 0, max);
+  const ah = Number(prof && prof.arenaHp);
+  const at = Number(prof && prof.arenaHpAt) || 0;
+  const t = Number(now) || Date.now();
+  if (!Number.isFinite(ah) || ah <= 1) return { hp: cur, used: false };
+  if (t - at >= ARENA_HP_TTL) return { hp: cur, used: false };
+  /* 档案值只降不升：当前血量已经更低时保留当前值 */
+  if (ah >= cur) return { hp: cur, used: false };
+  return { hp: Math.max(2, Math.min(max, Math.round(ah))), used: true };
+}
+
+module.exports = { mergeReportedHp, needsRevive, reconcileHp, arenaCarry, ARENA_HP_TTL, clamp };

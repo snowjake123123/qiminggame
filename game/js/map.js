@@ -1203,9 +1203,10 @@ function drawEntity(ctx,e){
     ctx.strokeStyle='rgba(120,72,20,.8)'; ctx.lineWidth=1.4; ctx.stroke();
     ctx.restore();
     // 名牌（p56：字号缩小 + 按格宽裁字，避免压住邻格）
+    /* p59：层主名允许跨 1.6 格宽，避免「第 60 层 BOSS 名称」被格子截断；lx 已做边界 clamp */
     ctx.font='bold 17px "Noto Serif CJK SC",serif';
     ctx.textAlign='center';
-    const label=clipLabel(ctx,'层主 · '+m.name,TILE-4);
+    const label=clipLabel(ctx,'层主 · '+m.name,Math.round(TILE*1.6));
     const lw=ctx.measureText(label).width;
     const lx=clamp(px+60,lw/2+8,MapScreen.fd.cols*TILE-lw/2-8);
     const lg=ctx.createLinearGradient(0,py-32,0,py-6);

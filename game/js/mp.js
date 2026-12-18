@@ -1152,7 +1152,7 @@ MP.renderHall = function () {
       '</div>' +
       '<div class="mp-tb-row2 mp-tb-four">' +
         '<button class="mp-fn" id="mpArenaBtn"><span class="fni red">剑</span>' +
-          '<span class="fnt">竞 技 场<em>1v1 · 回合制 · 今日前 3 场全额</em></span><span class="fchev">›</span></button>' +
+          '<span class="fnt">竞 技 场<em>1v1 · 今日前 3 场全额</em></span><span class="fchev">›</span></button>' +
         '<button class="mp-fn" id="mpRankBtn"><span class="fni">榜</span>' +
           '<span class="fnt">排 行 榜<em>全服 · 战力 / 层数</em></span><span class="fchev">›</span></button>' +
         '<button class="mp-fn" id="mpFriendBtn"><span class="fni jade">友</span>' +
@@ -2241,8 +2241,8 @@ MP.attachHud = function () {
   hud.className = 'mp-hud' + (MP.mode === 'hall' ? ' mp-hud-hall' : '');
   hud.innerHTML =
     '<button class="mp-hud-tab" id="mpHudToggle" title="收起 / 展开"><span id="mpHudTabTxt">队伍</span><i>›</i></button>' +
-    '<div class="mp-hud-top"><span class="mp-hud-floor" id="mpHudFloor">第 ' + (MP.layout ? MP.layout.floor : (S.floor || 1)) + ' 层</span>' +
-    '<span class="mp-hud-code" id="mpHudCount">' + (MP.mode === 'hall' ? '本层 1 人' : '房间 <b>' + (MP.room ? MP.room.code : (MP.code || '----')) + '</b>') + '</span></div>' +
+    /* p59：楼层名只保留左上楼层牌，HUD 里不再重复「第 N 层」 */
+    '<div class="mp-hud-top"><span class="mp-hud-code" id="mpHudCount">' + (MP.mode === 'hall' ? '本层 1 人' : '房间 <b>' + (MP.room ? MP.room.code : (MP.code || '----')) + '</b>') + '</span></div>' +
     '<div class="mp-hud-team" id="mpHudTeam"></div>' +
     '<div class="mp-hud-peer" id="mpHudPeer"></div>' +
     '<div class="mp-hud-btns">' +
@@ -2298,7 +2298,7 @@ MP.updateHud = function () {
   const countNode = hud.querySelector('#mpHudCount');
   if (countNode) {
     if (MP.cave) countNode.textContent = '洞窟 · 队伍 ' + (MP.team ? MP.team.members.length : 1) + ' 人';
-    else if (MP.mode === 'hall') countNode.textContent = '本层 ' + (MP.floorCount || 1) + ' 人';
+    else if (MP.mode === 'hall') countNode.textContent = '本层 ' + (MP.floorCount || 1) + ' 人' + (MP.team ? ' · 队伍 ' + (MP.team.members || []).length + '/4' : '');
     else countNode.innerHTML = '房间 <b>' + (MP.room ? MP.room.code : (MP.code || '----')) + '</b>';
   }
   // p48：洞窟与模式切换按钮已从层人数卡片移除，洞窟改走地图入口
@@ -2318,7 +2318,7 @@ MP.updateHud = function () {
   if (tabTxt) {
     if (MP.cave) tabTxt.textContent = '洞窟·' + ((MP.team && MP.team.members ? MP.team.members.length : 1)) + '人';
     else if (MP.mode === 'hall' && MP.team) tabTxt.textContent = '队伍' + (MP.team.members || []).length + '/4';
-    else if (MP.mode === 'hall') tabTxt.textContent = '第' + (MP.layout ? MP.layout.floor : (S.floor || 1)) + '层·' + (MP.floorCount || 1) + '人';
+    else if (MP.mode === 'hall') tabTxt.textContent = '本层 ' + (MP.floorCount || 1) + ' 人';
     else tabTxt.textContent = '房间' + (MP.room ? MP.room.code : (MP.code || '----'));
   }
   const teamNode = hud.querySelector('#mpHudTeam');
@@ -2340,7 +2340,7 @@ MP.updateHud = function () {
             '<span class="mp-hud-num">' + fmt(hp || 0) + '</span></div>';
         }).join('');
     } else if (MP.mode === 'hall') {
-      teamNode.innerHTML = '<div class="mp-hud-empty">未组队 · 点击同层玩家或下方名单邀请</div>';
+      teamNode.innerHTML = '<div class="mp-hud-empty"><span class="p59-nw">未组队</span><span>点同层玩家邀请</span></div>';
     } else {
       teamNode.innerHTML = '';
     }

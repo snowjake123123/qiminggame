@@ -446,9 +446,9 @@ Screens.home=function(){
       '<div class="hero-row">'+
         '<div class="hero-orb"><canvas id="heroMini" width="300" height="300"></canvas></div>'+
         '<div class="hero-meta">'+
-          '<div class="hero-name">'+hd.name+' <span style="font-size:22px;color:#b69c78;letter-spacing:.2em">· '+hd.title+'</span></div>'+
+          '<div class="hero-name">'+hd.name+' <span style="font-size:24px;color:#b69c78;letter-spacing:.2em">· '+hd.title+'</span></div>'+
           '<div class="hero-power">战力 '+fmt(power())+(typeof Skills!=='undefined'&&Skills.powerBonus()>0?'（含战技 +'+fmt(Skills.powerBonus())+'）':'')+(set&&set.count>=2?' · 套装「'+set.name+'」'+set.count+'件':'')+'</div>'+
-          '<div style="font-size:21px;color:#8a7356;margin-top:6px;letter-spacing:.1em">"'+hd.quote+'"</div>'+
+          '<div style="font-size:24px;color:#8a7356;margin-top:6px;letter-spacing:.1em">"'+hd.quote+'"</div>'+
           '<div class="hero-passive" style="border-color:'+hexA(hd.tone,0.32)+'">被动 · '+hd.passive.name+' · '+hd.passive.desc+'</div>'+
         '</div>'+
       '</div>'+
@@ -459,7 +459,7 @@ Screens.home=function(){
       '</div>'+
     '</div>'+
     '<div class="progress-line"><span>登塔进度</span><span class="progress-bar"><i style="width:'+clamp(S.maxFloor,0,100)+'%"></i></span><span style="color:#f0c478">'+S.maxFloor+' / 100</span></div>'+
-    '<div style="position:absolute;left:60px;right:60px;top:874px;display:flex;justify-content:space-between;font-size:21px;color:#b69c78;letter-spacing:.06em;background:rgba(8,5,4,.72);border:1px solid rgba(206,154,80,.22);border-radius:11px;padding:10px 18px">'+
+    '<div style="position:absolute;left:60px;right:60px;top:874px;display:flex;justify-content:space-between;font-size:24px;color:#b69c78;letter-spacing:.06em;background:rgba(8,5,4,.72);border:1px solid rgba(206,154,80,.22);border-radius:11px;padding:10px 18px">'+
       '<span>石板 '+countTablets()+' / 10</span><span>遗物 '+countRelics()+' / 8</span><span>抉择 '+(S.votes||[]).length+'</span><span>'+(S.clearedGame?'已登顶':'未登顶')+'</span>'+
     '</div>'+
       '<div class="home-menu">'+
@@ -517,7 +517,7 @@ function sheet(title,sub,bodyHTML,opts){
     '<div class="bgdimmer" style="background:linear-gradient(180deg,rgba(5,3,2,.92),rgba(5,3,2,.8))"></div>'+
     '<div style="position:absolute;inset:0;display:flex;flex-direction:column;padding:70px 44px 44px">'+
       '<div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:26px">'+
-        '<div><div style="font-size:56px;letter-spacing:.2em" class="gold-text">'+title+'</div><div style="font-size:21px;color:#8a7356;letter-spacing:.24em;margin-top:8px">'+(sub||'')+'</div></div>'+
+        '<div><div style="font-size:56px;letter-spacing:.2em" class="gold-text">'+title+'</div><div style="font-size:26px;color:#8a7356;letter-spacing:.24em;margin-top:8px">'+(sub||'')+'</div></div>'+
         '<button class="iconbtn" data-close>✕</button>'+
       '</div>'+
       (opts.top||'')+

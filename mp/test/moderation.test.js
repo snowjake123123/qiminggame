@@ -236,4 +236,46 @@ const ev = mod4.report(sEv, { pid: 't1', cat: 'abuse', quote: '最后一条' });
 ok(ev.evidence.length <= 2, '证据条数受配置限制');
 eq(ev.evidence[ev.evidence.length - 1].ch, 'quote', '最新被举报内容保留在末尾');
 
+/* 14. p75b：举报目标校验 = 在线大厅名单 ∪ 账号档案存在
+   - 只在大厅在线（未进入楼层/房间，hall.players 里没有）也能举报
+   - 已离线但账号档案存在也能举报（昵称为空不再误判 BAD_TARGET）
+   - 既不在线又无档案才拒绝，且不会凭空创建档案 */
+let nr = NOW + 3600000;
+const mod5 = new Moderation({
+  hall: hall, dataDir: tmp, now: function () { return nr; },
+  config: { threshold: 99, gapMs: 100, dailyMax: 20 }
+});
+function reportAt(s, pid, extra) {
+  nr += 1200;
+  const msg = Object.assign({ pid: pid, cat: 'abuse' }, extra || {});
+  mod5.report(s, msg);
+  return lastOf(s, 'reportAck');
+}
+/* 目标 A：仅大厅在线，无账号档案 */
+const lobbySess = { pid: 'on1', name: '大厅旅人', floorNum: 0, conn: { send: function () {} } };
+hall.social.attachSessions(function () { return [lobbySess]; });
+const sA = sess('r7', '举报者七');
+eq(reportAt(sA, 'on1', { quote: '大厅里说的话' }).ok, true, '大厅在线（不在楼层名单）可被举报');
+eq(mod5.listReports({ target: 'on1' })[0].targetName, '大厅旅人', '目标昵称取在线会话名');
+eq(mod5.listReports({ target: 'on1' })[0].floor, 7, '记录举报人所在楼层（跨楼层举报照常受理）');
+ok(!store.allProfiles()['on1'], '举报大厅在线目标不创建账号档案');
+/* 目标 B：已离线，档案存在但昵称为空（p75b 修复的核心场景） */
+store.profile('off1');
+const sB = sess('r7', '举报者七');
+eq(reportAt(sB, 'off1').ok, true, '离线但档案存在可被举报（昵称为空不再误判）');
+eq(mod5.listReports({ target: 'off1' })[0].targetName, '', '档案无昵称时目标名留空');
+/* 目标 C：已离线，档案带昵称 */
+store.updateProfile('off2', { name: '离线玩家二' });
+const sC = sess('r7', '举报者七');
+eq(reportAt(sC, 'off2').ok, true, '离线但档案带昵称可被举报');
+eq(mod5.listReports({ target: 'off2' })[0].targetName, '离线玩家二', '目标昵称取账号档案名');
+/* 目标 D：既不在线也无档案 → 仍然拒绝，且不落档案 */
+const sD = sess('r7', '举报者七');
+eq(reportAt(sD, 'ghost1').code, 'BAD_TARGET', '不在线且无档案仍判 BAD_TARGET');
+ok(!store.allProfiles()['ghost1'], '被拒目标不会创建账号档案');
+/* 目标 E：去重只针对同一举报人，其他举报人跨页举报同一目标仍成功 */
+const sE = sess('r6', '举报者六');
+eq(reportAt(sE, 'off2', { quote: '跨页举报的第二条' }).ok, true, '其他举报人可对同一离线目标继续举报');
+hall.social.attachSessions(function () { return []; });
+
 console.log('moderation 单测通过：' + n + ' 项');

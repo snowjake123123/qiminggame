@@ -789,6 +789,7 @@ Homestead.enterHome = function (homePid) {
   Homestead.busy = true;
   Homestead.got = { gold: 0, diamond: 0 };
   Homestead.route = [];
+  Homestead._hudVisitId = '';
   try { sessionStorage.setItem('qm_home_pid', String(homePid)); } catch (e) {}
   Net.send({ t: 'homeEnter', homePid: homePid });
   setTimeout(function () { Homestead.busy = false; }, 2500);
@@ -851,7 +852,11 @@ Homestead.visitHud = function () {
   document.getElementById('ui').appendChild(hint);
   hud.querySelector('#hhExit').onclick = function (e) { e.stopPropagation(); Audio2.click(); Homestead.leaveVisit(); };
   Homestead.lastLayout = MP.layout || null;
-  Homestead.route = [{ x: (MP.selfPos && MP.selfPos.x) || 1, y: (MP.selfPos && MP.selfPos.y) || 7 }];
+  const hudVisitId = MP.home.visitId || '';
+  if (Homestead._hudVisitId !== hudVisitId) {
+    Homestead._hudVisitId = hudVisitId;
+    Homestead.route = [{ x: (MP.selfPos && MP.selfPos.x) || 1, y: (MP.selfPos && MP.selfPos.y) || 7 }];
+  }
   Homestead.visitHintTimer = setTimeout(function () {
     const n = document.querySelector('.hs-vhint'); if (n) n.classList.add('fade');
   }, 8000);
@@ -1173,6 +1178,7 @@ Homestead.onClaimAck = function (m) {
 Homestead.onLeft = function (m) {
   const progress = (m && m.progress) || (Homestead.visit && Homestead.visit.progress) || {};
   Homestead.visit = null;
+  Homestead._hudVisitId = '';
   try { sessionStorage.removeItem('qm_home_pid'); } catch (e) {}
   const hud = document.querySelector('.hs-hud');
   if (hud) hud.remove();

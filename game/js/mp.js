@@ -2333,6 +2333,8 @@ MP.onSnap = function (s) {
     // p49 hotfix：服务端已复活时同步清掉倒地横幅，避免刷新后残留
     if (!me.down && MP.downBanner) MP.showDownBanner(false);
   }
+  /* p76：其它界面清理 #ui 后，家园 HUD / 迷雾需要在下一帧补回 */
+  if (MP.home && typeof Homestead !== 'undefined' && !document.querySelector('.hs-hud')) Homestead.visitHud();
   for (const p of s.players) {
     if (p.pid === MP.pid) continue;
     let peer = MP.peers[p.pid];

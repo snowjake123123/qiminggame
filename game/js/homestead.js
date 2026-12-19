@@ -174,6 +174,15 @@ Homestead.lvlHTML = function () {
       '</div>' +
     '</div>';
 };
+Homestead.dailyHTML = function () {
+  const caps = Homestead.caps || {};
+  const used = caps.used || {};
+  return '<div class="hs-daily">' +
+    '<div><span>今日访问</span><b>' + (used.visits || 0) + ' / ' + (caps.visitsPerDay || 3) + '</b></div>' +
+    '<div><span>今日金币</span><b>' + fmt(used.gold || 0) + ' / ' + fmt(caps.dailyGold || 10000) + '</b></div>' +
+    '<div><span>今日钻石</span><b>' + (used.diamond || 0) + ' / ' + (caps.dailyDiamond || 50) + '</b></div>' +
+  '</div>';
+};
 Homestead.overviewHTML = function () {
   const h = Homestead.home;
   if (!h) return '<div class="hs-empty">正在读取家园…</div>';
@@ -184,7 +193,7 @@ Homestead.overviewHTML = function () {
       ? '布置已解锁 · 发布需 Lv.' + Homestead.publishNeed() + ' · 进入他人家园需 Lv.' + Homestead.visitNeed()
       : '布置与发布需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '）· 先去单人模式升级') +
     '</div>';
-  const visitRows = (Homestead.visits || []).slice(0, 3).map(function (v) {
+  const visitRows = (Homestead.visits || []).slice(0, 5).map(function (v) {
     const ok = v.result === 'cleared';
     const cls = ok ? 'ok' : (v.result === 'left' ? 'mid' : 'bad');
     const res = ok ? '通关' : v.result === 'left' ? '中途离开' : v.result === 'expired' ? '超时' : '进行中';
@@ -197,7 +206,7 @@ Homestead.overviewHTML = function () {
     return '<div class="hs-tplmini" data-tpl="' + t.id + '"><div class="mini">' + Homestead.miniHTML(t) + '</div>' +
       '<div class="nm">' + t.name + '</div><div class="mt">9×9 · 机关 ' + (t.traps || []).length + ' · 需 Lv.' + t.recommendedLevel + '</div></div>';
   }).join('');
-  return Homestead.gateHTML() + Homestead.lvlHTML() + gate +
+  return Homestead.gateHTML() + Homestead.lvlHTML() + gate + Homestead.dailyHTML() +
     '<div class="hs-sect"><div class="hs-sect-title">访客记录 <em>近 24 小时</em></div><div class="hs-vlist">' + visitRows + '</div></div>' +
     '<div class="hs-sect"><div class="hs-sect-title">主题模板 <em>套用后可微调</em></div><div class="hs-tplrow">' + tpls + '</div></div>' +
     '<div class="hs-cta">' +
@@ -425,7 +434,12 @@ Homestead.templateHTML = function () {
       '</div></div>';
   }).join('') || '<div class="hs-empty">模板读取中…</div>';
   return '<div class="hs-tp page"><div class="hs-note">套用会覆盖当前草稿（可撤销），怪物与奖励按你的等级重算；超预算时自动裁剪 草丛 → 机关 → 可选怪 → 宝箱，不删起终点。</div>' +
-    '<div class="hs-tpllist">' + cards + '</div></div>';
+    '<div class="hs-tpllist">' + cards + '</div>' +
+    '<div class="hs-sect"><div class="hs-sect-title">布置小贴士</div><div class="hs-tips">' +
+      '<div><b>地形</b><span>草丛会藏住物件，隐形墙只有撞上才暴露</span></div>' +
+      '<div><b>机关</b><span>地刺扣血、毒雾持续、传送回起点、警报强化守卫</span></div>' +
+      '<div><b>预算</b><span>超限先裁草丛，再裁机关与可选怪，起终点不动</span></div>' +
+    '</div></div></div>';
 };
 
 /* ---------- 访客 / 奖励 ---------- */

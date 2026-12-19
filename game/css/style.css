@@ -3639,3 +3639,43 @@ body.mp-home .map-top .map-tools,body.mp-home .map-top .explore{display:none!imp
 .hs-body::-webkit-scrollbar{width:10px}
 .hs-body::-webkit-scrollbar-thumb{background:#6d5030;border-radius:6px}
 .hs-body::-webkit-scrollbar-track{background:rgba(255,220,160,.05)}
+/* p76：家园面板按设计稿铺满 1080×1920，编辑器与预算六项一屏可操作 */
+.hs-mask{padding:0}
+.hs-mask .hs-panel{width:1080px;height:1920px;max-height:1920px;border-radius:0}
+.hs-head{padding:26px 34px 18px}
+.hs-tabs{padding:16px 34px 0;gap:14px}
+.hs-body{padding:22px 34px 20px}
+.hs-foot{min-height:126px;padding:0 34px}
+.hs-grid9{width:900px}
+.hs-palette{grid-template-rows:repeat(2,94px)}
+.hs-palette .hs-tool .tl{font-size:22px}
+.hs-palette .hs-tool .ct{font-size:17px}
+.hs-budget6 .bd{height:50px;font-size:18px}
+.hs-budget6 .bd b{font-size:18px}
+.hs-tile .gly{font-size:40px}
+.hs-hero{height:400px}
+.hs-lvl{padding:16px 22px}
+.hs-vrow{padding:12px 14px}
+.hs-tplrow .hs-tplmini .mini{height:118px}
+.hs-foot-btns .btn{min-width:190px;height:84px;font-size:28px}
+.hs-foot-btns .btn.icon{min-width:96px;width:96px;height:84px;font-size:36px}
+/* p76：总览每日额度三宫格 / 模板小贴士 / 大卡片 */
+.hs-daily{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0 4px}
+.hs-daily div{border:1px solid rgba(232,193,122,.2);border-radius:14px;background:linear-gradient(180deg,rgba(255,220,160,.05),rgba(255,220,160,.02));padding:12px 16px}
+.hs-daily span{font-size:21px;color:#9c8a70}
+.hs-daily b{display:block;font-size:30px;color:#f2dcae;margin-top:3px;font-variant-numeric:tabular-nums}
+.hs-tpl{padding:18px 20px;min-height:300px}
+.hs-tpl .thumb{width:280px;height:280px}
+.hs-tpl .info h5{font-size:34px}
+.hs-tpl .info .ds{font-size:24px}
+.hs-tpl .meta .tag{height:44px;font-size:21px}
+.hs-tpl .acts .btn{min-width:220px;height:80px;font-size:28px}
+.hs-tplrow .hs-tplmini .mini{height:140px}
+.hs-tplmini .nm{font-size:24px}
+.hs-tplmini .mt{font-size:19px}
+.hs-tips{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px}
+.hs-tips div{border:1px solid rgba(232,193,122,.16);border-radius:14px;background:rgba(255,220,160,.03);padding:14px 16px}
+.hs-tips b{display:block;font-size:24px;color:#efd8ac}
+.hs-tips span{display:block;font-size:20px;color:#9c8a70;line-height:1.5;margin-top:4px}
+.hs-hero{height:460px}
+.hs-gate{top:22px;transform:translateX(-50%) scale(1.12);transform-origin:50% 0}

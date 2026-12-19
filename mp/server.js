@@ -22,6 +22,22 @@ const HOST = process.env.QM_HOST || '127.0.0.1';
 const startedAt = Date.now();
 const LEGACY_ROOMS = process.env.LEGACY_ROOMS === '1';
 
+/* p69：昵称以单人存档为准，服务端再校验一次（2–12 字，过滤非法字符与敏感词）。
+   校验不通过返回空串，调用方保留原档案昵称，避免把老账号改成空名。 */
+const NICK_RESERVED = ['admin', 'gm', 'root', 'system', '管理员', '系统', '官方', '客服'];
+const NICK_SLURS = ['傻逼', '煞笔', '沙比', '操你', '草泥马', '他妈', '狗日', '强奸', '色情', '赌博', '外挂', '作弊', 'fuck', 'shit', 'bitch', 'asshole'];
+function normNick(v) {
+  let s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
+  s = s.replace(/[<>&"'`\\/|{}[\]()*#@$%^+=~!?;:,.\s]/g, '');
+  s = s.replace(/[^\u4e00-\u9fa5A-Za-z0-9_·]/g, '');
+  if (Array.from(s).length > 12) s = Array.from(s).slice(0, 12).join('');
+  const low = s.toLowerCase();
+  if (NICK_SLURS.some(w => low.indexOf(w) >= 0) || NICK_RESERVED.indexOf(low) >= 0) return '';
+  if (Array.from(s).length < 2) return '';
+  if (/^\d+$/.test(s)) return '';
+  return s;
+}
+
 const rooms = new Map();       // code -> Room（房间制兼容）
 const sessions = new Set();    // 连接会话
 const PLAYER_TIMEOUT = 25000;  // 掉线保留 25s，支持刷新/短暂断网重连
@@ -711,14 +727,19 @@ function handleMessage(session, msg) {
     case 'hello': {
       const pid = String(msg.pid || '').slice(0, 40) || ('p' + Math.random().toString(36).slice(2, 10));
       session.pid = pid;
-      session.name = msg.name ? String(msg.name).slice(0, 12) : session.name;
+      /* p69：客户端每次握手都带单人昵称，校验通过即以它为准（老账号的联机昵称被覆盖） */
+      const nick = normNick(msg.name);
+      if (nick) session.name = nick;
       session.hero = msg.hero || session.hero;
       session.maxFloor = Math.max(1, Math.min(100, Math.round(Number(msg.maxFloor) || 1)));
       const profPre = leveling.ensureProfile(pid);
       session.stats = computeStats(msg.build, msg.hero, profPre.level).stats;
       session.build = msg.build || session.build;
       session.mode = (msg.mode === 'turn' ? 'turn' : (session.mode || 'click'));
-      const prof = store.updateProfile(pid, { name: session.name || '', hero: session.hero || 'sheng' });
+      const profPatch = { hero: session.hero || 'sheng' };
+      if (nick) profPatch.name = nick;
+      else if (!store.profile(pid).name) profPatch.name = session.name || ('游侠' + String(pid).slice(-3));
+      const prof = store.updateProfile(pid, profPatch);
       // p49 G1/G2：登录即完成等级迁移与钱包首次导入（幂等，重复登录不重复发放）
       const card = msg.card || {};
       const imported = hall.wallet.importOnce(pid, card.gold, card.diamond);

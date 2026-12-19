@@ -16,6 +16,72 @@ function toast(msg,color){
 }
 function lockUI(){ Screens.blockers++; }
 function unlockUI(){ Screens.blockers=Math.max(0,Screens.blockers-1); }
+
+/* ---------- p69：昵称规则（2–12 字，过滤非法字符与敏感词） ----------
+   昵称是单机存档的固定身份，联机大厅 / 名牌 / 排行榜 / 聊天 / 组队统一沿用。 */
+const NICK_RESERVED = ['admin','gm','root','system','管理员','系统','官方','客服','gm01'];
+const NICK_SLURS = ['傻逼','煞笔','沙比','操你','草泥马','他妈','狗日','强奸','色情','赌博','外挂','作弊','fuck','shit','bitch','asshole'];
+function sanitizeNickname(raw){
+  let s=String(raw==null?'':raw);
+  s=s.replace(/[\u0000-\u001f\u007f-\u009f]/g,'');
+  /* 去掉标签/引号/路径/符号等非法字符，只保留中英文、数字、下划线与间隔号 */
+  s=s.replace(/[<>&"'`\\\/|{}[\]()*#@$%^+=~!?;:,.\s]/g,'');
+  s=s.replace(/[^\u4e00-\u9fa5A-Za-z0-9_·]/g,'');
+  if(Array.from(s).length>12) s=Array.from(s).slice(0,12).join('');
+  const low=s.toLowerCase();
+  const bad=NICK_SLURS.some(w=>low.indexOf(w)>=0)||NICK_RESERVED.indexOf(low)>=0;
+  const n=Array.from(s).length;
+  if(n<2) return {ok:false,name:s,msg:'昵称需要 2–12 个字'};
+  if(bad) return {ok:false,name:s,msg:'昵称包含敏感词，换一个吧'};
+  if(/^\d+$/.test(s)) return {ok:false,name:s,msg:'昵称不能全是数字'};
+  return {ok:true,name:s,msg:''};
+}
+/* 昵称输入界面：新档开局、老档补昵称共用 */
+Screens.pickName=function(onDone,opt){
+  opt=opt||{};
+  Screens.clearUI();
+  const wrap=el('div','screen show pick-name');
+  wrap.innerHTML=
+    '<div class="bgimg" style="background-image:url(art/home_bg.jpg);opacity:.45"></div>'+
+    '<div class="bgdimmer"></div>'+
+    '<div class="pn-box">'+
+      '<div class="pn-kicker">NAME YOURSELF</div>'+
+      '<div class="pn-title gold-text">'+(opt.title||(opt.old?'补 一 个 称 呼':'留 下 你 的 名 字'))+'</div>'+
+      '<div class="pn-sub">'+(opt.old?'这是旧存档，第一次进入需要补一个昵称，之后固定不再询问':'这个名字会写进存档 · 单人 / 联机共用，之后固定')+'</div>'+
+      '<input id="pnInput" class="pn-input" maxlength="12" autocomplete="off" spellcheck="false" placeholder="2–12 个字">'+
+      '<div class="pn-row"><span id="pnCount" class="pn-count">0 / 12</span><span id="pnErr" class="pn-err"></span></div>'+
+      '<div class="pn-btns"><button class="btn gold" id="pnOk">确 定</button><button class="btn ghost" id="pnBack">返 回</button></div>'+
+    '</div>';
+  Screens.show(wrap);
+  const input=wrap.querySelector('#pnInput');
+  const count=wrap.querySelector('#pnCount');
+  const err=wrap.querySelector('#pnErr');
+  const okBtn=wrap.querySelector('#pnOk');
+  input.value=String(opt.value||'');
+  function paint(){
+    const n=Array.from(input.value||'').length;
+    count.textContent=n+' / 12';
+    count.classList.toggle('bad',n<2||n>12);
+  }
+  function fail(msg){ err.textContent=msg; input.classList.add('bad'); setTimeout(()=>input.classList.remove('bad'),600); }
+  function commit(){
+    const r=sanitizeNickname(input.value);
+    if(!r.ok){ fail(r.msg); return; }
+    err.textContent='';
+    Audio2.gate();
+    onDone&&onDone(r.name);
+  }
+  input.addEventListener('input',()=>{ err.textContent=''; paint(); });
+  input.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); commit(); } });
+  okBtn.onclick=commit;
+  wrap.querySelector('#pnBack').onclick=function(){
+    Audio2.click();
+    if(opt.onCancel) opt.onCancel(); else Screens.title();
+  };
+  paint();
+  setTimeout(()=>{ try{ input.focus(); }catch(e){} },60);
+};
+
 /* 关闭全屏层：必须同时下掉 display 与 pointer-events，避免透明残层继续拦截地图点击 */
 function hideLayer(node){
   if(!node) return;
@@ -117,8 +183,10 @@ function startNewGame(heroId){
   if(heroId&&HERO_DEF[heroId]){ Screens.beginJourney(heroId); return; }
   Screens.pickHero();
 }
-Screens.beginJourney=function(heroId){
+Screens.beginJourney=function(heroId,name){
   S.hero=HERO_DEF[heroId]?heroId:'sheng';
+  /* p69：昵称写进存档后固定，联机直接沿用；未带昵称的旧调用保持原值 */
+  if(name) S.name=name;
   S.hp=playerStats().hpMax;
   S.started=true; touch(); save();
   Screens.home();
@@ -212,7 +280,11 @@ Screens.pickHero=function(){
     if(card){ sel=card.dataset.hero; Audio2.click(); mark(); return; }
     if(e.target.closest('#pkGo')){
       Audio2.gate();
-      Screens.beginJourney(sel);
+      /* p69：选完身影后先留下昵称，再进入塔中 */
+      Screens.pickName(function(n){ Screens.beginJourney(sel,n); },{
+        title:'留 下 你 的 名 字', value:S.name||'',
+        onCancel:function(){ Screens.pickHero(); }
+      });
     }
   });
 };
@@ -405,7 +477,13 @@ Screens.title=function(){
         Screens.confirm({title:'重新开始',sub:'旧存档将被覆盖',body:'<div style="text-align:center;font-size:27px;line-height:1.7;color:#e8d8bd">确定从第一层重新开始吗？</div>',ok:'重新开始',cancel:'取消',onOk:startNewGame});
       }else startNewGame();
     }else if(a==='continue'){
-      if(load()){ Audio2.setMuted(S.muted); Screens.home(); } else toast('存档读取失败');
+      if(load()){
+        Audio2.setMuted(S.muted);
+        /* p69：旧档没有昵称，进入时补一次并写回存档 */
+        if(!S.name){
+          Screens.pickName(function(n){ S.name=n; save(); Screens.home(); },{old:true});
+        }else Screens.home();
+      } else toast('存档读取失败');
     }else if(a==='soloRank'){
       SoloRank.fetch(1);
     }else if(a==='mp'){

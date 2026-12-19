@@ -1713,7 +1713,8 @@ class Hall {
     const calc = computeStats(build, msg.hero || session.hero, level);
     const p = {
       pid: session.pid,
-      name: cleanName(msg.name || session.name, '游侠' + String(session.pid).slice(-3)),
+      /* p69：昵称以服务端档案（单人昵称）为准，档案为空才回落到登录上报值 */
+      name: cleanName(store.profile(session.pid).name || msg.name || session.name, '游侠' + String(session.pid).slice(-3)),
       hero: calc.hero,
       level: level,
       exp: prof.exp || 0,

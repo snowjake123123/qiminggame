@@ -91,7 +91,10 @@ MP.loadIdentity = function () {
   try { d = JSON.parse(localStorage.getItem(MP.storageKey) || 'null'); } catch (e) {}
   if (!d || !d.pid) d = { pid: 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3), name: '' };
   MP.pid = d.pid;
-  MP.name = d.name || ('游侠' + MP.pid.slice(-3).toUpperCase());
+  /* p69：联机昵称以单人存档为准，存档里没有才退回本地联机身份 */
+  const soloName = (typeof S !== 'undefined' && typeof sanitizeNickname === 'function')
+    ? sanitizeNickname(S.name).name : '';
+  MP.name = soloName || d.name || ('游侠' + MP.pid.slice(-3).toUpperCase());
   // p47：联机等级/经验优先读取本地身份，其次读取单人存档；两者保持同步
   const soloLv = (typeof S !== 'undefined' && Number(S.level)) ? Number(S.level) : 1;
   const soloExp = (typeof S !== 'undefined' && Number(S.exp)) ? Number(S.exp) : 0;
@@ -684,7 +687,9 @@ MP.resume = function () {
   if (Date.now() - (d.ts || 0) > 10 * 60 * 1000) { MP.clearSession(); return; }
   MP.loadIdentity();
   MP.hero = HERO_DEF[S.hero] ? S.hero : (HERO_DEF[d.hero] ? d.hero : MP.hero);
-  MP.name = d.name || MP.name;
+  /* p69：昵称只认单人存档，刷新回层也不允许被旧的联机身份覆盖 */
+  MP.name = (typeof S !== 'undefined' && typeof sanitizeNickname === 'function')
+    ? (sanitizeNickname(S.name).name || d.name || MP.name) : (d.name || MP.name);
   MP.resuming = true;
   /* p67：刷新后仍回竞技场共享地图，不覆盖战斗模式 */
   if (d.combat && d.combat !== 'arena') MP.combatMode = d.combat === 'turn' ? 'turn' : 'click';
@@ -713,8 +718,7 @@ MP.queueAction = function (fn) {
   else MP.ensureNet();
 };
 MP.hello = function () {
-  /* p61.1：直接从标题页进联机的账号也必须标记开局，否则 save() 会跳过装备落盘 */
-  try { if (typeof S !== 'undefined' && !S.started) { S.started = true; save(); } } catch (e) {}
+  /* p69：联机必须建立在单人存档之上，握手不再伪造「已开局」存档 */
   Net.send({
     t: 'hello', pid: MP.pid, name: MP.name, hero: MP.hero,
     level: MP.level || 1, exp: MP.exp || 0, maxFloor: S.maxFloor || 1, stats: MP.stats(), build: MP.build(), card: MP.cardInfo()
@@ -1197,7 +1201,48 @@ MP.watchTitleOnline = function () {
   if (Net.connected && MP.helloDone) Net.send({ t: 'hall' });
 };
 /* ---------- 大厅 ---------- */
+/* p69：联机身份完全沿用单人存档；没有存档/还没创建角色时不给进大厅 */
+MP.ensureSoloLoaded = function () {
+  if (typeof S === 'undefined') return false;
+  if (S.started) return true;
+  try { if (localStorage.getItem(SAVE_KEY)) return !!load(); } catch (e) {}
+  return false;
+};
+MP.renderNeedSolo = function () {
+  MP.inLobby = false;
+  MP.away = true;
+  if (!MP.active) Net.keep = false;
+  Screens.clearUI();
+  const wrap = el('div', 'screen show mp-needsolo');
+  wrap.innerHTML =
+    '<div class="bgimg" style="background-image:url(art/home_bg.jpg);opacity:.36"></div>' +
+    '<div class="bgdimmer"></div>' +
+    '<div class="ns-box">' +
+      '<div class="ns-kicker">SOLO FIRST · ONLINE LATER</div>' +
+      '<div class="ns-title gold-text">先 去 单 人 模 式 历 练 历 练</div>' +
+      '<div class="ns-sub">联机大厅直接沿用单人存档的角色与昵称。<br>你还没有单人存档，先去塔里走一趟吧。</div>' +
+      '<button class="btn gold wide" id="nsGo"><span>前 往 单 人 模 式</span><span class="sub">创建角色 · 留下昵称</span></button>' +
+      '<div class="ns-hint">单人模式 · 新的征程</div>' +
+    '</div>';
+  Screens.show(wrap);
+  wrap.querySelector('#nsGo').onclick = function () {
+    Audio2.click();
+    Screens.title();
+  };
+};
 MP.openLobby = function () {
+  /* p69：没有单人存档或尚未创建角色，先引导去单人模式 */
+  const ok = MP.ensureSoloLoaded();
+  if (!ok) { MP.renderNeedSolo(); return; }
+  if (!S.name) {
+    /* 旧档没有昵称：补一次，写回存档后继续进大厅 */
+    Screens.pickName(function (n) {
+      S.name = n;
+      try { save(); } catch (e) {}
+      MP.openLobby();
+    }, { old: true });
+    return;
+  }
   MP.loadIdentity();
   MP.away = false;
   MP.inLobby = true;
@@ -1240,20 +1285,19 @@ MP.floorsHTML = function (mode) {
   return out;
 };
 MP.renderHall = function () {
+  /* p69：任何异步大厅重绘也先校验单人身份，避免绕过无档引导 */
+  if (typeof S === 'undefined' || !S.started || !S.name) { MP.renderNeedSolo(); return; }
   if (MP.mode !== 'hall') { MP.renderLegacyLobby(); return; }
   MP.inLobby = true;
   Screens.clearUI();
   const wrap = el('div', 'screen show mp-lobby mp-hall');
-  const heroes = HERO_ORDER.map(function (id) {
-    const h = HERO_DEF[id];
-    const hs = playerStats(id);
-    return '<div class="mp-hero' + (id === MP.hero ? ' on' : '') + '" data-hero="' + id + '">' +
-      '<div class="mh-name" style="color:' + h.tone + '">' + h.name + '</div>' +
-      '<div class="mh-tag">' + h.tag + '</div>' +
-      '<div class="mh-stat">生命 ' + fmt(hs.hpMax) + ' · 攻 ' + fmt(hs.atkMin) + '~' + fmt(hs.atkMax) + '</div>' +
-      '<div class="mh-pas">' + h.passive.name + '</div>' +
-      '</div>';
-  }).join('');
+  /* p69：联机不再选身影、不再改昵称；身份只读展示，全部来自单人存档 */
+  const hd = HERO_DEF[MP.hero] || HERO_DEF.sheng;
+  const idHTML =
+    '<div class="mp-idline"><span class="mp-label">你的身份</span>' +
+      '<span class="mp-idname" id="mpIdName">' + MP.escName(MP.name) + '</span>' +
+      '<span class="mp-idhero" style="color:' + hd.tone + '">' + hd.name + ' · ' + hd.title + '</span>' +
+      '<span class="mp-idhint">昵称与角色取自单人存档 · 想换请开新的单人征程</span></div>';
   wrap.innerHTML =
     '<div class="bgimg" style="background-image:url(art/home_bg.jpg);opacity:.32"></div>' +
     '<div class="bgdimmer"></div>' +
@@ -1287,10 +1331,7 @@ MP.renderHall = function () {
     '<div class="panel mp-hall-card">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
       '<div class="mp-hall-top">' +
-        '<div class="mp-idline"><span class="mp-label">你的称呼</span><input id="mpName" class="mp-input" maxlength="10" value="' + MP.name + '">' +
-          '<span class="mp-idhint">联机身份与本地存档角色保持一致 · 最多 10 字</span></div>' +
-        '<div class="mp-idline"><span class="mp-label">你的身影</span>' +
-          '<div class="mp-heroes">' + heroes + '</div></div>' +
+        idHTML +
         '<div class="mp-idline mp-lvline"><span class="mp-label">修行</span>' +
           '<span class="mp-lv"><b id="mpLvNum">Lv.' + (MP.level || 1) + '</b>' +
           '<i class="mp-lvbar"><em id="mpLvFill" style="width:' + Math.max(0, Math.min(100, (MP.exp || 0) / MP.expNeed(MP.level || 1) * 100)) + '%"></em></i>' +
@@ -1313,22 +1354,6 @@ MP.renderHall = function () {
   MP.updateHallCounts();
   MP.bindModeUI(wrap);
   MP.updateModeUI();
-  wrap.querySelector('#mpName').oninput = function (e) {
-    MP.name = (e.target.value || '').slice(0, 10);
-    MP.saveIdentity();
-  };
-  wrap.querySelectorAll('.mp-hero').forEach(function (node) {
-    node.onclick = function () {
-      Audio2.click();
-      MP.hero = node.dataset.hero;
-      // B2-05：联机身份与存档角色保持一致，资料卡 / 战力不再固定成笙
-      if (HERO_DEF[MP.hero]) { S.hero = MP.hero; try { save(); } catch (e) {} }
-      MP.saveIdentity();
-      // p48：选人后同步服务端，避免 PK 立绘仍用登录时的旧角色
-      if (Net.connected) Net.send({ t: 'heroSet', hero: MP.hero });
-      wrap.querySelectorAll('.mp-hero').forEach(function (n) { n.classList.toggle('on', n === node); });
-    };
-  });
   wrap.querySelector('#mpFloors').onclick = function (e) {
     const b = e.target.closest('.mp-floor');
     if (!b) return;
@@ -1818,19 +1843,17 @@ MP.renderLobbyStatus = function (s) {
 
 /* 房间制兼容界面（LEGACY_ROOMS=1 时由服务端下发 legacy） */
 MP.renderLegacyLobby = function () {
+  /* p69：房间制同样先校验单人身份 */
+  if (typeof S === 'undefined' || !S.started || !S.name) { MP.renderNeedSolo(); return; }
   MP.inLobby = true;
   Screens.clearUI();
   const wrap = el('div', 'screen show mp-lobby');
-  const heroes = HERO_ORDER.map(function (id) {
-    const h = HERO_DEF[id];
-    const hs = playerStats(id);
-    return '<div class="mp-hero' + (id === MP.hero ? ' on' : '') + '" data-hero="' + id + '">' +
-      '<div class="mh-name" style="color:' + h.tone + '">' + h.name + '</div>' +
-      '<div class="mh-tag">' + h.tag + '</div>' +
-      '<div class="mh-stat">生命 ' + fmt(hs.hpMax) + ' · 攻 ' + fmt(hs.atkMin) + '~' + fmt(hs.atkMax) + '</div>' +
-      '<div class="mh-pas">' + h.passive.name + '</div>' +
-      '</div>';
-  }).join('');
+  /* p69：房间制同样不再选身影/改昵称，身份只读沿用单人存档 */
+  const lhd = HERO_DEF[MP.hero] || HERO_DEF.sheng;
+  const lidHTML =
+    '<div class="mp-row"><span class="mp-label">你的身份</span>' +
+      '<span class="mp-idname">' + MP.escName(MP.name) + '</span>' +
+      '<span class="mp-idhero" style="color:' + lhd.tone + '">' + lhd.name + ' · ' + lhd.title + '</span></div>';
   wrap.innerHTML =
     '<div class="bgimg" style="background-image:url(art/home_bg.jpg);opacity:.35"></div>' +
     '<div class="bgdimmer"></div>' +
@@ -1843,9 +1866,7 @@ MP.renderLegacyLobby = function () {
     '<div class="panel mp-card">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
       '<div class="mp-row"><span class="mp-label">房间状态</span><span class="mp-state" id="mpState"></span></div>' +
-      '<div class="mp-row"><span class="mp-label">你的称呼</span><input id="mpName" class="mp-input" maxlength="10" value="' + MP.name + '"></div>' +
-      '<div class="mp-row"><span class="mp-label">你的身影</span></div>' +
-      '<div class="mp-heroes">' + heroes + '</div>' +
+      lidHTML +
       '<div class="mp-btns">' +
         '<button class="btn gold" id="mpCreate"><span>创 建 房 间</span><span class="sub">生成 4 位房间码</span></button>' +
       '</div>' +
@@ -1861,21 +1882,6 @@ MP.renderLegacyLobby = function () {
   MP.renderLobbyStatus({ status: Net.status });
   MP.bindModeUI(wrap);
   MP.updateModeUI();
-  wrap.querySelector('#mpName').oninput = function (e) {
-    MP.name = (e.target.value || '').slice(0, 10);
-    MP.saveIdentity();
-  };
-  wrap.querySelectorAll('.mp-hero').forEach(function (node) {
-    node.onclick = function () {
-      Audio2.click();
-      MP.hero = node.dataset.hero;
-      if (HERO_DEF[MP.hero]) { S.hero = MP.hero; try { save(); } catch (e) {} }
-      MP.saveIdentity();
-      // p48：选人后同步服务端，避免 PK 立绘仍用登录时的旧角色
-      if (Net.connected) Net.send({ t: 'heroSet', hero: MP.hero });
-      wrap.querySelectorAll('.mp-hero').forEach(function (n) { n.classList.toggle('on', n === node); });
-    };
-  });
   wrap.querySelector('#mpCreate').onclick = function () {
     Audio2.click();
     MP.queueAction(function () {

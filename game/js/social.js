@@ -168,7 +168,7 @@ Social.renderCard = function () {
   mask.querySelector('#scArena').onclick = function () {
     Audio2.click();
     if (typeof MP === 'undefined') return;
-    if (MP.combatMode !== 'turn') { toast('竞技场仅在回合制模式开放', '#ffb08a'); return; }
+    if (MP.combatMode !== 'turn' && !MP.arenaMap) { toast('请在竞技场地图内发起挑战', '#ffb08a'); return; }
     Net.send({ t: 'arenaChallenge', pid: Social.cardPid });
     Social.closeCard();
   };

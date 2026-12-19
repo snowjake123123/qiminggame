@@ -477,6 +477,33 @@ function buildInst(srcFloor, seed, instIdx) {
   return layout;
 }
 
+/* p67：竞技场共享地图。固定 15×13 开放擂台，无怪物/物资/楼梯，
+   只承载玩家自由走动、对话、交易、组队与 PK。 */
+function buildArena(seed) {
+  const cols = 15, rows = 13;
+  const tiles = [];
+  for (let y = 0; y < rows; y++) {
+    let row = '';
+    for (let x = 0; x < cols; x++) {
+      const edge = x === 0 || y === 0 || x === cols - 1 || y === rows - 1;
+      const pillar = (x === 4 || x === 10) && (y === 3 || y === 6 || y === 9);
+      row += (edge || pillar) ? '#' : '.';
+    }
+    tiles.push(row);
+  }
+  const spawn = { x: 7, y: 10 };
+  const layout = {
+    floor: 1, cols, rows, tiles, entities: [],
+    stairUp: null, stairDown: null, spawn, portal: null,
+    cave: false, arena: true, name: '竞技场 · 共享擂台',
+    seed: seed >>> 0, theme: 0, wallMat: 'stone', groundMat: 1, groundVar: 1
+  };
+  layout.layoutHash = crypto.createHash('sha1').update(JSON.stringify({
+    arena: true, cols, rows, tiles
+  })).digest('hex').slice(0, 16);
+  return layout;
+}
+
 /* 生成楼层布局：几何来自楼层模板，种子决定怪物血量/金币抖动与掉落变体 */
 function buildFloor(n, seed) {
   const fd = floors.floors[String(n)];
@@ -574,6 +601,6 @@ function walkableChar(ch) { return !WALK_BLOCK.has(ch); }
 
 module.exports = {
   floors, monBySprite, equips, potions, chestsCfg, drops, skillsCfg, skillBuild,
-  buildFloor, buildCave, buildInst, INST_NAMES, monsterStats, rollChest, rollMonsterDrop, rollMonsterLoot: rollMonsterDrop,
+  buildFloor, buildCave, buildInst, buildArena, INST_NAMES, monsterStats, rollChest, rollMonsterDrop, rollMonsterLoot: rollMonsterDrop,
   clamp, rndInt, pick, hashSeed, walkableChar
 };

@@ -73,7 +73,7 @@ function normKeys(obj) {
 }
 const BOT_NAMES = ['灰烬旅人', '拾灯者', '断阶游侠', '苔衣行者', '残页书生', '冷焰弓手', '背碑客', '无灯僧', '碎星术士', '守夜人'];
 const BOT_CHAT = ['这层的怪比上次硬。', '别抢，我快打完了。', '有人一起上楼吗？', '残血了，先歇一会。', '钥匙还够用。', '前面的精英不好惹。'];
-function modeOf(v) { return v === 'turn' ? 'turn' : 'click'; }
+function modeOf(v) { return v === 'turn' ? 'turn' : (v === 'arena' ? 'arena' : 'click'); }
 /* p42：每层 AI 数量 0–4 人随机分布（含空层），按模式与层号稳定生成，
    大厅层列表与真正进入楼层后生成的 AI 数量一致。 */
 function aiCountFor(mode, floor) {
@@ -187,7 +187,7 @@ class Floor {
       ? (this.cave.instIdx != null
         ? G.buildInst(this.floor, this.seed, this.cave.instIdx)
         : G.buildCave(this.floor, this.seed, this.cave.keyLevel))
-      : G.buildFloor(this.floor, this.seed);
+      : (this.mode === 'arena' ? G.buildArena(this.seed) : G.buildFloor(this.floor, this.seed));
     this.mons = new Map();
     this.items = new Map();
     this.drops = new Map();
@@ -213,7 +213,7 @@ class Floor {
         this.items.set(e.id, { def: e, taken: false });
       }
     }
-    if (!this.cave) {
+    if (!this.cave && this.mode !== 'arena') {
       // p48：洞窟入口像单机一样生成在地图上，队长走到入口再消耗钥匙开启
       const gate = this.pickCaveGate();
       if (gate) {
@@ -222,7 +222,10 @@ class Floor {
         this.layout.entities.push({ id: 'cavegate', kind: 'caveGate', x: gate.x, y: gate.y });
       }
     }
-    if (this.cave) {
+    if (this.mode === 'arena') {
+      // p67：竞技场共享地图不产出怪物/物资/楼梯，也不叠加难度
+      this.stairsOpen = false;
+    } else if (this.cave) {
       // 洞窟沿用单人规则：怪物数值已按同层普通怪上调，不再叠加联机人数难度
       this.stairsOpen = false;
     } else {
@@ -232,7 +235,7 @@ class Floor {
   }
   /* ---------- p33：规则 AI 玩家（p42：每层随机 0–4 个） ---------- */
   spawnBots() {
-    if (this.cave) { this.botsSpawned = true; return; }
+    if (this.cave || this.mode === 'arena') { this.botsSpawned = true; return; }
     if (this.botsSpawned) return;
     this.botsSpawned = true;
     const count = aiCountFor(this.mode, this.floor);
@@ -797,6 +800,7 @@ class Floor {
     this.broadcast({ t: 'peerLeft', pid: p.pid, name: p.name, reason: reason || 'left' }, pid);
     // Phase C：离层/掉线时退出回合制战斗（其余队友继续，掉线由 AI 托管）
     this.hall.battles.leave(p.pid, reason || 'leave');
+    if (this.hall.arena) this.hall.arena.cancelKofFor(p.pid, reason === 'timeout' ? '掉线' : '离场');
     if (!keepTeam) this.hall.leaveTeam(p, true);
     // B2：离层/掉线立即解锁交易并通知另一方
     this.hall.social.onPlayerGone(pid, reason === 'timeout' ? 'offline' : 'leave');
@@ -819,7 +823,9 @@ class Floor {
       x: p.x, y: p.y, dir: p.dir, maxFloor: p.maxFloor || 1,
       bot: !!p.bot, level: p.level || p.maxFloor || 1,
       exp: Math.max(0, Math.round(p.exp || 0)), expNeed: expNeed(p.level || 1),
-      spd: p.bot ? this.botPace(p) : 0
+      spd: p.bot ? this.botPace(p) : 0,
+      pkBusy: !!p.pkBusy, pkKind: p.pkKind || null,
+      leader: !!(p.teamId && this.hall.teams.get(p.teamId) && this.hall.teams.get(p.teamId).leader === p.pid)
     };
   }
   /* p48：AI 每格耗时（毫秒）。p56：普通巡层 850ms；p57：普通 420ms，
@@ -944,6 +950,11 @@ class Floor {
     // Phase C：战斗中暂停该队伍移动，由回合制战斗接管
     if (p.battleId) {
       p.send({ t: 'notice', msg: '战斗中无法移动，请先结束战斗' });
+      return this.correct(p);
+    }
+    // p67：竞技场 PK 期间只标记 pkBusy，不把玩家移出地图，但不能走动
+    if (p.pkBusy) {
+      p.send({ t: 'notice', msg: 'PK 进行中，无法移动' });
       return this.correct(p);
     }
     // p38：队员不能自己走，移动指令只认队长
@@ -1478,8 +1489,8 @@ class Floor {
     }
   }
   checkStairsOpen() {
-    // p46：洞窟没有楼梯，清怪只影响掉落，不触发上楼
-    if (this.cave) return;
+    // p46：洞窟没有楼梯，清怪只影响掉落，不触发上楼；p67：竞技场同理
+    if (this.cave || this.mode === 'arena') return;
     const open = this.aliveMonsters().length === 0;
     if (open && !this.stairsOpen) {
       this.stairsOpen = true;
@@ -1714,6 +1725,10 @@ class Hall {
     if (this.arena && this.arena.inBattle(session.pid)) {
       return session.conn.send({ t: 'notice', msg: '竞技场战斗中不能进入楼层' });
     }
+    const pBusy = this.players.get(session.pid);
+    if (pBusy && pBusy.pkBusy) {
+      return session.conn.send({ t: 'notice', msg: '队伍 PK 进行中，不能切层' });
+    }
     const raw = Math.round(Number(floor) || 1);
     if (raw > 99) {
       session.conn.send({ t: 'notice', msg: '第 100 层为最终 BOSS，仅支持单机' });
@@ -1733,8 +1748,8 @@ class Hall {
       session.conn.send({ t: 'notice', msg: '请先离开洞窟，再选择楼层' });
       return;
     }
-    // p38：队员不能单独选层，自动跟随队长所在层
-    if (p && p.teamId) {
+    // p38：队员不能单独选层，自动跟随队长所在层；p67：进竞技场不强制跟随，保证直接落共享地图
+    if (p && p.teamId && mode !== 'arena') {
       const team = this.teams.get(p.teamId);
       const lead = team && this.players.get(team.leader);
       if (team && team.leader !== p.pid && lead && lead.floor) {
@@ -1744,8 +1759,8 @@ class Hall {
         msg = Object.assign({}, msg || {}, { mode: mode });
       }
     }
-    // p32：模式切换只能回大厅，5 秒冷却；楼层内/战斗中直接拒绝
-    if (session.mode && session.mode !== mode) {
+    // p32：模式切换只能回大厅，5 秒冷却；p67：进出竞技场地图不受冷却与回大厅限制
+    if (session.mode && session.mode !== mode && session.mode !== 'arena' && mode !== 'arena') {
       if (session.floorRef || (p && p.battleId)) {
         session.conn.send({ t: 'notice', msg: '请先回到大厅再切换模式' });
         return;
@@ -1781,8 +1796,8 @@ class Hall {
     if (msg && msg.keys) this.keys.importOnce(p.pid, msg.keys);
     const keySt = this.keys.state(p.pid);
     p.caveKeys = keySt.keys;
-    // p32：跨模式不保留队伍，避免与另一模式的玩家共享队伍键
-    if (p.teamId && oldMode && oldMode !== mode) this.leaveTeam(p, true);
+    // p32：跨模式不保留队伍；p67：竞技场地图保留队伍，便于地图内组队与 PK
+    if (p.teamId && oldMode && oldMode !== mode && mode !== 'arena' && oldMode !== 'arena') this.leaveTeam(p, true);
     p.mode = mode;
     p.teamId = p.teamId || null;
     if (inst.players.has(p.pid)) inst.reattach(p);
@@ -2220,6 +2235,10 @@ class Hall {
       session.conn.send({ t: 'tbDenied', code: 'BATTLE_ACTIVE', msg: '战斗中无法离开，请先结束战斗' });
       return;
     }
+    if (p && p.pkBusy) {
+      session.conn.send({ t: 'notice', msg: 'PK 进行中，不能离开竞技场' });
+      return;
+    }
     // p46：洞窟内离开走洞窟退出流程（队长带队，全队回到进入前楼层）
     if (inst && inst.cave) {
       this.exitCave(session);
@@ -2255,6 +2274,7 @@ class Hall {
     // p35：竞技场中退出大厅视为认输
     if (this.arena) this.arena.leave(session.pid);
     if (this.arena) this.arena.cancelPending(session.pid, '玩家离开');
+    if (this.arena) this.arena.cancelKofFor(session.pid, '玩家离开');
     if (session.floorRef) this.detach(session);
     this.social.onPlayerGone(session.pid, 'leave');
     const p = this.players.get(session.pid);
@@ -2371,7 +2391,7 @@ class Hall {
     if (!to) return from.send({ t: 'notice', msg: '该玩家已离开' });
     if (to.pid === from.pid) return;
     // p35：竞技场战斗中不能组队
-    if (this.arena && (this.arena.inBattle(from.pid) || this.arena.inBattle(to.pid))) {
+    if (this.arena && (this.arena.isBusy(from.pid) || this.arena.isBusy(to.pid))) {
       return from.send({ t: 'notice', msg: '竞技场战斗中不能组队' });
     }
     // B2-02：屏蔽关系下服务端直接拒绝组队邀请，不能只靠客户端拦截
@@ -2660,6 +2680,8 @@ class Hall {
     const now = Date.now();
     const cycle = this.cycleNow();
     for (const [floor, inst] of Array.from(this.floors.entries())) {
+      // p67：竞技场共享地图常驻，不参与周期重置与空层回收
+      if (inst.mode === 'arena') continue;
       if (now >= inst.cycleEndsAt) {
         if (inst.players.size) inst.resetCycle(cycle);
         else this.dropFloor(inst);

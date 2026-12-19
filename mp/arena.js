@@ -10,7 +10,7 @@ const G = require('./gamedata');
 const Rng = require('./rng');
 const { computeStats } = require('./heroes');
 const aiProfiles = require('./aiprofiles');
-const BuffEngine = require('./buff');
+const BuffEngine = require('./buff').BuffEngine;
 
 /* p65：竞技场战技槽与服务端逐槽对齐，空槽保留 null，至少补一个「全力一击」 */
 function arenaSkills(skill) {
@@ -112,6 +112,8 @@ class Arena {
   constructor(hall) {
     this.hall = hall;
     this.pending = new Map();     // targetPid -> { fromPid, at }
+    this.pkPending = new Map();   // p67：对方队长pid -> { fromPid, at }
+    this.kofs = new Map();        // p67：队伍 PK（KOF）状态
     this.byPid = new Map();       // pid -> battle
     this.battles = new Map();     // id -> battle
     this.seq = 0;
@@ -155,6 +157,11 @@ class Arena {
     if (s && s.conn) s.conn.send(obj);
   }
   inBattle(pid) { return this.byPid.has(String(pid)); }
+  /* p67：竞技场地图 PK 只标记 pkBusy，不把玩家移出地图 */
+  isBusy(pid) {
+    const p = this.player(pid);
+    return this.inBattle(pid) || !!(p && p.pkBusy);
+  }
   cooldownLeft(pid, opPid) {
     const prof = arenaProfile(pid);
     const map = prof.arenaLast || {};
@@ -251,12 +258,14 @@ class Arena {
     if (!me) return;
     if (!target) return this.notice(sid, '对方不在线');
     const targetTurn = target.bot ? true : !!tSess && (tSess.mode || 'click') === 'turn';
-    if ((session.mode || 'click') !== 'turn' || !targetTurn) {
-      return this.notice(sid, '竞技场仅在回合制模式开放');
+    const aArena = !!(me.floor && me.floor.mode === 'arena');
+    const bArena = !!(target.floor && target.floor.mode === 'arena');
+    if (!(aArena && bArena) && ((session.mode || 'click') !== 'turn' || !targetTurn)) {
+      return this.notice(sid, '请在竞技场地图内向对手发起挑战');
     }
     if (target.pid === sid) return this.notice(sid, '不能挑战自己');
-    if (this.inBattle(sid)) return this.notice(sid, '你已在竞技场战斗中');
-    if (this.inBattle(target.pid) || target.battleId) return this.notice(sid, '对方正在战斗中');
+    if (this.isBusy(sid)) return this.notice(sid, '你已在竞技场战斗中');
+    if (this.isBusy(target.pid) || target.battleId) return this.notice(sid, '对方正在战斗中');
     const cd = this.cooldownLeft(sid, target.pid);
     if (cd > 0) return this.notice(sid, '同一对手 10 分钟冷却，还需 ' + Math.ceil(cd / 1000) + ' 秒');
     // AI 立刻应战，不再走 30 秒等待
@@ -299,27 +308,194 @@ class Arena {
     for (const [target, r] of Array.from(this.pending.entries())) {
       if (r.fromPid === pid) this.pending.delete(target);
     }
+    for (const [target, r] of Array.from(this.pkPending.entries())) {
+      if (r.fromPid === pid || target === pid) this.pkPending.delete(target);
+    }
+  }
+
+  /* ---------- p67：竞技场地图 · 队伍 PK（KOF 串行 1v1） ---------- */
+  teamSnapshot(p) {
+    const team = p && p.teamId ? this.hall.teams.get(p.teamId) : null;
+    if (!team) return null;
+    const pids = Array.from(team.members).filter(pid => {
+      const q = this.player(pid);
+      return q && q.ws && !q.bot && q.floor === p.floor && q.floor && q.floor.mode === 'arena';
+    });
+    pids.sort((a, b) => a === team.leader ? -1 : (b === team.leader ? 1 : 0));
+    const leader = this.player(team.leader);
+    return {
+      teamId: team.id, leader: team.leader,
+      name: (leader ? leader.name : '队伍') + '队',
+      pids: pids,
+      names: pids.map(pid => (this.player(pid) || {}).name || '队员')
+    };
+  }
+  teamChallenge(session, targetPid) {
+    if (!session || !session.pid) return;
+    const sid = session.pid, tid = String(targetPid || '');
+    const me = this.player(sid), target = this.player(tid);
+    if (!me || !target) return this.notice(sid, '对方不在竞技场');
+    if (sid === tid) return this.notice(sid, '不能挑战自己');
+    if (!me.floor || !target.floor || me.floor !== target.floor || me.floor.mode !== 'arena') {
+      return this.notice(sid, '请在竞技场地图内发起队伍 PK');
+    }
+    const ta = this.teamSnapshot(me), tb = this.teamSnapshot(target);
+    if (!ta || !tb) return this.notice(sid, '双方都需要先组队');
+    if (ta.teamId === tb.teamId) return this.notice(sid, '不能挑战自己的队伍');
+    if (ta.leader !== sid) return this.notice(sid, '只有队长可以发起队伍 PK');
+    if (tb.leader !== tid) return this.notice(sid, '只能向对方队长发起队伍 PK');
+    if (this.isBusy(sid) || this.isBusy(tid)) return this.notice(sid, '双方有队员正在战斗中');
+    if (!ta.pids.length || !tb.pids.length) return this.notice(sid, '队伍中没有在线队员');
+    const old = this.pkPending.get(tid);
+    if (old && Date.now() - old.at < 30000) return this.notice(sid, '对方队长正在处理其他队伍挑战');
+    this.pkPending.set(tid, { fromPid: sid, at: Date.now() });
+    this.send(tid, {
+      t: 'pkAsk', fromPid: sid, fromName: me.name, teamName: ta.name,
+      fromSize: ta.pids.length, size: tb.pids.length, ttl: 30000
+    });
+    this.notice(sid, '队伍 PK 邀请已发出 · 等待对方队长确认');
+    this.notice(tid, me.name + ' 的队伍向你发起 PK，30 秒内有效');
+  }
+  teamAnswer(session, fromPid, ok) {
+    if (!session || !session.pid) return;
+    const req = this.pkPending.get(session.pid);
+    if (!req || req.fromPid !== String(fromPid || '')) return this.notice(session.pid, '队伍 PK 邀请已失效');
+    this.pkPending.delete(session.pid);
+    const a = this.player(req.fromPid), b = this.player(session.pid);
+    if (!a || !b) return this.notice(session.pid, '对方已离开，队伍 PK 取消');
+    if (!ok) {
+      this.notice(session.pid, '你拒绝了队伍 PK');
+      return this.notice(req.fromPid, '对方队长拒绝了队伍 PK');
+    }
+    const ta = this.teamSnapshot(a), tb = this.teamSnapshot(b);
+    if (!ta || !tb || !ta.pids.length || !tb.pids.length) return this.notice(session.pid, '队伍状态已变化，PK 取消');
+    if (this.isBusy(a.pid) || this.isBusy(b.pid)) return this.notice(session.pid, '双方有队员正在战斗中');
+    this.startKof(a, b, ta, tb);
+  }
+  startKof(a, b, ta, tb) {
+    const kof = {
+      id: 'pk' + (++this.seq), teams: [ta, tb], idx: [0, 0], scores: [0, 0],
+      round: 1, ended: false, timer: null, current: null
+    };
+    this.kofs.set(kof.id, kof);
+    const pids = ta.pids.concat(tb.pids);
+    for (const pid of pids) {
+      const p = this.player(pid);
+      if (p) { p.pkBusy = true; p.pkKind = 'kof'; }
+    }
+    this.kofBroadcast(kof, 'pkStart', { round: kof.round, scores: kof.scores.slice() });
+    kof.timer = setTimeout(() => this.kofDuel(kof), 900);
+  }
+  kofBroadcast(kof, type, extra) {
+    const data = Object.assign({
+      t: type, kofId: kof.id, round: kof.round, scores: kof.scores.slice(),
+      teams: kof.teams.map(t => ({ name: t.name, leader: t.leader, size: t.pids.length, names: t.names })),
+      next: kof.teams.map(t => t.names[kof.idx[t === kof.teams[0] ? 0 : 1]] || null)
+    }, extra || {});
+    const seen = new Set();
+    for (const team of kof.teams) {
+      for (const pid of team.pids) {
+        if (seen.has(pid)) continue;
+        seen.add(pid);
+        this.send(pid, data);
+      }
+    }
+  }
+  kofDuel(kof) {
+    if (!kof || kof.ended) return;
+    const fighters = [];
+    for (let i = 0; i < 2; i++) {
+      const team = kof.teams[i];
+      while (kof.idx[i] < team.pids.length) {
+        const p = this.player(team.pids[kof.idx[i]]);
+        if (p && p.ws) { fighters[i] = p; break; }
+        kof.idx[i]++;
+      }
+    }
+    if (!fighters[0] || !fighters[1]) {
+      const winner = fighters[0] ? 0 : (fighters[1] ? 1 : -1);
+      return this.kofFinish(kof, winner, '对手队伍无人应战');
+    }
+    kof.current = [fighters[0].pid, fighters[1].pid];
+    this.kofBroadcast(kof, 'pkRound', {
+      fighters: fighters.map(p => ({ pid: p.pid, name: p.name, hero: p.hero })),
+      scores: kof.scores.slice()
+    });
+    this.start(fighters[0], fighters[1], { kof: kof, round: kof.round, kofIdx: [kof.idx[0], kof.idx[1]] });
+  }
+  kofAfterDuel(battle, winnerPid) {
+    const kof = battle.kof;
+    if (!kof || kof.ended || !kof.current) return;
+    const [pa, pb] = kof.current;
+    if (winnerPid === pa) { kof.scores[0]++; kof.idx[1]++; }
+    else if (winnerPid === pb) { kof.scores[1]++; kof.idx[0]++; }
+    else { kof.idx[0]++; kof.idx[1]++; }
+    kof.round++;
+    const alive0 = kof.idx[0] < kof.teams[0].pids.length;
+    const alive1 = kof.idx[1] < kof.teams[1].pids.length;
+    if (!alive0 && !alive1) return this.kofFinish(kof, -1, '双方队员全部淘汰');
+    if (!alive0) return this.kofFinish(kof, 1, '对方队伍全员淘汰');
+    if (!alive1) return this.kofFinish(kof, 0, '对方队伍全员淘汰');
+    this.kofBroadcast(kof, 'pkRound', { waiting: true });
+    kof.timer = setTimeout(() => this.kofDuel(kof), 2600);
+  }
+  kofFinish(kof, winnerIdx, reason) {
+    if (!kof || kof.ended) return;
+    kof.ended = true;
+    if (kof.timer) { clearTimeout(kof.timer); kof.timer = null; }
+    this.kofs.delete(kof.id);
+    for (const team of kof.teams) {
+      for (const pid of team.pids) {
+        const p = this.player(pid);
+        if (p && !this.inBattle(pid)) { p.pkBusy = false; p.pkKind = null; }
+      }
+    }
+    const winner = winnerIdx >= 0 ? kof.teams[winnerIdx] : null;
+    this.kofBroadcast(kof, 'pkEnd', {
+      winner: winner ? { name: winner.name, leader: winner.leader } : null,
+      winnerIdx: winnerIdx, reason: reason || '队伍 PK 结束'
+    });
+  }
+  cancelKofFor(pid, reason) {
+    pid = String(pid || '');
+    for (const kof of Array.from(this.kofs.values())) {
+      const inA = kof.teams[0].pids.indexOf(pid) >= 0;
+      const inB = kof.teams[1].pids.indexOf(pid) >= 0;
+      if (!inA && !inB) continue;
+      const winnerIdx = inA ? (inB ? -1 : 1) : 0;
+      kof.ended = true;
+      if (kof.timer) { clearTimeout(kof.timer); kof.timer = null; }
+      if (this.inBattle(pid)) this.leave(pid);
+      kof.ended = false;
+      this.kofFinish(kof, winnerIdx, reason || '队员离开');
+    }
   }
 
   /* ---------- 开战 ---------- */
-  start(a, b) {
-    // 战斗统一回大厅，避免地图移动/怪物战斗互相干扰
+  start(a, b, opts) {
+    opts = opts || {};
+    const kof = opts.kof || null;
+    /* p67：竞技场 PK 不再强制回大厅/拆队，只在原地图标记 pkBusy；
+       KOF 的每一场仍是复用本函数的串行 1v1。 */
     for (const p of [a, b]) {
-      const s = p.session;
-      if (s && s.floorRef) this.hall.leaveFloor(s);
-      if (p.teamId) this.hall.leaveTeam(p, true);
       if (this.hall.social) this.hall.social.cancelBy(p.pid, 'arena', true);
       p.hp = p.hpMax;
-      p.battleId = p.battleId || null;
+      p.pkBusy = true;
+      p.pkKind = kof ? 'kof' : 'arena';
     }
     const battle = {
       id: 'ar' + (++this.seq),
       kind: 'arena', pvp: true, phase: 'turn', turnSeq: 0, round: 0, order: [], turnIdx: -1, cur: null,
       deadline: 0, nextAt: 0, rotate: 0, log: [], fx: null, fxSeq: 0,
       ended: false, startedAt: Date.now(), offlineSince: {},
+      kof: kof, kofRound: opts.round || 0,
       members: [this.makeMember(a), this.makeMember(b)]
     };
-    for (const mm of battle.members) this.byPid.set(mm.pid, battle);
+    for (const mm of battle.members) {
+      this.byPid.set(mm.pid, battle);
+      const p = this.player(mm.pid);
+      if (p) p.battleId = battle.id;
+    }
     this.battles.set(battle.id, battle);
     battle.log.push({ n: 1, text: '竞技场开战：' + battle.members[0].name + ' 对阵 ' + battle.members[1].name, at: Date.now() });
     battle.log.push({ n: 2, text: '最多 20 回合 · 每人 1 瓶药水 · 认输即判负', at: Date.now() });
@@ -636,6 +812,11 @@ class Arena {
         try { store.updateProfile(mm.pid, { arenaHp: 0 }); } catch (e) {}
       }
     }
+    const kofInfo = battle.kof ? {
+      id: battle.kof.id, round: battle.kof.round,
+      scores: battle.kof.scores.slice(),
+      teams: battle.kof.teams.map(t => ({ name: t.name, leader: t.leader, size: t.pids.length }))
+    } : null;
     const payload = (pid) => {
       const mm = this.member(battle, pid);
       const op = this.opponent(battle, pid);
@@ -650,6 +831,7 @@ class Arena {
         rewards: result === 'win' ? rewards : { gold: 0, diamond: 0, decayed: false, daily: dailyByPid[pid] || rewards.daily },
         members: battle.members.map(x => ({ pid: x.pid, name: x.name, hero: x.hero, hp: x.hp, hpMax: x.hpMax, power: x.power, level: x.level })),
         op: op ? { name: op.name, power: op.power, level: op.level } : null,
+        kof: kofInfo,
         log: battle.log.slice(-10)
       };
     };
@@ -658,6 +840,14 @@ class Arena {
       this.byPid.delete(mm.pid);
     }
     this.battles.delete(battle.id);
+    if (battle.kof) {
+      this.kofAfterDuel(battle, winnerPid);
+    } else {
+      for (const mm of battle.members) {
+        const p = this.player(mm.pid);
+        if (p) { p.pkBusy = false; p.pkKind = null; }
+      }
+    }
     this.hall.notify();
   }
 

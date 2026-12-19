@@ -494,13 +494,13 @@ function handleMessage(session, msg) {
         hall.cancelQueue(session);
         return;
       case 'step': {
-        if (hall.arena && hall.arena.inBattle(session.pid)) return;
+        if (hall.arena && hall.arena.isBusy(session.pid)) return;
         const f = session.floorRef;
         if (f) f.step(session.pid, msg.x, msg.y);
         return;
       }
       case 'attack': {
-        if (hall.arena && hall.arena.inBattle(session.pid)) return;
+        if (hall.arena && hall.arena.isBusy(session.pid)) return;
         const f = session.floorRef;
         if (f) f.attack(session.pid, String(msg.target || ''));
         return;
@@ -566,6 +566,13 @@ function handleMessage(session, msg) {
         return;
       case 'arenaAnswer':
         hall.arena.answer(session, String(msg.fromPid || ''), !!msg.ok);
+        return;
+      /* ---- p67：竞技场地图 队伍 PK（KOF 串行 1v1） ---- */
+      case 'pkChallenge':
+        hall.arena.teamChallenge(session, String(msg.pid || ''));
+        return;
+      case 'pkAnswer':
+        hall.arena.teamAnswer(session, String(msg.fromPid || ''), !!msg.ok);
         return;
       case 'leave':
         hall.leaveHall(session);

@@ -619,7 +619,10 @@ MP.flushQueuedFloor = function () {
   if (!q || !q.floor) return;
   setTimeout(function () { MP.enterFloor(q.floor, q.mode); }, 60);
 };
-MP.modeLabel = function (mode) { return (mode || MP.combatMode) === 'turn' ? '回合制模式' : '点击模式'; };
+MP.modeLabel = function (mode) {
+  const m = mode || MP.combatMode;
+  return m === 'turn' ? '回合制模式' : (m === 'arena' ? '竞技场' : '点击模式');
+};
 MP.hudModeLabel = function () { return MP.combatMode === 'turn' ? '回合制' : '点击'; };
 MP.modeCount = function (mode) {
   const md = MP.hall && MP.hall.modes && MP.hall.modes[mode];
@@ -658,7 +661,7 @@ MP.updateModeUI = function () {
 
 /* 刷新回到楼层：大厅模式存楼层，房间制存房间码 */
 MP.saveSession = function () {
-  const data = { pid: MP.pid, hero: MP.hero, name: MP.name, ts: Date.now(), mode: MP.mode, combat: MP.combatMode };
+  const data = { pid: MP.pid, hero: MP.hero, name: MP.name, ts: Date.now(), mode: MP.mode, combat: MP.arenaMap ? 'arena' : MP.combatMode };
   if (MP.mode === 'hall') {
     if (!MP.floor) return;
     data.floor = MP.floor;
@@ -683,13 +686,15 @@ MP.resume = function () {
   MP.hero = HERO_DEF[S.hero] ? S.hero : (HERO_DEF[d.hero] ? d.hero : MP.hero);
   MP.name = d.name || MP.name;
   MP.resuming = true;
-  if (d.combat) MP.combatMode = d.combat === 'turn' ? 'turn' : 'click';
+  /* p67：刷新后仍回竞技场共享地图，不覆盖战斗模式 */
+  if (d.combat && d.combat !== 'arena') MP.combatMode = d.combat === 'turn' ? 'turn' : 'click';
   /* p55：刷新前客户端最后一次显示的残血，随进层上报；服务端只接受更低值，避免残血被补满 */
   let memHp = MP.lastHpHint || 0;
   if (!memHp) { try { memHp = Math.round(Number(sessionStorage.getItem(MP.hpKey)) || 0); } catch (e) {} }
   toast('正在回到联机楼层…', '#ffe0a0');
   MP.queueAction(function () {
-    if (MP.mode === 'hall' && d.floor) MP.sendEnterFloor(d.floor, MP.combatMode, memHp);
+    if (d.combat === 'arena') MP.sendEnterFloor(1, 'arena', memHp);
+    else if (MP.mode === 'hall' && d.floor) MP.sendEnterFloor(d.floor, MP.combatMode, memHp);
     else if (d.code) Net.send({ t: 'join', code: d.code, stats: MP.stats(), build: MP.build(), level: MP.level || 1, exp: MP.exp || 0, maxFloor: S.maxFloor || 1, hero: MP.hero, name: MP.name });
   });
   setTimeout(function () { if (!MP.active) MP.resuming = false; }, 12000);
@@ -1350,7 +1355,7 @@ MP.renderHall = function () {
   if (arenaBtn) arenaBtn.onclick = function (e) {
     e.stopPropagation();
     Audio2.click();
-    MP.openArena();
+    MP.enterArenaMap();
   };
   const rankBtn = wrap.querySelector('#mpRankBtn');
   if (rankBtn) rankBtn.onclick = function (e) {
@@ -1491,6 +1496,55 @@ MP.showArenaAsk = function (m) {
 };
 Net.on('arenaList', function (m) { if (MP.arena.open) MP.renderArena(m); });
 Net.on('arenaAsk', function (m) { MP.showArenaAsk(m); });
+/* p67：竞技场地图 队伍 PK 邀请 / 轮次 / 结束 */
+Net.on('pkAsk', function (m) {
+  if (!m || !m.fromPid) return;
+  const old = document.querySelector('.arena-pk-mask');
+  if (old) old.remove();
+  const mask = el('div', 'modal-mask arena-pk-mask show');
+  mask.innerHTML =
+    '<div class="panel modal arena-peer-panel arena-pk-panel">' +
+      '<div class="ap-head"><b class="gold-text">队 伍 P K</b><span>对方队长发起挑战</span></div>' +
+      '<div class="ap-pk-line">' + MP.escName(m.teamName || m.fromName || '对方队伍') + ' · ' + (m.fromSize || 1) + ' 人</div>' +
+      '<div class="ap-pk-line dim">规则：擂台制 KOF · 双方轮流 1v1 · 全员淘汰判负 · 战斗中不离场</div>' +
+      '<div class="ap-btns">' +
+        '<button class="btn gold" data-pk="1">接 受</button>' +
+        '<button class="btn ghost" data-pk="0">拒 绝</button>' +
+      '</div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(mask);
+  lockUI();
+  const close = function () { if (mask.parentNode) { hideLayer(mask); unlockUI(); } };
+  mask.addEventListener('click', function (e) {
+    const b = e.target.closest('[data-pk]');
+    if (!b) return;
+    Audio2.click();
+    const ok = b.dataset.pk === '1';
+    close();
+    Net.send({ t: 'pkAnswer', fromPid: m.fromPid, ok: ok });
+  });
+});
+Net.on('pkStart', function (m) {
+  if (!m) return;
+  MP.pkBusy = true;
+  toast('队伍 PK 开始 · ' + ((m.teams && m.teams[0] && m.teams[0].name) || '我方') + ' vs ' + ((m.teams && m.teams[1] && m.teams[1].name) || '对手'), '#ffd88a');
+});
+Net.on('pkRound', function (m) {
+  if (!m) return;
+  if (m.fighters && m.fighters.length === 2) {
+    toast('KOF 第 ' + (m.round || 1) + ' 场 · ' + m.fighters[0].name + ' vs ' + m.fighters[1].name, '#ffe0a0');
+  } else if (m.waiting) {
+    const next = (m.next && m.next.filter(Boolean).join(' / ')) || '';
+    toast('本场结束 · 比分 ' + ((m.scores || [0, 0]).join(' : ')) + (next ? ' · 下一场 ' + next : ''), '#c8b89a');
+  }
+});
+Net.on('pkEnd', function (m) {
+  MP.pkBusy = false;
+  if (MP.peers) for (const id in MP.peers) MP.peers[id].pkBusy = false;
+  if (!m) return;
+  if (m.winner) toast('队伍 PK 结束 · ' + m.winner.name + ' 获胜 · 比分 ' + ((m.scores || [0, 0]).join(' : ')), '#ffd88a');
+  else toast('队伍 PK 结束 · ' + (m.reason || '平局'), '#c8b89a');
+});
 /* p34：排行榜弹层（真人 / AI 分榜，每页 20，自己的排名置顶） */
 MP.openRank = function (board) {
   MP.rank.open = true;
@@ -1684,9 +1738,10 @@ MP.keyBag = function () {
   return out;
 };
 MP.sendEnterFloor = function (floor, mode, hp) {
-  mode = mode === 'turn' ? 'turn' : (mode === 'click' ? 'click' : MP.combatMode);
+  mode = mode === 'turn' ? 'turn' : (mode === 'arena' ? 'arena' : (mode === 'click' ? 'click' : MP.combatMode));
   const msg = {
-    t: 'enterFloor', floor: floor, mode: mode, modeSwitch: mode !== (MP.serverMode || mode),
+    t: 'enterFloor', floor: floor, mode: mode,
+    modeSwitch: mode !== 'arena' && (MP.serverMode || mode) !== 'arena' && mode !== (MP.serverMode || mode),
     stats: MP.stats(), build: MP.build(), keys: MP.keyBag(),
     level: MP.level || 1, exp: MP.exp || 0, maxFloor: S.maxFloor || 1, hero: MP.hero, name: MP.name, card: MP.cardInfo()
   };
@@ -1696,7 +1751,7 @@ MP.sendEnterFloor = function (floor, mode, hp) {
 };
 MP.enterFloor = function (floor, mode) {
   floor = clamp(Math.round(floor) || 1, 1, 99);
-  mode = mode === 'turn' ? 'turn' : (mode === 'click' ? 'click' : MP.combatMode);
+  mode = mode === 'turn' ? 'turn' : (mode === 'arena' ? 'arena' : (mode === 'click' ? 'click' : MP.combatMode));
   MP.away = false;
   /* p61.1：模式切换尚未完成时先记下目标楼层，避免 enterFloor 与 switchMode 抢跑 */
   if (MP.modeSwitch && Date.now() < MP.modeSwitch.until) {
@@ -1707,7 +1762,7 @@ MP.enterFloor = function (floor, mode) {
   if (MP.active && MP.floor === floor && MP.combatMode === mode) { toast('你已在本层', '#c8b89a'); return; }
   MP.pendingFloor = floor;
   MP.queued = null;
-  if (mode !== MP.combatMode && !MP.active) { MP.combatMode = mode; MP.saveIdentity(); }
+  if (mode !== 'arena' && mode !== MP.combatMode && !MP.active) { MP.combatMode = mode; MP.saveIdentity(); }
   if (Net.connected && MP.helloDone) {
     MP.sendEnterFloor(floor, mode);
     toast('正在进入第 ' + floor + ' 层 · ' + MP.modeLabel(mode) + '…', '#ffe0a0');
@@ -1716,7 +1771,19 @@ MP.enterFloor = function (floor, mode) {
     toast('正在连接联机服务…', '#ffe0a0');
   }
 };
+/* p67：竞技场入口直接落到共享地图，不再先弹玩家列表 */
+MP.enterArenaMap = function () {
+  MP.away = false;
+  if (MP.active && MP.arenaMap) { toast('你已在竞技场', '#c8b89a'); return; }
+  if (Net.connected && MP.helloDone) {
+    MP.enterFloor(1, 'arena');
+    return;
+  }
+  MP.queueAction(function () { MP.sendEnterFloor(1, 'arena'); });
+  toast('正在连接联机服务 · 进入竞技场…', '#ffe0a0');
+};
 MP.openFloorSwitch = function () {
+  if (MP.arenaMap) { toast('竞技场为共享地图 · 回大厅后可选择其他楼层', '#e0aa54'); return; }
   if (MP.mode !== 'hall') return;
   const old = document.querySelector('.mp-switch');
   if (old) old.remove();
@@ -1951,6 +2018,7 @@ MP.buildFD = function (layout) {
     cave: !!layout.cave, caveKey: layout.caveKey || 0, caveLevel: layout.floor,
     portal: layout.portal || null, spawn: layout.spawn || null,
     isDungeon: !!layout.cave, mp: true, layoutHash: layout.layoutHash,
+    arena: !!layout.arena,
     // p65：联机囚笼副本沿用单机标题与石门表现
     instIdx: layout.instIdx != null ? layout.instIdx : null
   };
@@ -1970,7 +2038,7 @@ MP.onLayout = function (m) {
   if (!layout) return;
   // 同一层重复下发（如属性同步后的重发）不重建地图，避免已击杀/已拾取状态回滚
   const same = MP.active && MP.layout && MP.layout.layoutHash === layout.layoutHash && MapScreen.running;
-  if (same) { MP.selfPos = m.you || MP.selfPos; MP.attachHud(); MP.resetDownUi(); return; }
+  if (same) { MP.selfPos = m.you || MP.selfPos; MP.arenaMap = !!layout.arena; MP.attachHud(); MP.resetDownUi(); return; }
   MP.resetDownUi();
   const wasActive = MP.active;
   if (!wasActive) {
@@ -1981,7 +2049,8 @@ MP.onLayout = function (m) {
   MP.cave = !!layout.cave;
   MP.floor = layout.floor;
   MP.serverMode = m.mode || (layout.diff && layout.diff.mode) || MP.serverMode || MP.combatMode;
-  if (m.mode) MP.combatMode = m.mode;
+  MP.arenaMap = (m.mode || '') === 'arena' || !!layout.arena;
+  if (m.mode && m.mode !== 'arena') MP.combatMode = m.mode;
   MP.pendingFloor = 0;
   MP.queued = null;
   MP.selfPos = m.you || MP.selfPos;
@@ -2006,6 +2075,8 @@ MP.onLayout = function (m) {
     MP.sendStats(true);
     if (layout.cave) {
       toast('进入洞窟 · ' + (layout.name || ('Lv.' + layout.floor)) + ' · 离开后洞窟重置', '#ffe0a0');
+    } else if (MP.arenaMap) {
+      toast('进入竞技场 · 共享擂台 · 点击玩家可挑战/组队/交易', '#ffe0a0');
     } else {
       toast('进入第 ' + layout.floor + ' 层 · ' + (layout.name || ''), '#ffe0a0');
     }
@@ -2106,6 +2177,7 @@ MP.onSnap = function (s) {
     if (me.down) S.hp = 0; else S.hp = Math.max(1, Math.round(me.hp));
     MP.rememberHp();
     MapScreen.mpDown = !!me.down;
+    MP.pkBusy = !!me.pkBusy;
     // p49 hotfix：服务端已复活时同步清掉倒地横幅，避免刷新后残留
     if (!me.down && MP.downBanner) MP.showDownBanner(false);
   }
@@ -2133,6 +2205,7 @@ MP.onSnap = function (s) {
     peer.down = !!p.down; peer.team = p.team || null;
     if (!peer.mvDur) peer.dir = p.dir || peer.dir || 'down';
     peer.bot = !!p.bot; peer.level = p.level || p.maxFloor || 1;
+    peer.pkBusy = !!p.pkBusy; peer.pkKind = p.pkKind || null; peer.leader = !!p.leader;
     peer.spd = p.spd || (p.bot ? 420 : 0);
     if (MP.team && MP.team.members) {
       const mem = MP.team.members.find(function (x) { return x.pid === p.pid; });
@@ -2309,7 +2382,7 @@ MP.drawPeers = function (ctx) {
     const near = me && Math.max(Math.abs(p.x - me.x), Math.abs(p.y - me.y)) <= 4;
     if (mate || near || p.down || p.bot) {
       MP.peerTags.push({
-        wx: p.rx, wy: p.ry, name: p.name || '玩家', color: hd.tone,
+        wx: p.rx, wy: p.ry, name: (p.pkBusy ? '[PK] ' : '') + (p.name || '玩家'), color: hd.tone,
         mate: mate, bot: !!p.bot, down: !!p.down, hp: p.hp, hpMax: p.hpMax, level: p.level
       });
     } else {
@@ -2456,6 +2529,7 @@ MP.updateHud = function () {
   const countNode = hud.querySelector('#mpHudCount');
   if (countNode) {
     if (MP.cave) countNode.textContent = '洞窟 · 队伍 ' + (MP.team ? MP.team.members.length : 1) + ' 人';
+    else if (MP.arenaMap) countNode.textContent = '竞技场 · 本擂台 ' + (MP.floorCount || 1) + ' 人' + (MP.team ? ' · 队伍 ' + (MP.team.members || []).length + '/4' : '');
     else if (MP.mode === 'hall') countNode.textContent = '本层 ' + (MP.floorCount || 1) + ' 人' + (MP.team ? ' · 队伍 ' + (MP.team.members || []).length + '/4' : '');
     else countNode.innerHTML = '房间 <b>' + (MP.room ? MP.room.code : (MP.code || '----')) + '</b>';
   }
@@ -2464,7 +2538,7 @@ MP.updateHud = function () {
   if (swNode) swNode.style.display = MP.cave ? 'none' : '';
   /* p56：洞窟内「离开」与「上楼」由地图顶栏/出口承担，HUD 不再重复 */
   const stairNode = hud.querySelector('#mpHudStairs');
-  if (stairNode) stairNode.style.display = MP.cave ? 'none' : '';
+  if (stairNode) stairNode.style.display = (MP.cave || MP.arenaMap) ? 'none' : '';
   /* p51：洞窟内离层按钮文案改为「离开洞窟」，避免与大厅概念混淆 */
   const leaveNode = hud.querySelector('#mpHudLeave');
   if (leaveNode) {
@@ -2475,6 +2549,7 @@ MP.updateHud = function () {
   const tabTxt = hud.querySelector('#mpHudTabTxt');
   if (tabTxt) {
     if (MP.cave) tabTxt.textContent = '洞窟·' + ((MP.team && MP.team.members ? MP.team.members.length : 1)) + '人';
+    else if (MP.arenaMap) tabTxt.textContent = '竞技场 ' + (MP.floorCount || 1) + '人';
     else if (MP.mode === 'hall' && MP.team) tabTxt.textContent = '队伍' + (MP.team.members || []).length + '/4';
     else if (MP.mode === 'hall') tabTxt.textContent = '本层 ' + (MP.floorCount || 1) + ' 人';
     else tabTxt.textContent = '房间' + (MP.room ? MP.room.code : (MP.code || '----'));
@@ -2815,6 +2890,8 @@ MP.hitPeer = function (cx, cy, view) {
 MP.clickPeer = function (pid) {
   if (!pid || pid === MP.pid) return;
   if (MP.mode !== 'hall') return;
+  /* p67：竞技场地图点击玩家弹交互菜单；普通楼层仍走资料卡 */
+  if (MP.arenaMap) { MP.peerMenu(pid); return; }
   // B2：点击玩家先看资料卡，组队/交易/私聊都在资料卡上完成
   if (typeof Social !== 'undefined') { Social.openCard(pid); return; }
   if (MP.team) {
@@ -2822,6 +2899,58 @@ MP.clickPeer = function (pid) {
     if (mem) { toast(MP.escName(mem.name) + ' 已在你的队伍中', '#7fe0b0'); return; }
   }
   Net.send({ t: 'teamInvite', pid: pid });
+};
+/* p67：竞技场地图玩家交互菜单（挑战 / 组队 / 交易 / 资料 / 聊天 / 队伍 PK） */
+MP.peerMenu = function (pid) {
+  const p = MP.peers[pid];
+  if (!p) return;
+  const old = document.querySelector('.arena-peer-mask');
+  if (old) old.remove();
+  const mate = !!(MP.team && p.team && MP.team.id === p.team);
+  const lead = !!(MP.team && MP.team.leader === MP.pid);
+  const canPk = lead && !!p.leader && !!p.team && (!MP.team || MP.team.id !== p.team) && !p.pkBusy;
+  const hd = heroDef(p.hero);
+  const ratio = clamp((p.hp || 0) / Math.max(1, p.hpMax || 1), 0, 1);
+  const mask = el('div', 'modal-mask arena-peer-mask show');
+  mask.innerHTML =
+    '<div class="panel modal arena-peer-panel">' +
+      '<div class="ap-head"><b style="color:' + hd.tone + '">' + MP.escName(p.name || '玩家') + '</b>' +
+        '<span>Lv.' + (p.level || 1) + ' · ' + (p.bot ? 'AI' : '玩家') + (p.pkBusy ? ' · PK 中' : '') + '</span></div>' +
+      '<div class="ap-hp"><i><b style="width:' + (ratio * 100) + '%' + (p.down ? ';background:#7a2a22' : '') + '"></b></i>' +
+        '<span>' + fmt(p.hp || 0) + ' / ' + fmt(p.hpMax || 0) + '</span></div>' +
+      '<div class="ap-btns">' +
+        '<button class="btn gold" data-act="challenge"' + (p.pkBusy || p.down ? ' disabled' : '') + '>挑 战</button>' +
+        '<button class="btn" data-act="team"' + (mate ? ' disabled' : '') + '>' + (mate ? '已在队伍' : '组 队') + '</button>' +
+        '<button class="btn" data-act="trade"' + (p.pkBusy || p.bot ? ' disabled' : '') + '>交 易</button>' +
+        '<button class="btn ghost" data-act="profile">资 料</button>' +
+        '<button class="btn ghost" data-act="chat">聊 天</button>' +
+        (canPk ? '<button class="btn gold" data-act="pk">队伍 PK</button>' : '') +
+      '</div>' +
+      '<button class="ap-close" data-act="close">×</button>' +
+    '</div>';
+  document.getElementById('ui').appendChild(mask);
+  lockUI();
+  const close = function () {
+    if (!mask.parentNode) return;
+    hideLayer(mask);
+    unlockUI();
+    if (typeof Screens !== 'undefined') Screens.removeEsc(close);
+  };
+  mask.addEventListener('click', function (e) {
+    if (e.target === mask || e.target.closest('[data-act="close"]')) { close(); return; }
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    Audio2.click();
+    close();
+    if (act === 'challenge') Net.send({ t: 'arenaChallenge', pid: pid });
+    else if (act === 'team') Net.send({ t: 'teamInvite', pid: pid });
+    else if (act === 'trade') Net.send({ t: 'tradeAsk', pid: pid, card: MP.cardInfo() });
+    else if (act === 'profile' && typeof Social !== 'undefined') Social.openCard(pid);
+    else if (act === 'chat' && typeof Social !== 'undefined') Social.openChat('dm', pid, p.name);
+    else if (act === 'pk') Net.send({ t: 'pkChallenge', pid: pid });
+  });
+  if (typeof Screens !== 'undefined') Screens.pushEsc(close);
 };
 MP.selfCell = function () {
   if (MP.selfPos) return MP.selfPos;
@@ -3399,6 +3528,7 @@ MP.teardownFloor = function () {
   MP.active = false;
   MP.room = null; MP.layout = null; MP.snap = null; MP.stairs = null;
   MP.cave = false;
+  MP.arenaMap = false;
   MP.closeCaveDialog();
   MP.peers = {}; MP.dead = new Set(); MP.taken = new Set(); MP.monHP = {};
   MP.fx = []; MP.dropEnts = new Map(); MP.floorCount = 0;

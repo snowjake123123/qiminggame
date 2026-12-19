@@ -2905,3 +2905,29 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
   .auction-bagrid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .auction-sell-foot .btn{font-size:26px}
 }
+
+/* p67：竞技场共享地图 · 玩家交互菜单（960 宽） */
+.arena-peer-mask{z-index:70}
+.arena-peer-panel{width:960px;max-width:94vw;padding:38px 44px 34px;position:relative;
+  background:linear-gradient(180deg,rgba(36,26,18,.98),rgba(14,10,8,.98));border:1px solid rgba(214,176,104,.4);
+  box-shadow:0 26px 80px rgba(0,0,0,.65)}
+.arena-peer-panel .ap-head{display:flex;align-items:baseline;justify-content:space-between;gap:20px;
+  border-bottom:1px solid rgba(214,176,104,.22);padding-bottom:18px}
+.arena-peer-panel .ap-head b{font-size:40px;letter-spacing:2px}
+.arena-peer-panel .ap-head span{font-size:22px;color:#b9a98d}
+.arena-peer-panel .ap-hp{display:flex;align-items:center;gap:18px;margin:22px 0 28px}
+.arena-peer-panel .ap-hp i{flex:1;height:14px;border-radius:8px;background:rgba(0,0,0,.5);overflow:hidden;display:block}
+.arena-peer-panel .ap-hp i b{display:block;height:100%;background:linear-gradient(90deg,#8ed178,#5fa94c)}
+.arena-peer-panel .ap-hp span{font-size:22px;color:#d8c7a8}
+.arena-peer-panel .ap-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.arena-peer-panel .ap-btns .btn{min-height:88px;font-size:28px}
+.arena-peer-panel .ap-btns .btn[disabled]{opacity:.42;pointer-events:none}
+.arena-peer-panel .ap-close{position:absolute;right:22px;top:14px;width:52px;height:52px;border:0;background:transparent;
+  color:#b9a98d;font-size:40px;line-height:1;cursor:pointer}
+.arena-peer-panel .ap-pk-line{font-size:26px;color:#e8d7b6;margin:18px 0}
+.arena-peer-panel .ap-pk-line.dim{font-size:21px;color:#a79578;line-height:1.6}
+.arena-pk-panel .ap-btns{grid-template-columns:repeat(2,1fr)}
+@media (max-width:760px){
+  .arena-peer-panel{width:96vw;padding:26px 24px}
+  .arena-peer-panel .ap-btns{grid-template-columns:repeat(2,1fr)}
+}

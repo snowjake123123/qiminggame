@@ -63,6 +63,14 @@ TBB.onState = function (m) {
   const b = m.battle;
   /* p51：已返回地图后，本场战斗的迟到 tbState 不再重新打开面板 */
   if (TBB.endClosed && TBB.endBattleId && b.id === TBB.endBattleId) return;
+  /* p67：KOF 串行 1v1 —— 上一场结算面板还开着时，下一场状态到达要收起面板继续 */
+  const prevBattleId = TBB.battle && TBB.battle.id;
+  const hadResult = !!TBB.result;
+  if (hadResult && prevBattleId && b.id !== prevBattleId) {
+    const box = document.getElementById('tbxResult');
+    if (box) { box.style.display = 'none'; box.classList.remove('show'); }
+    TBB.endClosed = false;
+  }
   TBB.lastStateAt = Date.now();
   TBB.stateAskedAt = 0;
   TBB.myPid = m.you || (typeof MP !== 'undefined' ? MP.pid : '');
@@ -781,14 +789,18 @@ TBB.showResult = function (m) {
   if (!box) return;
   const result = m.result;
   const pvp = !!(TBB.battle && (TBB.battle.pvp || TBB.battle.arena)) || !!m.pvp;
+  const inArenaMap = !!(typeof MP !== 'undefined' && MP.arenaMap);
   const title = pvp
-    ? (result === 'win' ? '竞 技 场 胜 利' : result === 'lose' ? '竞 技 场 失 败' : '平 局')
+    ? (m.kof ? ('队 伍 P K · ' + (result === 'win' ? '本 场 胜 利' : result === 'lose' ? '本 场 失 败' : '本 场 平 局'))
+      : (result === 'win' ? '竞 技 场 胜 利' : result === 'lose' ? '竞 技 场 失 败' : '平 局'))
     : (result === 'win' ? '战 斗 胜 利' : result === 'lose' ? '全 队 倒 地' : '撤 退');
   let sub;
   if (pvp) {
-    sub = result === 'win' ? (m.reason === 'rounds' ? '20 回合上限 · 生命更高者获胜' : '对手已被击倒')
-      : result === 'lose' ? (m.reason === 'rounds' ? '20 回合上限 · 生命较低判负' : '本场告负 · 不产生装备掉落')
-        : '双方生命相近，判为平局';
+    sub = m.kof
+      ? ('KOF 第 ' + (m.kof.round || 1) + ' 场 · 比分 ' + (m.kof.scores || [0, 0]).join(' : ') + ' · ' + (result === 'win' ? '我方本场获胜' : result === 'lose' ? '我方本场告负' : '本场平局'))
+      : (result === 'win' ? (m.reason === 'rounds' ? '20 回合上限 · 生命更高者获胜' : '对手已被击倒')
+        : result === 'lose' ? (m.reason === 'rounds' ? '20 回合上限 · 生命较低判负' : '本场告负 · 不产生装备掉落')
+          : '双方生命相近，判为平局');
   } else if (result === 'win') {
     sub = m.monster && m.monster.respawnAt ? '魔物已被击倒 · 刷新时间已写入服务端' : '魔物已被击倒';
   } else if (result === 'lose') {
@@ -849,13 +861,15 @@ TBB.showResult = function (m) {
       '</div>' +
       '<div class="tbx-rmems">' + memberHtml + '</div>' +
       statsHtml +
-      '<button class="btn gold tbx-rback" id="tbxResBack">' + (pvp ? '返 回 大 厅' : '返 回 地 图') + '</button>' +
+      '<button class="btn gold tbx-rback" id="tbxResBack">' +
+        (pvp ? (inArenaMap ? (m.kof ? '继 续 比 赛' : '返 回 竞 技 场') : '返 回 大 厅') : '返 回 地 图') + '</button>' +
     '</div>';
   const btn = box.querySelector('#tbxResBack');
   if (btn) btn.onclick = function () {
     try { Audio2.click(); } catch (e) {}
     TBB.close(true);
-    if (pvp && typeof MP !== 'undefined' && MP.inLobby === false) MP.openLobby();
+    /* p67：竞技场地图不再强制回大厅，结算后留在原地；下一场 KOF 会自行打开 */
+    if (pvp && !inArenaMap && typeof MP !== 'undefined' && MP.inLobby === false) MP.openLobby();
   };
 };
 

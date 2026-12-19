@@ -6,7 +6,7 @@ REMOTE_HOST=114.55.154.26
 REMOTE=root@${REMOTE_HOST}
 SSH_OPTS=(-o "ProxyCommand=python3 ${ROOT}/deploy/proxycmd.py %h %p" -o StrictHostKeyChecking=no -o ConnectTimeout=25)
 STAMP=$(date +%Y%m%d%H%M%S)
-VERSION=20261219p59
+VERSION=20261219p60
 
 echo "[1/5] 线上备份 ${STAMP}"
 ssh "${SSH_OPTS[@]}" "$REMOTE" "set -e
@@ -16,21 +16,21 @@ ssh "${SSH_OPTS[@]}" "$REMOTE" "set -e
   echo 备份完成"
 
 echo "[2/5] 本地打包"
-rm -f /tmp/p59srv.tar.gz /tmp/p59web.tar.gz
-tar czf /tmp/p59srv.tar.gz -C "$ROOT/mp" .
-tar czf /tmp/p59web.tar.gz -C "$ROOT/game" .
-ls -lh /tmp/p59srv.tar.gz /tmp/p59web.tar.gz
+rm -f /tmp/p60srv.tar.gz /tmp/p60web.tar.gz
+tar czf /tmp/p60srv.tar.gz -C "$ROOT/mp" .
+tar czf /tmp/p60web.tar.gz -C "$ROOT/game" .
+ls -lh /tmp/p60srv.tar.gz /tmp/p60web.tar.gz
 
 echo "[3/5] 上传"
-scp "${SSH_OPTS[@]}" /tmp/p59srv.tar.gz "$REMOTE:/tmp/p59srv.tar.gz"
-scp "${SSH_OPTS[@]}" /tmp/p59web.tar.gz "$REMOTE:/tmp/p59web.tar.gz"
+scp "${SSH_OPTS[@]}" /tmp/p60srv.tar.gz "$REMOTE:/tmp/p60srv.tar.gz"
+scp "${SSH_OPTS[@]}" /tmp/p60web.tar.gz "$REMOTE:/tmp/p60web.tar.gz"
 
 echo "[4/5] 切换并重启"
 ssh "${SSH_OPTS[@]}" "$REMOTE" "set -e
   rm -rf /opt/qiminggame/server.new /opt/qiminggame/frontend.new
   mkdir -p /opt/qiminggame/server.new /opt/qiminggame/frontend.new
-  tar xzf /tmp/p59srv.tar.gz -C /opt/qiminggame/server.new
-  tar xzf /tmp/p59web.tar.gz -C /opt/qiminggame/frontend.new
+  tar xzf /tmp/p60srv.tar.gz -C /opt/qiminggame/server.new
+  tar xzf /tmp/p60web.tar.gz -C /opt/qiminggame/frontend.new
   chown -R root:root /opt/qiminggame/server.new /opt/qiminggame/frontend.new
   systemctl stop qiminggame-ws
   rm -rf /opt/qiminggame/server.old.${STAMP} /opt/qiminggame/frontend.old.${STAMP}
@@ -48,5 +48,5 @@ ssh "${SSH_OPTS[@]}" "$REMOTE" "set -e
 
 echo
 echo "[5/5] 公网校验"
-curl -s "http://${REMOTE_HOST}:18081/?v=${STAMP}" | grep -o "20261219p59" | head -2
+curl -s "http://${REMOTE_HOST}:18081/?v=${STAMP}" | grep -o "20261219p60" | head -2
 echo "DONE ${VERSION} ${STAMP}"

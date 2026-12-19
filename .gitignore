@@ -10,3 +10,5 @@ $RECYCLE.BIN/
 
 # Windows shortcuts
 *.lnk
+# 本地测试脚本（p62 起）
+.p62-wip/

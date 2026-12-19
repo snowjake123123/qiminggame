@@ -714,6 +714,62 @@ function handleMessage(session, msg) {
       case 'instOpen':
         hall.openInst(session, msg);
         return;
+      /* p70：家园（布置 / 发布托管 / 访客 / 领取） */
+      case 'homeGet': {
+        const target = String(msg.pid || session.pid);
+        const home = hall.home.ensure(target);
+        conn.send({
+          t: 'homeState', reqId: msg.reqId || 0, ok: true,
+          mine: target === session.pid,
+          home: hall.home.view(home, session.pid),
+          caps: hall.home.caps(session.pid),
+          wallet: hall.wallet.state(session.pid)
+        });
+        return;
+      }
+      case 'homeSaveDraft': {
+        const r = hall.home.saveDraft(session.pid, msg.layout);
+        conn.send({ t: 'homeDraftAck', reqId: msg.reqId || 0, ok: !!r.ok, budget: r.budget, errors: r.errors || [], draft: r.draft });
+        return;
+      }
+      case 'homeValidate': {
+        const r = hall.home.validate(session.pid, msg.layout);
+        conn.send({ t: 'homeValidateAck', reqId: msg.reqId || 0, ok: !!r.ok, errors: r.errors || [], budget: r.budget });
+        return;
+      }
+      case 'homePublish': {
+        const r = hall.home.publish(session.pid, msg.layout, msg.name);
+        conn.send(Object.assign({ t: 'homePublishAck', reqId: msg.reqId || 0 }, r));
+        return;
+      }
+      case 'homeUnpublish': {
+        const r = hall.home.unpublish(session.pid);
+        conn.send(Object.assign({ t: 'homeUnpublishAck', reqId: msg.reqId || 0 }, r));
+        return;
+      }
+      case 'homeEnter': {
+        const r = hall.home.enter(session, String(msg.homePid || msg.pid || ''));
+        conn.send(Object.assign({ t: 'homeEnterAck', reqId: msg.reqId || 0 }, r));
+        return;
+      }
+      case 'homeLeave': {
+        const r = hall.home.leave(session.pid, msg.result || 'left');
+        conn.send(Object.assign({ t: 'homeLeft', reqId: msg.reqId || 0 }, r));
+        return;
+      }
+      case 'homeClaim': {
+        const p = hall.players.get(session.pid);
+        const visitId = String(msg.visitId || (p && p.floor && p.floor.home ? p.floor.home.visitId : ''));
+        const r = hall.home.claim(session.pid, visitId, String(msg.rewardId || ''));
+        conn.send(Object.assign({ t: 'homeClaimAck', reqId: msg.reqId || 0, rewardId: msg.rewardId || '', visitId: visitId }, r));
+        return;
+      }
+      case 'homeVisits':
+        conn.send({ t: 'homeVisitsAck', reqId: msg.reqId || 0, ok: true, rows: hall.home.visitsOf(session.pid) });
+        return;
+      case 'homeList':
+        conn.send({ t: 'homeListAck', reqId: msg.reqId || 0, ok: true, rows: hall.home.list(session.pid) });
+        return;
       case 'caveExit':
         hall.exitCave(session);
         return;
@@ -1015,6 +1071,8 @@ process.on('unhandledRejection', (e) => { console.error('[rejection]', e); });
 store.load();
 /* p66：加载后恢复在售挂单 / 过期退回 / 半成交对账；顺序必须在 store.load 之后 */
 try { auction.recover(); } catch (e) { console.error('[auction] recover failed', e.message); }
+/* p70：家园恢复（负托管修正 / 超时实例过期 / 旧实例清理） */
+try { hall.home.recover(); } catch (e) { console.error('[home] recover failed', e.message); }
 server.listen(PORT, HOST, () => {
   log('千层魔塔联机服务启动 ws://' + HOST + ':' + PORT + '/ws');
   log('模式', LEGACY_ROOMS ? 'LEGACY_ROOMS 房间制' : '共享大厅（每层上限 ' + hall.cap + ' 人）');

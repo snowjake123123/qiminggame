@@ -902,6 +902,8 @@ TBB.showResult = function (m) {
   if (btn) btn.onclick = function () {
     try { Audio2.click(); } catch (e) {}
     TBB.close(true);
+    /* p70：家园战斗结束后恢复家园进度 HUD（战斗面板会清掉地图层 UI） */
+    if (typeof MP !== 'undefined' && MP.home && typeof Homestead !== 'undefined') Homestead.visitHud();
     /* p67：竞技场地图不再强制回大厅，结算后留在原地；下一场 KOF 会自行打开 */
     if (pvp && !inArenaMap && typeof MP !== 'undefined' && MP.inLobby === false) MP.openLobby();
   };

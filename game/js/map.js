@@ -1327,6 +1327,58 @@ function drawEntity(ctx,e){
   }
   if(e.kind==='door'||e.kind==='trialGate') return;
   if(e.kind==='spawn'||e.kind==='stair_up'||e.kind==='stair_down') return;
+  // p70：家园机关 / 通关宝箱
+  if(e.kind==='homeTrap'){
+    const cx=px+60, cy=py+68;
+    const pulse=0.35+Math.sin(t*2.4+e.uid)*0.12;
+    glow(ctx,cx,cy,50,'rgba(220,90,60,'+pulse.toFixed(2)+')',0.5);
+    ctx.save();
+    ctx.strokeStyle='rgba(255,150,110,.85)'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.ellipse(cx,cy,30,18,0,0,7); ctx.stroke();
+    for(let i=0;i<6;i++){
+      const a=i/6*Math.PI*2;
+      ctx.beginPath();
+      ctx.moveTo(cx+Math.cos(a)*20,cy+Math.sin(a)*11);
+      ctx.lineTo(cx+Math.cos(a)*30,cy+Math.sin(a)*18-12);
+      ctx.strokeStyle='rgba(255,120,90,.8)';
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.font='bold 17px "Noto Serif CJK SC",serif'; ctx.textAlign='center';
+    ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.8)';
+    ctx.strokeText('机关',cx,py+112); ctx.fillStyle='#ff9b6a'; ctx.fillText('机关',cx,py+112);
+    return;
+  }
+  if(e.kind==='homeReward'){
+    const cx=px+60, cy=py+62+Math.sin(t*2.2+e.uid)*3;
+    const isDia=e.rewardKind==='diamond';
+    const color=isDia?'#7fe8ff':'#ffd88a';
+    const locked=!!(MP.monHP&&Object.values(MP.monHP).some(m=>!m.dead));
+    glow(ctx,cx,cy,60,hexA(color,locked?0.16:0.42),0.55);
+    ctx.save();
+    if(locked) ctx.globalAlpha=.45;
+    const ic=Art.iconCanvas('chest',{level:1},84);
+    ctx.drawImage(ic,cx-42,cy-42,84,84);
+    if(locked){
+      ctx.globalAlpha=1;
+      ctx.fillStyle='rgba(0,0,0,.55)';
+      ctx.beginPath(); ctx.arc(cx,cy,20,0,7); ctx.fill();
+      ctx.font='bold 20px serif'; ctx.fillStyle='#e8dcc0'; ctx.textAlign='center';
+      ctx.fillText('锁',cx,cy+8);
+    }
+    ctx.restore();
+    ctx.font='bold 18px "Noto Serif CJK SC",serif'; ctx.textAlign='center';
+    ctx.lineWidth=4; ctx.strokeStyle='rgba(0,0,0,.8)';
+    const label=(isDia?'钻石 ':'金币 ')+(isDia?e.amount:fmt(e.amount||0));
+    ctx.strokeText(label,cx,py+108);
+    ctx.fillStyle=locked?'#b9a888':color; ctx.fillText(label,cx,py+108);
+    if(locked){
+      ctx.font='bold 15px "Noto Serif CJK SC",serif';
+      ctx.strokeText('清怪后可领取',cx,py+130);
+      ctx.fillStyle='#b9a888'; ctx.fillText('清怪后可领取',cx,py+130);
+    }
+    return;
+  }
   // 共享掉落袋：队伍保护期内其他队伍不可拾取
   if(e.kind==='mpdrop'){
     const cx=px+60, cy=py+58+Math.sin(t*2.4+e.uid)*3;
@@ -1965,6 +2017,7 @@ function onWorldTap(e){
       if(ent.kind==='instDoor'){ MP.walkToInstDoor(ent); return; }
       if(ent.kind==='monster'||ent.kind==='warden'){ MP.walkAndEngage(ent); return; }
       if(ent.kind==='mpdrop'){ MP.walkToDrop(ent); return; }
+      if(ent.kind==='homeReward'){ walkTo(tx,ty,()=>arriveAt(tx,ty)); return; }
       if(['gold','diamond','potion','key','equip','chest','tablet','scroll'].includes(ent.kind)){ walkTo(tx,ty,()=>arriveAt(tx,ty)); return; }
       if(ent.kind==='door'||ent.kind==='instDoor'||ent.kind==='npc'||ent.kind==='storyNpc') return;
     }

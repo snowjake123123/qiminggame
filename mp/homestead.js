@@ -342,14 +342,14 @@ class HomeManager {
         r.errors[0] ? r.errors[0].msg : '布局校验未通过', { errors: r.errors, budget: r.budget });
     }
     const poolGold = r.budget.gold, poolDiamond = r.budget.diamond;
-    // 重新发布：先把旧版本剩余托管退回，再扣本次托管，避免重复托管
-    if (home.status === 'published') {
-      this.refund(home, 'republish');
-    }
+    // 重新发布：先扣本次托管，成功后再退回旧版本剩余托管，避免扣款失败把旧托管也清掉
     const debit = this.wallet().debit(pid, { gold: poolGold, diamond: poolDiamond }, 'home_fund', home.pid);
     if (!debit.ok) {
       return err('E_HOME_ESCROW', debit.code === 'NO_DIAMOND' ? '钻石余额不足（需 ' + poolDiamond + '）' : '金币余额不足（需 ' + poolGold + '）',
         { wallet: debit.state });
+    }
+    if (home.status === 'published') {
+      this.refund(home, 'republish');
     }
     home.name = String(name || home.name || (st.name || '旅人') + '的家园').slice(0, 12);
     home.status = 'published';
@@ -408,7 +408,7 @@ class HomeManager {
     if (!mine && home.status !== 'published') return err('E_HOME_DISABLED', '该家园未发布或已下架');
     const lv = this.ownerLevel(pid);
     if (!mine && lv < VISIT_LEVEL) return err('E_HOME_LEVEL', '进入他人家园需要等级 ≥ ' + VISIT_LEVEL);
-    const p = this.hall.players.get(pid);
+    const p = this.hall.players.get(pid) || this.hall.makePlayer(session, {});
     if (!p) return err('E_BUSY', '请先进入联机大厅');
     if (p.battleId) return err('E_BUSY', '战斗中无法进入家园');
 
@@ -485,7 +485,8 @@ class HomeManager {
       ownerPid: home.pid, ownerName: snap.ownerName || store.profile(home.pid).name || '旅人',
       name: home.name, visitId: visit.id, preview: !!visit.preview,
       layout: layout, layoutHash: visit.layoutHash || home.layoutHash || '',
-      killed: visit.killed.slice(), claimed: Object.assign({}, visit.claimed)
+      killed: visit.killed.slice(), claimed: Object.assign({}, visit.claimed),
+      progress: this.progressOf(home, visit, null)
     };
   }
   progressOf(home, visit, floor) {
@@ -539,6 +540,36 @@ class HomeManager {
       try { floor.destroy(); } catch (e) {}
     }
   }
+  /* 实例回收：无人在线且超过 2 小时的访客实例标记过期并销毁 */
+  tick(now) {
+    for (const entry of Array.from(this.floors.entries())) {
+      const visitId = entry[0], floor = entry[1];
+      let online = false;
+      for (const p of floor.players.values()) {
+        if (p.ws && !p.ws.closed) { online = true; break; }
+      }
+      if (online) {
+        // 有人在线：推进楼层心跳（快照/倒地恢复），与大厅楼层一致
+        try { floor.tick(now); } catch (e) {}
+        continue;
+      }
+      const visit = store.homeVisitOf(visitId);
+      if (visit && visit.state === 'active' && now - (visit.enteredAt || 0) <= VISIT_EXPIRE_MS) continue;
+      this.floors.delete(visitId);
+      if (visit && visit.state === 'active') {
+        store.homeVisitUpdate(visitId, { state: 'expired', leftAt: now, result: 'expired' });
+      }
+      // 清理挂在这层上的离线玩家，避免大厅残留
+      for (const p of floor.players.values()) {
+        if (p.bot) continue;
+        this.hall.players.delete(p.pid);
+        const s = p.session;
+        if (s && s.floorRef === floor) { s.floorRef = null; s.inHall = true; }
+        p.floor = null;
+      }
+      try { floor.destroy(); } catch (e) {}
+    }
+  }
 
   /* ---------- 战斗击杀 / 领取 ---------- */
   onKill(visitId, monsterId) {
@@ -556,7 +587,10 @@ class HomeManager {
       killed: (visit.killed || []).length, total: total, cleared: cleared,
       rewards: this.progressOf({}, visit, null).rewards
     };
-    if (floor) floor.broadcast(payload);
+    if (floor) {
+      floor.home.progress = payload;
+      floor.broadcast(payload);
+    }
     return payload;
   }
   claim(pid, visitId, rewardId) {
@@ -629,7 +663,10 @@ class HomeManager {
       if (it) it.taken = true;
     }
     const progress = this.progressOf(home, visit, floor);
-    if (floor) floor.broadcast({ t: 'homeProgress', visitId: visitId, killed: progress.killed, total: progress.total, cleared: progress.cleared, rewards: progress.rewards });
+    if (floor) {
+      floor.home.progress = progress;
+      floor.broadcast({ t: 'homeProgress', visitId: visitId, killed: progress.killed, total: progress.total, cleared: progress.cleared, rewards: progress.rewards });
+    }
     return {
       ok: true, reward: { id: rewardId, kind: reward.kind, amount: grant, full: int(reward.amount), capped: capped },
       wallet: this.wallet().state(pid), remaining: { gold: int(escrow.remainingGold), diamond: int(escrow.remainingDiamond) },

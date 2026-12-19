@@ -17,7 +17,9 @@ const MP = {
   peerTags: [], reviveAt: {}, serverKeys: null,
   dropEnts: new Map(), dropUid: 1, pendingFloor: 0, floorCount: 0, helloDone: false,
   // p49 G2：服务端钱包展示缓存（金币/钻石的唯一来源）
-  wallet: { gold: 0, diamond: 0, version: 0, imported: false, ready: false }
+  wallet: { gold: 0, diamond: 0, version: 0, imported: false, ready: false },
+  /* p70：家园访客状态（进入后由 layout.home 填充） */
+  home: null, _homeReconnect: false
 };
 
 MP.storageKey = 'qianceng_mota_mp_v1';
@@ -664,6 +666,8 @@ MP.updateModeUI = function () {
 
 /* 刷新回到楼层：大厅模式存楼层，房间制存房间码 */
 MP.saveSession = function () {
+  /* p70：家园访客进度由服务端保存，不再把家园当成普通楼层恢复 */
+  if (MP.home) { MP.clearSession(); return; }
   const data = { pid: MP.pid, hero: MP.hero, name: MP.name, ts: Date.now(), mode: MP.mode, combat: MP.arenaMap ? 'arena' : MP.combatMode };
   if (MP.mode === 'hall') {
     if (!MP.floor) return;
@@ -682,6 +686,10 @@ MP.readSession = function () {
 };
 MP.resume = function () {
   if (MP.active || MP.inLobby || MP.resuming) return;
+  /* p70：上次停留在家园时，交给大厅/家园自动重连，避免恢复成普通楼层 */
+  let homePid = '';
+  try { homePid = sessionStorage.getItem('qm_home_pid') || ''; } catch (e) {}
+  if (homePid) { MP.clearSession(); return; }
   const d = MP.readSession();
   if (!d || (!d.floor && !d.code)) return;
   if (Date.now() - (d.ts || 0) > 10 * 60 * 1000) { MP.clearSession(); return; }
@@ -820,6 +828,7 @@ Net.on('queueLeft', function (m) {
 Net.on('floorLeft', function () {
   /* p57：从联机楼层返回主页后，服务端的离场回执不能再把界面拉回大厅 */
   if (MP.away) return;
+  MP.home = null;
   MP.teardownFloor();
   MP.inLobby = true;
   MP.clearSession();
@@ -963,6 +972,19 @@ Net.on('hitP', function (m) { MP.onHitPlayer(m); });
 Net.on('strike', function (m) { MP.onStrike(m); });
 Net.on('kill', function (m) { MP.onKill(m); });
 Net.on('loot', function (m) { MP.applyLoot(m.items || [], m.from); });
+/* p70：家园协议统一转给 Homestead 模块，避免把面板逻辑塞进 mp.js */
+Net.on('homeState', function (m) { if (typeof Homestead !== 'undefined') Homestead.onState(m); });
+Net.on('homeDraftAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onDraftAck(m); });
+Net.on('homeValidateAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onValidateAck(m); });
+Net.on('homePublishAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onPublishAck(m); });
+Net.on('homeUnpublishAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onUnpublishAck(m); });
+Net.on('homeEnterAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onEnterAck(m); });
+Net.on('homeProgress', function (m) { if (typeof Homestead !== 'undefined') Homestead.onProgress(m); });
+Net.on('homeClaimAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onClaimAck(m); });
+Net.on('homeLeft', function (m) { if (typeof Homestead !== 'undefined') Homestead.onLeft(m); });
+Net.on('homeVisitsAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onVisits(m); });
+Net.on('homeListAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onList(m); });
+Net.on('homeTrap', function (m) { if (typeof Homestead !== 'undefined') Homestead.onTrap(m); });
 Net.on('picked', function (m) {
   MP.taken.add(m.id);
   MP.removeDrop(m.id);
@@ -1308,6 +1330,8 @@ MP.renderHall = function () {
         '<div class="mp-tb-title"><span class="k">CO-OP · SHARED FLOORS</span><b>联 机 · 千 层 大 厅</b></div>' +
         /* p56：邮箱/签到移到右侧功能组，标题改为弹性居中，任何宽度下都不再压住标题 */
         '<div class="mp-tb-right">' +
+          /* p70：家园入口（布置 / 发布托管 / 访客挑战） */
+          '<button class="mp-tb-mail" id="mpHomeBtn">家 园</button>' +
           '<button class="mp-tb-mail" id="mpAuctionBtn">交 易 所</button>' +
           '<button class="mp-tb-mail" id="mpMailBtn">✉ 邮 箱<i class="fnum" id="mpMailBadge" style="display:none">0</i></button>' +
           '<button class="mp-tb-mail" id="mpSignBtn">签 到<i class="fnum" id="mpSignBadge" style="display:none">!</i></button>' +
@@ -1394,9 +1418,15 @@ MP.renderHall = function () {
     Audio2.click();
     if (typeof Social !== 'undefined') Social.openFriends();
   };
+  /* p70：家园入口 */
+  const homeBtn = wrap.querySelector('#mpHomeBtn');
+  if (homeBtn) homeBtn.onclick = function (e) {
+    e.stopPropagation();
+    Audio2.click();
+    if (typeof Homestead !== 'undefined') Homestead.openPanel();
+  };
   /* p66：交易所入口（拍卖行） */
-  const auctionBtn = wrap.querySelector('#mpAuctionBtn');
-  if (auctionBtn) auctionBtn.onclick = function (e) {
+  const auctionBtn = wrap.querySelector('#mpAuctionBtn');  if (auctionBtn) auctionBtn.onclick = function (e) {
     e.stopPropagation();
     Audio2.click();
     if (typeof Auction !== 'undefined') Auction.open();
@@ -1423,6 +1453,18 @@ MP.renderHall = function () {
   if (typeof Social !== 'undefined') Net.send({ t: 'friendList' });
   // p48：同步当前选中角色，PvP 立绘与资料卡不再回落成第一位角色
   if (Net.connected) Net.send({ t: 'heroSet', hero: MP.hero });
+  /* p70：刷新/断线后若还在家园里，自动回到原访客实例（进度由服务端保存） */
+  if (!MP.active && !MP._homeReconnect && typeof Homestead !== 'undefined') {
+    let hp = '';
+    try { hp = sessionStorage.getItem('qm_home_pid') || ''; } catch (e) {}
+    if (hp) {
+      MP._homeReconnect = true;
+      setTimeout(function () {
+        MP._homeReconnect = false;
+        if (!MP.active && Net.connected) Homestead.enterHome(hp);
+      }, 420);
+    }
+  }
 };
 /* p35：竞技场（回合制 1v1）
    - 大厅入口 + 资料卡挑战；对方 30 秒内接受/拒绝
@@ -1981,7 +2023,11 @@ MP.copyCode = function () {
 
 /* ---------- 进入楼层 ---------- */
 MP.gone = function (e) {
+  if (!e) return true;
   if (e.kind === 'monster') return MP.dead.has(e.id);
+  /* p70：家园机关常显；宝箱按服务端下发的 taken 隐藏 */
+  if (e.kind === 'homeTrap') return false;
+  if (e.kind === 'homeReward') return MP.taken.has(e.id);
   if (e.kind === 'mpdrop') return MP.taken.has(e.id) || !MP.dropEnts.has(e.id);
   if (e.kind === 'spawn' || e.kind === 'stair_up' || e.kind === 'stair_down') return false;
   // p65：囚笼石门在联机层同样始终显示，队长靠近后带全队进入
@@ -2025,6 +2071,8 @@ MP.buildFD = function (layout) {
     portal: layout.portal || null, spawn: layout.spawn || null,
     isDungeon: !!layout.cave, mp: true, layoutHash: layout.layoutHash,
     arena: !!layout.arena,
+    /* p70：家园场景标记（地图绘制沿用同一套渲染） */
+    home: !!layout.home, homeOwner: layout.ownerName || '',
     // p65：联机囚笼副本沿用单机标题与石门表现
     instIdx: layout.instIdx != null ? layout.instIdx : null
   };
@@ -2044,7 +2092,7 @@ MP.onLayout = function (m) {
   if (!layout) return;
   // 同一层重复下发（如属性同步后的重发）不重建地图，避免已击杀/已拾取状态回滚
   const same = MP.active && MP.layout && MP.layout.layoutHash === layout.layoutHash && MapScreen.running;
-  if (same) { MP.selfPos = m.you || MP.selfPos; MP.arenaMap = !!layout.arena; MP.attachHud(); MP.resetDownUi(); return; }
+  if (same) { MP.selfPos = m.you || MP.selfPos; MP.arenaMap = !!layout.arena; MP.home = layout.home || m.home || MP.home; MP.attachHud(); MP.resetDownUi(); if (MP.home && typeof Homestead !== 'undefined') Homestead.visitHud(); return; }
   MP.resetDownUi();
   const wasActive = MP.active;
   if (!wasActive) {
@@ -2056,7 +2104,23 @@ MP.onLayout = function (m) {
   MP.floor = layout.floor;
   MP.serverMode = m.mode || (layout.diff && layout.diff.mode) || MP.serverMode || MP.combatMode;
   MP.arenaMap = (m.mode || '') === 'arena' || !!layout.arena;
-  if (m.mode && m.mode !== 'arena') MP.combatMode = m.mode;
+  const hi = m.home || {};
+  const lh = (layout.home && typeof layout.home === 'object') ? layout.home : {};
+  MP.home = layout.home ? {
+    visitId: hi.visitId || lh.visitId || '',
+    ownerPid: hi.ownerPid || lh.ownerPid || '',
+    ownerName: hi.ownerName || lh.ownerName || '',
+    name: hi.name || lh.name || '家园',
+    preview: !!(hi.preview || lh.preview)
+  } : null;
+  if (m.mode && m.mode !== 'arena' && !layout.home) MP.combatMode = m.mode;
+  /* p70：断线重连时 layout 带回访客进度，客户端恢复 HUD / 结算所需状态 */
+  if (MP.home && typeof Homestead !== 'undefined') {
+    Homestead.visit = {
+      visitId: MP.home.visitId, homePid: MP.home.ownerPid, preview: MP.home.preview,
+      progress: (m.home && m.home.progress) || null
+    };
+  }
   MP.pendingFloor = 0;
   MP.queued = null;
   MP.selfPos = m.you || MP.selfPos;
@@ -2079,7 +2143,14 @@ MP.onLayout = function (m) {
     MP.attachHud();
     MP.syncDrops(m.drops || []);
     MP.sendStats(true);
-    if (layout.cave) {
+    if (layout.home) {
+      // p70：家园不切换玩家模式，战斗强制走回合制
+      toast('进入 ' + ((layout.home.ownerName || '旅人') + ' 的家园') + ' · 击败全部怪物后可领取宝箱', '#ffe0a0');
+      if (typeof Homestead !== 'undefined') {
+        Homestead.visitHud();
+        if (Homestead.visit) Homestead.updateHud();
+      }
+    } else if (layout.cave) {
       toast('进入洞窟 · ' + (layout.name || ('Lv.' + layout.floor)) + ' · 离开后洞窟重置', '#ffe0a0');
     } else if (MP.arenaMap) {
       toast('进入竞技场 · 共享擂台 · 点击玩家可挑战/组队/交易', '#ffe0a0');
@@ -2845,6 +2916,8 @@ MP.onStairCell = function (x, y) {
 };
 MP.tryStairs = function () {
   if (!MP.active) return;
+  /* p70：家园出口 = 离开家园，清怪前离开保留进度 */
+  if (MP.home) { if (typeof Homestead !== 'undefined') Homestead.leaveVisit(); return; }
   if (MP.cave) { MP.askExitCave(); return; }
   if (MapScreen.mpDown) { toast('倒地中无法行动', '#f0463a'); return; }
   // p44：踩到下行石阶可直接下楼，不要求清怪；上行规则保持不变
@@ -3141,7 +3214,8 @@ MP.engage = function (ent) {
   }
   if (MapScreen.mpDown) { toast('倒地中，无法攻击','#f0463a'); return; }
   // p38：回合制模式点任何怪都进回合制战斗，单人也可以
-  if (MP.combatMode === 'turn') {
+  // p70：家园固定回合制，玩家大厅模式保持不变
+  if (MP.combatMode === 'turn' || MP.home) {
     // 3 格内即使寻路被队友挡住也直接发起，服务端会再校验距离
     const me = MP.selfCell();
     const close = Math.max(Math.abs(me.x - ent.x), Math.abs(me.y - ent.y)) <= 3;
@@ -3197,7 +3271,7 @@ MP.arrive = function (ent, x, y, cell) {
   if (ent) {
     if (ent.kind === 'monster') { MP.engage(ent); return; }
     // 物品/宝箱：服务端结算归属
-    if (['gold', 'diamond', 'potion', 'key', 'equip', 'chest', 'tablet', 'scroll', 'mpdrop'].indexOf(ent.kind) >= 0) {
+    if (['gold', 'diamond', 'potion', 'key', 'equip', 'chest', 'tablet', 'scroll', 'mpdrop', 'homeReward'].indexOf(ent.kind) >= 0) {
       Net.send({ t: 'take', id: ent.id });
       return;
     }

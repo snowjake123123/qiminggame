@@ -115,6 +115,7 @@ class Floor {
     this.mons = new Map();
     this.items = new Map();
     this.drops = new Map();
+    this.homeTraps = new Map();
     this.seq = 0;
     this.dropSeq = 0;
     this.stairsOpen = false;
@@ -191,10 +192,13 @@ class Floor {
       ? (this.cave.instIdx != null
         ? G.buildInst(this.floor, this.seed, this.cave.instIdx)
         : G.buildCave(this.floor, this.seed, this.cave.keyLevel))
-      : (this.mode === 'arena' ? G.buildArena(this.seed) : G.buildFloor(this.floor, this.seed));
+      : (this.home
+        ? G.buildHome(this.home)
+        : (this.mode === 'arena' ? G.buildArena(this.seed) : G.buildFloor(this.floor, this.seed)));
     this.mons = new Map();
     this.items = new Map();
     this.drops = new Map();
+    this.homeTraps = new Map();
     this.stairsOpen = false;
     // p47：楼层实例内保留 AI 位置/状态，玩家暂离后回来不重新出生；换层周期或新实例才清空
     this.botArchive = new Map();
@@ -202,8 +206,8 @@ class Floor {
       if (e.kind === 'monster') {
         this.mons.set(e.id, {
           id: e.id, mon: e.mon, x: e.x, y: e.y,
-          hp: e.mon.maxHp, maxHp: e.mon.maxHp, dead: false,
-          deadAt: 0, respawnAt: 0, first: true, tier: e.mon.tier || 0,
+          hp: e.dead ? 0 : e.mon.maxHp, maxHp: e.mon.maxHp, dead: !!e.dead,
+          deadAt: 0, respawnAt: 0, first: !e.dead, tier: e.mon.tier || 0,
           claim: Claim.newClaim(), wait: Claim.newWait(), revision: 0,
           base: {
             hp: e.mon.maxHp,
@@ -213,9 +217,16 @@ class Floor {
           damage: {}, lastHitBy: null, lastHitAt: 0, lastAttackAt: 0,
           lock: null
         });
+      } else if (this.home && e.kind === 'homeTrap') {
+        this.homeTraps.set(e.id, { id: e.id, x: e.x, y: e.y, used: false });
       } else {
-        this.items.set(e.id, { def: e, taken: false });
+        this.items.set(e.id, { def: e, taken: !!e.taken });
       }
+    }
+    /* p70：家园实例不走洞窟入口 / AI / 难度，清怪与出口由家园管理器另行校验 */
+    if (this.home) {
+      this.stairsOpen = false;
+      return;
     }
     if (!this.cave && this.mode !== 'arena') {
       // p48：洞窟入口像单机一样生成在地图上，队长走到入口再消耗钥匙开启
@@ -241,7 +252,7 @@ class Floor {
   }
   /* ---------- p33：规则 AI 玩家（p42：每层随机 0–4 个） ---------- */
   spawnBots() {
-    if (this.cave || this.mode === 'arena') { this.botsSpawned = true; return; }
+    if (this.cave || this.mode === 'arena' || this.home) { this.botsSpawned = true; return; }
     if (this.botsSpawned) return;
     this.botsSpawned = true;
     const count = aiCountFor(this.mode, this.floor);
@@ -765,7 +776,8 @@ class Floor {
     };
   }
   applyDifficulty(keepRatio) {
-    if (this.cave) return;
+    // p70：家园怪物数值由园主布置固定，不随人数/层数缩放
+    if (this.cave || this.home) return;
     const mul = this.diffMuls();
     const floorAtk = Math.max(0, Math.round(mul.atkFloor || 0));
     if (this.layout) this.layout.diff = { hp: mul.hp, atk: mul.atk, atkFloor: floorAtk, players: mul.n, floor: this.floor, mode: this.mode, p32: mul.p32 };
@@ -941,8 +953,8 @@ class Floor {
   }
   /* p53：优先挑「可走、无人、无怪、且 2 格内无活怪」的落点，找不到再退回普通空格 */
   safeCellNear() {
-    /* p68：竞技场按入场门出生，不再落到左上角 */
-    const base = ((this.cave || this.layout.arena) && this.layout.spawn)
+    /* p68：竞技场按入场门出生，不再落到左上角；p70：家园按园主出生点落地 */
+    const base = ((this.cave || this.layout.arena || this.home) && this.layout.spawn)
       ? this.layout.spawn
       : (this.layout.stairDown || this.layout.stairUp || { x: 1, y: 1 });
     const free = (x, y) => this.walkableCell(x, y) && !this.playerAt(x, y) && !this.monsterAt(x, y);
@@ -999,7 +1011,11 @@ class Floor {
     for (const m of this.mons.values()) if (m.dead) dead.push(m.id);
     p.send({
       t: 'layout', layout: this.layout, you: { x: p.x, y: p.y }, floor: this.floor,
-      mode: this.mode,
+      mode: this.mode, scene: this.home ? 'home' : 'floor',
+      home: this.home ? {
+        visitId: this.home.visitId, ownerPid: this.home.ownerPid, ownerName: this.home.ownerName,
+        name: this.home.name, preview: !!this.home.preview, progress: this.home.progress || null
+      } : null,
       drops: this.publicDrops(), taken: taken, dead: dead
     });
   }
@@ -1044,6 +1060,8 @@ class Floor {
     this.updatedAt = Date.now();
     // p38：队长移动后，同层队员按队列跟到前一位的位置
     if (team) this.followTeam(team, p, oldX, oldY);
+    /* p70：家园陷阱 —— 每名访客每个陷阱只触发一次，扣 8% 最大生命 */
+    if (this.home) this.homeOnStep(p, x, y);
     // 走到静态物品 / 掉落袋上：尝试结算（保护期内只有队伍可拾）
     const it = this.itemAt(x, y);
     if (it) this.take(pid, it.def.id, { silent: true });
@@ -1196,6 +1214,17 @@ class Floor {
     const it = this.items.get(id);
     if (!it || it.taken) return;
     if (Math.abs(it.def.x - p.x) + Math.abs(it.def.y - p.y) > 1) return;
+    /* p70：家园通关宝箱 —— 领取由服务端校验清怪/托管/每日上限，失败不发钱 */
+    if (this.home && it.def.kind === 'homeReward') {
+      const rid = it.def.rewardId || it.def.id;
+      const r = this.hall.home.claim(p.pid, this.home.visitId, rid);
+      const base = { t: 'homeClaimAck', rewardId: rid, visitId: this.home.visitId };
+      if (!r.ok) p.send(Object.assign(base, { ok: false, code: r.code, msg: r.msg }));
+      else p.send(Object.assign(base, {
+        ok: true, reward: r.reward, wallet: r.wallet, remaining: r.remaining, progress: r.progress
+      }));
+      return;
+    }
     it.taken = true;
     let items = [];
     if (it.def.kind === 'chest') {
@@ -1309,7 +1338,7 @@ class Floor {
   adjacent(p, m) { return Math.abs(m.x - p.x) <= 1 && Math.abs(m.y - p.y) <= 1; }
   attack(pid, monsterId) {
     // p41：回合制实例禁止实时攻击，统一走 BattleManager 的回合战斗
-    if (this.mode === 'turn') return;
+    if (this.mode === 'turn' || this.home) return;
     const p = this.players.get(pid);
     if (!p || p.down) return;
     // 回合制战斗中的队伍不再走实时攻击
@@ -1527,7 +1556,7 @@ class Floor {
   }
   monsterTick(now) {
     // p42：回合制模式怪物不能主动攻击地图上的玩家，只有点怪进入战斗后才开打
-    if (this.mode === 'turn') return;
+    if (this.mode === 'turn' || this.home) return;
     for (const m of this.mons.values()) {
       if (m.dead) continue;
       // 正在回合制战斗中的魔物由战斗模块结算，不再对地图玩家出手
@@ -1558,9 +1587,28 @@ class Floor {
       this.broadcast({ t: 'strike', id: m.id, pid: target.pid }, target.pid);
     }
   }
+  /* p70：家园陷阱结算（走上去触发一次，服务端权威扣血） */
+  homeOnStep(p, x, y) {
+    if (!this.home || !this.homeTraps || p.down || p.battleId) return;
+    for (const t of this.homeTraps.values()) {
+      if (t.used || t.x !== x || t.y !== y) continue;
+      t.used = true;
+      const dmg = Math.max(1, Math.round((p.hpMax || 1) * 0.08));
+      p.hp = Math.max(1, Math.round((p.hp || p.hpMax) - dmg));
+      p.send({ t: 'homeTrap', id: t.id, dmg: dmg, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax) });
+      this.hall.pushHp(p);
+      this.broadcast({ t: 'homeTrapFx', id: t.id, pid: p.pid }, p.pid);
+      break;
+    }
+  }
+  /* p70：家园怪物被击败后交由家园管理器推进访客进度 */
+  homeOnKill(monsterId) {
+    if (!this.home) return;
+    try { this.hall.home.onKill(this.home.visitId, monsterId); } catch (e) { console.error('[home] onKill failed', e && e.message); }
+  }
   checkStairsOpen() {
     // p46：洞窟没有楼梯，清怪只影响掉落，不触发上楼；p67：竞技场同理
-    if (this.cave || this.mode === 'arena') return;
+    if (this.cave || this.mode === 'arena' || this.home) return;
     const open = this.aliveMonsters().length === 0;
     if (open && !this.stairsOpen) {
       this.stairsOpen = true;
@@ -1570,6 +1618,8 @@ class Floor {
 
   /* ---------- 楼层切换 ---------- */
   stairs(pid, dir) {
+    /* p70：家园出口即离开家园（清怪前离开保留进度，可再次进入） */
+    if (this.home) return this.hall.home.leave(pid, 'left');
     const p = this.players.get(pid);
     if (!p) return;
     const team = p.teamId ? this.hall.teams.get(p.teamId) : null;
@@ -1602,6 +1652,11 @@ class Floor {
     this.seq++;
     return {
       t: 'snap', seq: this.seq, ts: Date.now(), floor: this.floor, mode: this.mode,
+      scene: this.home ? 'home' : 'floor',
+      home: this.home ? {
+        visitId: this.home.visitId, ownerPid: this.home.ownerPid, ownerName: this.home.ownerName,
+        name: this.home.name, preview: !!this.home.preview, progress: this.home.progress || null
+      } : null,
       players: [...this.players.values()].map(p => this.playerPublic(p)),
       mons: [...this.mons.values()].map(m => ({
         id: m.id, x: m.x, y: m.y, hp: m.hp, maxHp: m.maxHp, dead: m.dead,
@@ -1642,6 +1697,12 @@ class Floor {
     }
   }
   tick(now) {
+    /* p70：家园实例不回收离线玩家（断线重连要回到原进度），只推进倒地恢复与快照 */
+    if (this.home) {
+      this.downTick(now);
+      if (this.players.size) this.broadcast(this.snapshot());
+      return;
+    }
     // 兜底清理：即使 onclose 未触发或计时器被吞，也能按离线时长释放名额并补位
     for (const p of Array.from(this.players.values())) {
       if (p.ws && p.ws.closed) { p.ws = null; p.offlineSince = p.offlineSince || now; }
@@ -1671,6 +1732,7 @@ class Floor {
     this.mons.clear();
     this.items.clear();
     this.drops.clear();
+    if (this.homeTraps) this.homeTraps.clear();
   }
 }
 
@@ -1704,6 +1766,9 @@ class Hall {
     this.battles = new BattleManager(this);
     // p35：回合制竞技场 1v1
     this.arena = new Arena(this);
+    /* p70：家园（个人实例 / 托管 / 每日上限） */
+    this.FloorCtor = Floor;
+    this.home = new HomeManager(this);
   }
   cycleNow() { return Math.floor(Date.now() / this.cycleMs); }
   cycleEndsAt() { return (this.cycleNow() + 1) * this.cycleMs; }
@@ -2110,8 +2175,7 @@ class Hall {
     this.notify();
   }
   /* 把玩家（真人或 AI）从当前层移入洞窟实例 */
-  moveInto(p, cave) {
-    if (!p || !cave || p.floor === cave) return;
+  moveInto(p, cave) {    if (!p || !cave || p.floor === cave) return;
     const old = p.floor;
     if (old) {
       if (p.bot) {
@@ -2904,6 +2968,8 @@ class Hall {
         else this.dropCave(cave);
       } catch (e) { console.error('[hall] cave tick error', e && e.message); }
     }
+    /* p70：家园实例：有在线玩家才推进快照；超时未回来由 HomeManager 过期回收 */
+    try { this.home.tick(now); } catch (e) { console.error('[hall] home tick error', e && e.message); }
     try { this.battles.tick(now); } catch (e) { console.error('[hall] battles tick error', e && e.message); }
     try { this.arena.tick(now); } catch (e) { console.error('[hall] arena tick error', e && e.message); }
     try { this.social.tick(now); } catch (e) { console.error('[hall] social tick error', e && e.message); }

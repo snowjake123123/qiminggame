@@ -899,14 +899,18 @@ class TeamBattle {
     let closedTickets = [];
 
     if (result === 'win' && m && !m.dead) {
-      const respawned = m.first === false;
+      /* p70：家园战斗只推进击杀进度，不发金币/经验/掉落，也不进入重生与掉落账本 */
+      const isHome = !!floor.home;
+      const respawned = !isHome && m.first === false;
       m.dead = true;
       m.deadAt = now;
-      const delay = floor.respawnDelay(m);
+      const delay = isHome ? null : floor.respawnDelay(m);
       m.respawnAt = delay == null ? 0 : now + delay;
-      const first = !respawned && store.markFirstKill(this.initiator, this.floor, this.hall.cycleNow());
-      const roller = G.rollMonsterDrop(m.mon, this.floor);
-      const gold = Math.round((roller.gold || 0) * (respawned ? 0.6 : 1));
+      const first = !isHome && !respawned && store.markFirstKill(this.initiator, this.floor, this.hall.cycleNow());
+      const roller = isHome
+        ? { gold: 0, diamond: 0, equips: [], potions: [], chests: [] }
+        : G.rollMonsterDrop(m.mon, this.floor);
+      const gold = isHome ? 0 : Math.round((roller.gold || 0) * (respawned ? 0.6 : 1));
       const items = [];
       if (first) {
         if (roller.diamond) items.push({ kind: 'diamond', count: roller.diamond });
@@ -914,7 +918,7 @@ class TeamBattle {
         roller.potions.forEach(x => items.push({ kind: 'potion', id: x.id, count: x.count }));
         (roller.chests || []).forEach(lv => items.push({ kind: 'chest', level: lv }));
       }
-      const exp = Math.round((m.mon.level || 1) * 6 + (m.mon.tier || 0) * 40 + this.floor * 2);
+      const exp = isHome ? 0 : Math.round((m.mon.level || 1) * 6 + (m.mon.tier || 0) * 40 + this.floor * 2);
       const aliveCount = Math.max(1, this.members.filter(x => !x.left).length);
       const goldShare = Math.floor(gold / aliveCount);
       const expShare = Math.floor(exp / aliveCount);
@@ -927,7 +931,7 @@ class TeamBattle {
         };
         shareIdx++;
       }
-      for (const mm of this.members) {
+      if (!isHome) for (const mm of this.members) {
         const bp = this.hall.players.get(mm.pid);
         if (!bp || !bp.bot) continue;
         bp.wallet = (bp.wallet || 0) + (mm.reward.gold || 0);
@@ -939,14 +943,14 @@ class TeamBattle {
         });
       }
       // p49 G2：真人金币奖励直接进服务端钱包，客户端结算面板只做展示
-      for (const mm of this.members) {
+      if (!isHome) for (const mm of this.members) {
         if (mm.left || !mm.reward || !mm.reward.gold) continue;
         const bp = this.hall.players.get(mm.pid);
         if (!bp || bp.bot) continue;
         this.hall.wallet.credit(mm.pid, { gold: mm.reward.gold }, 'kill', m.id);
       }
       // p47：真人按均分经验结算升级，再下发 tbEnd，保证结算面板拿到最新等级
-      for (const mm of this.members) {
+      if (!isHome) for (const mm of this.members) {
         if (mm.left) continue;
         const bp = this.hall.players.get(mm.pid);
         if (!bp || bp.bot) continue;
@@ -959,13 +963,14 @@ class TeamBattle {
         t: 'kill', id: m.id, x: m.x, y: m.y, by: this.initiator, owner: this.initiator,
         team: this.teamId, name: m.mon.name, gold: gold, damage: {}, drops: items,
         first: first, respawned: respawned, dropId: drop ? drop.id : null,
-        deadAt: m.deadAt, respawnAt: m.respawnAt,
+        deadAt: m.deadAt, respawnAt: m.respawnAt, home: isHome,
         // p43：回合制结算面板已经展示战果，客户端对同一次击杀不再重复弹提示
         viaBattle: true
       });
-      closedTickets = Claim.markWin(m, now);
-      floor.checkStairsOpen();
-      store.addLedger({
+      closedTickets = isHome ? [] : Claim.markWin(m, now);
+      if (!isHome) floor.checkStairsOpen();
+      else if (typeof floor.homeOnKill === 'function') floor.homeOnKill(m.id);
+      if (!isHome) store.addLedger({
         ts: now, floor: this.floor, source: 'teambattle', monster: m.mon.name,
         monsterId: m.id, killer: this.initiator, team: this.teamId, first: first,
         gold: gold, items: items, mode: 'hall'
@@ -1314,7 +1319,7 @@ class BattleManager {
     const p = hall.players.get(session.pid);
     if (!p || !p.floor || p.down || p.hp <= 0) return this.deny(p, 'PLAYER_INVALID', '你现在无法战斗', targetId);
     const floor = p.floor;
-    if (p.mode !== 'turn' || floor.mode !== 'turn') return this.deny(p, 'MODE_MISMATCH', '请先切换到回合制模式', targetId);
+    if ((p.mode !== 'turn' || floor.mode !== 'turn') && !floor.home) return this.deny(p, 'MODE_MISMATCH', '请先切换到回合制模式', targetId);
     // 同队重复点击同一只怪：补发状态，不重复开战
     if (p.battleId || this.byPid.has(p.pid)) {
       const cur = this.byPid.get(p.pid);

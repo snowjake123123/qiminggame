@@ -25,6 +25,8 @@ function mapView(){
   return {ox,oy,mapW,mapH,sw,sh,z,vx:0,vy:topM,vw:1080,vh:availH};
 }
 function cellAt(x,y){ return MapScreen.fd.cells[y*MapScreen.fd.cols+x]; }
+/* p63：联机时钥匙以服务端账本为准，避免面板提示「没有某色钥匙」 */
+function keyCountNow(id){ return (typeof MP!=='undefined'&&MP.keyCount)?MP.keyCount(id):countKey(id); }
 function inBounds(x,y){ return x>=0&&y>=0&&x<MapScreen.fd.cols&&y<MapScreen.fd.rows; }
 function walkable(x,y){
   if(!inBounds(x,y)) return false;
@@ -2109,7 +2111,7 @@ function enterTrialDialog(ent,auto){
   const p=trialProgress();
   if(trialCleared()){ toast('试炼洞窟已通关'); return; }
   const needKey=!p.entered;
-  if(needKey&&countKey(2)<=0){ toast('缺少绿色洞窟钥匙','#e0aa3c'); return; }
+  if(needKey&&keyCountNow(2)<=0){ toast('缺少绿色洞窟钥匙','#e0aa3c'); return; }
   const go=()=>{
     if(S.inDungeon) return;              // 同帧重复调用同样只进一次
     if(needKey){
@@ -2148,7 +2150,7 @@ function enterTrialDialog(ent,auto){
 function enterCaveDialog(ent){
   const lv=ent.doorLevel||ent.level||1;
   const keyLv=clamp(Math.ceil(lv/20),1,6);
-  if(countKey(keyLv)<=0){ toast(keyLabel(keyLv)+'不足，无法进入洞窟'); return; }
+  if(keyCountNow(keyLv)<=0){ toast(keyLabel(keyLv)+'不足，无法进入洞窟'); return; }
   const go=()=>{
     if(!consumeKey(keyLv)){ toast(keyLabel(keyLv)+'不足'); return; }
     enterDungeon({level:lv,instIdx:null,caveKey:'cave'+ent.x+'_'+ent.y});
@@ -2160,7 +2162,7 @@ function enterCaveDialog(ent){
       sub:'精英魔物盘踞 · 掉落更丰厚',
       color:keyColor(keyLv),
       body:'钥匙不返还。洞内全是精英魔物，装备、宝箱与生命药水更丰厚；<br>离开后洞窟内的一切都会重置。',
-      cost:{kind:'key',id:keyLv,color:keyColor(keyLv),label:keyLabel(keyLv)+' ×1 · 持有 '+countKey(keyLv)},
+      cost:{kind:'key',id:keyLv,color:keyColor(keyLv),label:keyLabel(keyLv)+' ×1 · 持有 '+keyCountNow(keyLv)},
       hint:'进入消耗 1 把'+keyLabel(keyLv),
       ok:'开 门 进 入',cancel:'再准备一下',
       onOk:go

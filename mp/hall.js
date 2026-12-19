@@ -1111,7 +1111,12 @@ class Floor {
   takeDrop(p, drop, opts) {
     if (Math.abs(drop.x - p.x) + Math.abs(drop.y - p.y) > 1) return;
     const key = this.hall.teamKey(p);
-    if (drop.protectUntil > Date.now() && drop.team !== key) {
+    /* p63：掉落归属按「击杀队伍」放行——击杀者本人、当前同队、或与击杀者同队都可以捡，
+       避免 BOSS 战利品把击杀者自己也保护在外 */
+    const myTeam = p.teamId ? this.hall.teams.get(p.teamId) : null;
+    const isOwner = drop.team === key || drop.by === p.pid ||
+      !!(myTeam && drop.by && myTeam.members && myTeam.members.has(drop.by));
+    if (drop.protectUntil > Date.now() && !isOwner) {
       const now = Date.now();
       if (!opts.silent || now - (p.lastProtectNotice || 0) > 2500) {
         p.lastProtectNotice = now;

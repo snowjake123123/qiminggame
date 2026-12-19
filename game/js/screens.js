@@ -545,7 +545,7 @@ function sheet(title,sub,bodyHTML,opts){
 
 /* ---------- 行囊 ---------- */
 Screens.bag=function(fromHome){
-  const tabs=[['equip','装备'],['potion','药水'],['key','钥匙'],['chest','宝箱'],['relic','遗物'],['tablet','石板']];
+  const tabs=[['equip','装备'],['potion','药水'],['key','钥匙'],['scroll','卷轴'],['chest','宝箱'],['relic','遗物'],['tablet','石板']];
   let tab='equip';
   let bagSort='power';
   const st=playerStats();
@@ -694,7 +694,9 @@ Screens.bag=function(fromHome){
     }
     items.forEach(({b,i})=>list.appendChild(rowFor(b,i)));
     const cnt=items.reduce((a,b)=>a+b.b.count,0);
-    wrap.querySelector('#bagCount').textContent='共 '+cnt+' 件 · 背包 '+S.bag.length+' 格';
+    wrap.querySelector('#bagCount').textContent=tab==='scroll'
+      ? ('卷轴 '+cnt+' 张 · 到达对应层数后点击囚笼石门使用')
+      : ('共 '+cnt+' 件 · 背包 '+S.bag.length+' 格');
   }
   function rowFor(b,i,keyDef){
     const d=el('div','item-card bag-cell');
@@ -753,9 +755,13 @@ Screens.bag=function(fromHome){
         renderList(); renderSlots();
       };
     }else if(b.kind==='scroll'){
+      /* p63：卷轴单独归类，卡片直接给出用途与层数，点击弹出使用说明 */
+      const def=INST_DUNGEONS[(b.id||1)-1]||{};
       ic=iconEl('scroll',{id:b.id},64);
-      title=scrollName(b.id); sub='副本凭证'; pill='×'+b.count;
-      d.onclick=()=>toast('去第 '+INST_DUNGEONS[(b.id||1)-1].floor+' 层使用');
+      title=scrollName(b.id);
+      sub=def.floor?('第 '+def.floor+' 层副本 · 开启囚笼石门'):'副本凭证';
+      pill='×'+b.count;
+      d.onclick=()=>Screens.scrollInfo(b);
     }else{
       ic=iconEl('bag',{},64); title='物品'; sub='';
     }
@@ -884,6 +890,25 @@ Screens.bag=function(fromHome){
   renderSlots(); renderList();
   /* p63：行囊中央立绘待机呼吸 + 武器/光效随装备变化 */
   if(typeof P63!=='undefined'&&P63.bagHero) P63.bagHero(wrap);
+};
+
+/* p63：卷轴说明与使用入口（到达对应层数后点囚笼石门消耗 1 张） */
+Screens.scrollInfo=function(b){
+  const id=(b&&b.id)||1;
+  const def=INST_DUNGEONS[id-1]||{};
+  const have=countScroll(id);
+  Screens.modal({
+    title:scrollName(id),
+    sub:def.floor?('第 '+def.floor+' 层 · 副本凭证'):'副本凭证',
+    body:'<div style="font-size:26px;line-height:1.9;color:#e8d8bd;text-align:left">'+
+      '<div style="color:#c58cff;font-weight:700;margin-bottom:8px">'+(def.name||'囚笼')+'</div>'+
+      (def.desc?'<div style="color:#b69c78;font-size:23px;margin-bottom:10px">'+def.desc+'</div>':'')+
+      '<div>持有：<b style="color:#ffe0a0">'+have+'</b> 张</div>'+
+      '<div style="margin-top:12px">用法：到达第 <b style="color:#ffd06a">'+(def.floor||'?')+'</b> 层后，走到地图上的囚笼石门（副本入口）点击，消耗 1 张卷轴进入。</div>'+
+      '<div style="margin-top:8px;color:#8a7356;font-size:22px">卷轴可在商店「卷轴」页购买，离开副本后一切重置。</div>'+
+      '</div>',
+    buttons:[{label:'知道了'}]
+  });
 };
 
 /* ---------- 商店 ---------- */

@@ -840,8 +840,8 @@ updateHUD = function () {
   if (stats) {
     const c = S.sys && S.sys.contract;
     const keyChips = [
-      ['白钥', String(countKey(1)), '#e8e0c8', 'ic'],
-      ['绿钥', String(countKey(2)), '#8ed178', 'ic g']
+      ['白钥', String(keyCountNow(1)), '#e8e0c8', 'ic'],
+      ['绿钥', String(keyCountNow(2)), '#8ed178', 'ic g']
     ];
     const chips = [
       ['攻击', fmt(st.atkMin) + '~' + fmt(st.atkMax), '#ffb08a', ''],
@@ -849,7 +849,7 @@ updateHUD = function () {
     ].concat(keyChips).concat([
       c && c.floor === S.floor
         ? ['契', (c.name || '层契') + ' ' + Math.min(c.progress || 0, (c.goal && c.goal.target) || 0) + '/' + ((c.goal && c.goal.target) || 0), '#ffc0a8', '']
-        : (countTablets() > 0 ? ['石板', countTablets() + '/10', '#e8d8bd', ''] : ['蓝钥', String(countKey(3)), '#bcd8ff', 'ic b']),
+        : (countTablets() > 0 ? ['石板', countTablets() + '/10', '#e8d8bd', ''] : ['蓝钥', String(keyCountNow(3)), '#bcd8ff', 'ic b']),
       ['战力', fmt(power()), '#e8d8bd', '']
     ]);
     stats.innerHTML = chips.map(function (x) {
@@ -1372,7 +1372,7 @@ Screens.shop = function (fromHome) {
           const k = g.v, dia = !!KEY_DIAMOND[k.id];
           row({
             glyph: '钥', tone: k.id === 2 ? 'g' : k.id >= 4 ? 'p' : 'b', name: keyLabel(k.id), rar: dia ? '珍品' : '凡品', rarColor: dia ? '#d8c4ff' : '#c8b89a',
-            desc: (k.id === 6 ? '塔顶之锁的备用钥匙' : '开启 ' + k.name + '之门') + ' · 持有 ' + countKey(k.id),
+            desc: (k.id === 6 ? '塔顶之锁的备用钥匙' : '开启 ' + k.name + '之门') + ' · 持有 ' + keyCountNow(k.id),
             priceLabel: dia ? '钻石' : '单价', price: fmt(KEY_PRICES[k.id]), sold: isSold('key' + k.id),
             onBuy: function () { buyKey(k); }
           });

@@ -47,6 +47,18 @@ class Keys {
     store.updateProfile(pid, { keys: keys, keyVersion: 1, keyImportedAt: Date.now() });
     return { imported: true, keys: keys, total: total(keys) };
   }
+  /* p63：登录时按颜色取本地与服务端的较大值合并，补齐「迁移后本地又获得」
+     或「换端后本地未刷新」造成的钥匙缺失；正常在线时客户端已镜像服务端，不会凭空增加 */
+  merge(pid, clientKeys) {
+    const p = store.profile(pid) || {};
+    const cur = norm(p.keys);
+    const inc = norm(clientKeys);
+    const out = {};
+    for (let i = 1; i <= KINDS; i++) out[i] = Math.max(cur[i], inc[i]);
+    store.updateProfile(pid, { keys: out, keyVersion: 1 });
+    this.push(pid);
+    return { keys: out, total: total(out) };
+  }
   add(pid, kind, count) {
     const k = Math.max(1, Math.min(KINDS, Math.round(Number(kind) || 1)));
     const n = Math.max(1, Math.min(MAX_KEYS, Math.round(Number(count) || 1)));

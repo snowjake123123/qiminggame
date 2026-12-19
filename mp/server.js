@@ -268,6 +268,35 @@ function handleTalentBuy(session, msg) {
   conn.send({ t: 'talentAck', ok: true, key: key, level: talents[key], talents: talents, cost: cost });
 }
 
+/* p63：战技学习/升级由服务端钱包结算，客户端不再用本地金币判定
+   - 等级以客户端上报为准（与服务端 build 同源），费用按 skills.json 复算
+   - 扣费走 wallet.debit，成功/失败都回 skillAck，余额由 walletState 同步 */
+function skillCostOf(id, lv) {
+  const cfg = G.skillsCfg || { maxLevel: 5, skills: [] };
+  const sk = (cfg.skills || []).find(s => s.id === id);
+  if (!sk) return null;
+  const maxLv = Number(cfg.maxLevel) || 5;
+  if (lv >= maxLv) return 0;
+  if (lv <= 0) return Math.max(0, Math.round(Number(sk.learnCost) || 0));
+  const arr = Array.isArray(sk.upCost) ? sk.upCost : [];
+  const raw = arr[lv - 1] != null ? arr[lv - 1] : (arr[arr.length - 1] || 0);
+  return Math.max(0, Math.round(Number(raw) || 0));
+}
+function handleSkillBuy(session, msg) {
+  const conn = session.conn;
+  const cfg = G.skillsCfg || { maxLevel: 5, skills: [] };
+  const id = String(msg.id || '');
+  const sk = (cfg.skills || []).find(s => s.id === id);
+  if (!sk) return conn.send({ t: 'skillAck', ok: false, code: 'BAD_SKILL', msg: '战技不存在' });
+  const maxLv = Number(cfg.maxLevel) || 5;
+  const lv = Math.max(0, Math.min(maxLv, Math.round(Number(msg.lv) || 0)));
+  if (lv >= maxLv) return conn.send({ t: 'skillAck', ok: false, code: 'MAX', msg: '已满级' });
+  const cost = skillCostOf(id, lv);
+  const r = hall.wallet.debit(session.pid, { gold: cost }, 'skill', id);
+  if (!r.ok) return conn.send({ t: 'skillAck', ok: false, code: r.code, msg: '金币不足（需 ' + cost + '）', cost: cost, gold: r.state && r.state.gold });
+  conn.send({ t: 'skillAck', ok: true, id: id, level: lv + 1, cost: cost, gold: r.state && r.state.gold });
+}
+
 /* 开箱：只认服务端发放的宝箱凭据，金币/钻石直接入钱包 */
 function handleChestOpen(session, msg) {
   const pid = session.pid;
@@ -338,6 +367,11 @@ function handleMessage(session, msg) {
         conn.send({ t: 'keyState', keys: st.keys, imported: st.imported, total: st.total });
         return;
       }
+      case 'keyMerge': {
+        const r = hall.keys.merge(session.pid, msg.keys || {});
+        conn.send({ t: 'keyState', keys: r.keys, imported: false, total: r.total, merged: true });
+        return;
+      }
       case 'walletImport': {
         const r = hall.wallet.importOnce(session.pid, msg.gold, msg.diamond);
         hall.wallet.push(session.pid, r.imported ? { imported: true, capped: r.capped || null } : null);
@@ -406,6 +440,9 @@ function handleMessage(session, msg) {
         handleShopBuy(session, msg);
         return;      case 'talentBuy':
         handleTalentBuy(session, msg);
+        return;
+      case 'skillBuy':
+        handleSkillBuy(session, msg);
         return;
       /* p61.1：装备账本同步（购买后强化/词条、熔炼删除、穿戴槽位） */
       case 'invSync': {

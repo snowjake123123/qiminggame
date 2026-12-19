@@ -820,7 +820,9 @@ class TeamBattle {
         if (!bp || bp.bot) continue;
         mm.levelGain = this.hall.grantExp(bp, mm.reward ? mm.reward.exp || 0 : 0);
       }
-      if (items.length) drop = floor.spawnDrop(m, this.initiator, this.teamId, items);
+      /* p63：单人开战时也要写入可识别的队伍键，否则掉落保护会把击杀者本人挡在外面 */
+      const dropTeam = this.teamId || ('solo:' + this.initiator);
+      if (items.length) drop = floor.spawnDrop(m, this.initiator, dropTeam, items);
       floor.broadcast({
         t: 'kill', id: m.id, x: m.x, y: m.y, by: this.initiator, owner: this.initiator,
         team: this.teamId, name: m.mon.name, gold: gold, damage: {}, drops: items,

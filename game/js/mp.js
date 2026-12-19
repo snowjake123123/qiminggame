@@ -14,7 +14,7 @@ const MP = {
   combatMode: 'click', serverMode: 'click', lastModeSwitchAt: 0, diff: null, serverOffset: 0,
   bubbles: {},
   /* p63：头顶名牌改为屏幕坐标绘制；复活渐入时间戳 */
-  peerTags: [], reviveAt: {},
+  peerTags: [], reviveAt: {}, serverKeys: null,
   dropEnts: new Map(), dropUid: 1, pendingFloor: 0, floorCount: 0, helloDone: false,
   // p49 G2：服务端钱包展示缓存（金币/钻石的唯一来源）
   wallet: { gold: 0, diamond: 0, version: 0, imported: false, ready: false }
@@ -176,6 +176,13 @@ MP.applyWallet = function (m) {
   try { save(); } catch (e) {}
   if (typeof updateHUD === 'function') updateHUD();
   MP.refreshWalletUI();
+  /* p63：钱包刷新完成后触发一次性回调（学习战技前先取最新余额） */
+  if (MP._walletCb) {
+    const cb = MP._walletCb;
+    MP._walletCb = null;
+    if (MP._walletTimer) { clearTimeout(MP._walletTimer); MP._walletTimer = 0; }
+    try { cb(true); } catch (e) {}
+  }
   if (m.imported && !m.tx) {
     /* p51：资产迁移提示每个账号只弹一次，之后进大厅不再重复 */
     const key = 'qmMigrated_' + (MP.pid || '');
@@ -214,6 +221,30 @@ MP.talentBuy = function (key, cb) {
   Net.send({ t: 'talentBuy', key: key });
   return true;
 };
+/* p63：主动刷新服务端钱包，回调在 walletState 到达后触发（1.2s 超时兜底） */
+MP.refreshWallet = function (cb) {
+  if (!Net.connected) { if (cb) cb(false); return false; }
+  MP._walletCb = cb || null;
+  if (MP._walletTimer) clearTimeout(MP._walletTimer);
+  MP._walletTimer = setTimeout(function () {
+    MP._walletTimer = 0;
+    if (MP._walletCb) { const f = MP._walletCb; MP._walletCb = null; try { f(false); } catch (e) {} }
+  }, 1200);
+  Net.send({ t: 'walletGet' });
+  return true;
+};
+/* p63：战技学习/升级走服务端钱包扣费，成功后再落本地等级 */
+MP.skillBuy = function (op, id, lv, cb) {
+  if (!Net.connected) { if (cb) cb({ ok: false, msg: '未连接服务端，无法学习' }); return false; }
+  MP._skillCb = cb || null;
+  Net.send({ t: 'skillBuy', op: op, id: id, lv: lv });
+  return true;
+};
+Net.on('skillAck', function (m) {
+  const cb = MP._skillCb;
+  MP._skillCb = null;
+  if (cb) cb(m || { ok: false, msg: '服务端无响应' });
+});
 MP.openLedger = function () {
   if (!Net.connected) { toast('请先连接联机服务', '#ffb08a'); return; }
   Net.send({ t: 'walletLedger' });
@@ -699,8 +730,12 @@ Net.on('hello', function (m) {
   if (Number(m.level) > 0) {
     MP.applyLevelState({ level: m.level, exp: m.exp, need: m.need, gain: 0, up: 0 });
   }
-  /* p52：登录即拉取服务端钥匙账本 */
+  /* p52：登录即拉取服务端钥匙账本
+     p63：先按颜色合并本地钥匙（补齐迁移遗漏），再拉一次账本；同时刷新钱包与装备背包 */
+  try { Net.send({ t: 'keyMerge', keys: S.keys || {} }); } catch (e) {}
   try { Net.send({ t: 'keyGet' }); } catch (e) {}
+  try { Net.send({ t: 'walletGet' }); } catch (e) {}
+  try { MP.syncInventory(); } catch (e) {}
   // p46：标题页只取在线人数，不重建大厅
   if (MP.wantTitleOnline && !MP.inLobby && !MP.active) Net.send({ t: 'hall' });
   if (MP.inLobby && !MP.active) {
@@ -1062,6 +1097,7 @@ Net.on('shopPrices', function (m) {
 /* p52：钥匙以服务端账本为准，客户端按服务端数量重建本地背包（仅展示与单机逻辑用） */
 MP.applyServerKeys = function (keys) {
   if (!keys) return;
+  MP.serverKeys = keys;
   for (let i = 1; i <= 6; i++) {
     const want = Math.max(0, Math.round(Number(keys[i]) || 0));
     let cur = countKey(i);
@@ -1070,6 +1106,14 @@ MP.applyServerKeys = function (keys) {
   }
   try { save(); } catch (e) {}
   if (MP.hud) MP.updateHud();
+};
+/* p63：钥匙数量以服务端账本为准（同步前回落到本地存档），避免提示「没有某色钥匙」 */
+MP.keyCount = function (id) {
+  const k = Math.max(1, Math.min(6, Math.round(Number(id) || 1)));
+  if (MP.serverKeys && typeof Net !== 'undefined' && Net.connected) {
+    return Math.max(0, Math.round(Number(MP.serverKeys[k]) || 0));
+  }
+  return countKey(k);
 };
 Net.on('keyState', function (m) {
   if (!m) return;

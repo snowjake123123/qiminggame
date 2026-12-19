@@ -766,6 +766,8 @@ P62.buffs = function (ctx, o) {
     const c = this.casts[i];
     if (c.key !== key) continue;
     const age = now - c.at;
+    /* p63：时钟异常（负年龄）时重置起点，避免在绘制里产生负半径 */
+    if (!Number.isFinite(age) || age < 0) { c.at = now; continue; }
     if (age > c.dur) { this.casts.splice(i, 1); continue; }
     this.drawCast(ctx, c, age / c.dur, t, low);
   }
@@ -790,8 +792,13 @@ P62.buffs = function (ctx, o) {
 };
 
 P62.drawCast = function (ctx, c, k, t, low) {
+  if (!c) return;
+  /* p63：钳制进度与尺寸，任何异常时间戳/坐标都不能让 ellipse 半径变成负数 */
+  k = Math.max(0, Math.min(1, Number(k) || 0));
   const col = P62_COL[c.kind] || '255,211,106';
-  const x = c.x, y = c.y + 4, s = c.s;
+  const x = Number.isFinite(c.x) ? c.x : 540;
+  const y = (Number.isFinite(c.y) ? c.y : 1040) + 4;
+  const s = Math.max(1, Math.min(2400, Number(c.s) || 120));
   const a = Math.sin(Math.min(1, k) * Math.PI);
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';

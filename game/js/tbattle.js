@@ -140,8 +140,10 @@ TBB.open = function (b) {
   TBB.floats = [];
   TBB.anim = null;
   TBB.shake = 0;
-  /* p63：新一场清空倒地 / 复活渐入时间戳 */
+  /* p63：新一场清空倒地 / 复活渐入时间戳与绘制异常标记 */
   TBB.reviveAt = {};
+  TBB._drawErrOnce = 0;
+  TBB._fxErrOnce = 0;
   /* p58：新一场战斗清空演出队列与残留粒子 */
   TBB.fxq = [];
   TBB.fxCur = null;
@@ -193,7 +195,13 @@ TBB.open = function (b) {
   const loop = function (ts) {
     if (!TBB.active || !TBB.root) return;
     TBB.t = ts / 1000;
-    TBB.draw();
+    /* p63：单帧绘制异常不能终止渲染循环，否则长时间战斗会停在半帧、立绘消失 */
+    try { TBB.draw(); } catch (e) {
+      if (!TBB._drawErrOnce) {
+        TBB._drawErrOnce = 1;
+        try { console.error('[tb] draw error', e); } catch (e2) {}
+      }
+    }
     TBB.raf = requestAnimationFrame(loop);
   };
   TBB.raf = requestAnimationFrame(loop);
@@ -1014,6 +1022,15 @@ TBB.palette = function () {
   ];
   return P[TBB.theme % P.length];
 };
+/* p63：表现层单点兜底——某个特效抛错时跳过该特效，立绘与后续绘制继续 */
+TBB.safeFx = function (fn) {
+  try { fn(); } catch (e) {
+    if (!TBB._fxErrOnce) {
+      TBB._fxErrOnce = 1;
+      try { console.error('[tb] fx error', e); } catch (e2) {}
+    }
+  }
+};
 TBB.draw = function () {
   const cv = TBB.root && TBB.root.querySelector('#tbxCv');
   if (!cv) return;
@@ -1055,7 +1072,7 @@ TBB.draw = function () {
   const now = performance.now();
   TBB.stepFx(now);
   /* p62：表现层推进（帧率采样 / 脉冲过期），与回合推进无关 */
-  if (typeof P62 !== 'undefined') P62.step(0.016);
+  if (typeof P62 !== 'undefined') TBB.safeFx(function () { P62.step(0.016); });
   const cur = TBB.fxCur;
   const curK = cur ? clamp((now - cur.start) / cur.dur, 0, 1) : 1;
   const lay = TBB.layout(b);
@@ -1086,12 +1103,16 @@ TBB.draw = function () {
     const revStamp = TBB.reviveAt[mm.pid];
     const revK = (!mm.down && revStamp) ? Math.min(1, (performance.now() - revStamp) / 700) : 1;
     if (!mm.down && typeof P58 !== 'undefined') {
-      P58.shadow(ctx, x + ox, y + 6, size * 0.31, size * 0.078, 0.85);
-      P58.aura(ctx, x + ox, y + 4, size * 0.26, size * 0.062, hrgb, t, { low: size < 340 });
+      TBB.safeFx(function () {
+        P58.shadow(ctx, x + ox, y + 6, size * 0.31, size * 0.078, 0.85);
+        P58.aura(ctx, x + ox, y + 4, size * 0.26, size * 0.062, hrgb, t, { low: size < 340 });
+      });
     }
     /* p62：装备搭配待机光效（品质 / 强化 / 套装 / 武器），裁在舞台区，不压血条与操作栏 */
     if (!mm.down && typeof P62 !== 'undefined') {
-      P62.idle(ctx, { x: x + ox, y: y + 4, s: size, t: t, p: P62.memberProfile(mm.pid, mh), low: size < 340 });
+      TBB.safeFx(function () {
+        P62.idle(ctx, { x: x + ox, y: y + 4, s: size, t: t, p: P62.memberProfile(mm.pid, mh), low: size < 340 });
+      });
     }
     ctx.save();
     if (mm.down) ctx.globalAlpha = 0.4;
@@ -1113,9 +1134,11 @@ TBB.draw = function () {
     /* p62：增益持续光效 / 释放法阵 / 负面状态动画（含怪物挂给玩家的流血、中毒） */
     if (typeof P62 !== 'undefined' && !mm.down) {
       const blist = Array.isArray(mm.buffs) ? mm.buffs : [];
-      P62.buffs(ctx, { key: mm.pid, x: x + ox, y: y + 4, s: size, t: t, list: blist, low: size < 340 });
-      P62.statuses(ctx, { x: x + ox, y: y + 4, w: size * 0.45, h: size, t: t, list: P62.mergeStatus(blist, mm.pid), low: size < 340 });
-      P62.weaponGlow(ctx, { x: x + ox, y: y + 4, s: size, t: t, p: P62.memberProfile(mm.pid, mh), low: size < 340 });
+      TBB.safeFx(function () {
+        P62.buffs(ctx, { key: mm.pid, x: x + ox, y: y + 4, s: size, t: t, list: blist, low: size < 340 });
+        P62.statuses(ctx, { x: x + ox, y: y + 4, w: size * 0.45, h: size, t: t, list: P62.mergeStatus(blist, mm.pid), low: size < 340 });
+        P62.weaponGlow(ctx, { x: x + ox, y: y + 4, s: size, t: t, p: P62.memberProfile(mm.pid, mh), low: size < 340 });
+      });
     }
   }
   // 怪物 / 对手
@@ -1136,8 +1159,10 @@ TBB.draw = function () {
   const deathK = dying ? Math.min(1, (performance.now() - TBB.deathAt) / 900) : 0;
   // 脚底：柔和阴影 + 主题光环（BOSS 用红纹）
   if (typeof P58 !== 'undefined') {
-    P58.shadow(ctx, mx, my + 24, pvp ? 215 : 255, pvp ? 46 : 54, 0.92);
-    P58.aura(ctx, mx, my + 24, pvp ? 200 : 238, pvp ? 42 : 52, (mon.tier || 0) >= 2 ? '255,110,80' : themeRune, t, {});
+    TBB.safeFx(function () {
+      P58.shadow(ctx, mx, my + 24, pvp ? 215 : 255, pvp ? 46 : 54, 0.92);
+      P58.aura(ctx, mx, my + 24, pvp ? 200 : 238, pvp ? 42 : 52, (mon.tier || 0) >= 2 ? '255,110,80' : themeRune, t, {});
+    });
   } else {
     ctx.save();
     const msh = ctx.createRadialGradient(mx, my + 24, 10, mx, my + 24, pvp ? 210 : 250);
@@ -1167,7 +1192,9 @@ TBB.draw = function () {
   /* p62：怪物身上的负面状态动画（斩痕 / 中毒 / 灼烧 / 麻痹 / 冰冻） */
   if (typeof P62 !== 'undefined') {
     const mlist = Array.isArray(mon.buffs) ? mon.buffs : [];
-    P62.statuses(ctx, { x: mx + lunge, y: my + 24, w: msize * 0.44, h: msize, t: t, list: P62.mergeStatus(mlist, 'mon') });
+    TBB.safeFx(function () {
+      P62.statuses(ctx, { x: mx + lunge, y: my + 24, w: msize * 0.44, h: msize, t: t, list: P62.mergeStatus(mlist, 'mon') });
+    });
   }
   // 死亡溶解 + 余烬
   if (dying && deathK < 1) {

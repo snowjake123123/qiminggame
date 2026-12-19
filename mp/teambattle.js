@@ -349,7 +349,8 @@ class TeamBattle {
     if (now - this.lastProgressAt >= TBC.BATTLE_STALL_MS) return this.finish('flee', 'stall');
     /* p49 hotfix：回合看门狗 —— 不管 cur/deadline 处于什么异常状态，
        超过 19 秒必强制推进；超过 45 秒仍未推进则强制撤退，避免永久卡死 */
-    const turnAge = now - (this.turnStartedAt || now);
+    /* p79：turnStartedAt 缺失时退回本场开始时间，避免 now - 0 变成负数导致看门狗永不触发 */
+    const turnAge = now - (this.turnStartedAt || this.startedAt || now);
     if (turnAge > TURN_MS + 4000) {
       this.forceTurns = (this.forceTurns || 0) + 1;
       if (turnAge > TURN_MS * 3 || this.forceTurns > 6) {
@@ -372,6 +373,12 @@ class TeamBattle {
     if (this.cur.kind === 'p') {
       const mm = this.member(this.cur.pid);
       if (!mm || mm.down || mm.left) { this.nextTurn(now); return; }
+      /* p79：动作已结算（acted=true）但回合迟迟没推进 —— 典型是广播/推进链路抛错或 ack 丢失，
+         这里补一次推进，避免客户端长期停在「轮到自己但 canAct=false」的死局 */
+      if (mm.acted && now - (this.lastProgressAt || 0) > 1500) {
+        this.logLine(null, '回合推进补偿：第 ' + this.round + ' 回合');
+        return this.nextTurn(now);
+      }
       if (mm.ai) { if (now >= this.nextAt) this.aiAct(mm); return; }
       if (mm.autoRounds > 0) { if (now >= this.nextAt) this.autoAct(mm); return; }
       if (this.deadline && now >= this.deadline) this.doAction(mm, 'attack', { auto: true, timeout: true });
@@ -426,9 +433,18 @@ class TeamBattle {
       return this.deny(pid, 'NOT_YOUR_TURN', '还没轮到你行动');
     }
     if (msg.turnSeq != null && Number(msg.turnSeq) !== this.turnSeq) {
+      /* p79：回合序号对不上，先把权威状态回给本人，客户端据此 reset sentTurn 并解冻按钮 */
+      const p0 = this.hall.players.get(pid);
+      if (p0) p0.send(this.statePayload(pid));
       return this.deny(pid, 'TURN_STALE', '回合已变化，已同步最新状态');
     }
-    if (mm.acted) return this.deny(pid, 'NOT_YOUR_TURN', '本回合已经行动');
+    if (mm.acted) {
+      /* p79：同一 turnSeq 的重复提交（客户端 ack 丢失后重发）——幂等处理：
+         回权威状态让客户端知道本回合已结算，而不是静默丢弃导致按钮永久 disabled */
+      const p1 = this.hall.players.get(pid);
+      if (p1) p1.send(this.statePayload(pid));
+      return this.deny(pid, 'NOT_YOUR_TURN', '本回合已经行动');
+    }
     if (['attack', 'skill', 'defend', 'potion', 'flee', 'forfeit', 'rescue', 'protect'].indexOf(action) < 0) {
       return this.deny(pid, 'TARGET_INVALID', '未知动作');
     }

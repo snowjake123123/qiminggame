@@ -436,6 +436,10 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 /* ============ 全屏层关闭后的点击隔离 ============ */
 #ui{pointer-events:none}
 #ui>.screen,#ui>.modal-mask,#ui>.dlg-mask,#ui>.comic-mask,#ui>#battleLayer,#ui>.sheet,#ui>.ending,#ui>.tb-layer,#ui>.mp-tm-layer,#ui>.tbx-waitlayer,#ui>.p63-chestmask,#ui>.p63-cavemask{pointer-events:auto}
+/* p79：家园 HUD / 访客条从 #ui 继承 pointer-events:none，导致 elementFromPoint 命中下层、按钮点不动。
+   容器本身不挡地图点击，只把可交互元素放出来 */
+#ui>.hs-hud,#ui>.hs-visitbar{pointer-events:none}
+#ui>.hs-hud .hh-exit,#ui>.hs-hud button,#ui>.hs-visitbar button,#ui>.hs-visitbar .hv-btn{pointer-events:auto;cursor:pointer}
 .closed{display:none!important;pointer-events:none!important}
 
 /* ============ 选角 ============ */
@@ -3867,3 +3871,27 @@ canvas.hs-fow{position:fixed;inset:0;width:100%;height:100%;z-index:60;pointer-e
 .hs-head{min-height:144px}
 .hs-close{width:120px;height:120px;flex:0 0 120px;font-size:64px}
 .hs-tab{height:120px}
+
+/* ===== p79：回合制/HUD/大厅/家园打磨 ===== */
+/* 1) 1080 大厅顶部 5 张快捷卡：3+2 两行，标题/副标题/身份提示都不再裁切 */
+@media (min-width:900px){
+  .mp-topbar{height:392px}
+  .mp-tb-row2.mp-tb-four{top:150px;height:226px;display:grid;grid-template-columns:repeat(3,1fr);
+    grid-template-rows:104px 104px;gap:16px 18px}
+  .mp-tb-four .mp-fn{height:104px;padding:0 18px;gap:12px}
+  .mp-tb-four .mp-fn .fni{width:48px;height:48px;flex:0 0 48px;font-size:28px}
+  .mp-tb-four .mp-fn .fnt{flex:1 1 auto;min-width:0;gap:4px;font-size:30px;letter-spacing:.04em;
+    line-height:1.16;white-space:nowrap;overflow:visible}
+  .mp-tb-four .mp-fn .fnt em{display:block;font-size:20px;line-height:1.4;margin-top:2px;
+    white-space:normal;overflow:visible;text-overflow:clip;padding-bottom:2px}
+  .mp-tb-four .mp-fn .fchev{display:none}
+  .mp-hall-card{top:412px;height:1300px}
+}
+#stage .mp-idline,#stage .mp-lvline{display:flex;flex-wrap:wrap;row-gap:4px}
+#stage .mp-idline .mp-idhint,#stage .mp-lvline .mp-idhint{flex:1 1 100%;width:100%;max-width:none;
+  margin-left:0;text-align:right;font-size:26px;line-height:1.35;white-space:normal;overflow:visible}
+/* 2) 家园访客提示条：只保留一层、放到访客条上方并让出底部空间 */
+.hs-vhint{bottom:196px;padding:0 60px;line-height:1.5;pointer-events:none}
+.hs-vhint+.hs-vhint{display:none}
+/* 3) 家园访客 HUD 交互元素显式放开点击（容器仍不挡地图） */
+#ui>.hs-hud .hh-exit,#ui>.hs-visitbar .hv-btn,#ui>.hs-visitbar button{pointer-events:auto}

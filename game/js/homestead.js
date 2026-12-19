@@ -846,7 +846,9 @@ Homestead.enterHome = function (homePid) {
   Homestead.got = { gold: 0, diamond: 0 };
   Homestead.route = [];
   Homestead._hudVisitId = '';
-  try { sessionStorage.setItem('qm_home_pid', String(homePid)); } catch (e) {}
+  /* p79：进入请求发出前只记内存待进入目标，服务端确认后再写 sessionStorage，
+     避免进入失败/名额已满时把用户永久锁在访客模式 */
+  Homestead.pendingHome = String(homePid);
   Net.send({ t: 'homeEnter', homePid: homePid });
   setTimeout(function () { Homestead.busy = false; }, 2500);
 };
@@ -858,7 +860,7 @@ Homestead.leftAlive = function () {
 Homestead.leaveVisit = function () {
   const left = Homestead.leftAlive();
   const go = function () {
-    try { sessionStorage.removeItem('qm_home_pid'); } catch (e) {}
+    try { sessionStorage.removeItem('qm_home_pid'); sessionStorage.removeItem('qm_home_at'); } catch (e) {}
     MP._homeReconnect = false;
     Net.send({ t: 'homeLeave' });
   };
@@ -988,6 +990,9 @@ Homestead.visitHud = function () {
   if (old) old.remove();
   const oldFog = document.querySelector('.hs-fow');
   if (oldFog) oldFog.remove();
+  /* p79：提示条每次重进家园都会重建，先清掉旧节点，避免叠 2–3 层 */
+  document.querySelectorAll('.hs-vhint').forEach(function (n) { if (n && n.parentNode) n.parentNode.removeChild(n); });
+  if (Homestead.visitHintTimer) { clearTimeout(Homestead.visitHintTimer); Homestead.visitHintTimer = 0; }
   if (!MP.home || !MP.active) return;
   const hud = el('div', 'hs-hud');
   hud.innerHTML =
@@ -1318,9 +1323,17 @@ Homestead.onEnterAck = function (m) {
   Homestead.busy = false;
   if (!m || !m.ok) {
     toast((m && m.msg) || '进入家园失败', '#ff8a6a');
-    try { sessionStorage.removeItem('qm_home_pid'); } catch (e) {}
+    Homestead.pendingHome = '';
+    try { sessionStorage.removeItem('qm_home_pid'); sessionStorage.removeItem('qm_home_at'); } catch (e) {}
     return;
   }
+  /* p79：确认进入后才落盘，供刷新/断线 10 分钟内回原访客实例 */
+  try {
+    const pid0 = String(m.homePid || Homestead.pendingHome || '');
+    if (pid0) sessionStorage.setItem('qm_home_pid', pid0);
+    sessionStorage.setItem('qm_home_at', String(Date.now()));
+  } catch (e) {}
+  Homestead.pendingHome = '';
   Homestead.visit = { visitId: m.visitId, homePid: m.homePid, preview: m.preview, progress: m.progress, layout: null };
   Homestead.got = { gold: 0, diamond: 0 };
   Homestead.route = [];
@@ -1354,7 +1367,7 @@ Homestead.onLeft = function (m) {
   const progress = (m && m.progress) || (Homestead.visit && Homestead.visit.progress) || {};
   Homestead.visit = null;
   Homestead._hudVisitId = '';
-  try { sessionStorage.removeItem('qm_home_pid'); } catch (e) {}
+  try { sessionStorage.removeItem('qm_home_pid'); sessionStorage.removeItem('qm_home_at'); } catch (e) {}
   const hud = document.querySelector('.hs-hud');
   if (hud) hud.remove();
   const bar = document.querySelector('.hs-visitbar');

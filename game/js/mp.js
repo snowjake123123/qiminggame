@@ -1477,16 +1477,22 @@ MP.renderHall = function () {
   if (typeof Social !== 'undefined') Net.send({ t: 'friendList' });
   // p48：同步当前选中角色，PvP 立绘与资料卡不再回落成第一位角色
   if (Net.connected) Net.send({ t: 'heroSet', hero: MP.hero });
-  /* p70：刷新/断线后若还在家园里，自动回到原访客实例（进度由服务端保存） */
+  /* p70：刷新/断线后若还在家园里，自动回到原访客实例（进度由服务端保存）
+     p79：只认 10 分钟内确认过的访客会话，过期/残留标记一律清掉，避免刷新后被锁回访客模式 */
   if (!MP.active && !MP._homeReconnect && typeof Homestead !== 'undefined') {
-    let hp = '';
-    try { hp = sessionStorage.getItem('qm_home_pid') || ''; } catch (e) {}
-    if (hp) {
+    let hp = '', at = 0;
+    try {
+      hp = sessionStorage.getItem('qm_home_pid') || '';
+      at = Number(sessionStorage.getItem('qm_home_at') || 0) || 0;
+    } catch (e) {}
+    if (hp && at && Date.now() - at <= 10 * 60 * 1000) {
       MP._homeReconnect = true;
       setTimeout(function () {
         MP._homeReconnect = false;
         if (!MP.active && Net.connected) Homestead.enterHome(hp);
       }, 420);
+    } else if (hp) {
+      try { sessionStorage.removeItem('qm_home_pid'); sessionStorage.removeItem('qm_home_at'); } catch (e) {}
     }
   }
 };
@@ -1545,6 +1551,8 @@ MP.renderArena = function (d) {
       e.stopPropagation();
       Audio2.click();
       Net.send({ t: 'arenaChallenge', pid: b.dataset.pid });
+      /* p79：入口不再静默 —— 至少给出“已发出”的反馈，服务端拒绝会再补一条具体原因 */
+      toast('已发起挑战 · 等待对手回应', '#ffe0a0');
       MP.closeArena();
     };
   });

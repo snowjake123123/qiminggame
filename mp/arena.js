@@ -345,9 +345,16 @@ class Arena {
     if (!me) return;
     if (!target) return this.notice(sid, '对方不在线');
     const targetTurn = target.bot ? true : !!tSess && (tSess.mode || 'click') === 'turn';
-    const aArena = !!(me.floor && me.floor.mode === 'arena');
-    const bArena = !!(target.floor && target.floor.mode === 'arena');
-    if (!(aArena && bArena) && ((session.mode || 'click') !== 'turn' || !targetTurn)) {
+    /* p79：竞技场共享地图的楼层 mode 是 'arena'，session.mode 也是 'arena'，且常驻 AI 没有 floor。
+       原来只看 session.mode==='turn' 会把地图内的挑战（尤其 AI）全部挡掉，表现为点了没反应 */
+    const onArenaFloor = function (p) {
+      if (!p || !p.floor) return false;
+      return p.floor.mode === 'arena' || !!(p.floor.layout && p.floor.layout.arena);
+    };
+    const aArena = onArenaFloor(me);
+    const bArena = target.bot ? aArena : onArenaFloor(target);
+    const modeOk = (session.mode || 'click') === 'turn' || (session.mode || '') === 'arena';
+    if (!(aArena && bArena) && (!modeOk || !targetTurn)) {
       return this.notice(sid, '请在竞技场地图内向对手发起挑战');
     }
     if (target.pid === sid) return this.notice(sid, '不能挑战自己');

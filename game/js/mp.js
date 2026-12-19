@@ -1352,6 +1352,10 @@ MP.renderHall = function () {
         '<button class="mp-fn" id="mpChatBtn"><span class="fni jade">聊</span>' +
           '<span class="fnt">大 厅 聊 天<em>世界频道 · 队伍招募</em></span><span class="fchev">›</span>' +
           '<i class="fnum" id="mpChatBadge" style="display:none">0</i></button>' +
+        /* p71：每日任务入口 */
+        '<button class="mp-fn" id="mpDailyBtn"><span class="fni">匣</span>' +
+          '<span class="fnt">任 务<em>每日 · 活跃度奖励</em></span><span class="fchev">›</span>' +
+          '<i class="fnum" id="mpDailyBadge" style="display:none">!</i></button>' +
       '</div>' +
     '</div>' +
     '<div id="mpQueued" class="mp-queue-bar" style="display:none"></div>' +
@@ -1409,6 +1413,14 @@ MP.renderHall = function () {
     Audio2.click();
     MP.enterArenaMap();
   };
+  /* p71：每日任务入口（面板与结算在 p71.js） */
+  const dailyBtn = wrap.querySelector('#mpDailyBtn');
+  if (dailyBtn) dailyBtn.onclick = function (e) {
+    e.stopPropagation();
+    Audio2.click();
+    if (typeof P71 !== 'undefined') P71.openDaily();
+  };
+  if (typeof P71 !== 'undefined') P71.updateBadge();
   const rankBtn = wrap.querySelector('#mpRankBtn');
   if (rankBtn) rankBtn.onclick = function (e) {
     e.stopPropagation();

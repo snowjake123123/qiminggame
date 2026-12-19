@@ -335,6 +335,7 @@ P63.cavePanel = function (opt) {
   };
   mask.onclick = function (e) { if (e.target === mask) close(); };
   escFn = Screens.pushEsc(function () { close(); return true; });
+  mask._p63close = close;
   return mask;
 };
 

@@ -522,17 +522,21 @@ class Arena {
     const now = Date.now();
     const day = dayKey();
     const rewards = { gold: 0, diamond: 0, decayed: false, daily: 0 };
+    const dailyByPid = {};
     const levelRes = {};
     for (const mm of battle.members) {
       const prof = arenaProfile(mm.pid);
       const patch = {};
+      /* p64：每个玩家都计算「今日第 N 场」，失败方也能看到正确场次 */
+      const used = prof.arenaDay === day ? Math.max(0, Number(prof.arenaDayCount) || 0) : 0;
+      dailyByPid[mm.pid] = used + 1;
       if (winnerPid === mm.pid) {
         patch.arenaWins = Math.max(0, Number(prof.arenaWins) || 0) + 1;
-        const used = prof.arenaDay === day ? Math.max(0, Number(prof.arenaDayCount) || 0) : 0;
         const full = used < DAILY_FULL;
         const baseGold = Math.min(1600, BASE_GOLD + 12 * mm.level);
-        const gold = full ? baseGold : Math.round(baseGold * DECAY);
-        const diamond = full ? BASE_DIAMOND : Math.round(BASE_DIAMOND * DECAY);
+        /* p64：衰减场次至少给 1，避免出现「+0 金币 / +0 钻石」 */
+        const gold = full ? baseGold : Math.max(1, Math.round(baseGold * DECAY));
+        const diamond = full ? BASE_DIAMOND : Math.max(1, Math.round(BASE_DIAMOND * DECAY));
         rewards.gold = gold;
         rewards.diamond = diamond;
         rewards.decayed = !full;
@@ -602,7 +606,7 @@ class Arena {
         me: levelRes[pid] || null,
         hpAfter: pp ? pp.hp : 0,
         hpMaxAfter: pp ? pp.hpMax : 0,
-        rewards: result === 'win' ? rewards : { gold: 0, diamond: 0, decayed: false, daily: rewards.daily },
+        rewards: result === 'win' ? rewards : { gold: 0, diamond: 0, decayed: false, daily: dailyByPid[pid] || rewards.daily },
         members: battle.members.map(x => ({ pid: x.pid, name: x.name, hero: x.hero, hp: x.hp, hpMax: x.hpMax, power: x.power, level: x.level })),
         op: op ? { name: op.name, power: op.power, level: op.level } : null,
         log: battle.log.slice(-10)

@@ -966,32 +966,57 @@ class Floor {
     if (d) this.take(pid, d.id, { silent: true });
     this.checkStairsOpen();
   }
-  /* p38：队长带队移动，队员按队伍顺序排成一条队列 */
+  /* p38：队长带队移动，队员按队伍顺序排成一条队列
+     p64：真人/AI 队员都随队长每一步自动跟随；真人下发 correct，客户端立刻归位，
+     队长旧格被占时退到队长身后空位，避免队员原地卡住 */
   followTeam(team, leader, oldX, oldY) {
     if (!team || !team.members) return;
     const order = Array.from(team.members).filter(pid => pid !== leader.pid);
     let prevX = oldX, prevY = oldY;
+    /* p64：记录已占位，避免多人兜底到同一格叠在一起 */
+    const used = new Set();
+    const free = (x, y) => this.walkableCell(x, y) && !this.monsterAt(x, y) &&
+      !(x === leader.x && y === leader.y) && !used.has(x + ',' + y);
     for (const pid of order) {
       const q = this.players.get(pid);
       if (!q || q.down || q.battleId || q.floor !== this) continue;
-      // p48：AI 队员不再随队长每一步瞬移，改由 botTick 按 800/950ms 的节奏追赶
-      if (q.bot) { prevX = q.x; prevY = q.y; continue; }
       let nx = prevX, ny = prevY;
-      if (!this.walkableCell(nx, ny) || this.monsterAt(nx, ny)) {
-        const step = this.stepToward(q.x, q.y, nx, ny);
-        if (!step) continue;
-        nx = step[0]; ny = step[1];
+      if (!free(nx, ny)) {
+        const slot = this.followSlot(q, leader);
+        if (slot && free(slot.x, slot.y)) { nx = slot.x; ny = slot.y; }
+        else {
+          const alt = this.findFreeNear(leader.x, leader.y, 2);
+          if (!alt) { prevX = q.x; prevY = q.y; continue; }
+          nx = alt.x; ny = alt.y;
+        }
       }
       const qx = q.x, qy = q.y;
       q.dir = nx > q.x ? 'right' : nx < q.x ? 'left' : (ny > q.y ? 'down' : 'up');
       q.x = nx; q.y = ny;
+      used.add(nx + ',' + ny);
       prevX = qx; prevY = qy;
+      /* 真人队员立即收到位置纠正，自己的画面跟随队长；AI 由快照同步即可 */
+      if (!q.bot) q.send({ t: 'correct', x: nx, y: ny });
       const it = this.itemAt(nx, ny);
       if (it) this.take(q.pid, it.def.id, { silent: true });
       const d = this.dropAt(nx, ny);
       if (d) this.take(q.pid, d.id, { silent: true });
     }
     this.updatedAt = Date.now();
+  }
+  /* 队长周围 2 格内的空位，给队形兜底用 */
+  findFreeNear(x, y, radius) {
+    for (let r = 1; r <= (radius || 2); r++) {
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dy = -r; dy <= r; dy++) {
+          if (Math.abs(dx) + Math.abs(dy) !== r) continue;
+          const nx = x + dx, ny = y + dy;
+          if (!this.walkableCell(nx, ny) || this.monsterAt(nx, ny)) continue;
+          return { x: nx, y: ny };
+        }
+      }
+    }
+    return null;
   }
   /* p48：组队 AI 按与队长的距离追赶。p56：落后 ≥2 格 700ms、贴身 850ms；
      p57：统一再提速一倍为 350ms / 420ms，
@@ -1089,13 +1114,10 @@ class Floor {
     it.taken = true;
     let items = [];
     if (it.def.kind === 'chest') {
-      const r = G.rollChest(it.def.level);
-      items.push({ kind: 'gold', count: r.gold });
-      if (r.diamond) items.push({ kind: 'diamond', count: r.diamond });
-      r.potions.forEach(x => items.push({ kind: 'potion', id: x.id, count: x.count }));
-      r.keys.forEach(x => items.push({ kind: 'key', id: x.id, count: x.count }));
-      r.equips.forEach(t => items.push({ kind: 'equip', tplId: t }));
-      store.addLedger({ ts: Date.now(), floor: this.floor, source: 'chest', itemId: id, owner: p.pid, items, mode: 'hall' });
+      /* p64：联机洞窟/楼层宝箱不再直接结算内容，改为产出宝箱道具进背包，
+         与单机一致走宝箱开启动画（服务端仍持有凭据，开箱时再结算） */
+      items.push({ kind: 'chest', level: Math.max(1, Math.min(99, it.def.level || 1)), count: Math.max(1, it.def.count || 1) });
+      store.addLedger({ ts: Date.now(), floor: this.floor, source: 'chest-pickup', itemId: id, owner: p.pid, items, mode: 'hall' });
     } else {
       const d = it.def;
       if (d.kind === 'gold' || d.kind === 'diamond') items.push({ kind: d.kind, count: d.count || 1 });

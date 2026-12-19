@@ -1249,7 +1249,7 @@ MP.renderHall = function () {
       '</div>' +
       '<div class="mp-tb-row2 mp-tb-four">' +
         '<button class="mp-fn" id="mpArenaBtn"><span class="fni red">剑</span>' +
-          '<span class="fnt">竞 技 场<em>1v1 · 今日场次前 3 场全额</em></span><span class="fchev">›</span></button>' +
+          '<span class="fnt">竞 技 场<em>1v1 · 今日第 1–3 场全额</em></span><span class="fchev">›</span></button>' +
         '<button class="mp-fn" id="mpRankBtn"><span class="fni">榜</span>' +
           '<span class="fnt">排 行 榜<em>全服 · 战力 / 层数</em></span><span class="fchev">›</span></button>' +
         '<button class="mp-fn" id="mpFriendBtn"><span class="fni jade">友</span>' +
@@ -1407,9 +1407,9 @@ MP.renderArena = function (d) {
   mask.innerHTML =
     '<div class="panel modal arena-panel">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
-      '<div class="arena-head"><b>竞 技 场 · 1v1</b><span class="arena-tip">回合制模式 · 今日场次前 3 场全额</span>' +
+      '<div class="arena-head"><b>竞 技 场 · 1v1</b><span class="arena-tip">回合制模式 · 今日前 3 场全额</span>' +
         '<button class="rk-close" id="arClose">×</button></div>' +
-      '<div class="arena-note">今日场次 <b id="arDaily">' + MP.arena.daily + '</b> / 3 场全额 · 超出后奖励衰减 · 同对手 10 分钟冷却 · 认输判负</div>' +
+      '<div class="arena-note">今日第 <b id="arDaily">' + MP.arena.daily + '</b> 场 · 前 3 场全额 · 超出后奖励 ×0.2（至少 1） · 同对手 10 分钟冷却 · 认输判负</div>' +
       '<div class="arena-list">' + (rows.length ? rows.map(MP.arenaRow).join('')
         : '<div class="rank-empty">' + (d ? '当前回合制大厅没有其他在线玩家' : '加载中…') + '</div>') + '</div>' +
       '<div class="arena-foot"><button class="btn sm ghost" id="arRefresh">刷 新</button>' +
@@ -2629,14 +2629,44 @@ MP.openCaveDialog = function () {
   }
   if (MapScreen.mpDown) { toast('倒地中无法开启洞窟', '#f0463a'); return; }
   if (document.getElementById('mpCaveDlg')) MP.closeCaveDialog();
+  const cols = ['#d8d8dc', '#3fd05f', '#3a9cff', '#b45cf0', '#ff8a2b', '#ff5ec8'];
+  let best = 0;
   const rows = [];
   for (let i = 1; i <= 6; i++) {
-    const n = countKey(i);
-    rows.push('<div class="mp-cave-row' + (n > 0 ? '' : ' off') + '">' +
-      '<b style="color:' + (['#d8d8dc', '#3fd05f', '#3a9cff', '#b45cf0', '#ff8a2b', '#ff5ec8'][i - 1]) + '">' + keyLabel(i) + '</b>' +
+    const n = MP.keyCount ? MP.keyCount(i) : countKey(i);
+    if (n > 0 && !best) best = i;
+    rows.push('<button class="p63-keyrow' + (n > 0 ? '' : ' off') + '" data-key="' + i + '"' + (n > 0 ? '' : ' disabled') + '>' +
+      '<b style="color:' + cols[i - 1] + '">' + keyLabel(i) + '</b>' +
       '<span>持有 ' + n + ' 把</span>' +
-      '<button class="btn sm ' + (n > 0 ? 'gold' : 'ghost') + '" data-key="' + i + '"' + (n > 0 ? '' : ' disabled') + '>' + (n > 0 ? '开 启' : '钥匙不足') + '</button>' +
-      '</div>');
+      '<em>' + (n > 0 ? '开 启' : '钥匙不足') + '</em>' +
+      '</button>');
+  }
+  /* p64：联机洞窟面板与单机 P63.cavePanel 使用同一套石拱主题 */
+  if (typeof P63 !== 'undefined' && P63.cavePanel) {
+    const mask = P63.cavePanel({
+      title: '开 启 洞 窟',
+      sub: '当前第 ' + (MP.floor || 1) + ' 层 · ' + MP.modeLabel(),
+      color: '#8fd0ff',
+      body: '队长消耗 1 把对应颜色钥匙，全队进入同一个洞窟；<br>离开后洞窟内的一切都会重置。' +
+        '<div class="p63-keylist">' + rows.join('') + '</div>',
+      hint: '钥匙不返还',
+      ok: best ? ('用 ' + keyLabel(best) + ' 开 启') : '钥匙不足',
+      cancel: '关 闭',
+      onOk: function () { if (best) MP.doOpenCave(best); else toast('没有可用的洞窟钥匙', '#e0aa3c'); }
+    });
+    if (mask) {
+      mask.querySelectorAll('.p63-keyrow[data-key]').forEach(function (btn) {
+        btn.onclick = function () {
+          const keyLevel = parseInt(btn.dataset.key, 10);
+          if (!(keyLevel >= 1 && keyLevel <= 6)) return;
+          if ((MP.keyCount ? MP.keyCount(keyLevel) : countKey(keyLevel)) <= 0) { toast('该颜色钥匙不足', '#e0aa3c'); return; }
+          P63.sfx('click');
+          if (mask._p63close) mask._p63close();
+          MP.doOpenCave(keyLevel);
+        };
+      });
+    }
+    return;
   }
   const layer = document.createElement('div');
   layer.id = 'mpCaveDlg';
@@ -2652,7 +2682,6 @@ MP.openCaveDialog = function () {
       '<div class="mp-tm-foot"><button class="btn ghost" id="mpCaveClose">关 闭</button></div>' +
     '</div>';
   document.getElementById('ui').appendChild(layer);
-  // p47：× / ESC / 点遮罩 都可关闭
   const esc = Screens.pushEsc(function () { closeCave(); return true; });
   MP._caveEsc = esc;
   function closeCave() {

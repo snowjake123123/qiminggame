@@ -215,6 +215,31 @@ class Moderation {
   }
 
   /* ---------- 举报 ---------- */
+  /* p75b：目标校验兜底 = 在线大厅名单 ∪ 账号档案存在
+     - 在线名单取 social.sessions()，覆盖「在主页/大厅、未进入楼层或房间」的玩家
+     - 档案取 store.allProfiles()，覆盖「已离线但账号真实存在」的玩家
+     资料卡举报与聊天举报都走 moderation.report，因此共用本方法；
+     昵称按 在线对象 → 在线会话 → 账号档案 依次回退，避免旧账号昵称为空时被判成不存在 */
+  resolveTarget(pid) {
+    const key = String(pid || '');
+    if (!key) return null;
+    const online = this.hall && this.hall.players ? this.hall.players.get(key) : null;
+    let session = null;
+    const social = this.hall && this.hall.social;
+    if (social && typeof social.sessions === 'function') {
+      for (const s of social.sessions()) {
+        if (s && String(s.pid) === key) { session = s; break; }
+      }
+    }
+    const prof = store.allProfiles()[key] || null;
+    if (!online && !session && !prof) return null;
+    return {
+      pid: key,
+      online: !!(online || session),
+      prof: prof,
+      name: clean((online && online.name) || (session && session.name) || (prof && prof.name) || '', 12)
+    };
+  }
   countRecent(target, exceptReporter) {
     const since = this.now() - this.windowMs;
     const seen = {};
@@ -234,9 +259,10 @@ class Moderation {
     const send = function (obj) { if (session && session.conn) session.conn.send(obj); };
     if (!reporter) return send({ t: 'reportAck', ok: false, code: 'NO_LOGIN', msg: '请先登录' });
     if (!target || target === reporter || isBot(target)) return send({ t: 'reportAck', ok: false, code: 'BAD_TARGET', msg: '举报对象无效' });
-    const targetProf = store.allProfiles()[target] || { name: '' };
+    /* p75b：在线大厅名单 ∪ 账号档案存在，任一命中即视为合法目标 */
+    const targetInfo = this.resolveTarget(target);
+    if (!targetInfo) return send({ t: 'reportAck', ok: false, code: 'BAD_TARGET', msg: '举报对象不存在' });
     const targetOnline = this.hall && this.hall.players ? this.hall.players.get(target) : null;
-    if (!targetOnline && !targetProf.name) return send({ t: 'reportAck', ok: false, code: 'BAD_TARGET', msg: '举报对象不存在' });
     const now = this.now();
     /* 限频：同一举报人最小间隔 / 每日上限 / 同目标去重 */
     const day = dayKey(now);
@@ -258,7 +284,7 @@ class Moderation {
     const entry = {
       id: 'r' + (++this.seq), ts: now,
       from: reporter, fromName: clean((this.hall && this.hall.players && this.hall.players.get(reporter) || {}).name || (session && session.name) || '', 12),
-      target: target, targetName: clean((targetOnline && targetOnline.name) || targetProf.name || '', 12),
+      target: target, targetName: targetInfo.name,
       cat: cat, reason: CATS[cat], note: note,
       floor: Number(session.floorNum) || 0,
       evidence: this.evidence(target, reporter, quote),

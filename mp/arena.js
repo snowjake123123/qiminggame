@@ -352,7 +352,8 @@ class Arena {
       return p.floor.mode === 'arena' || !!(p.floor.layout && p.floor.layout.arena);
     };
     const aArena = onArenaFloor(me);
-    const bArena = target.bot ? aArena : onArenaFloor(target);
+    /* 面板列出的对手里既有常驻 AI，也有还没落地图对象的擂台陪练：挑战者已在竞技场地图时一并放行 */
+    const bArena = onArenaFloor(target) || (aArena && (target.bot || !target.floor));
     const modeOk = (session.mode || 'click') === 'turn' || (session.mode || '') === 'arena';
     if (!(aArena && bArena) && (!modeOk || !targetTurn)) {
       return this.notice(sid, '请在竞技场地图内向对手发起挑战');

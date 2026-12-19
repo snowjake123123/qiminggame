@@ -817,13 +817,23 @@ updateHUD = function () {
   /* p56：楼层牌标题跟随服务端当前楼层实时刷新（map DOM 只在首层构建一次） */
   const flNode = MapScreen.root.querySelector('.fl-n');
   if (flNode) {
-    const mpOn = (typeof MP !== 'undefined' && MP.active);
-    const mpFloor = mpOn ? ((MP.layout && MP.layout.floor) || MP.floor || 0) : 0;
-    const f = MapScreen.fd || {};
-    const t = f.isDungeon
-      ? (f.instIdx != null ? INST_DUNGEONS[f.instIdx].name : '洞窟 Lv.' + f.caveLevel)
-      : ('第 ' + (mpFloor || S.floor) + ' 层');
-    if (flNode.textContent !== t) flNode.textContent = t;
+    /* p78：家园访客态固定显示家园牌，避免 updateHUD 把「第 1 层」写回来 */
+    if (typeof MP !== 'undefined' && MP.home) {
+      if (flNode.textContent !== '家 园') flNode.textContent = '家 园';
+      const ftNode = MapScreen.root.querySelector('.fl-t');
+      if (ftNode) {
+        const t = '迷宫家园 · ' + (typeof Homestead !== 'undefined' ? Homestead.themeName(MP.home.themeId) : '') + ' · 访客模式';
+        if (ftNode.textContent !== t) ftNode.textContent = t;
+      }
+    } else {
+      const mpOn = (typeof MP !== 'undefined' && MP.active);
+      const mpFloor = mpOn ? ((MP.layout && MP.layout.floor) || MP.floor || 0) : 0;
+      const f = MapScreen.fd || {};
+      const t = f.isDungeon
+        ? (f.instIdx != null ? INST_DUNGEONS[f.instIdx].name : '洞窟 Lv.' + f.caveLevel)
+        : ('第 ' + (mpFloor || S.floor) + ' 层');
+      if (flNode.textContent !== t) flNode.textContent = t;
+    }
   }
   const st = playerStats();
   const hp = hpNow();

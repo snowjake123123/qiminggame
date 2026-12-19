@@ -943,6 +943,20 @@ function renderMap(dt){
   /* p56：地形整层一次 drawImage（预烘焙在设备像素），之后再用地图坐标绘制动态层 */
   ctx.drawImage(terrainLayer(f,view,ts),0,0);
   ctx.scale(view.z,view.z);
+  /* p76：迷雾焦点跟随主角屏幕坐标，避免固定中心与出生点错位 */
+  if (typeof MP!=='undefined' && MP.home) {
+    const fog=document.querySelector('.hs-fow');
+    if (fog) {
+      const key=(MapScreen.hx/48|0)+','+(MapScreen.hy/48|0);
+      if (fog.dataset.fx!==key) {
+        fog.dataset.fx=key;
+        const sx=view.ox+MapScreen.hx*view.z;
+        const sy=view.oy+MapScreen.hy*view.z;
+        fog.style.setProperty('--fx',sx.toFixed(0)+'px');
+        fog.style.setProperty('--fy',sy.toFixed(0)+'px');
+      }
+    }
+  }
   if(MapScreen.shake>0) MapScreen.shake=Math.max(0,MapScreen.shake-dt*22);
 
   /* p68：竞技场场景层（看台/火把/旗帜/沙地/入场门）画在地形之上、实体之下 */

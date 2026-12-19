@@ -217,7 +217,8 @@ function rollMonsterDrop(mon, floor) {
   return out;
 }
 
-const WALK_BLOCK = new Set(['#', '~', 'L']);
+/* p76：s = 隐形墙（服务端阻挡，访客端渲染成地面，碰撞才给提示） */
+const WALK_BLOCK = new Set(['#', '~', 'L', 's']);
 
 /* p46：联机洞窟布局
    沿用单人洞窟规则：9×16 副本模板、小怪按同层普通怪小幅上调、1 只洞窟 BOSS、
@@ -653,8 +654,12 @@ function homeMonsterStats(tpl, level) {
   };
 }
 
-/* p70：家园实例布局，9×9，出生点与出口来自园主布局；怪物/陷阱/奖励箱来自园主布置。
+/* p76：家园实例布局，9×9 双层瓦片。
+   底层 0 地面 / 1 墙 / 2 隐形墙 / 3 草丛；对象层由园主布置。
+   草丛中的怪物/陷阱/宝箱默认 hidden，访客靠近 1 格由服务端下发显形。
    已击杀的怪物与已领取的宝箱按访客实例（visit）恢复，保证断线重连保持进度。 */
+const HOME_TILE_CHAR = ['.', '#', 's', 'g'];
+const HOME_THEME_NUM = { bamboo: 2, ruin: 7, mist: 3 };
 function buildHome(home) {
   const cols = 9, rows = 9;
   const lay = (home && home.layout) || {};
@@ -662,12 +667,17 @@ function buildHome(home) {
   const exit = lay.exit || { x: 4, y: 1 };
   const killed = new Set((home && home.killed) || []);
   const claimed = (home && home.claimed) || {};
+  const triggered = new Set((home && home.triggered) || []);
+  const baseRows = Array.isArray(lay.tiles) ? lay.tiles : null;
   const tiles = [];
   for (let y = 0; y < rows; y++) {
     let row = '';
     for (let x = 0; x < cols; x++) {
       const edge = x === 0 || y === 0 || x === cols - 1 || y === rows - 1;
-      row += edge ? '#' : '.';
+      let code = 0;
+      if (baseRows && baseRows[y] && baseRows[y][x] != null) code = Math.round(Number(baseRows[y][x]) || 0);
+      if (edge) code = 1;
+      row += HOME_TILE_CHAR[code] || '.';
     }
     tiles.push(row);
   }
@@ -675,8 +685,10 @@ function buildHome(home) {
     if (y < 0 || y >= rows || x < 0 || x >= cols) return;
     tiles[y] = tiles[y].slice(0, x) + ch + tiles[y].slice(x + 1);
   };
+  /* 起点 / 终点必须是可站立地面 */
   setTile(spawn.x, spawn.y, '.');
   setTile(exit.x, exit.y, 'v');
+  const onGrass = (x, y) => tiles[y] && tiles[y][x] === 'g';
   const entities = [];
   const monsters = Array.isArray(lay.monsters) ? lay.monsters : [];
   for (const m of monsters) {
@@ -692,12 +704,16 @@ function buildHome(home) {
     };
     entities.push({
       id: m.id, kind: 'monster', x: m.x, y: m.y, mon,
+      hidden: onGrass(m.x, m.y), onGrass: onGrass(m.x, m.y),
       dead: killed.has(m.id)
     });
   }
   const traps = Array.isArray(lay.traps) ? lay.traps : [];
   for (const t of traps) {
-    entities.push({ id: t.id, kind: 'homeTrap', x: t.x, y: t.y });
+    entities.push({
+      id: t.id, kind: 'homeTrap', x: t.x, y: t.y, trap: t.kind || 'spike',
+      hidden: onGrass(t.x, t.y), onGrass: onGrass(t.x, t.y), used: triggered.has(t.id)
+    });
   }
   const rewards = Array.isArray(lay.rewards) ? lay.rewards : [];
   for (const r of rewards) {
@@ -706,6 +722,7 @@ function buildHome(home) {
       rewardId: r.id, rewardKind: r.kind === 'diamond' ? 'diamond' : 'gold',
       amount: Math.max(0, Math.round(Number(r.amount) || 0)),
       requiresKills: monsters.length,
+      hidden: onGrass(r.x, r.y), onGrass: onGrass(r.x, r.y),
       taken: !!claimed[r.id]
     });
   }
@@ -718,7 +735,9 @@ function buildHome(home) {
     ownerPid: home && home.ownerPid, ownerName: home && home.ownerName,
     visitId: home && home.visitId, visitPreview: !!(home && home.preview),
     layoutHash: (home && home.layoutHash) || '',
-    theme: 2, seed: 1
+    homeTheme: (lay && lay.themeId) || 'bamboo',
+    theme: HOME_THEME_NUM[(lay && lay.themeId) || 'bamboo'] || 2,
+    seed: 1
   };
   return layout;
 }

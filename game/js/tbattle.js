@@ -262,6 +262,8 @@ TBB.close = function (silent) {
   TBB.watchSeqAt = 0;
   if (typeof Social !== 'undefined' && Social.renderFoot) { try { Social.renderFoot(); } catch (e) {} }
   if (!silent) toast('战斗结束 · 已恢复地图行动', '#c8b89a');
+  /* p73：结算面板关闭后再补弹战斗中暂存的 PK 邀请 */
+  if (typeof MP !== 'undefined' && MP.onTbClosed) { try { MP.onTbClosed(); } catch (e) {} }
 };
 
 /* ---------- 渲染 ---------- */
@@ -833,11 +835,28 @@ TBB.showResult = function (m) {
     : (result === 'win' ? '战 斗 胜 利' : result === 'lose' ? '全 队 倒 地' : '撤 退');
   let sub;
   if (pvp) {
-    sub = m.kof
-      ? ('KOF 第 ' + (m.kof.round || 1) + ' 场 · 比分 ' + (m.kof.scores || [0, 0]).join(' : ') + ' · ' + (result === 'win' ? '我方本场获胜' : result === 'lose' ? '我方本场告负' : '本场平局'))
-      : (result === 'win' ? (m.reason === 'rounds' ? '20 回合上限 · 生命更高者获胜' : '对手已被击倒')
+    if (m.kof) {
+      /* p73：结束包里的 scores 是「本场开打前」的比分，这里按本场结果补齐，并按我方在前展示，
+         避免「比分 0 : 0 · 我方本场告负」这种自相矛盾的结算文案 */
+      const sc = (m.kof.scores || [0, 0]).slice();
+      const myLeader = (typeof MP !== 'undefined' && MP.team && MP.team.leader) || (typeof MP !== 'undefined' ? MP.pid : '');
+      let side = -1;
+      (m.kof.teams || []).forEach(function (t, i) {
+        if (side >= 0 || !t) return;
+        if (t.leader === myLeader) side = i;
+      });
+      if (side >= 0 && (result === 'win' || result === 'lose')) {
+        if (result === 'win') sc[side]++;
+        else sc[1 - side]++;
+      }
+      const mine = side === 1 ? [sc[1], sc[0]] : sc;
+      sub = 'KOF 第 ' + (m.kof.round || 1) + ' 场 · 比分 我方 ' + mine[0] + ' : ' + mine[1] + ' 对方 · ' +
+        (result === 'win' ? '我方本场获胜' : result === 'lose' ? '我方本场告负' : '本场平局');
+    } else {
+      sub = result === 'win' ? (m.reason === 'rounds' ? '20 回合上限 · 生命更高者获胜' : '对手已被击倒')
         : result === 'lose' ? (m.reason === 'rounds' ? '20 回合上限 · 生命较低判负' : '本场告负 · 不产生装备掉落')
-          : '双方生命相近，判为平局');
+          : '双方生命相近，判为平局';
+    }
   } else if (result === 'win') {
     sub = m.monster && m.monster.respawnAt ? '魔物已被击倒 · 刷新时间已写入服务端' : '魔物已被击倒';
   } else if (result === 'lose') {

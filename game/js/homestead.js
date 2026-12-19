@@ -16,6 +16,19 @@ Homestead.DAY = function () {
   const d = new Date();
   return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
 };
+/* p73：等级门槛统一走服务端下发的 caps（默认发布 Lv3 / 访问 Lv1），面板直接显示要求与未达标态 */
+Homestead.publishNeed = function () { return Math.max(1, Number(Homestead.caps && Homestead.caps.publishLevel) || 3); };
+Homestead.visitNeed = function () { return Math.max(1, Number(Homestead.caps && Homestead.caps.visitLevel) || 1); };
+Homestead.level = function () {
+  const a = typeof MP !== 'undefined' ? Number(MP.level) : 0;
+  const b = typeof S !== 'undefined' ? Number(S.level) : 0;
+  return Math.max(1, a || b || 1);
+};
+Homestead.canPublish = function () { return Homestead.level() >= Homestead.publishNeed(); };
+Homestead.canVisit = function () { return Homestead.level() >= Homestead.visitNeed(); };
+Homestead.lockTip = function () {
+  return '布置家园需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '），先去单人模式升级';
+};
 
 /* ---------- 面板 ---------- */
 Homestead.openPanel = function () {
@@ -45,7 +58,9 @@ Homestead.render = function () {
       : h.status === 'disabled' ? '已下架' : '草稿 · 仅自己可见';
   const tabs = [['overview', '概 览'], ['edit', '布 置'], ['visit', '访 客'], ['reward', '奖 励']]
     .map(function (t) {
-      return '<button class="hs-tab' + (Homestead.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>';
+      const need = t[0] === 'edit' && !Homestead.canPublish()
+        ? '<i class="hs-tab-need">需 Lv.' + Homestead.publishNeed() + '</i>' : '';
+      return '<button class="hs-tab' + (Homestead.tab === t[0] ? ' on' : '') + (need ? ' locked' : '') + '" data-tab="' + t[0] + '">' + t[1] + need + '</button>';
     }).join('');
   mask.innerHTML =
     '<div class="panel modal hs-panel">' +
@@ -71,6 +86,7 @@ Homestead.render = function () {
       Homestead.tab = b.dataset.tab;
       Homestead.errors = [];
       Homestead.refresh();
+      if (Homestead.tab === 'edit' && !Homestead.canPublish()) toast(Homestead.lockTip(), '#ffb08a');
       if (Homestead.tab === 'visit') { Net.send({ t: 'homeVisits' }); Net.send({ t: 'homeList' }); }
     };
   });
@@ -121,7 +137,14 @@ Homestead.overviewHTML = function () {
       : '<span class="warn">草稿 · 发布后访客才可进入</span>';
   const pub = h.status === 'published'
     ? '<button class="btn gold" id="homePreview">预 演 家 园</button>'
-    : '<button class="btn gold" id="homeGoEdit">去 布 置</button>';
+    : (Homestead.canPublish()
+      ? '<button class="btn gold" id="homeGoEdit">去 布 置</button>'
+      : '<button class="btn gold" id="homeGoEdit" disabled>布 置 需 Lv.' + Homestead.publishNeed() + '</button>');
+  const gate = '<div class="hs-gate' + (Homestead.canPublish() ? ' ok' : ' bad') + '">' +
+    (Homestead.canPublish()
+      ? '布置已解锁 · 发布需 Lv.' + Homestead.publishNeed() + ' · 进入他人家园需 Lv.' + Homestead.visitNeed()
+      : '布置与发布需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '）· 先去单人模式升级') +
+    '</div>';
   return '<div class="hs-overview">' +
       '<div class="hs-ov-left"><div class="hs-grid view">' + Homestead.previewHTML(lay, caps.cols, caps.rows) + '</div></div>' +
       '<div class="hs-ov-right">' +
@@ -132,6 +155,7 @@ Homestead.overviewHTML = function () {
         '<div class="hs-kv"><span>托管奖励</span><b class="gold-text">金币 ' + fmt(esc.remainingGold || 0) + ' · 钻石 ' + (esc.remainingDiamond || 0) + '</b></div>' +
         '<div class="hs-kv"><span>访客 / 通关 / 领取</span><b>' + (h.stats.visitsTotal || 0) + ' · ' + (h.stats.clearsTotal || 0) + ' · ' + (h.stats.claimsTotal || 0) + '</b></div>' +
         '<div class="hs-note">通关规则：击败全部怪物后才能领取通关宝箱；奖励由园主发布时预先托管，领取只做转移。</div>' +
+        gate +
         '<div class="hs-ov-btns">' + pub +
           '<button class="btn" id="homeBrowse">去 逛 逛</button></div>' +
       '</div>' +
@@ -166,7 +190,15 @@ Homestead.editHTML = function () {
     ? '<div class="hs-errors">' + Homestead.errors.slice(0, 6).map(function (e) {
       return '<span>' + MP.escName(e.msg || e.code) + '</span>';
     }).join('') + '</div>' : '';
+  /* p73：未达发布等级时锁定编辑器，并直接展示门槛 */
+  const locked = !Homestead.canPublish();
+  const gate = '<div class="hs-gate' + (locked ? ' bad' : ' ok') + '">' +
+    (locked
+      ? '布置需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '）· 去单人模式升级后再来布置'
+      : '布置已解锁 · 发布家园需 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '）') +
+    '</div>';
   return '<div class="home-edit">' +
+      gate +
       '<div class="hs-toolbar">' + tools + '</div>' +
       '<div class="hs-toolcfg">' +
         (Homestead.tool === 'monster'
@@ -178,7 +210,7 @@ Homestead.editHTML = function () {
               '<label>数量 <input id="homeChestAmt" type="number" min="1" max="' + (Homestead.chestKind === 'diamond' ? 20 : 5000) + '" value="' + Homestead.chestAmount + '"></label>'
             : '<label class="home-tip">点击格子放置 / 移除；出生点与出口固定。</label>') +
       '</div>' +
-      '<div class="hs-grid edit" id="homeGrid">' + Homestead.previewHTML(lay, caps.cols, caps.rows) + '</div>' +
+      '<div class="hs-grid edit' + (locked ? ' locked' : '') + '" id="homeGrid">' + Homestead.previewHTML(lay, caps.cols, caps.rows) + '</div>' +
       '<div class="hs-budget">' +
         '<span' + (used > budget ? ' class="bad"' : '') + '>怪物点数 <b>' + used + ' / ' + budget + '</b></span>' +
         '<span' + ((lay.monsters || []).length > maxMon ? ' class="bad"' : '') + '>怪物 <b>' + (lay.monsters || []).length + ' / ' + maxMon + '</b></span>' +
@@ -205,16 +237,18 @@ Homestead.visitHTML = function () {
           (!(v.reward && (v.reward.gold || v.reward.diamond)) ? '—' : '') + '</span></div>';
     }).join('')
     : '<div class="hs-empty">还没有访客。发布家园后，其他玩家通关会出现在这里。</div>';
+  const canVisit = Homestead.canVisit();
   const list = Homestead.list.length
     ? Homestead.list.map(function (x) {
       return '<div class="hs-lrow"><div class="hl-name">' + MP.escName(x.name) + '<em>园主 ' + MP.escName(x.ownerName) + ' · Lv.' + x.level + '</em></div>' +
         '<div class="hl-meta">怪物 ' + x.monsters + ' · 宝箱 ' + x.rewards + ' · 待领金币 ' + fmt(x.gold) + ' · 钻石 ' + x.diamond + '</div>' +
-        '<button class="btn gold small" data-enter="' + x.pid + '">进 入</button></div>';
+        '<button class="btn gold small" data-enter="' + x.pid + '"' + (canVisit ? '' : ' disabled') + '>' +
+          (canVisit ? '进 入' : '需 Lv.' + Homestead.visitNeed()) + '</button></div>';
     }).join('')
     : '<div class="hs-empty">暂时没有已发布的家园，先去发布一个吧。</div>';
   return '<div class="home-visitwrap">' +
       '<div class="hs-sect"><div class="hs-sect-title">我的访客记录</div><div class="hs-vlist">' + rows + '</div></div>' +
-      '<div class="hs-sect"><div class="hs-sect-title">家园广场 <button class="btn ghost small" id="homeReload">刷 新</button></div>' +
+      '<div class="hs-sect"><div class="hs-sect-title">家园广场 <em class="hs-need">进入需 Lv.' + Homestead.visitNeed() + '（当前 Lv.' + Homestead.level() + '）</em><button class="btn ghost small" id="homeReload">刷 新</button></div>' +
         '<div class="hs-lList">' + list + '</div></div>' +
     '</div>';
 };
@@ -251,10 +285,12 @@ Homestead.footHTML = function () {
   const h = Homestead.home;
   if (!h) return '<span class="hs-foot-tip">连接中…</span>';
   if (Homestead.tab === 'edit') {
+    const locked = !Homestead.canPublish();
     return '<div class="hs-foot-btns">' +
       '<button class="btn ghost" id="homeReset">重 置</button>' +
       '<button class="btn" id="homeValidate">校 验</button>' +
-      '<button class="btn gold" id="homePublish">发 布</button>' +
+      '<button class="btn gold" id="homePublish"' + (locked ? ' disabled title="需要 Lv.' + Homestead.publishNeed() + '"' : '') + '>' +
+        (locked ? '发 布 · 需 Lv.' + Homestead.publishNeed() : '发 布') + '</button>' +
       '</div>';
   }
   if (Homestead.tab === 'reward') {
@@ -348,6 +384,8 @@ Homestead.occupied = function (x, y) {
   return null;
 };
 Homestead.place = function (x, y) {
+  /* p73：未达发布等级禁止布置，点击即提示去升级 */
+  if (!Homestead.canPublish()) { toast(Homestead.lockTip(), '#ff8a6a'); return; }
   const lay = Homestead.draftOf();
   const h = Homestead.home;
   if (!lay || !h) return;
@@ -432,6 +470,7 @@ Homestead.validate = function (silent) {
   if (silent) toast('正在校验布局…', '#ffe0a0');
 };
 Homestead.publish = function () {
+  if (!Homestead.canPublish()) { toast(Homestead.lockTip(), '#ff8a6a'); return; }
   const lay = Homestead.draftOf();
   if (!lay) return;
   const gold = lay.rewards.filter(function (r) { return r.kind === 'gold'; }).reduce(function (a, r) { return a + r.amount; }, 0);
@@ -460,6 +499,11 @@ Homestead.unpublish = function () {
 /* ---------- 访客进入 / 离开 / 结算 ---------- */
 Homestead.enterHome = function (homePid) {
   if (!homePid) return;
+  /* p73：进入他人家园按服务端门槛校验（自己的家园预演不受限） */
+  if (String(homePid) !== String(MP.pid) && !Homestead.canVisit()) {
+    toast('进入他人家园需要 Lv.' + Homestead.visitNeed() + '（当前 Lv.' + Homestead.level() + '）', '#ff8a6a');
+    return;
+  }
   if (Homestead.busy) return;
   Homestead.busy = true;
   Homestead.got = { gold: 0, diamond: 0 };

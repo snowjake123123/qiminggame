@@ -1269,6 +1269,8 @@ MP.openLobby = function () {
   MP.away = false;
   MP.inLobby = true;
   MP.queued = null;
+  /* p73：回到大厅即放弃战斗中暂存的 PK 邀请，避免迟到弹窗 */
+  if (MP.clearPkPending) MP.clearPkPending();
   MP.queueAction(function () { Net.send({ t: 'hall' }); });
   /* p51：进大厅重新拉服务端等级快照，覆盖本地可能被改写的等级 */
   if (Net.connected && MP.helloDone) Net.send({ t: 'levelGet' });
@@ -1326,8 +1328,9 @@ MP.renderHall = function () {
     /* p46：顶部 288 高功能带：返回主页固定左上，竞技场/排行榜/聊天上移 */
     '<div class="mp-topbar">' +
       '<div class="mp-tb-row1">' +
-        '<button class="mp-tb-back" id="mpBackTop">‹ 返 回 主 页</button>' +
-        '<div class="mp-tb-title"><span class="k">CO-OP · SHARED FLOORS</span><b>联 机 · 千 层 大 厅</b></div>' +
+        '<button class="mp-tb-back" id="mpBackTop"><span class="mp-bk-full">‹ 返 回 主 页</span><span class="mp-bk-short">‹ 返 回</span></button>' +
+        '<div class="mp-tb-title"><span class="k">CO-OP · SHARED FLOORS</span>' +
+          '<b><span class="mp-tt-full">联 机 · 千 层 大 厅</span><span class="mp-tt-short">联 机 大 厅</span></b></div>' +
         /* p56：邮箱/签到移到右侧功能组，标题改为弹性居中，任何宽度下都不再压住标题 */
         '<div class="mp-tb-right">' +
           /* p70：家园入口（布置 / 发布托管 / 访客挑战） */
@@ -1580,15 +1583,26 @@ MP.pkBadge = function (show) {
   };
   document.getElementById('ui').appendChild(b);
 };
+/* p73：战斗结束不再用固定 1.2s 猜 TBB.active（结算面板开着时邀请永远弹不出来）。
+   结束包只做标记，等结算面板关闭（TBB.close 回调）后再补弹；回大厅/主动关闭则清理。 */
+MP.onTbClosed = function () {
+  if (!MP.pkPending) return;
+  if (typeof TBB !== 'undefined' && TBB.active) return;
+  const m = MP.pkPending;
+  MP.pkPending = null;
+  MP.pkBadge(false);
+  setTimeout(function () { MP.showPkAsk(m); }, 220);
+};
+MP.clearPkPending = function () {
+  MP.pkPending = null;
+  MP.pkBadge(false);
+};
 Net.on('tbEnd', function () {
+  if (!MP.pkPending) return;
+  /* 战斗界面已经关掉（如刷新重连后收到结束包）时直接补弹；否则交给 TBB.close */
   setTimeout(function () {
-    if (!MP.pkPending) return;
-    if (typeof TBB !== 'undefined' && TBB.active) return;
-    const m = MP.pkPending;
-    MP.pkPending = null;
-    MP.pkBadge(false);
-    MP.showPkAsk(m);
-  }, 1200);
+    if (typeof TBB === 'undefined' || !TBB.active) MP.onTbClosed();
+  }, 300);
 });
 MP.showPkAsk = function (m) {
   if (!m || !m.fromPid) return;
@@ -3679,6 +3693,7 @@ MP.leaveFloorToHall = function () {
   MP.away = false;
   MP.clearSession();
   MP.queued = null;
+  if (MP.clearPkPending) MP.clearPkPending();
   Net.send({ t: 'leaveFloor' });
   MP.teardownFloor();
   MP.inLobby = true;
@@ -3689,6 +3704,7 @@ MP.leave = function (toTitle) {
   MP.stopAttack();
   MP.clearSession();
   MP.resuming = false;
+  if (MP.clearPkPending) MP.clearPkPending();
   try { Net.send({ t: 'leave' }); } catch (e) {}
   const wasHall = MP.mode === 'hall';
   MP.reset();

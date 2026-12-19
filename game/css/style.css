@@ -3362,3 +3362,47 @@ body.p63-chest-open .guide-box,body.p63-chest-open .mp-hud,body.p63-chest-open .
 body.tb-open .hs-hud,body.tb-open .hud-panel,body.tb-open .mp-hud,body.tb-open .map-top{display:none!important}
 /* p72：标题页 kicker 压缩字距并单行，避免压住 Logo */
 .logo-kicker{letter-spacing:.32em;padding-left:.32em;white-space:nowrap}
+
+/* ===== p73 修复包（家园门槛 / PK 角标 / 1080 大厅 / 390 顶栏 / 底部空带） ===== */
+
+/* p73-1：PK 邀请角标单独放开点击（#ui 整体是 pointer-events:none） */
+.pk-badge{pointer-events:auto;cursor:pointer}
+
+/* p73-2：1080 大厅顶栏 —— 右侧功能组收紧，标题不再被压成「联…」 */
+@media (min-width:561px){
+  .mp-tb-row1{gap:14px}
+  .mp-tb-right{gap:8px}
+  .mp-tb-mail{padding:0 8px;font-size:26px;letter-spacing:0}
+  .mp-tb-mail .fnum{min-width:26px;height:26px;font-size:20px}
+  .mp-tb-status{height:56px;padding:0 10px;font-size:20px}
+  .mp-tb-status b{font-size:26px}
+  .mp-tb-title b{font-size:36px;letter-spacing:.02em}
+}
+/* p73-3：四张功能卡副标题最多两行，不再省略号截断（手机端本来就隐藏副标题） */
+.mp-tb-four .mp-fn .fnt em{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  line-height:1.22;overflow:hidden;text-overflow:clip}
+/* p73-4：身份昵称不竖排：昵称单行，右侧提示省略 */
+.mp-idname{white-space:nowrap;flex:0 0 auto}
+.mp-idhint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* p73-5：大厅卡片撑满剩余高度，消除底部空带 */
+.mp-hall-card{top:312px;bottom:150px;height:auto}
+.mp-hall-card .mp-floors{flex:1 1 auto;min-height:0;max-height:none}
+/* p73-6：390 顶栏标题/返回主页用短文案，单行不折行 */
+.mp-bk-short,.mp-tt-short{display:none}
+@media (max-width:560px){
+  .mp-bk-full,.mp-tt-full{display:none}
+  .mp-bk-short,.mp-tt-short{display:inline}
+  #stage .mp-tb-back{width:auto;min-width:150px;font-size:32px;letter-spacing:.02em;white-space:nowrap;padding:0 14px}
+  #stage .mp-tb-title b{font-size:34px;letter-spacing:.02em;white-space:nowrap}
+  #stage .mp-tb-row1{gap:10px}
+}
+/* p73-7：家园等级门槛提示（概览 / 布置 / 访客） */
+.hs-gate{margin:10px 0 12px;padding:10px 14px;border-radius:10px;font-size:24px;line-height:1.5;letter-spacing:.02em}
+.hs-gate.ok{color:#9fe0b8;border:1px solid rgba(127,224,176,.32);background:rgba(10,28,20,.55)}
+.hs-gate.bad{color:#ffb08a;border:1px solid rgba(255,140,100,.4);background:rgba(40,14,10,.6)}
+.hs-tab-need{display:inline-block;margin-left:6px;padding:0 8px;border-radius:99px;font-style:normal;font-size:20px;
+  color:#ffb08a;background:rgba(80,24,16,.8);border:1px solid rgba(255,140,100,.35)}
+.hs-tab.locked{opacity:.84}
+.hs-grid.locked{opacity:.55;filter:grayscale(.35)}
+.hs-grid.locked .hs-cell{cursor:not-allowed}
+.hs-need{font-style:normal;font-size:22px;color:#b69c78;margin-left:10px;letter-spacing:.02em}

@@ -17,8 +17,9 @@ function envInt(name, def) {
   const n = parseInt(process.env[name] || '', 10);
   return Number.isFinite(n) ? n : def;
 }
-const PUBLISH_LEVEL = envInt('QM_HOME_PUBLISH_LEVEL', 10);
-const VISIT_LEVEL = envInt('QM_HOME_VISIT_LEVEL', 5);
+/* p73：新号 Lv1 也能体验家园，默认门槛降到发布 Lv3 / 访问 Lv1（环境变量仍可覆盖） */
+const PUBLISH_LEVEL = envInt('QM_HOME_PUBLISH_LEVEL', 3);
+const VISIT_LEVEL = envInt('QM_HOME_VISIT_LEVEL', 1);
 const MAX_REWARDS = 6;
 const CHEST_GOLD_MAX = 5000;
 const CHEST_DIAMOND_MAX = 20;

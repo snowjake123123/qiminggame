@@ -16,6 +16,8 @@ const { PASSIVES } = require('./room');
 const { Social } = require('./social');
 const { BattleManager } = require('./teambattle');
 const Arena = require('./arena');
+/* p70：家园管理器（数据/托管/访客实例）；Floor 的 home 分支只做地图与战斗承载 */
+const { HomeManager } = require('./homestead');
 const aiProfiles = require('./aiprofiles');
 const llm = require('./llm');
 const Claim = require('./claim');
@@ -104,6 +106,8 @@ class Floor {
     this.key = this.mode + ':' + floor;
     this.cycle = cycle;
     this.cave = opts && opts.cave ? opts.cave : null;
+    /* p70：家园实例（每个访客一份，只承载地图/怪物/宝箱） */
+    this.home = opts && opts.home ? opts.home : null;
     this.cap = hall.cap;
     this.layout = null;
     this.caveGate = null;

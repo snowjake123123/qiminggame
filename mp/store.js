@@ -16,7 +16,11 @@ const FILES = {
   /* p66：拍卖行挂单 / 托管物品 / 审计流水 */
   auctions: path.join(DATA_DIR, 'auction-listings.json'),
   escrow: path.join(DATA_DIR, 'auction-escrow.json'),
-  auctionJournal: path.join(DATA_DIR, 'auction-journal.json')
+  auctionJournal: path.join(DATA_DIR, 'auction-journal.json'),
+  /* p70：家园 / 访客实例 / 家园流水 */
+  homes: path.join(DATA_DIR, 'homes.json'),
+  homeVisits: path.join(DATA_DIR, 'home-visits.json'),
+  homeJournal: path.join(DATA_DIR, 'home-journal.json')
 };
 
 let profiles = {};
@@ -30,6 +34,10 @@ let mails = {};            // pid -> { seq, list: [] }（p51 G3 邮箱）
 let auctions = { seq: 0, listings: {} };   // p66：拍卖挂单
 let escrow = { seq: 0, items: {} };        // p66：服务端托管物品
 let auctionJournal = { entries: [] };      // p66：拍卖审计流水
+/* p70：家园数据 */
+let homes = { seq: 0, homes: {} };
+let homeVisits = { seq: 0, visits: {}, byPid: {} };
+let homeJournal = { entries: [] };
 let ledgerDirty = false;
 let roomsDirty = false;
 let tradesDirty = false;
@@ -40,6 +48,9 @@ let mailDirty = false;
 let auctionDirty = false;
 let escrowDirty = false;
 let auctionJournalDirty = false;
+let homesDirty = false;
+let homeVisitsDirty = false;
+let homeJournalDirty = false;
 let saveTimer = null;
 
 function ensureDir() {
@@ -85,6 +96,17 @@ function load() {
   if (!Number.isFinite(Number(escrow.seq))) escrow.seq = 0;
   auctionJournal = readJSON(FILES.auctionJournal, { entries: [] }) || { entries: [] };
   if (!auctionJournal || !Array.isArray(auctionJournal.entries)) auctionJournal = { entries: [] };
+  homes = readJSON(FILES.homes, { seq: 0, homes: {} }) || { seq: 0, homes: {} };
+  if (!homes || typeof homes !== 'object' || typeof homes.homes !== 'object' || Array.isArray(homes.homes)) {
+    homes = { seq: 0, homes: {} };
+  }
+  homeVisits = readJSON(FILES.homeVisits, { seq: 0, visits: {}, byPid: {} }) || { seq: 0, visits: {}, byPid: {} };
+  if (!homeVisits || typeof homeVisits !== 'object' || typeof homeVisits.visits !== 'object' || Array.isArray(homeVisits.visits)) {
+    homeVisits = { seq: 0, visits: {}, byPid: {} };
+  }
+  if (!homeVisits.byPid || typeof homeVisits.byPid !== 'object') homeVisits.byPid = {};
+  homeJournal = readJSON(FILES.homeJournal, { entries: [] }) || { entries: [] };
+  if (!homeJournal || !Array.isArray(homeJournal.entries)) homeJournal = { entries: [] };
 }
 
 function profile(pid) {
@@ -337,6 +359,91 @@ function walletTxFind(id) {
   }
   return null;
 }
+/* ---------- p70：家园持久化 ----------
+   homes.json         每个账号一份家园（草稿 + 已发布快照 + 托管）
+   home-visits.json   访客实例（击杀/领取/状态），保留 30 天
+   home-journal.json  发布/下架/进入/击杀/领取流水，保留 10000 条 */
+function homesAll() {
+  return Object.keys(homes.homes).map(function (k) { return homes.homes[k]; }).filter(Boolean);
+}
+function homeOf(pid) { return homes.homes[String(pid || '')] || null; }
+function homeSave(home) {
+  if (!home || !home.pid) return null;
+  homes.homes[home.pid] = home;
+  homesDirty = true;
+  scheduleSave();
+  return home;
+}
+function homeSeqNext() {
+  homes.seq = Math.max(0, Number(homes.seq) || 0) + 1;
+  homesDirty = true;
+  scheduleSave();
+  return homes.seq;
+}
+function homeVisitOf(id) { return homeVisits.visits[String(id || '')] || null; }
+function homeVisitAdd(visit) {
+  if (!visit || !visit.id) return null;
+  homeVisits.visits[visit.id] = visit;
+  const pid = String(visit.visitorPid || '');
+  if (pid) {
+    const list = homeVisits.byPid[pid] || (homeVisits.byPid[pid] = []);
+    if (list.indexOf(visit.id) < 0) list.push(visit.id);
+  }
+  homeVisitsDirty = true;
+  scheduleSave();
+  return visit;
+}
+function homeVisitUpdate(id, patch) {
+  const v = homeVisitOf(id);
+  if (!v) return null;
+  Object.assign(v, patch || {});
+  homeVisitsDirty = true;
+  scheduleSave();
+  return v;
+}
+function homeVisitsOf(pid) {
+  const ids = homeVisits.byPid[String(pid || '')] || [];
+  const out = [];
+  for (const id of ids) {
+    const v = homeVisits.visits[id];
+    if (v) out.push(v);
+  }
+  return out;
+}
+function homeVisitsAll() {
+  return Object.keys(homeVisits.visits).map(function (k) { return homeVisits.visits[k]; }).filter(Boolean);
+}
+/* 过旧实例清理：非活跃且超过 30 天的删除 */
+function homeVisitsPrune(now) {
+  const ts = Number(now) || Date.now();
+  const keep = {};
+  const byPid = {};
+  for (const id of Object.keys(homeVisits.visits)) {
+    const v = homeVisits.visits[id];
+    if (!v) continue;
+    if (v.state === 'active') { keep[id] = v; }
+    else if (ts - (v.leftAt || v.enteredAt || 0) < 30 * 86400000) keep[id] = v;
+    if (!keep[id]) continue;
+    const pid = String(v.visitorPid || '');
+    if (pid) (byPid[pid] || (byPid[pid] = [])).push(id);
+  }
+  const before = Object.keys(homeVisits.visits).length;
+  homeVisits.visits = keep;
+  homeVisits.byPid = byPid;
+  if (before !== Object.keys(keep).length) {
+    homeVisitsDirty = true;
+    scheduleSave();
+  }
+}
+function homeJournalAdd(entry) {
+  const e = Object.assign({ at: Date.now() }, entry || {});
+  homeJournal.entries.push(e);
+  if (homeJournal.entries.length > 10000) homeJournal.entries = homeJournal.entries.slice(-9000);
+  homeJournalDirty = true;
+  scheduleSave();
+  return e;
+}
+function homeJournalAll() { return homeJournal.entries; }
 /* 归档裁剪：保留在售 + 最近结算，防止文件无限增长 */
 function auctionPrune(now) {
   const ts = Number(now) || Date.now();
@@ -383,6 +490,9 @@ function flush() {
   if (auctionDirty) { writeJSON(FILES.auctions, auctions); auctionDirty = false; }
   if (escrowDirty) { writeJSON(FILES.escrow, escrow); escrowDirty = false; }
   if (auctionJournalDirty) { writeJSON(FILES.auctionJournal, auctionJournal); auctionJournalDirty = false; }
+  if (homesDirty) { writeJSON(FILES.homes, homes); homesDirty = false; }
+  if (homeVisitsDirty) { writeJSON(FILES.homeVisits, homeVisits); homeVisitsDirty = false; }
+  if (homeJournalDirty) { writeJSON(FILES.homeJournal, homeJournal); homeJournalDirty = false; }
   writeJSON(FILES.profiles, profiles);
 }
 function stats() {
@@ -392,7 +502,10 @@ function stats() {
     walletTx: walletTxs.length, mail: mailCount(),
     auctions: Object.keys(auctions.listings).length,
     escrow: Object.keys(escrow.items).length,
-    auctionJournal: auctionJournal.entries.length
+    auctionJournal: auctionJournal.entries.length,
+    homes: Object.keys(homes.homes).length,
+    homeVisits: Object.keys(homeVisits.visits).length,
+    homeJournal: homeJournal.entries.length
   };
 }
 
@@ -403,5 +516,8 @@ module.exports = {
   mailbox, mailAdd, mailList, mailOf, mailUpdate, mailDelete, mailCount,
   auctionSeqNext, auctionsAll, auctionOf, auctionSave, auctionPrune,
   escrowSeqNext, escrowAll, escrowOf, escrowAdd, escrowUpdate, escrowPrune,
-  auctionJournalAdd, auctionJournalAll, walletTxFind
+  auctionJournalAdd, auctionJournalAll, walletTxFind,
+  homesAll, homeOf, homeSave, homeSeqNext,
+  homeVisitOf, homeVisitAdd, homeVisitUpdate, homeVisitsOf, homeVisitsAll, homeVisitsPrune,
+  homeJournalAdd, homeJournalAll
 };

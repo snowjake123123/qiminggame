@@ -611,6 +611,118 @@ function buildFloor(n, seed) {
   return layout;
 }
 
+/* p70：家园怪物模板。只开放普通怪与少量精英（tier 0/1），按等级给玩家选择。
+   tplId 结构：n<索引> 普通怪，e<索引> 精英怪；都是 monsters.json 里的固定模板。 */
+const HOME_TPL = (function () {
+  const out = [];
+  const normal = monsters.skins.normal || [];
+  const mini = monsters.skins.mini || [];
+  const picks = [0, 18, 36, 54, 72, 90, 108, 126, 144, 162, 180, 198];
+  for (const i of picks) {
+    const e = normal[i];
+    if (!e) continue;
+    out.push({
+      tplId: 'n' + i, name: e.name || '家园魔物', sprite: e.sprite, artKey: e.artKey,
+      tier: 0, level: clamp(Math.round(Number(e.level) || 1), 1, 60), base: e
+    });
+  }
+  for (const i of [0, 10, 20, 30]) {
+    const e = mini[i];
+    if (!e) continue;
+    out.push({
+      tplId: 'e' + i, name: (e.name || '精英魔物') + '·精英', sprite: e.sprite, artKey: e.artKey,
+      tier: 1, level: clamp(Math.round(Number(e.level) || 10), 1, 60), base: e
+    });
+  }
+  return out;
+})();
+const HOME_TPL_MAP = new Map(HOME_TPL.map(t => [t.tplId, t]));
+function homeTemplate(id) { return HOME_TPL_MAP.get(String(id || '')) || null; }
+/* 家园怪物数值：以模板为基础，按园主设置的等级做线性放大 */
+function homeMonsterStats(tpl, level) {
+  const base = monsterStats(tpl.base);
+  const lv = clamp(Math.round(Number(level) || 1), 1, 60);
+  const k = clamp(0.55 + 0.075 * lv, 0.8, 3.2);
+  return {
+    hp: Math.max(1, Math.round(base.hp * k)),
+    atkMin: Math.max(1, Math.round(base.atkMin * k)),
+    atkMax: Math.max(2, Math.round(base.atkMax * k)),
+    defMin: Math.max(0, Math.round(base.defMin * k)),
+    defMax: Math.max(1, Math.round(base.defMax * k)),
+    spd: base.spd, crit: base.crit, luk: base.luk
+  };
+}
+
+/* p70：家园实例布局，9×9，出生点与出口来自园主布局；怪物/陷阱/奖励箱来自园主布置。
+   已击杀的怪物与已领取的宝箱按访客实例（visit）恢复，保证断线重连保持进度。 */
+function buildHome(home) {
+  const cols = 9, rows = 9;
+  const lay = (home && home.layout) || {};
+  const spawn = lay.spawn || { x: 4, y: 7 };
+  const exit = lay.exit || { x: 4, y: 1 };
+  const killed = new Set((home && home.killed) || []);
+  const claimed = (home && home.claimed) || {};
+  const tiles = [];
+  for (let y = 0; y < rows; y++) {
+    let row = '';
+    for (let x = 0; x < cols; x++) {
+      const edge = x === 0 || y === 0 || x === cols - 1 || y === rows - 1;
+      row += edge ? '#' : '.';
+    }
+    tiles.push(row);
+  }
+  const setTile = (x, y, ch) => {
+    if (y < 0 || y >= rows || x < 0 || x >= cols) return;
+    tiles[y] = tiles[y].slice(0, x) + ch + tiles[y].slice(x + 1);
+  };
+  setTile(spawn.x, spawn.y, '.');
+  setTile(exit.x, exit.y, 'v');
+  const entities = [];
+  const monsters = Array.isArray(lay.monsters) ? lay.monsters : [];
+  for (const m of monsters) {
+    const tpl = homeTemplate(m.tplId);
+    if (!tpl) continue;
+    const stats = homeMonsterStats(tpl, m.level);
+    const mon = {
+      id: m.id, name: tpl.name, sprite: tpl.sprite, artKey: tpl.artKey,
+      tier: tpl.tier, level: clamp(Math.round(Number(m.level) || 1), 1, 60),
+      stats, hp: stats.hp, maxHp: stats.hp,
+      gold: 0, drop: 'drop:t0', diamondChance: 0, equipChance: 0,
+      bossLabel: tpl.tier === 1 ? '家园精英' : ''
+    };
+    entities.push({
+      id: m.id, kind: 'monster', x: m.x, y: m.y, mon,
+      dead: killed.has(m.id)
+    });
+  }
+  const traps = Array.isArray(lay.traps) ? lay.traps : [];
+  for (const t of traps) {
+    entities.push({ id: t.id, kind: 'homeTrap', x: t.x, y: t.y });
+  }
+  const rewards = Array.isArray(lay.rewards) ? lay.rewards : [];
+  for (const r of rewards) {
+    entities.push({
+      id: r.id, kind: 'homeReward', x: r.x, y: r.y,
+      rewardId: r.id, rewardKind: r.kind === 'diamond' ? 'diamond' : 'gold',
+      amount: Math.max(0, Math.round(Number(r.amount) || 0)),
+      requiresKills: monsters.length,
+      taken: !!claimed[r.id]
+    });
+  }
+  const layout = {
+    floor: 1, cols, rows, tiles, entities,
+    stairUp: null, stairDown: exit, spawn, portal: null,
+    cave: false, home: true,
+    name: (home && home.name) || '家园',
+    wallMat: 'stone', groundMat: 3, groundVar: 1,
+    ownerPid: home && home.ownerPid, ownerName: home && home.ownerName,
+    visitId: home && home.visitId, visitPreview: !!(home && home.preview),
+    layoutHash: (home && home.layoutHash) || '',
+    theme: 2, seed: 1
+  };
+  return layout;
+}
+
 function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -624,6 +736,7 @@ function walkableChar(ch) { return !WALK_BLOCK.has(ch); }
 
 module.exports = {
   floors, monBySprite, equips, potions, chestsCfg, drops, skillsCfg, skillBuild,
-  buildFloor, buildCave, buildInst, buildArena, INST_NAMES, monsterStats, rollChest, rollMonsterDrop, rollMonsterLoot: rollMonsterDrop,
+  buildFloor, buildCave, buildInst, buildArena, buildHome, INST_NAMES, monsterStats, rollChest, rollMonsterDrop, rollMonsterLoot: rollMonsterDrop,
+  HOME_TPL, homeTemplate, homeMonsterStats,
   clamp, rndInt, pick, hashSeed, walkableChar
 };

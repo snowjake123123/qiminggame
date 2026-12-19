@@ -2329,8 +2329,9 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .tbx-log{width:400px;max-height:360px}
 .tbx-logtitle{font-size:30px;letter-spacing:2px}
 .tbx-logline{font-size:30px;line-height:1.45}
-.tbx-team{bottom:398px}
-.tbx-mem{min-height:124px;padding:12px;gap:12px}
+/* p68：行动区 3×2 后高度约 340px，成员卡整体抬高，避免被底部按钮盖住 */
+.tbx-team{bottom:486px}
+.tbx-mem{min-height:118px;padding:10px 12px;gap:10px}
 .tbx-mem .face{flex:0 0 84px;width:84px;height:84px}
 .tbx-mem .face span{font-size:26px}
 .tbx-mem .nm b{font-size:30px}
@@ -2338,7 +2339,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .tbx-mem .hp{height:26px}
 .tbx-mem .hp span{font-size:26px}
 .tbx-mem .tag{font-size:22px;padding:2px 8px}
-.tbx-hint{bottom:318px;font-size:30px;height:auto}
+.tbx-hint{bottom:428px;font-size:30px;height:auto}
 .tbx-actions{bottom:80px;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:104px;gap:14px}
 .tbx-act{height:104px}
 .tbx-act b,.tbx-act.attack b,.tbx-act.skill b{font-size:38px;letter-spacing:1px}

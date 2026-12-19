@@ -206,7 +206,16 @@ function updateStats(player, msg) {
   // p49 G1：build 是升级/竞技重算的属性来源，随属性同步落盘
   if (msg.build && player.pid) store.updateProfile(player.pid, { build: msg.build, hero: calc.hero });
   /* p65：战技槽位随属性同步实时重算，联机战斗不再使用进层时的旧槽位 */
-  if (msg.build && msg.build.skills) player.skill = G.skillBuild(msg.build.skills);
+  if (msg.build && msg.build.skills) {
+    player.skill = G.skillBuild(msg.build.skills);
+    /* p68：回春诀是否学会随属性同步落档，只有学会的玩家能在战斗里救人 */
+    const lv = (msg.build.skills.levels || {});
+    const hasSpring = Math.round(Number(lv.springmend) || 0) > 0;
+    if (hasSpring !== !!player.learnSpring) {
+      player.learnSpring = hasSpring;
+      if (player.pid) store.updateProfile(player.pid, { learnedSpring: hasSpring });
+    }
+  }
   player.hero = calc.hero;
   player.stats = calc.stats;
   player.hpMax = calc.stats.hpMax;

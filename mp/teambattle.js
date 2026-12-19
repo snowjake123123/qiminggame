@@ -29,6 +29,8 @@ const START_RANGE = TBC.START_RANGE;
 const REVIVE_HP_SKILL = TBC.REVIVE_HP_SKILL;
 const REVIVE_HP_ITEM = TBC.REVIVE_HP_ITEM;
 const REVIVE_ITEM_LIMIT = TBC.REVIVE_ITEM_PVE;
+/* p68：回春诀必须学会才能用，且每场有次数上限（配合 CD，避免无限救人） */
+const REVIVE_SKILL_USES = Math.max(1, Number(TBC.REVIVE_SKILL_USES) || 2);
 const HEAL_RANGE = TBC.HEAL_SKILL_RANGE;
 const ITEM_RANGE = TBC.REVIVE_ITEM_RANGE;
 const RESCUE_IMMUNITY_MS = TBC.RESCUE_IMMUNITY_MS;
@@ -164,8 +166,11 @@ class TeamBattle {
         skillCdRounds: first.cdMax,
         down: false, downAt: 0, downRound: 0, guard: false, guardUsed: false,
         potions: POTION_LIMIT, skillCd: 0,
-        /* p45：救援资源与状态 */
-        reviveItems: REVIVE_ITEM_LIMIT, reviveCount: 0, rescueCd: 0,
+        /* p45：救援资源与状态；p68：还魂丹来自本人持久库存，回春诀需已学会且每场限次 */
+        reviveItems: Math.max(0, Math.round(Number(p.revivePills) || 0)),
+        reviveSkills: p.learnSpring ? REVIVE_SKILL_USES : 0,
+        learnSpring: !!p.learnSpring,
+        reviveCount: 0, rescueCd: 0,
         rescueImmuneUntil: 0, lastRescueBy: null, lastStandUsed: false,
         protectPid: null, protectedBy: null,
         afkCount: 0, afk: false, autoRounds: 0,
@@ -358,9 +363,13 @@ class TeamBattle {
   action(pid, msg) {
     msg = msg || {};
     const mm = this.member(pid);
-    if (!mm || mm.down || mm.left) return this.deny(pid, 'PLAYER_INVALID', '你现在无法行动');
+    if (!mm || mm.left) return this.deny(pid, 'PLAYER_INVALID', '你现在无法行动');
     if (this.ended) return this.deny(pid, 'BATTLE_ENDED', '战斗已结束');
     const action = String(msg.action || 'attack');
+    /* p68：还魂丹只能由本人使用；倒地时可用自己的还魂丹自救（不占回合、不看是否轮到自己） */
+    const selfPill = action === 'rescue' && String(msg.method) === 'item' && msg.target && String(msg.target.pid) === String(pid);
+    if (mm.down && !selfPill) return this.deny(pid, 'PLAYER_INVALID', '你现在无法行动');
+    if (selfPill) return this.doAction(mm, 'rescue', { method: 'item', targetPid: String(pid), self: true });
     /* p49 hotfix：认输随时生效；非本人回合也允许队长尝试撤离，失败只提示不消耗当前回合 */
     if (action === 'forfeit') {
       this.logLine(mm, '选择认输，退出了战斗');
@@ -419,10 +428,11 @@ class TeamBattle {
   doAction(mm, action, opt) {
     opt = opt || {};
     if (this.ended) return;
-    if (!this.cur || this.cur.kind !== 'p' || this.cur.pid !== mm.pid) {
+    if (!opt.self && (!this.cur || this.cur.kind !== 'p' || this.cur.pid !== mm.pid)) {
       if (!opt.auto) return;
     }
-    if (mm.down || mm.left) return this.deny(mm.pid, 'RESCUER_DOWN', '你已倒地，无法行动');
+    if (mm.left) return this.deny(mm.pid, 'RESCUER_DOWN', '你已离场，无法行动');
+    if (mm.down && !opt.self) return this.deny(mm.pid, 'RESCUER_DOWN', '你已倒地，无法行动');
     const now = nowMs();
     const st = mm.stats || computeStats({ hero: mm.hero }, mm.hero, mm.level).stats;
     /* p45：连续超时自动普攻 3 次标记暂离；真人/AI 正常行动清除 */
@@ -460,22 +470,28 @@ class TeamBattle {
       const method = opt.method === 'item' ? 'item' : 'skill';
       const target = this.member(opt.targetPid);
       if (!target || target.left) return this.deny(mm.pid, 'TARGET_NOT_MEMBER', '目标不在战斗中');
-      if (target.pid === mm.pid) return this.deny(mm.pid, 'TARGET_INVALID', '倒地时无法自救');
+      if (target.pid === mm.pid && method !== 'item') return this.deny(mm.pid, 'TARGET_INVALID', '回春诀不能对自己施展');
       if (!target.down) return this.deny(mm.pid, 'TARGET_NOT_DOWN', '目标未倒地，无需复活');
       if (target.rescueImmuneUntil && now < target.rescueImmuneUntil) {
         return this.deny(mm.pid, 'RESCUE_LOCKED', '目标刚被救起，稍后再试');
       }
       let ratio = REVIVE_HP_SKILL, label = '施展「' + RESCUE_SKILL.name + '」';
       if (method === 'skill') {
+        /* p68：只有学会回春诀的玩家能救队友，且每场次数有限 */
+        if (!mm.learnSpring) return this.deny(mm.pid, 'NOT_LEARNED', '尚未学会「回春诀」，无法施展救援');
+        if ((mm.reviveSkills || 0) <= 0) return this.deny(mm.pid, 'NO_REVIVE_SKILL', '本场回春诀已用完（每场 ' + REVIVE_SKILL_USES + ' 次）');
         if (mm.rescueCd > 0) return this.deny(mm.pid, 'SKILL_COOLDOWN', '回春诀冷却中（' + mm.rescueCd + ' 回合）');
         if (slotDistance(mm, target) > HEAL_RANGE) return this.deny(mm.pid, 'RESCUE_OUT_OF_RANGE', '站位距离过远，回春诀够不到目标');
+        mm.reviveSkills--;
         mm.rescueCd = RESCUE_SKILL.cdMax + 1;
       } else {
-        if (mm.reviveItems <= 0) return this.deny(mm.pid, 'NO_REVIVE_ITEM', '本场还魂丹已用完');
-        if (slotDistance(mm, target) > ITEM_RANGE) return this.deny(mm.pid, 'RESCUE_OUT_OF_RANGE', '距离过远，还魂丹投掷不到');
+        /* p68：还魂丹只能本人使用（自救或救队友），并扣本人持久库存 */
+        if (mm.reviveItems <= 0) return this.deny(mm.pid, 'NO_REVIVE_ITEM', '还魂丹已用完');
+        if (target.pid !== mm.pid && slotDistance(mm, target) > ITEM_RANGE) return this.deny(mm.pid, 'RESCUE_OUT_OF_RANGE', '距离过远，还魂丹递不到');
         mm.reviveItems--;
+        this.consumeReviveItem(mm);
         ratio = REVIVE_HP_ITEM;
-        label = '掷出还魂丹';
+        label = target.pid === mm.pid ? '服下还魂丹' : '喂下还魂丹';
       }
       const gain = Math.max(1, Math.round(target.hpMax * ratio));
       target.down = false;
@@ -487,13 +503,15 @@ class TeamBattle {
       target.lastRescueBy = mm.pid;
       target.acted = false;
       BuffEngine.clear(target.buffs);
-      mm.acted = true;
+      mm.acted = !opt.self;
       mm.stat.rescue += 1;
       mm.stat.heal += gain;
       this.lastProgressAt = now;
       this.logLine(mm, label + '，' + target.name + ' 重新站起（恢复 ' + gain + ' 生命）');
       this.setFx({ kind: 'revive', pid: target.pid, by: mm.pid, dmg: gain });
       this.broadcastState();
+      /* p68：自救不消耗回合，不推进行动顺序 */
+      if (opt.self) return;
       return this.nextTurn(now);
     }
     /* p45：保护（转移 50% 单体伤害，保护者再减 30%，持续到保护者下次回合） */
@@ -638,7 +656,7 @@ class TeamBattle {
     const downs = this.members.filter(x => x.down && !x.left)
       .sort((a, b) => (a.downAt - b.downAt) || (a.hpMax - b.hpMax) || String(a.pid).localeCompare(String(b.pid)));
     if (downs.length) {
-      if (mm.rescueCd <= 0) {
+      if (mm.learnSpring && (mm.reviveSkills || 0) > 0 && mm.rescueCd <= 0) {
         const t = downs.find(x => slotDistance(mm, x) <= HEAL_RANGE);
         if (t) return this.autoStep(mm, () => this.doAction(mm, 'rescue', { auto: true, method: 'skill', targetPid: t.pid }));
       }
@@ -657,7 +675,7 @@ class TeamBattle {
     if (this.ended || !mm) return;
     if (mm.down || mm.left || mm.hp <= 0) { mm.autoRounds = 0; return; }
     mm.autoRounds = Math.max(0, mm.autoRounds - 1);
-    if (mm.rescueCd <= 0) {
+    if (mm.learnSpring && (mm.reviveSkills || 0) > 0 && mm.rescueCd <= 0) {
       const t = this.members.find(x => x.down && !x.left && slotDistance(mm, x) <= HEAL_RANGE);
       if (t) return this.autoStep(mm, () => this.doAction(mm, 'rescue', { auto: true, method: 'skill', targetPid: t.pid }));
     }
@@ -1023,6 +1041,17 @@ class TeamBattle {
     else this.broadcastState();
   }
 
+  /* p68：还魂丹从本人持久库存扣除；AI 也只能用自己的库存，用完即止 */
+  consumeReviveItem(mm) {
+    const p = this.hall.players.get(mm.pid);
+    if (!p) return;
+    p.revivePills = Math.max(0, Math.round(Number(p.revivePills) || 0) - 1);
+    try {
+      if (p.bot) aiProfiles.save(p.profId || p.pid, { revive: p.revivePills });
+      else store.updateProfile(p.pid, { revive: p.revivePills });
+    } catch (e) { /* 落盘失败不影响本场结算 */ }
+  }
+
   /* p45：结算统计（伤害/治疗/救援/承伤 + MVP） */
   statPayload() {
     const damage = {}, heal = {}, rescue = {}, damageTaken = {};
@@ -1052,6 +1081,7 @@ class TeamBattle {
         down: !!mm.down, guard: !!mm.guard,
         downAt: mm.downAt || 0, downRound: mm.downRound || 0,
         reviveCount: mm.reviveCount || 0, reviveItems: mm.reviveItems || 0,
+        learnSpring: !!mm.learnSpring, reviveSkills: mm.reviveSkills || 0,
         rescueCd: mm.rescueCd || 0,
         rescueImmuneUntil: mm.rescueImmuneUntil || 0,
         lastRescueBy: mm.lastRescueBy || null,
@@ -1100,6 +1130,9 @@ class TeamBattle {
           down: !!(mm && mm.down),
           potions: mm ? mm.potions : 0,
           reviveItems: mm ? mm.reviveItems : 0,
+          learnSpring: !!(mm && mm.learnSpring),
+          reviveSkills: mm ? (mm.reviveSkills || 0) : 0,
+          reviveSkillMax: REVIVE_SKILL_USES,
           rescueCd: mm ? mm.rescueCd : 0,
           rescueRange: HEAL_RANGE,
           itemRange: ITEM_RANGE,

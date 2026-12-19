@@ -263,6 +263,9 @@ class Floor {
         wallet: prof.wallet || 0, exp: prof.exp || 0, kills: prof.kills || 0,
         attitude: prof.attitude || '平静',
         botThinkAt: Date.now() + 800 + i * 400, botSayAt: Date.now() + 12000 + i * 7000,
+        /* p68：AI 与真人同一套救援资源规则——牌库各自持久、回春诀同样需要学会 */
+        learnSpring: true,
+        revivePills: Number.isFinite(Number(prof.revive)) ? Math.max(0, Math.round(Number(prof.revive))) : 2,
         card: {
           level, name: botName,
           talents: { atk: Math.round(this.floor * 0.6), def: Math.round(this.floor * 0.4), hp: Math.round(this.floor * 0.8) },
@@ -1655,6 +1658,15 @@ class Hall {
       stats: calc.stats,
       // p26：战技加成（战力 + 装配的伤害战技倍率）随单人存档一起带入联机
       skill: G.skillBuild(build.skills),
+      // p68：回春诀是否已学会；还魂丹为本人持久库存（默认 1，跨场消耗）
+      learnSpring: !!store.profile(session.pid).learnedSpring,
+      revivePills: (function () {
+        const pr = store.profile(session.pid);
+        const n = Number(pr.revive);
+        if (Number.isFinite(n)) return Math.max(0, Math.round(n));
+        store.updateProfile(session.pid, { revive: 1 });
+        return 1;
+      })(),
       hp: 0, hpMax: calc.stats.hpMax, x: -1, y: -1, dir: 'down',
       down: false, downUntil: 0, lastAttack: 0, guardUsed: false,
       teamId: null, session: session, ws: session.conn, offlineSince: 0,

@@ -11,6 +11,8 @@ const Rng = require('./rng');
 const { computeStats } = require('./heroes');
 const aiProfiles = require('./aiprofiles');
 const BuffEngine = require('./buff').BuffEngine;
+/* p72b：分段匹配（等级段位 + 战力窗口），只做筛选/校验，不改战斗结算 */
+const arenaMatch = require('./arena-match');
 
 /* p65：竞技场战技槽与服务端逐槽对齐，空槽保留 null，至少补一个「全力一击」 */
 function arenaSkills(skill) {
@@ -140,16 +142,25 @@ class Arena {
     session.mode = 'turn';
     return p;
   }
-  /* p44：常驻 AI 对手池——按与挑战者等级接近程度取 8 个，保证可打而不是必输 */
-  aiOpponents(level) {
+  /* p44：常驻 AI 对手池；p72b 改按段位/战力分层，同段不足时只降一档 */
+  aiOpponents(me) {
     const all = aiProfiles.all();
     const ids = Object.keys(all);
-    if (!ids.length) return new Map();
-    const target = Math.max(1, Number(level) || 1);
-    ids.sort((a, b) => Math.abs((all[a].level || 1) - target) - Math.abs((all[b].level || 1) - target));
+    if (!ids.length) return { pool: new Map(), match: null };
+    const target = {
+      level: Math.max(1, Math.round(Number(me && me.level) || 1)),
+      power: Math.max(0, Math.round(Number(me && me.power) || 0))
+    };
+    const cand = [];
+    for (const id of ids) {
+      const prof = all[id] || {};
+      const p = buildAi(id, prof);
+      cand.push({ id: id, level: p.level || prof.level || 1, power: powerOf(p.stats) });
+    }
+    const picked = arenaMatch.selectAi(cand, target, 8);
     const pool = new Map();
-    for (const id of ids.slice(0, 8)) pool.set(id, buildAi(id, all[id]));
-    return pool;
+    for (const c of picked.list) pool.set(c.id, buildAi(c.id, all[c.id]));
+    return { pool: pool, match: arenaMatch.matchInfo(target, picked.bracket, picked.fallback) };
   }
   send(pid, obj) {
     const p = this.player(pid);
@@ -190,6 +201,9 @@ class Arena {
   /* 在线且处于回合制模式的真人 + 始终在线的 AI（竞技场面板） */
   list(session) {
     const me = session && session.pid;
+    /* p72b：挑战者段位/战力，用于面板展示与列表分段 */
+    const mine = me ? (this.player(me) || this.ensure(me)) : null;
+    const meInfo = { level: mine ? (mine.level || mine.maxFloor || 1) : 1, power: mine ? powerOf(mine.stats) : 0 };
     const rows = [];
     const seen = new Set();
     const sessions = this.hall.social ? this.hall.social.sessions() : [];
@@ -241,7 +255,7 @@ class Arena {
         self: false, ai: true
       });
     }
-    for (const [pid, p] of this.aiOpponents((this.player(me) || {}).maxFloor ? this.player(me).maxFloor * 3 : 1)) {
+    for (const [pid, p] of this.aiOpponents(meInfo).pool) {
       if (seen.has(pid)) continue;
       seen.add(pid);
       const prof = arenaProfile(pid);
@@ -256,7 +270,9 @@ class Arena {
     }
     // 自己置顶，其余按胜场/战力排序
     rows.sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || b.wins - a.wins || b.power - a.power);
-    return { t: 'arenaList', rows: rows, daily: me ? this.dailyCount(me) : 0, maxDaily: DAILY_FULL };
+    /* p72b：只保留同段位（或降一档）的对手，并下发段位与战力区间 */
+    const matched = arenaMatch.filterRows(rows, meInfo);
+    return { t: 'arenaList', rows: matched.rows, match: matched.match, daily: me ? this.dailyCount(me) : 0, maxDaily: DAILY_FULL };
   }
 
   /* ---------- 挑战 ---------- */
@@ -278,6 +294,13 @@ class Arena {
       return this.notice(sid, '请在竞技场地图内向对手发起挑战');
     }
     if (target.pid === sid) return this.notice(sid, '不能挑战自己');
+    /* p72b：服务端校验分段，禁止越段挑战（客户端只展示匹配结果） */
+    const segment = arenaMatch.allowChallenge(
+      { level: me.level || me.maxFloor || 1, power: powerOf(me.stats) },
+      { level: target.level || target.maxFloor || 1, power: powerOf(target.stats) }
+    );
+    if (!segment.ok) return this.notice(sid, segment.msg);
+    if (segment.fallback) this.notice(sid, '同段位暂无对手，本场为降一档匹配（' + segment.tier + '）');
     if (this.isBusy(sid)) return this.notice(sid, '你已在竞技场战斗中');
     if (this.isBusy(target.pid) || target.battleId) return this.notice(sid, '对方正在战斗中');
     const cd = this.cooldownLeft(sid, target.pid);

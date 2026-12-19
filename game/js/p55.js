@@ -448,6 +448,18 @@ function p55DrawChest(ctx, e) {
 }
 
 drawCaveDoor = function (ctx, px, py, level) {
+  /* p63：地图上的洞窟门 / 联机洞窟入口统一由 P63 绘制（石拱 + 符文环 + 光柱 + 两行名牌） */
+  if (typeof P63 !== 'undefined' && P63.drawCaveGate) {
+    const lv = level || 1;
+    const keyLv = clamp(Math.ceil(lv / 20), 1, 6);
+    const c = (typeof keyColor === 'function') ? keyColor(keyLv) : '#7fe0b0';
+    const rgb = (typeof rgbOfColor === 'function') ? rgbOfColor(c) : '127,224,176';
+    P63.drawCaveGate(ctx, px, py, {
+      t: MapScreen.t, level: lv, color: c, rgb: rgb,
+      label: '洞窟 Lv.' + lv, sub: '需' + keyLabel(keyLv)
+    });
+    return;
+  }
   const t = MapScreen.t;
   const keyLv = clamp(Math.ceil((level || 1) / 20), 1, 6);
   const c = (typeof keyColor === 'function') ? keyColor(keyLv) : '#7fe0b0';

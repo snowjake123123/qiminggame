@@ -838,12 +838,12 @@ class TeamBattle {
       });
       rewards = { gold: gold, exp: exp, items: items, dropId: drop ? drop.id : null, first: first, respawned: respawned };
     } else if (m && !m.dead) {
-      // 失败/撤退/超时：怪物立刻满血，短暂 restoring 后开放并晋级队列
+      // 失败/撤退/超时：怪物立刻满血并立即释放占用，排队者马上晋级（p63）
       m.hp = m.maxHp;
       m.mon.hp = m.hp;
       m.mon.maxHp = m.maxHp;
       m.damage = {};
-      Claim.markRestore(m, now);
+      Claim.releaseFree(m, now);
     }
 
     /* p45：先记录结算前倒地状态，再按胜负扶起 */
@@ -868,12 +868,30 @@ class TeamBattle {
         p.downUntil = 0;
         p.guardUsed = false;
         if (result === 'lose' && p.floor === floor) {
-          floor.placePlayer(p);
+          /* p63：战败不再送回入口，留在原地或队长身边复苏（50% 生命） */
           p.hp = Math.max(1, Math.round(p.hpMax * 0.5));
           mm.hp = p.hp;
+          p.safeUntil = now + 4000;
+          const team0 = this.teamId ? this.hall.teams.get(this.teamId) : null;
+          const lead0 = team0 ? this.hall.players.get(team0.leader) : null;
+          let placed = false;
+          if (lead0 && lead0 !== p && lead0.floor === floor && !lead0.down) placed = this.hall.clusterBehind(lead0, p);
+          if (!placed && !floor.calmCell(p.x, p.y)) {
+            const c = floor.safeCellNear();
+            if (c) { p.x = c.x; p.y = c.y; }
+          }
+          floor.broadcast({ t: 'revive', pid: p.pid, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax), x: p.x, y: p.y, auto: true }, p.pid);
+          p.send({ t: 'revive', self: true, pid: p.pid, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax), x: p.x, y: p.y, battleEnd: true });
         }
       }
       this.mgr.byPid.delete(mm.pid);
+    }
+    /* p63：任何结局都立即处理排队——失败结束后下一队马上进战斗，不空等 restoring */
+    if (m && !m.dead) {
+      try {
+        this.mgr.promote(floor, m, now, true);
+        this.mgr.notifyWaitUpdate(m);
+      } catch (e) { console.error('[tb] promote after battle end failed', e && e.message); }
     }
     this.cur = null;
     this.phase = 'settled';
@@ -1278,14 +1296,18 @@ class BattleManager {
     if (!p) return;
     const key = this.hall.teamKey(p);
     const floor = p.floor;
-    if (!floor) return;
-    const m = floor.mons.get(String(targetId || ''));
-    if (!m || !m.wait) return;
-    const t = Claim.ticketOf(m, key);
-    if (!t) return;
-    Claim.closeTicket(m, t, 'cancel');
-    this.notifyWaitClosed(m, t, 'cancel', 0);
-    this.notifyWaitUpdate(m);
+    const m = floor ? floor.mons.get(String(targetId || '')) : null;
+    if (m && m.wait) {
+      const t = Claim.ticketOf(m, key);
+      if (t) {
+        Claim.closeTicket(m, t, 'cancel');
+        this.notifyWaitClosed(m, t, 'cancel', 0);
+        this.notifyWaitUpdate(m);
+        return;
+      }
+    }
+    /* p63：票据可能已被清理，仍要回执，客户端才能立即关面板，不能卡在“正在取消…” */
+    p.send({ t: 'tbWaitClosed', target: targetId || '', ticketId: '', reason: 'cancel', respawnAt: 0, serverNow: Date.now() });
   }
   cancelWaitByPid(pid, reason) {
     for (const floor of this.hall.floors.values()) {
@@ -1314,10 +1336,12 @@ class BattleManager {
       }
     }
   }
-  promote(floor, m, now) {
+  promote(floor, m, now, force) {
     if (!m || !m.wait || !m.wait.tickets.length) return;
     if (m.dead || (m.claim && m.claim.state === 'in_battle')) return;
-    if (m.wait.lastPromoteAt && now - m.wait.lastPromoteAt < TBC.PROMOTE_VALIDATE_MS) return;
+    /* p63：战斗刚结束时占用可能还停在 restoring，先释放再晋级，避免排队票据被判失效 */
+    if (m.claim && m.claim.state === 'restoring') Claim.releaseFree(m, now);
+    if (!force && m.wait.lastPromoteAt && now - m.wait.lastPromoteAt < TBC.PROMOTE_VALIDATE_MS) return;
     for (let guard = 0; guard < TBC.WAIT_QUEUE_MAX + 1; guard++) {
       const t = Claim.nextTicket(m, now);
       if (!t) break;

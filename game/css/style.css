@@ -430,7 +430,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 
 /* ============ 全屏层关闭后的点击隔离 ============ */
 #ui{pointer-events:none}
-#ui>.screen,#ui>.modal-mask,#ui>.dlg-mask,#ui>.comic-mask,#ui>#battleLayer,#ui>.sheet,#ui>.ending,#ui>.tb-layer,#ui>.mp-tm-layer,#ui>.tbx-waitlayer{pointer-events:auto}
+#ui>.screen,#ui>.modal-mask,#ui>.dlg-mask,#ui>.comic-mask,#ui>#battleLayer,#ui>.sheet,#ui>.ending,#ui>.tb-layer,#ui>.mp-tm-layer,#ui>.tbx-waitlayer,#ui>.p63-chestmask,#ui>.p63-cavemask{pointer-events:auto}
 .closed{display:none!important;pointer-events:none!important}
 
 /* ============ 选角 ============ */
@@ -2593,3 +2593,127 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 .p55-shop-foot{height:auto;min-height:96px;padding:12px 32px}
 .p55-shop-foot .quote{font-size:28px;line-height:1.4}
 .p55-shop{height:1592px;max-height:1592px}
+
+/* ===== p63：宝箱开箱动画 ===== */
+.p63-chestmask{position:absolute;inset:0;z-index:62;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 40%,rgba(26,18,11,.78),rgba(3,2,2,.95) 70%);
+  opacity:0;transition:opacity .28s ease}
+.p63-chestmask.show{opacity:1}
+.p63-cheststage{position:relative;width:920px;min-height:1180px;display:flex;flex-direction:column;align-items:center;
+  padding:48px 40px 34px;border-radius:24px;overflow:hidden;
+  border:1px solid rgba(206,154,80,.28);
+  background:linear-gradient(180deg,rgba(34,23,15,.96),rgba(10,7,5,.98))}
+.p63-beam{position:absolute;left:50%;top:0;width:0;height:0;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(255,238,190,.34) 30%,rgba(255,226,160,.06));
+  filter:blur(10px);transition:width .9s cubic-bezier(.2,.9,.25,1),height .9s cubic-bezier(.2,.9,.25,1),opacity .9s;
+  opacity:0;-webkit-mask-image:radial-gradient(ellipse at 50% 62%,#000 24%,rgba(0,0,0,.75) 48%,transparent 78%);
+  mask-image:radial-gradient(ellipse at 50% 62%,#000 24%,rgba(0,0,0,.75) 48%,transparent 78%)}
+.p63-chestmask.openall .p63-beam{width:240px;height:100%;opacity:1;transform:translateX(-50%)}
+.p63-chestwrap{position:relative;margin-top:56px;width:340px;height:340px;display:flex;align-items:center;justify-content:center}
+.p63-chestwrap.shake{animation:p63shake .42s ease-in-out 2}
+@keyframes p63shake{0%,100%{transform:translateX(0) rotate(0)}20%{transform:translateX(-7px) rotate(-2deg)}50%{transform:translateX(6px) rotate(2deg)}80%{transform:translateX(-4px) rotate(-1deg)}}
+.p63-chestbox{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;transition:transform .5s cubic-bezier(.2,.9,.3,1.2),filter .5s}
+.p63-chestbox canvas{width:300px;height:300px;filter:drop-shadow(0 18px 26px rgba(0,0,0,.7))}
+.p63-chestwrap.open .p63-chestbox{transform:scale(1.1) translateY(-8px);filter:drop-shadow(0 0 42px var(--p63c))}
+.p63-chestglow{position:absolute;inset:-30px;border-radius:50%;opacity:0;transition:opacity .6s;
+  background:radial-gradient(circle,var(--p63c) 0%,rgba(255,230,170,.16) 42%,transparent 70%)}
+.p63-chestwrap.open .p63-chestglow{opacity:.85;animation:p63glow 2.2s ease-in-out infinite}
+@keyframes p63glow{0%,100%{transform:scale(.94)}50%{transform:scale(1.06)}}
+.p63-sparks{position:absolute;left:50%;top:50%;width:0;height:0;z-index:1;pointer-events:none}
+.p63-sparks i{position:absolute;left:0;top:0;width:4px;height:4px;border-radius:50%;background:var(--p63c);
+  box-shadow:0 0 10px var(--p63c);transform:rotate(var(--a)) translateY(calc(var(--r) * -1));opacity:0;
+  animation:p63spark .9s ease-out var(--dl) forwards}
+@keyframes p63spark{0%{opacity:0;transform:rotate(var(--a)) translateY(-30px) scale(.4)}35%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateY(calc(var(--r) * -1.5)) scale(.2)}}
+.p63-chesthead{position:relative;z-index:3;text-align:center;margin-top:4px}
+.p63-chesthead b{display:block;font-size:52px;letter-spacing:.22em;color:#ffe6b0;text-shadow:0 2px 18px rgba(255,190,90,.35)}
+.p63-chesthead i{display:block;margin-top:10px;font-size:24px;letter-spacing:.14em;color:#b69c78;font-style:normal}
+.p63-cards{position:relative;z-index:3;margin-top:24px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:14px;width:100%;max-height:520px;overflow:auto;padding:2px 4px}
+.p63-card{display:flex;align-items:center;gap:12px;padding:14px 14px;border-radius:14px;min-height:128px;
+  border:1px solid var(--c);
+  background:linear-gradient(160deg,rgba(40,28,18,.94),rgba(12,8,6,.96));
+  opacity:0;transform:rotateY(90deg) translateY(14px);
+  transition:opacity .34s ease,transform .42s cubic-bezier(.2,.9,.3,1.2);
+  box-shadow:inset 0 0 24px rgba(0,0,0,.5)}
+.p63-card.in{opacity:1;transform:rotateY(0) translateY(0)}
+.p63-card .p63-cic{flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+.p63-card .p63-cic canvas{width:76px;height:76px;filter:drop-shadow(0 0 10px rgba(0,0,0,.55))}
+.p63-card .p63-ctx{min-width:0;display:flex;flex-direction:column;gap:4px}
+.p63-card .p63-ctx b{font-size:25px;line-height:1.25;color:var(--c);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.p63-card .p63-ctx i{font-size:20px;color:#b69c78;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p63-note{position:relative;z-index:3;margin-top:18px;min-height:34px;font-size:24px;color:#c8b89a;text-align:center}
+.p63-ok{position:relative;z-index:3;margin-top:16px;min-width:280px;opacity:0;transform:translateY(10px);transition:.3s;pointer-events:none}
+.p63-ok.show{opacity:1;transform:none;pointer-events:auto}
+
+/* ===== p63：洞窟进入面板 ===== */
+.p63-cavemask{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 38%,rgba(10,18,28,.7),rgba(2,4,7,.95) 72%);
+  opacity:0;transition:opacity .26s}
+.p63-cavemask.show{opacity:1}
+.p63-cavepanel{position:relative;width:820px;padding:34px 40px 30px;border-radius:24px;
+  display:flex;flex-direction:column;align-items:center;overflow:hidden;
+  border:1px solid var(--cc);
+  background:
+    radial-gradient(ellipse at 50% 0%,rgba(120,180,240,.16),transparent 62%),
+    linear-gradient(180deg,rgba(16,24,34,.98),rgba(6,9,14,.99));
+  box-shadow:0 30px 80px rgba(0,0,0,.7),inset 0 0 60px rgba(20,50,80,.25);
+  animation:p63cavein .34s cubic-bezier(.2,.9,.3,1.1) both}
+@keyframes p63cavein{from{transform:translateY(24px) scale(.97);opacity:0}to{transform:none;opacity:1}}
+.p63-cavex{position:absolute;right:10px;top:10px;width:64px;height:64px;display:flex;align-items:center;justify-content:center;
+  font-size:36px;color:#9fb8cc;cursor:pointer;border-radius:50%}
+.p63-cavex:active{background:rgba(255,255,255,.08)}
+.p63-caveart{width:250px;height:250px;display:flex;align-items:center;justify-content:center;margin-top:-6px;
+  filter:drop-shadow(0 0 26px rgba(120,180,240,.35))}
+.p63-caveart canvas{width:250px;height:250px}
+.p63-cavetitle{font-size:52px;letter-spacing:.26em;color:var(--cc);text-shadow:0 2px 20px rgba(140,200,255,.4)}
+.p63-cavesub{margin-top:10px;font-size:26px;letter-spacing:.1em;color:#9db4c8}
+.p63-cavebody{margin-top:20px;font-size:26px;line-height:1.85;color:#cfe0ee;text-align:center}
+.p63-cavecost{margin-top:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px}
+.p63-keychip{display:flex;align-items:center;gap:10px;padding:8px 18px;border-radius:14px;
+  border:1px solid var(--cc);background:rgba(10,18,28,.72)}
+.p63-keychip canvas{width:44px;height:44px}
+.p63-keychip b{font-size:26px;color:#dff0ff;font-weight:600}
+.p63-cavehint{font-size:22px;color:#8fa8bc}
+.p63-cavebtns{margin-top:26px;display:flex;gap:18px;width:100%}
+.p63-cavebtns .btn{flex:1;min-height:88px;font-size:32px}
+
+/* ===== p63：行囊角色待机 / 换装光效 ===== */
+.p63-breathe{animation:p63breathe 3.6s ease-in-out infinite;transform-origin:50% 92%}
+@keyframes p63breathe{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-5px) scale(1.006,1.012)}}
+.p63-heroaura{position:absolute;left:50%;bottom:40px;width:520px;height:520px;transform:translateX(-50%);
+  border-radius:50%;pointer-events:none;opacity:0;transition:opacity .4s,background .4s;filter:blur(3px);z-index:0}
+.p63-heroaura.p63-wk0,.p63-heroaura.p63-wk1{animation:p63aura 4.2s ease-in-out infinite}
+.p63-heroaura.p63-wk2{animation:p63aura 3.4s ease-in-out infinite}
+.p63-heroaura.p63-wk3,.p63-heroaura.p63-wk4{animation:p63aura 2.8s ease-in-out infinite}
+.p63-heroaura.p63-wk5{animation:p63aura 3s ease-in-out infinite}
+@keyframes p63aura{0%,100%{transform:translateX(-50%) scale(.94);opacity:.7}50%{transform:translateX(-50%) scale(1.06);opacity:1}}
+.p63-herowpn{position:absolute;right:18px;bottom:150px;z-index:3;pointer-events:none}
+.p63-wpbox{display:flex;flex-direction:column;align-items:center;gap:2px;animation:p63weapon 4s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes p63weapon{0%,100%{transform:rotate(-4deg) translateY(0)}50%{transform:rotate(3deg) translateY(-6px)}}
+.p63-wpbox canvas{width:100px;height:100px;filter:drop-shadow(0 0 16px rgba(240,200,120,.35))}
+.p63-wptag{display:flex;align-items:baseline;gap:6px;font-size:22px}
+.p63-wptag b{font-weight:600}
+.p63-wptag i{font-style:normal;color:#8ee67e;font-size:20px}
+.p63-wpnone{font-size:22px;color:#6a5a46;letter-spacing:.14em}
+.p63-bagflash .p63-heroaura{animation:p63flash .9s ease-out}
+@keyframes p63flash{0%{opacity:1;filter:blur(1px) brightness(1.6)}100%{opacity:.85;filter:blur(3px) brightness(1)}}
+.p63-bagflash .p63-hero-img{filter:drop-shadow(0 0 34px rgba(255,236,180,.8)) drop-shadow(0 18px 24px rgba(0,0,0,.72))}
+@media (max-width:900px){
+  .p63-cheststage{width:760px;min-height:1020px;padding:34px 24px 26px}
+  .p63-chesthead b{font-size:42px}
+  .p63-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .p63-card .p63-ctx b{font-size:22px}
+  .p63-card .p63-cic canvas{width:62px;height:62px}
+  .p63-cavepanel{width:700px;padding:26px 26px 24px}
+  .p63-cavetitle{font-size:42px}
+  .p63-cavebody{font-size:22px}
+  .p63-herowpn{right:2px;bottom:118px}
+  .p63-wpbox canvas{width:78px;height:78px}
+}
+
+/* ===== p63：地图倒地 / 复活提示 ===== */
+.mp-down-s{font-size:22px}
+.mp-down .mp-down-rev{display:block;margin-top:8px;font-size:20px;color:#ffd88a}
+
+/* p63：回合制结算里倒地队友名字变灰 */
+.tbx-rmem.down span{color:#9a9288!important;opacity:.72}

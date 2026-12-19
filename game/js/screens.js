@@ -732,15 +732,24 @@ Screens.bag=function(fromHome){
         }
         removeOneAt(i);
         const r=openChestRaw(lv);
-        const lines=[];
-        if(r.gold) lines.push('金币 +'+fmt(r.gold));
-        if(r.diamond) lines.push('钻石 +'+r.diamond);
-        r.potions.forEach(p=>lines.push(potionDef(p.id).name+' ×'+p.count));
-        r.keys.forEach(k=>lines.push(keyLabel(k.id)+' ×'+k.count));
-        r.equips.forEach(id=>lines.push('装备「'+eqTpl(id).name+'」'));
-        toast('开启宝箱 Lv'+b.id);
         Audio2.coin();
-        Screens.modal({title:'宝箱开启',sub:'Lv'+b.id,body:'<div style="font-size:26px;line-height:1.9;text-align:center;color:#e8d8bd">'+(lines.join('<br>')||'只有灰尘…')+'</div>',buttons:[{label:'收下'}]});
+        /* p63：主题化开箱动画（光柱 + 卡片翻出），替换原来的纯文字弹窗 */
+        if(typeof P63!=='undefined'&&P63.chestReveal){
+          P63.chestReveal({
+            level:lv, title:'宝 箱 开 启',
+            sub:'Lv.'+lv+' · '+P63.chestTheme(lv).name+'宝箱',
+            cards:P63.rewardCards(r,lv),
+            onClose:()=>{ renderList(); renderSlots(); }
+          });
+        }else{
+          const lines=[];
+          if(r.gold) lines.push('金币 +'+fmt(r.gold));
+          if(r.diamond) lines.push('钻石 +'+r.diamond);
+          r.potions.forEach(p=>lines.push(potionDef(p.id).name+' ×'+p.count));
+          r.keys.forEach(k=>lines.push(keyLabel(k.id)+' ×'+k.count));
+          r.equips.forEach(id=>lines.push('装备「'+eqTpl(id).name+'」'));
+          Screens.modal({title:'宝箱开启',sub:'Lv'+b.id,body:'<div style="font-size:26px;line-height:1.9;text-align:center;color:#e8d8bd">'+(lines.join('<br>')||'只有灰尘…')+'</div>',buttons:[{label:'收下'}]});
+        }
         renderList(); renderSlots();
       };
     }else if(b.kind==='scroll'){
@@ -844,6 +853,19 @@ Screens.bag=function(fromHome){
     if(r&&r.pending){ renderList(); renderSlots(); return; }
     if(!r.count){ toast('没有宝箱'); return; }
     Audio2.coin();
+    /* p63：批量开箱同样走主题化开箱演出，卡片按实际掉落逐张翻出 */
+    if(typeof P63!=='undefined'&&P63.chestReveal){
+      const lv=(S.bag.find(x=>x&&x.kind==='chest')||{}).id||1;
+      P63.chestReveal({
+        level:lv, title:'开 启 ' + r.count + ' 个 宝 箱',
+        sub:'批量开启 · 掉落已入行囊',
+        cards:P63.rewardCards(r,lv),
+        emptyText:'只有灰尘…',
+        onClose:()=>{ renderList(); renderSlots(); }
+      });
+      renderList(); renderSlots();
+      return;
+    }
     Screens.modal({title:'开启 '+r.count+' 个宝箱',sub:'',body:'<div style="font-size:25px;line-height:1.9;color:#e8d8bd;text-align:center">'+
       '金币 +'+fmt(r.gold)+(r.diamond?'<br>钻石 +'+fmt(r.diamond):'')+(r.lines.length?'<br>'+r.lines.join('<br>'):'')+'</div>',buttons:[{label:'收下'}]});
     renderList(); renderSlots();
@@ -860,6 +882,8 @@ Screens.bag=function(fromHome){
     if(typeof Forge!=='undefined') Forge.open(fromHome, true);
   };
   renderSlots(); renderList();
+  /* p63：行囊中央立绘待机呼吸 + 武器/光效随装备变化 */
+  if(typeof P63!=='undefined'&&P63.bagHero) P63.bagHero(wrap);
 };
 
 /* ---------- 商店 ---------- */

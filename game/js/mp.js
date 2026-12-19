@@ -13,6 +13,8 @@ const MP = {
   mode: 'hall', floor: 0, hall: null, team: null, queued: null,
   combatMode: 'click', serverMode: 'click', lastModeSwitchAt: 0, diff: null, serverOffset: 0,
   bubbles: {},
+  /* p63：头顶名牌改为屏幕坐标绘制；复活渐入时间戳 */
+  peerTags: [], reviveAt: {},
   dropEnts: new Map(), dropUid: 1, pendingFloor: 0, floorCount: 0, helloDone: false,
   // p49 G2：服务端钱包展示缓存（金币/钻石的唯一来源）
   wallet: { gold: 0, diamond: 0, version: 0, imported: false, ready: false }
@@ -273,11 +275,22 @@ MP.applyChestAck = function (m) {
   if (typeof updateHUD === 'function') updateHUD();
   MP.sendStats(false);
   Audio2.coin();
-  Screens.modal({
-    title: '宝箱开启', sub: '服务端结算 · ' + usedTotal + ' 个',
-    body: '<div style="font-size:25px;line-height:1.9;text-align:center;color:#e8d8bd">' + (lines.join('<br>') || '只有灰尘…') + '</div>',
-    buttons: [{ label: '收下' }]
-  });
+  /* p63：联机开箱同样走主题化开箱演出（光柱 + 掉落卡片翻出） */
+  const lv0 = (m.stacks && m.stacks[0] && m.stacks[0].level) || 1;
+  if (typeof P63 !== 'undefined' && P63.chestReveal) {
+    P63.chestReveal({
+      level: lv0, title: '宝 箱 开 启',
+      sub: '服务端结算 · ' + usedTotal + ' 个',
+      cards: P63.rewardCards({ gold: m.gold, diamond: m.diamond, items: m.items }, lv0),
+      emptyText: '只有灰尘…'
+    });
+  } else {
+    Screens.modal({
+      title: '宝箱开启', sub: '服务端结算 · ' + usedTotal + ' 个',
+      body: '<div style="font-size:25px;line-height:1.9;text-align:center;color:#e8d8bd">' + (lines.join('<br>') || '只有灰尘…') + '</div>',
+      buttons: [{ label: '收下' }]
+    });
+  }
   if (MP._chestCb) { const cb = MP._chestCb; MP._chestCb = null; try { cb(m); } catch (e) {} }
 };
 /* ---------- p51 G3：邮箱（系统邮件 / 奖励附件 / 离线私聊 / 好友申请） ---------- */
@@ -729,17 +742,32 @@ Net.on('hall', function (m) {
   MP.updateHallCounts();
 });
 Net.on('queued', function (m) {
+  const first = !MP.queued || MP.queued.floor !== m.floor;
   MP.queued = m;
   MP.pendingFloor = 0;
-  if (MP.active) MP.teardownFloor();
+  if (first && MP.active) MP.teardownFloor();
   MP.inLobby = true;
-  if (MP.mode === 'hall') MP.renderHall();
-  toast('第 ' + m.floor + ' 层已满 · 排队第 ' + m.pos + ' 位，请稍候', '#ffe0a0');
+  /* p63：排队中的进度刷新只更新排队条，避免每条 queued 都重绘整个大厅 */
+  if (MP.mode === 'hall') {
+    if (first) MP.renderHall(); else MP.renderQueueBar();
+  }
+  /* p63：客户端排队兜底超时——到点立即释放本地票据并提示，避免面板卡死 */
+  if (MP.queueTimer) clearTimeout(MP.queueTimer);
+  MP.queueTimer = setTimeout(function () {
+    MP.queueTimer = 0;
+    if (!MP.queued) return;
+    MP.cancelQueueLocal(true);
+    toast('排队超时，已释放排队票据，可重新选择楼层', '#ffb45a');
+  }, 90000);
+  if (first) toast('第 ' + m.floor + ' 层已满 · 排队第 ' + m.pos + ' 位，请稍候', '#ffe0a0');
 });
 Net.on('queueLeft', function (m) {
   MP.queued = null;
+  if (MP.queueTimer) { clearTimeout(MP.queueTimer); MP.queueTimer = 0; }
+  if (MP.queueCancelTimer) { clearInterval(MP.queueCancelTimer); MP.queueCancelTimer = 0; }
   MP.updateHallCounts();
-  toast('已取消第 ' + m.floor + ' 层排队', '#c8b89a');
+  if (m && m.timeout) toast((m.msg || '排队超时，已释放票据') + '，可重新选择楼层', '#ffb45a');
+  else toast('已取消第 ' + m.floor + ' 层排队', '#c8b89a');
 });
 Net.on('floorLeft', function () {
   /* p57：从联机楼层返回主页后，服务端的离场回执不能再把界面拉回大厅 */
@@ -1242,7 +1270,7 @@ MP.renderHall = function () {
   };
   const qbtn = wrap.querySelector('#mpQueued');
   if (qbtn) qbtn.onclick = function (e) {
-    if (e.target.closest('.mp-qcancel')) { Audio2.click(); Net.send({ t: 'leaveQueue' }); }
+    if (e.target.closest('.mp-qcancel')) { Audio2.click(); MP.cancelQueueLocal(false); }
   };
   const backTop = wrap.querySelector('#mpBackTop');
   if (backTop) backTop.onclick = function (e) {
@@ -1516,6 +1544,28 @@ MP.renderQueueBar = function () {  const node = document.querySelector('#mpQueue
   node.style.display = 'flex';
   node.innerHTML = '<span class="mp-qtxt">第 ' + q.floor + ' 层已满 · 正在排队 <b>第 ' + q.pos + ' 位</b>（共 ' + (q.total || q.pos) + ' 人）</span>' +
     '<button class="btn sm ghost mp-qcancel">取 消 排 队</button>';
+};
+/* p63：取消排队必须立即关面板并释放票据，不能等服务端回执才动 UI；
+   票据释放失败时自动重发，配合 90 秒本地超时兜底 */
+MP.cancelQueueLocal = function (auto) {
+  const had = !!MP.queued;
+  MP.queued = null;
+  if (MP.queueTimer) { clearTimeout(MP.queueTimer); MP.queueTimer = 0; }
+  const node = document.querySelector('#mpQueued');
+  if (node) { node.style.display = 'none'; node.innerHTML = ''; }
+  if (MP.inLobby && MP.mode === 'hall') MP.renderHall();
+  else MP.updateHallCounts();
+  if (!had) return;
+  if (!auto) toast('已取消排队', '#c8b89a');
+  MP.queueCancelTries = 0;
+  if (MP.queueCancelTimer) clearInterval(MP.queueCancelTimer);
+  const send = function () { Net.send({ t: 'leaveQueue' }); };
+  send();
+  MP.queueCancelTimer = setInterval(function () {
+    MP.queueCancelTries = (MP.queueCancelTries || 0) + 1;
+    if (MP.queueCancelTries > 3) { clearInterval(MP.queueCancelTimer); MP.queueCancelTimer = 0; return; }
+    send();
+  }, 1200);
 };
 MP.updateHallCounts = function () {
   const h = MP.hall;
@@ -2132,13 +2182,18 @@ MP.drawBubbles = function (ctx) {
 };
 MP.drawPeers = function (ctx) {
   const t = MapScreen.t;
-  // p43：同帧名牌占位表，用于避免多名玩家/AI 的名牌互相压叠
-  const usedTags = [];
+  const now = Date.now();
+  /* p63：名牌统一在屏幕空间绘制，这里只收集数据 */
+  MP.peerTags = [];
+  let pIdx = 0;
   for (const id in MP.peers) {
     const p = MP.peers[id];
     if (p.rx == null) continue;
+    pIdx++;
     const hd = heroDef(p.hero);
     const mate = !!(MP.team && p.team === MP.team.id);
+    // p63：复活渐入（700ms 由暗到亮），倒地 8 秒复苏由服务端广播
+    const revK = p.reviveAt ? Math.min(1, (now - p.reviveAt) / 700) : 1;
     ctx.save();
     // p42：所有玩家/AI 统一脚底阴影，避免立绘悬空
     ctx.globalAlpha = p.down ? 0.2 : 0.5;
@@ -2158,60 +2213,34 @@ MP.drawPeers = function (ctx) {
     ctx.restore();
     if (p.down) {
       ctx.save();
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.5 * revK;
       const downOk = Art.drawHeroFigure(ctx, Art.heroCutoutKey(p.hero), p.rx, p.ry + 40, 160, t,
         { dir: p.dir, state: 'down', low: MapScreen.mobile });
       if (!downOk) Art.drawHero(ctx, p.rx, p.ry, 120, t, p.dir, { walk: false });
       ctx.restore();
-      ctx.fillStyle = 'rgba(240,70,58,.92)';
+      // p63：倒地尘土 / 光点；倒地名字统一变灰
+      if (typeof P63 !== 'undefined' && P63.downFx) P63.downFx(ctx, p.rx, p.ry + 18, 160, pIdx * 7.3, t);
+      ctx.fillStyle = 'rgba(190,182,168,.92)';
       ctx.font = 'bold 18px "Noto Serif CJK SC",serif';
       ctx.textAlign = 'center';
       ctx.fillText('倒地', p.rx, p.ry - 46);
     } else {
+      ctx.save();
+      ctx.globalAlpha *= revK;
       const state = p.atk > 0.15 ? 'attack' : (p.moving ? 'walk' : 'idle');
       const ok = Art.drawHeroFigure(ctx, Art.heroCutoutKey(p.hero), p.rx, p.ry + 40, 160, t,
         { dir: p.dir, state: state, phase: p.ph || 0, attackK: p.atk || 0, low: MapScreen.mobile, fxColor: Art.heroFxColor(p.hero) });
       if (!ok) Art.drawHero(ctx, p.rx, p.ry, 120, t, p.dir, { walk: p.moving });
+      ctx.restore();
+      if (revK < 1 && typeof P63 !== 'undefined' && P63.reviveFx) P63.reviveFx(ctx, p.rx, p.ry + 30, 160, revK);
     }
-    // 名牌：p43 抬到立绘头顶以上，并做同屏矩形避让 + 画布/HUD 边界钳制
     const me = MP.selfPos;
     const near = me && Math.max(Math.abs(p.x - me.x), Math.abs(p.y - me.y)) <= 4;
-    const name = (p.name || '玩家');
     if (mate || near || p.down || p.bot) {
-      const isBot = !!p.bot;
-      // p44：所有展示位都不再带 AI 标识，使用正常昵称
-      const label = name + (isBot ? ' · Lv.' + (p.level || 1) : '');
-      ctx.font = (isBot ? 'bold 13px ' : 'bold 16px ') + '"Noto Serif CJK SC",serif';
-      ctx.textAlign = 'center';
-      const tagH = isBot ? 26 : 34;
-      const w = Math.max(ctx.measureText(label).width + (isBot ? 14 : 20), isBot ? 96 : 96);
-      // 立绘主体约在 p.ry-160 ~ p.ry+40，名牌统一放在头顶上方
-      let tagX = p.rx, tagY = p.ry - 130;
-      const minY = 96; // 顶部 HUD 安全区
-      if (tagY < minY) tagY = minY;
-      const clash = function (x, y) {
-        const l = x - w / 2, r = x + w / 2, b = y + tagH;
-        return usedTags.some(function (u) { return !(r < u.l || l > u.r || b < u.t || y > u.b); });
-      };
-      let tries = 0;
-      while (clash(tagX, tagY) && tries < 6) {
-        tries++;
-        tagY -= tagH + 4;
-        if (tagY < minY) { tagY = p.ry - 130 - (tries % 3) * 10; tagX += (tries % 2 ? 1 : -1) * (w * 0.58); }
-      }
-      tagX = clamp(tagX, w / 2 + 8, 1080 - w / 2 - 8);
-      tagY = clamp(tagY, minY, 1920 - tagH - 8);
-      usedTags.push({ l: tagX - w / 2, r: tagX + w / 2, t: tagY, b: tagY + tagH });
-      ctx.fillStyle = 'rgba(8,6,4,.78)';
-      rrect(ctx, tagX - w / 2, tagY, w, tagH, 7);
-      ctx.fill();
-      ctx.fillStyle = mate ? '#ffd88a' : (isBot ? '#a9d4ff' : hd.tone);
-      ctx.fillText((mate ? '◆ ' : '') + label, tagX, tagY + (isBot ? 17 : 23));
-      const ratio = clamp((p.hp || 0) / Math.max(1, p.hpMax || 1), 0, 1);
-      ctx.fillStyle = 'rgba(0,0,0,.6)';
-      ctx.fillRect(tagX - w / 2 + 8, tagY + tagH - 8, w - 16, 8);
-      ctx.fillStyle = p.down ? '#7a2a22' : (ratio > 0.4 ? '#5fd07a' : '#e8b03c');
-      ctx.fillRect(tagX - w / 2 + 9, tagY + tagH - 7, (w - 18) * ratio, 6);
+      MP.peerTags.push({
+        wx: p.rx, wy: p.ry, name: p.name || '玩家', color: hd.tone,
+        mate: mate, bot: !!p.bot, down: !!p.down, hp: p.hp, hpMax: p.hpMax, level: p.level
+      });
     } else {
       const ratio = clamp((p.hp || 0) / Math.max(1, p.hpMax || 1), 0, 1);
       ctx.fillStyle = 'rgba(0,0,0,.55)';
@@ -2219,6 +2248,33 @@ MP.drawPeers = function (ctx) {
       ctx.fillStyle = p.down ? '#7a2a22' : (ratio > 0.4 ? '#5fd07a' : '#e8b03c');
       ctx.fillRect(p.rx - 25, p.ry - 125, 50 * ratio, 4);
     }
+  }
+};
+/* p63：队友与自己的名牌统一走屏幕坐标：先应用相机偏移，再按头顶高度定位，
+   任何地图 y 位置都贴在头顶，且被钳制在可视区内，不会跑到界面顶部 */
+MP.drawPeerTags = function (ctx, view) {
+  if (!view || typeof P63 === 'undefined' || !P63.drawNamePlate) return;
+  const used = [];
+  for (const tag of MP.peerTags) {
+    const sx = view.ox + tag.wx * view.z;
+    const sy = view.oy + tag.wy * view.z;
+    if (sx < -120 || sx > 1200) continue;
+    P63.drawNamePlate(ctx, {
+      x: sx, headY: sy - 138 * view.z, view: view,
+      name: tag.name, color: tag.color, mate: tag.mate, bot: tag.bot,
+      down: tag.down, hp: tag.hp, hpMax: tag.hpMax, level: tag.level, used: used
+    });
+  }
+  // 自己头顶也显示名字（联机楼层内）
+  if (MapScreen.running && MP.selfPos && typeof MapScreen.hx === 'number') {
+    const sx = view.ox + MapScreen.hx * view.z;
+    const sy = view.oy + MapScreen.hy * view.z;
+    const down = !!MapScreen.mpDown;
+    P63.drawNamePlate(ctx, {
+      x: sx, headY: sy - 144 * view.z, view: view,
+      name: MP.name || '我', color: '#ffe6b0', self: true, down: down,
+      hp: S.hp, hpMax: (typeof playerStats === 'function' ? playerStats().hpMax : 1), used: used
+    });
   }
 };
 
@@ -3077,6 +3133,7 @@ MP.onDown = function (m) {
   MP.stopAttack();
   if (m.pid === MP.pid) {
     MapScreen.mpDown = true;
+    MapScreen.reviveAt = 0;
     S.hp = 0;
     MP.rememberHp();
     MP.showDownBanner(true);
@@ -3084,20 +3141,44 @@ MP.onDown = function (m) {
   } else {
     // p49 hotfix：倒地提示只在队伍内广播，不打扰同层其他玩家
     const mate = !!(MP.team && Array.isArray(MP.team.members) && MP.team.members.some(function (x) { return x.pid === m.pid; }));
-    if (mate) toast('队友倒下了 · 需要回春诀或还魂丹救起', '#f0463a');
+    if (mate) toast('队友倒下了 · 8 秒后会在队长身边复苏（50% 生命）', '#f0463a');
   }
 };
 MP.onRevive = function (m) {
   if (m.pid === MP.pid) {
     MapScreen.mpDown = false;
+    MapScreen.reviveAt = Date.now();
     S.hp = m.hp;
     MP.rememberHp();
     MP.showDownBanner(false);
-    toast('你重新站了起来','#7fe0b0');
+    /* p63：服务端下发复苏位置（队长身边），客户端立即归位，避免还停在入口 */
+    if (m.x != null && m.y != null) {
+      MapScreen.walking = false;
+      MapScreen.queue = [];
+      MapScreen.onArrive = null;
+      S.px = m.x; S.py = m.y;
+      MapScreen.px = m.x; MapScreen.py = m.y;
+      MapScreen.hx = (m.x + 0.5) * TILE;
+      MapScreen.hy = (m.y + 0.5) * TILE;
+      if (MP.selfPos) { MP.selfPos.x = m.x; MP.selfPos.y = m.y; }
+    }
+    toast(m.auto ? '你在队长身边重新站了起来（50% 生命）' : '你重新站了起来', '#7fe0b0');
     updateHUD();
   } else {
+    const p = MP.peers[m.pid];
+    if (p) {
+      p.down = false;
+      p.reviveAt = Date.now();
+      if (m.hp != null) p.hp = m.hp;
+      if (m.hpMax != null) p.hpMax = m.hpMax;
+      if (m.x != null && m.y != null) {
+        p.x = m.x; p.y = m.y;
+        p.rx = (m.x + 0.5) * TILE;
+        p.ry = (m.y + 0.5) * TILE;
+      }
+    }
     const mate = !!(MP.team && Array.isArray(MP.team.members) && MP.team.members.some(function (x) { return x.pid === m.pid; }));
-    if (mate) toast('队友已复苏','#7fe0b0');
+    if (mate) toast('队友已复苏', '#7fe0b0');
   }
 };
 MP.showDownBanner = function (show) {
@@ -3109,7 +3190,9 @@ MP.showDownBanner = function (show) {
   if (MP.downBanner && MP.downBanner.isConnected) return;
   const div = document.createElement('div');
   div.className = 'mp-down';
-  div.innerHTML = '<div class="mp-down-t">你 已 倒 下</div><div class="mp-down-s">等待队友用回春诀或还魂丹救起 · 也可回大厅重整</div>';
+  div.innerHTML = '<div class="mp-down-t">你 已 倒 下</div>' +
+    '<div class="mp-down-s">约 8 秒后在队长身边复苏（50% 生命）</div>' +
+    '<div class="mp-down-rev">队友也可用回春诀 / 还魂丹立即救起</div>';
   MapScreen.root.appendChild(div);
   MP.downBanner = div;
 };
@@ -3153,6 +3236,11 @@ MP.teardownFloor = function () {
   MP.attackTarget = null; MP.selfPos = null; MP.floor = 0; MP.hud = null;
   if (MP.downBanner) { MP.downBanner.remove(); MP.downBanner = null; }
   MapScreen.mpDown = false;
+  MapScreen.reviveAt = 0;
+  /* p63：离开楼层/重开界面时清掉排队兜底计时器 */
+  if (MP.queueTimer) { clearTimeout(MP.queueTimer); MP.queueTimer = 0; }
+  if (MP.queueCancelTimer) { clearInterval(MP.queueCancelTimer); MP.queueCancelTimer = 0; }
+  MP.queued = null;
   if (MapScreen.root) {
     const hud = MapScreen.root.querySelector('.mp-hud');
     if (hud) hud.remove();

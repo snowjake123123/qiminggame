@@ -1009,12 +1009,31 @@ function renderMap(dt){
   }
   ctx.globalAlpha=1;
   ctx.restore();
+  /* p63：名牌改到屏幕空间绘制（相机偏移已应用），跟随头顶且不越出可视区 */
+  if(typeof MP!=='undefined'&&MP.active&&MP.drawPeerTags) MP.drawPeerTags(ctx,view);
   // 地图边框
   drawMapFrame(ctx,view);
 
   function drawHero(){
     const key=Art.heroCutoutKey(S.hero);
     const hd=heroDef(S.hero);
+    /* p63：自己倒地时改画倒地姿态 + 尘土光点，名字名牌同步变灰 */
+    if(MapScreen.mpDown){
+      const revK=MapScreen.reviveAt?Math.min(1,(Date.now()-MapScreen.reviveAt)/700):1;
+      ctx.save();
+      ctx.globalAlpha=0.5*revK;
+      const ok=Art.drawHeroFigure(ctx,key,MapScreen.hx,MapScreen.hy+40,168,MapScreen.t,
+        {dir:MapScreen.dir,state:'down',low:MapScreen.mobile});
+      if(!ok) Art.drawHero(ctx,MapScreen.hx,MapScreen.hy,132,MapScreen.t,MapScreen.dir,{walk:false});
+      ctx.restore();
+      if(typeof P63!=='undefined'&&P63.downFx) P63.downFx(ctx,MapScreen.hx,MapScreen.hy+18,168,3.1,MapScreen.t);
+      ctx.fillStyle='rgba(190,182,168,.92)';
+      ctx.font='bold 19px "Noto Serif CJK SC",serif';
+      ctx.textAlign='center';
+      ctx.fillText('倒地',MapScreen.hx,MapScreen.hy-52);
+      return;
+    }
+    const revK=MapScreen.reviveAt?Math.min(1,(Date.now()-MapScreen.reviveAt)/700):1;
     const attacking=MapScreen.attackT>0;
     const state=attacking?'attack':(MapScreen.walking?'walk':'idle');
     const attackK=attacking?1-MapScreen.attackT/Math.max(0.1,MapScreen.attackDur):0;
@@ -1032,6 +1051,8 @@ function renderMap(dt){
       ctx.beginPath(); ctx.ellipse(MapScreen.hx,MapScreen.hy+38,30,11,0,0,7); ctx.stroke();
       ctx.restore();
     }
+    ctx.save();
+    ctx.globalAlpha=revK;
     const drew=Art.drawHeroFigure(ctx,key,MapScreen.hx,MapScreen.hy+40,168,MapScreen.t,
       {dir:dir,state:state,phase:MapScreen.walkPhase,attackK:attackK,seed:1,low:MapScreen.mobile,fxColor:Art.heroFxColor(S.hero)});
     if(!drew){
@@ -1039,6 +1060,9 @@ function renderMap(dt){
       Art.drawHero(ctx,MapScreen.hx,MapScreen.hy,132,MapScreen.t,MapScreen.dir,
         {walk:MapScreen.walking,attack:attacking});
     }
+    ctx.restore();
+    /* p63：复活后 700ms 渐入 + 地面光环扩散 */
+    if(revK<1&&typeof P63!=='undefined'&&P63.reviveFx) P63.reviveFx(ctx,MapScreen.hx,MapScreen.hy+30,168,revK);
   }
 }
 /* 角色照明：以主角为中心的光池，边缘渐暗，增强塔内火把氛围 */
@@ -1252,7 +1276,14 @@ function drawEntity(ctx,e){
     return;
   }
   if(e.kind==='caveGate'){
-    // p48：联机洞窟入口，与单机洞窟门一致地摆在地图上
+    // p63：联机洞窟入口与单机洞窟门统一为石拱 + 符文 + 光柱主题
+    if(typeof P63!=='undefined'&&P63.drawCaveGate){
+      P63.drawCaveGate(ctx,px,py,{
+        t:MapScreen.t, color:'#9fd6ff', rgb:'150,210,255',
+        label:'洞窟入口', sub:'队伍同行 · 队长开门'
+      });
+      return;
+    }
     const cx=px+60, cy=py+64;
     const pulse=0.5+Math.sin(t*2.2)*0.16;
     glow(ctx,cx,cy,72,'rgba(120,200,255,'+pulse.toFixed(2)+')',0.5);
@@ -1545,6 +1576,16 @@ function drawLock(ctx,px,py){
   ctx.restore();
 }
 function drawCaveDoor(ctx,px,py,level){
+  /* p63：洞窟门与联机洞窟入口统一为石拱 + 旋转符文 + 光柱主题 */
+  if(typeof P63!=='undefined'&&P63.drawCaveGate){
+    const k=clamp(Math.ceil(level/20),1,6);
+    const c=keyColor(k);
+    P63.drawCaveGate(ctx,px,py,{
+      t:MapScreen.t, level:level, color:c, rgb:rgbOfColor(c),
+      label:'洞窟 Lv.'+level, sub:keyLabel(k)+' ×1'
+    });
+    return;
+  }
   const t=MapScreen.t;
   const c=keyColor(clamp(Math.ceil(level/20),1,6));
   ctx.save();
@@ -1561,6 +1602,13 @@ function drawCaveDoor(ctx,px,py,level){
   ctx.font='bold 17px "Noto Serif CJK SC",serif'; ctx.textAlign='center';
   ctx.fillStyle=c; ctx.fillText('洞窟 Lv.'+level,cx,py+TILE+14);
   ctx.restore();
+}
+/* 十六进制颜色转 "r,g,b"，给洞窟光效拼接 rgba 用 */
+function rgbOfColor(hex){
+  const s=String(hex||'').replace('#','');
+  if(s.length===3) return [0,1,2].map(i=>parseInt(s[i]+s[i],16)).join(',');
+  if(s.length<6) return '140,205,255';
+  return [0,2,4].map(i=>parseInt(s.slice(i,i+2),16)).join(',');
 }
 function drawFog(ctx,view){
   const t=MapScreen.t;
@@ -2072,6 +2120,21 @@ function enterTrialDialog(ent,auto){
     enterDungeon({level:TRIAL_FLOOR,instIdx:null,caveKey:'trial29',trial:true});
   };
   if(auto){ go(); return; }
+  /* p63：试炼洞窟面板与洞窟入口统一主题 */
+  if(typeof P63!=='undefined'&&P63.cavePanel){
+    P63.cavePanel({
+      title:'试 炼 洞 窟',
+      sub:(needKey?'绿色洞窟钥匙 ×1':'石门已开 · 可直接重进')+' · 第 29 层强制试炼',
+      color:'#8ee67e',
+      body:'洞内 9 只精英魔物与 1 只 BOSS 守着石阶，必须全部清完门才会永久消失。<br>'+
+        (needKey?'首次进入消耗 1 把绿钥匙；之后可直接重进。':'洞内倒下会回到 29 层，可直接重进，不再消耗钥匙。'),
+      cost:needKey?{kind:'key',id:2,color:'#5fe07a',label:'绿色洞窟钥匙 ×1'}:null,
+      hint:'进入后生命继承当前状态',
+      ok:'进 入 试 炼',cancel:'再准备一下',
+      onOk:go
+    });
+    return;
+  }
   Screens.confirm({
     title:'试炼洞窟',
     sub:(needKey?'绿色洞窟钥匙 ×1':'石门已开 · 可直接重进')+' · 第 29 层强制试炼',
@@ -2086,6 +2149,24 @@ function enterCaveDialog(ent){
   const lv=ent.doorLevel||ent.level||1;
   const keyLv=clamp(Math.ceil(lv/20),1,6);
   if(countKey(keyLv)<=0){ toast(keyLabel(keyLv)+'不足，无法进入洞窟'); return; }
+  const go=()=>{
+    if(!consumeKey(keyLv)){ toast(keyLabel(keyLv)+'不足'); return; }
+    enterDungeon({level:lv,instIdx:null,caveKey:'cave'+ent.x+'_'+ent.y});
+  };
+  /* p63：洞窟进入面板统一主题，消耗钥匙以固定凭证条展示 */
+  if(typeof P63!=='undefined'&&P63.cavePanel){
+    P63.cavePanel({
+      title:'洞 窟 · Lv.'+lv,
+      sub:'精英魔物盘踞 · 掉落更丰厚',
+      color:keyColor(keyLv),
+      body:'钥匙不返还。洞内全是精英魔物，装备、宝箱与生命药水更丰厚；<br>离开后洞窟内的一切都会重置。',
+      cost:{kind:'key',id:keyLv,color:keyColor(keyLv),label:keyLabel(keyLv)+' ×1 · 持有 '+countKey(keyLv)},
+      hint:'进入消耗 1 把'+keyLabel(keyLv),
+      ok:'开 门 进 入',cancel:'再准备一下',
+      onOk:go
+    });
+    return;
+  }
   Screens.confirm({
     title:'进入洞窟',
     sub:keyLabel(keyLv)+' ×1 · 洞窟 Lv.'+lv,
@@ -2102,6 +2183,24 @@ function enterInstDialog(ent){
   if(!def) return;
   const scrollId=idx+1;
   if(countScroll(scrollId)<=0){ toast('缺少「'+scrollName(scrollId)+'」，无法进入'+def.name); return; }
+  const go=()=>{
+    if(!consumeScroll(scrollId)){ toast('缺少「'+scrollName(scrollId)+'」'); return; }
+    enterDungeon({level:MapScreen.floorNum,instIdx:idx,caveKey:'inst'+idx});
+  };
+  /* p63：副本入口沿用洞窟面板主题，紫色囚笼色调 */
+  if(typeof P63!=='undefined'&&P63.cavePanel){
+    P63.cavePanel({
+      title:def.name,
+      sub:'副本 · 第 '+def.floor+' 层',
+      color:'#c58cff',
+      body:def.desc+'。<br>杀光所有怪物后整场刷新，可反复刷资源。',
+      cost:{kind:'scroll',id:scrollId,color:'#c58cff',label:scrollName(scrollId)+' ×1 · 持有 '+countScroll(scrollId)},
+      hint:'进入消耗 1 张卷轴',
+      ok:'进 入 副 本',cancel:'再准备一下',
+      onOk:go
+    });
+    return;
+  }
   Screens.confirm({
     title:def.name,
     sub:scrollName(scrollId)+' ×1 · 第 '+def.floor+' 层副本',

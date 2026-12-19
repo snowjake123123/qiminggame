@@ -34,6 +34,8 @@ const LOCK_MS = 12000;        // 怪物锁定：最后一次同队命中后 12 �
 const PROTECT_MS = 30000;     // 掉落袋队伍保护 30 秒
 const DROP_KEEP_MS = 120000;  // 保护期结束后再保留 120 秒，到期销毁
 const OFFLINE_GRACE_MS = 25000; // 掉线保留 25 秒，用于刷新回层
+/* p63：楼层排队票据有效期，超时由 Hall.tick 释放，避免客户端卡在排队面板 */
+const QUEUE_TTL_MS = Math.max(30000, parseInt(process.env.QM_QUEUE_TTL || '', 10) || 180000);
 const DEFAULT_CAP = 30;
 const CYCLE_MS = Math.max(60000, parseInt(process.env.QM_CYCLE_MS || '', 10) || 4 * 3600 * 1000);
 const EMPTY_MS = Math.max(10000, parseInt(process.env.QM_EMPTY_MS || '', 10) || 5 * 60 * 1000);
@@ -1346,8 +1348,9 @@ class Floor {
     p.hp = Math.max(0, p.hp - dmg);
     if (p.hp <= 0) {
       p.down = true;
-      // p47：真人倒地后保持 down，只能由队友回春诀/还魂丹救起（p45 规则），不再自动复苏
-      p.downUntil = p.bot ? Date.now() + 10000 : 0;
+      // p47：真人倒地后保持 down，等待队友救援；p63：8 秒兜底，在队长身边以 50% 生命复苏
+      p.downUntil = p.bot ? Date.now() + 10000 : Date.now() + 8000;
+      p.downAt = Date.now();
       p.hp = 0;
       p.lastAttack = 0;
       if (p.bot) {
@@ -1500,6 +1503,32 @@ class Floor {
       diff: this.diffMuls()
     };
   }
+  /* p63：地图倒地兜底复苏 —— 约 8 秒后在队长身后站起来（50% 生命），不再被送回入口 */
+  downTick(now) {
+    for (const p of Array.from(this.players.values())) {
+      if (!p.down || p.bot || p.battleId) continue;
+      if (!p.downUntil) { p.downUntil = now + 8000; p.downAt = now; continue; }
+      if (now < p.downUntil) continue;
+      const team = p.teamId ? this.hall.teams.get(p.teamId) : null;
+      const lead = team ? this.hall.players.get(team.leader) : null;
+      let placed = false;
+      if (lead && lead !== p && lead.floor === this && !lead.down) placed = this.hall.clusterBehind(lead, p);
+      if (!placed && !this.calmCell(p.x, p.y)) {
+        /* 没队伍或队长不在：原地附近找安全格，仍保留在当前战区内 */
+        const cell = this.safeCellNear();
+        if (cell) { p.x = cell.x; p.y = cell.y; }
+      }
+      p.down = false;
+      p.downUntil = 0;
+      p.downAt = 0;
+      p.hp = Math.max(1, Math.round((p.hpMax || 1) * 0.5));
+      p.safeUntil = now + 4000;
+      this.updatedAt = now;
+      this.broadcast({ t: 'revive', pid: p.pid, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax), x: p.x, y: p.y, auto: true });
+      this.sendLayout(p);
+      this.hall.pushHp(p);
+    }
+  }
   tick(now) {
     // 兜底清理：即使 onclose 未触发或计时器被吞，也能按离线时长释放名额并补位
     for (const p of Array.from(this.players.values())) {
@@ -1513,6 +1542,7 @@ class Floor {
     if (!this.players.size) return;
     this.respawnTick(now);
     this.botTick(now);
+    this.downTick(now);
     this.monsterTick(now);
     // 掉落袋：保护期结束再保留 120 秒，到期广播移除，避免无限堆积
     for (const d of Array.from(this.drops.values())) {
@@ -2150,6 +2180,7 @@ class Hall {
     if (q.indexOf(session) < 0) q.push(session);
     session.queueFloor = floor;
     session.queueMode = mode;
+    session.queueAt = Date.now();
     session.inHall = true;
     session.conn.send({ t: 'queued', floor: floor, mode: mode, pos: q.indexOf(session) + 1, cap: this.cap, total: q.length });
     this.notify();
@@ -2163,11 +2194,14 @@ class Hall {
     if (q) {
       const i = q.indexOf(session);
       if (i >= 0) q.splice(i, 1);
-      if (!q.length) this.queues.delete(f);
+      /* p63：按完整 key 删除，原先误用楼层号导致空队列残留 */
+      if (!q.length) this.queues.delete(key);
     }
     session.queueFloor = 0;
+    session.queueAt = 0;
     if (!silent) session.conn.send({ t: 'queueLeft', floor: f });
     this.notify();
+    this.broadcastQueueAll();
   }
   promoteQueue(key) {
     const q = this.queues.get(key);
@@ -2282,6 +2316,9 @@ class Hall {
       team.revision = (team.revision || 0) + 1;
       to.teamId = team.id;
       this.broadcastTeam(team.id);
+      /* p63：AI 队友入队立即站到队长身后，不等下一次移动 */
+      this.clusterBehind(from, to);
+      if (to.floor) { to.floor.updatedAt = Date.now(); to.floor.sendLayout(to); to.floor.broadcast(to.floor.snapshot()); }
       from.send({ t: 'teamInviteResult', ok: true, name: to.name, pid: to.pid });
       from.send({ t: 'notice', msg: to.name + ' 接受了组队邀请' });
       // p34：被邀请时由 LLM 生成一句队伍发言
@@ -2332,6 +2369,10 @@ class Hall {
     team.revision = (team.revision || 0) + 1;
     to.teamId = team.id;
     this.broadcastTeam(team.id);
+    /* p63：真人接受邀请后立即到队长身后，并立刻广播一次快照，画面不用等下一步 */
+    const moved = this.clusterBehind(from, to);
+    if (to.floor) { to.floor.updatedAt = Date.now(); to.floor.sendLayout(to); to.floor.broadcast(to.floor.snapshot()); }
+    if (moved) to.send({ t: 'correct', x: to.x, y: to.y });
     this.notify();
   }
   decline(session, fromPid) {
@@ -2640,6 +2681,18 @@ class Hall {
     const now = Date.now();
     /* p49 hotfix：每个 tick 子步骤独立兜底，任何一层/一场异常都不能冻结全局战斗计时器 */
     try { this.enforceTeamFloors(); } catch (e) { console.error('[hall] enforceTeamFloors error', e && e.message); }
+    /* p63：楼层排队兜底超时——到点主动释放票据并通知客户端，避免面板永远停在排队中 */
+    try {
+      for (const [qkey, q] of Array.from(this.queues.entries())) {
+        for (const s of q.slice()) {
+          if (!s || !s.queueAt) continue;
+          if (now - s.queueAt < QUEUE_TTL_MS) continue;
+          try { s.conn.send({ t: 'queueLeft', floor: s.queueFloor, timeout: true, msg: '排队超时，已释放排队票据' }); } catch (e2) {}
+          this.cancelQueue(s, true);
+        }
+        if (!q.length) this.queues.delete(qkey);
+      }
+    } catch (e) { console.error('[hall] queue timeout error', e && e.message); }
     for (const inst of this.floors.values()) {
       try { inst.tick(now); } catch (e) { console.error('[hall] floor tick error ' + (inst.key || inst.floor), e && e.message); }
     }

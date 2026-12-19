@@ -10,8 +10,12 @@ const TBB = {
   /* p58：攻击演出队列。服务端状态照常推进，队列只决定「怎么演、演多久」，
      积压时自动丢弃最早的项目，绝不反压回合。 */
   fxq: [], fxCur: null, fxSeq: 0,
+  /* p63：倒地 / 复活渐入时间戳（按 pid），只影响画面 */
+  reviveAt: {},
   /* p56：认输结算状态（竞技场认输后立即进入结算，不再空等回合推进） */
-  forfeitAt: 0, forfeitT1: 0, forfeitT2: 0
+  forfeitAt: 0, forfeitT1: 0, forfeitT2: 0,
+  /* p63：排队取消重发兜底 */
+  waitCancelTimer: 0, waitCancelTries: 0
 };
 
 TBB.esc = function (v) {
@@ -136,6 +140,8 @@ TBB.open = function (b) {
   TBB.floats = [];
   TBB.anim = null;
   TBB.shake = 0;
+  /* p63：新一场清空倒地 / 复活渐入时间戳 */
+  TBB.reviveAt = {};
   /* p58：新一场战斗清空演出队列与残留粒子 */
   TBB.fxq = [];
   TBB.fxCur = null;
@@ -202,6 +208,9 @@ TBB.open = function (b) {
 TBB.close = function (silent) {
   if (TBB.raf) { cancelAnimationFrame(TBB.raf); TBB.raf = 0; }
   if (TBB.rootTimer) { clearInterval(TBB.rootTimer); TBB.rootTimer = 0; }
+  /* p63：关闭战斗时停掉排队取消重发 */
+  if (TBB.waitCancelTimer) { clearInterval(TBB.waitCancelTimer); TBB.waitCancelTimer = 0; }
+  TBB.waitCancelTries = 0;
   TBB.clearForfeit();
   TBB.hideWait(true);
   if (TBB.root && TBB.root.parentNode) TBB.root.parentNode.removeChild(TBB.root);
@@ -214,6 +223,7 @@ TBB.close = function (silent) {
   TBB.fxq = [];
   TBB.fxCur = null;
   TBB.fxParticles = [];
+  TBB.reviveAt = {};
   TBB.sentTurn = 0;
   /* p62：清掉本场的表现层队列（保留帧率 / 粒子峰值采样，便于本地验收） */
   if (typeof P62 !== 'undefined') {
@@ -621,7 +631,7 @@ TBB.showWait = function (m) {
         '<div class="tbx-wo"><span>当前队伍</span><b id="tbxWaitOwner"></b></div>' +
         '<div class="tbx-wq"><div class="tbx-wqh"><span>你的排位</span><b id="tbxWaitPos"></b></div><div class="tbx-wbar"><i id="tbxWaitFill"></i></div></div>' +
         '<div class="tbx-weta" id="tbxWaitEta"></div>' +
-        '<div class="tbx-wtip">对方结束或失败后，怪物满血重置，才轮到你开打</div>' +
+        '<div class="tbx-wtip">对方结束或失败后立即轮到下一队，怪物满血重置</div>' +
         '<button class="btn ghost" id="tbxWaitCancel">取 消 排 队</button>' +
       '</div>';
     document.getElementById('ui').appendChild(layer);
@@ -629,9 +639,27 @@ TBB.showWait = function (m) {
     btn.onclick = function () {
       const w = TBB.wait;
       if (!w) return;
-      Net.send({ t: 'tbWaitCancel', target: w.target });
-      btn.disabled = true;
-      btn.textContent = '正在取消…';
+      const target = w.target;
+      /* p63：取消排队立即关面板并释放票据；服务端无回执时自动重发，三次后兜底提示 */
+      TBB.hideWait(true);
+      toast('已取消排队', '#c8b89a');
+      if (typeof MP !== 'undefined') {
+        MP.tbRequested = null;
+        try { MP.stopAttack(); } catch (e) {}
+      }
+      TBB.waitCancelTries = 0;
+      if (TBB.waitCancelTimer) clearInterval(TBB.waitCancelTimer);
+      TBB.waitCancelTimer = setInterval(function () {
+        TBB.waitCancelTries++;
+        if (TBB.waitCancelTries > 3) {
+          clearInterval(TBB.waitCancelTimer);
+          TBB.waitCancelTimer = 0;
+          toast('取消已提交；若仍被拉入战斗可直接逃跑', '#ffb45a');
+          return;
+        }
+        Net.send({ t: 'tbWaitCancel', target: target });
+      }, 900);
+      Net.send({ t: 'tbWaitCancel', target: target });
     };
   }
   TBB.renderWait();
@@ -667,6 +695,9 @@ TBB.hideWait = function (silent) {
 };
 TBB.onWaitClosed = function (m) {
   TBB.hideWait(true);
+  /* p63：收到任何回执都停掉取消重发定时器 */
+  if (TBB.waitCancelTimer) { clearInterval(TBB.waitCancelTimer); TBB.waitCancelTimer = 0; }
+  TBB.waitCancelTries = 0;
   const reason = m && m.reason;
   const text = reason === 'dead' ? '魔物已被击败，等待结束'
     : reason === 'cancel' ? '已取消排队'
@@ -885,6 +916,11 @@ TBB.stepFx = function (now) {
     const k = n.fx.kind;
     if (k === 'hit' || k === 'skill') TBB.shake = n.fx.crit ? 16 : 8;
     else if (k === 'down') TBB.shake = 20;
+    /* p63：记录倒地 / 复活时刻，用于尘土表现与复活渐入 */
+    if (n.fx.pid) {
+      if (k === 'down') TBB.reviveAt[n.fx.pid] = 0;
+      else if (k === 'revive') TBB.reviveAt[n.fx.pid] = now;
+    }
     if (typeof P58 !== 'undefined') {
       const tp = TBB.targetPos(n.fx);
       if (k === 'hit' || k === 'skill' || k === 'hurt') {
@@ -1046,6 +1082,9 @@ TBB.draw = function () {
     const mh = TBB.artHero(mm.hero, mm.pid);
     const hkey = (typeof Art !== 'undefined' && Art.heroCutoutKey) ? Art.heroCutoutKey(mh) : mh;
     const hrgb = (typeof ART_HERO_FX !== 'undefined' && ART_HERO_FX[mh]) ? ART_HERO_FX[mh].color : '255,200,140';
+    /* p63：复活渐入（700ms 由暗到亮） */
+    const revStamp = TBB.reviveAt[mm.pid];
+    const revK = (!mm.down && revStamp) ? Math.min(1, (performance.now() - revStamp) / 700) : 1;
     if (!mm.down && typeof P58 !== 'undefined') {
       P58.shadow(ctx, x + ox, y + 6, size * 0.31, size * 0.078, 0.85);
       P58.aura(ctx, x + ox, y + 4, size * 0.26, size * 0.062, hrgb, t, { low: size < 340 });
@@ -1055,16 +1094,22 @@ TBB.draw = function () {
       P62.idle(ctx, { x: x + ox, y: y + 4, s: size, t: t, p: P62.memberProfile(mm.pid, mh), low: size < 340 });
     }
     ctx.save();
-    if (mm.down) { ctx.globalAlpha = 0.35; ctx.translate(x, y); ctx.rotate(-0.28); ctx.translate(-x, -y); }
+    if (mm.down) ctx.globalAlpha = 0.4;
+    else ctx.globalAlpha = revK;
     try {
       // p42：四角色各自立绘，统一面向右侧怪物；攻击时向怪物方向突进
       Art.drawHeroFigure(ctx, hkey, x + ox, y, size, t, {
-        hero: mh, dir: 'right', state: attacking ? 'attack' : 'idle',
+        hero: mh, dir: 'right', state: mm.down ? 'down' : (attacking ? 'attack' : 'idle'),
         attackK: attacking ? Math.min(1, ox / 66) : 0, seed: (mm.pid || '').length,
         noSlash: true
       });
     } catch (e) {}
     ctx.restore();
+    /* p63：倒地尘土 / 光点；复活渐入光环 */
+    if (typeof P63 !== 'undefined') {
+      if (mm.down && P63.downFx) P63.downFx(ctx, x, y + size * 0.13, size, (mm.pid || '').length * 7.3, t);
+      else if (revK < 1 && P63.reviveFx) P63.reviveFx(ctx, x, y + size * 0.1, size, revK);
+    }
     /* p62：增益持续光效 / 释放法阵 / 负面状态动画（含怪物挂给玩家的流血、中毒） */
     if (typeof P62 !== 'undefined' && !mm.down) {
       const blist = Array.isArray(mm.buffs) ? mm.buffs : [];

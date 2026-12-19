@@ -12,6 +12,7 @@ const soloRank = require('./solorank');
 const llm = require('./llm');
 const leveling = require('./leveling');
 const shop = require('./shop');
+const pillShop = require('./pill-shop');
 const inventory = require('./inventory');
 const items = require('./items');
 const { Auction } = require('./auction');
@@ -247,8 +248,12 @@ function handleShopBuy(session, msg) {
   const pid = session.pid;
   const conn = session.conn;
   if (!pid) return conn.send({ t: 'shopAck', ok: false, code: 'NO_LOGIN', msg: '请先登录' });
-  const q = shop.quote(msg.kind, msg.id, msg.count);
+  const q = msg.kind === 'revive' ? pillShop.quote(msg.kind, msg.id, msg.count) : shop.quote(msg.kind, msg.id, msg.count);
   if (!q) return conn.send({ t: 'shopAck', ok: false, code: 'BAD_ITEM', msg: '商品不存在' });
+  /* p72b：还魂丹先校验库存上限，避免扣费后溢出 */
+  if (q.kind === 'revive' && pillShop.owned(pid) + q.count > pillShop.MAX) {
+    return conn.send({ t: 'shopAck', ok: false, code: 'MAX', msg: '还魂丹最多持有 ' + pillShop.MAX + ' 颗', owned: pillShop.owned(pid) });
+  }
   /* 装备先检查容量再扣款，避免扣了钱却放不进账本 */
   if (q.kind === 'equip' && !inventory.hasRoom(pid)) {
     return conn.send({ t: 'shopAck', ok: false, code: 'INV_FULL', msg: '装备栏已满，请先熔炼或清理' });
@@ -256,6 +261,17 @@ function handleShopBuy(session, msg) {
   const r = hall.wallet.debit(pid, q.price, 'shop', q.kind + ':' + q.id);
   if (!r.ok) {
     return conn.send({ t: 'shopAck', ok: false, code: r.code, msg: r.code === 'NO_DIAMOND' ? '钻石不足' : '金币不足' });
+  }
+  /* p72b：还魂丹入账号库存（hall / teambattle 共用 profile.revive） */
+  if (q.kind === 'revive') {
+    const add = pillShop.add(pid, q.count);
+    if (!add.ok) {
+      hall.wallet.credit(pid, q.price, 'shop', 'refund:revive');
+      return conn.send({ t: 'shopAck', ok: false, code: add.code, msg: add.msg, owned: add.owned });
+    }
+    conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name, owned: add.owned });
+    conn.send(pillShop.stateOf(pid));
+    return;
   }
   /* p52：钥匙购买直接入服务端钥匙账本，不再走客户端本地钥匙 */
   if (q.kind === 'key') {
@@ -332,6 +348,12 @@ function handleSkillBuy(session, msg) {
   const cost = skillCostOf(id, lv);
   const r = hall.wallet.debit(session.pid, { gold: cost }, 'skill', id);
   if (!r.ok) return conn.send({ t: 'skillAck', ok: false, code: r.code, msg: '金币不足（需 ' + cost + '）', cost: cost, gold: r.state && r.state.gold });
+  /* p72b：回春诀学习资格随扣费立即落档，不依赖客户端后续属性同步 */
+  if (id === 'springmend' && lv === 0) {
+    store.updateProfile(session.pid, { learnedSpring: true });
+    const p = hall.players.get(session.pid);
+    if (p) p.learnSpring = true;
+  }
   conn.send({ t: 'skillAck', ok: true, id: id, level: lv + 1, cost: cost, gold: r.state && r.state.gold });
 }
 
@@ -476,6 +498,11 @@ function handleMessage(session, msg) {
       }
       case 'shopBuy':
         handleShopBuy(session, msg);
+        return;
+      /* p72b：还魂丹库存查询（商店/背包展示用） */
+      case 'reviveState':
+        if (!session.pid) return;
+        conn.send(pillShop.stateOf(session.pid));
         return;
       /* ---- p66：拍卖行（一口价 / 服务端托管） ---- */
       case 'auctionList':
@@ -831,6 +858,8 @@ function handleMessage(session, msg) {
         conn.send({ t: 'shopPrices', keys: shop.KEY_PRICES, keyDiamond: shop.KEY_DIAMOND });
         /* p54 G4：登录即下发签到状态，大厅可直接显示「今日可签」 */
         conn.send(hall.signin.state(pid));
+        /* p72b：还魂丹库存随登录下发，商店/战斗前可直接显示 */
+        conn.send(pillShop.stateOf(pid));
       }
       log('hello', pid, session.name || '', LEGACY_ROOMS ? 'legacy' : 'hall');
       // p35：断线重连回到竞技场战斗（30 秒内）

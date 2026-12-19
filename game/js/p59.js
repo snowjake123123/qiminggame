@@ -52,6 +52,15 @@ Screens.pushEscKeep(function () {
   }
   return false;
 });
+/* p59 加固：聊天是最高层模态，ESC 一律先关它，避免其它层级的 ESC 处理器抢到按键 */
+const p59EscClose = Screens.escClose;
+Screens.escClose = function () {
+  if (document.querySelector('.sc-chat-mask')) {
+    try { Social.closeChat(); } catch (e) {}
+    return true;
+  }
+  return p59EscClose.apply(Screens, arguments);
+};
 
 /* ---------- 竞技场 / 排行榜 / 地图面板：补 ESC ---------- */
 const p59RenderArena = MP.renderArena;

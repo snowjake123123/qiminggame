@@ -2421,3 +2421,10 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 /* p59 补 8：楼层牌副标题不再把「探索 0%」挤到第二行 */
 .p55-map .floor-tag{width:500px}
 .p55-map .floor-tag .fl-t{font-size:22px;letter-spacing:.02em;white-space:nowrap}
+
+/* p59 补 9：顶栏英文副标题降到可容纳的字距，390 宽不再出现省略号 */
+.mp-tb-title .k{font-size:18px;letter-spacing:.12em;padding-left:.12em}
+@media (max-width:520px){.mp-tb-title .k{letter-spacing:.04em;padding-left:0}}
+
+/* p59 补 10：390 宽顶栏中列只有 ~133 设计像素，英文副标题改为手机端隐藏（中文标题完整显示） */
+@media (max-width:520px){.mp-tb-title .k{display:none}}

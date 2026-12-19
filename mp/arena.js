@@ -863,6 +863,8 @@ class Arena {
       if (p && !p.bot) {
         const gain = winnerPid === mm.pid ? (60 + 8 * Math.max(1, mm.level || 1)) : (20 + 3 * Math.max(1, mm.level || 1));
         levelRes[mm.pid] = this.hall.grantExp(p, gain);
+        /* p71：每日任务 · 竞技埋点（凡结算即计一场，含平局/失败） */
+        if (this.hall.daily) this.hall.daily.onArena(mm.pid);
       }
       const last = Object.assign({}, prof.arenaLast || {});
       const op = this.opponent(battle, mm.pid);

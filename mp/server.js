@@ -13,6 +13,8 @@ const llm = require('./llm');
 const leveling = require('./leveling');
 const shop = require('./shop');
 const inventory = require('./inventory');
+const items = require('./items');
+const { Auction } = require('./auction');
 const G = require('./gamedata');
 
 const PORT = parseInt(process.env.QM_PORT || '18082', 10);
@@ -27,6 +29,14 @@ const PLAYER_TIMEOUT = 25000;  // 掉线保留 25s，支持刷新/短暂断网�
 let hallTimer = null;
 const hall = new Hall({ notify() { scheduleHallBroadcast(); } });
 hall.social.attachSessions(function () { return sessions; });
+/* p66：拍卖行。不塞进 hall.js，独立模块 + server 路由注册，避免与 p65 并行改动冲突 */
+hall.items = items;
+const auction = new Auction(hall, {
+  notify: function (pid, payload) {
+    for (const s of sessions) if (s.pid === pid && s.conn) s.conn.send(payload);
+  }
+});
+hall.auction = auction;
 /* p49 G2：钱包变动实时推送在线玩家；离线玩家上线时由 hello 拉取快照 */
 hall.wallet.attachNotifier(function (pid, payload) {
   for (const s of sessions) {
@@ -91,6 +101,7 @@ const server = http.createServer((req, res) => {
         ? [...rooms.values()].reduce((a, r) => a + r.players.size, 0)
         : hall.stats().players,
       hall: LEGACY_ROOMS ? null : hall.stats(),
+      auction: LEGACY_ROOMS ? null : auction.stats(),
       store: store.stats(),
       wallet: store.walletTotals(),
       ai: aiProfiles.stats(),
@@ -438,7 +449,21 @@ function handleMessage(session, msg) {
       }
       case 'shopBuy':
         handleShopBuy(session, msg);
-        return;      case 'talentBuy':
+        return;
+      /* ---- p66：拍卖行（一口价 / 服务端托管） ---- */
+      case 'auctionList':
+        auction.list(session, msg);
+        return;
+      case 'auctionSell':
+        auction.sell(session, msg);
+        return;
+      case 'auctionBuy':
+        auction.buy(session, msg);
+        return;
+      case 'auctionCancel':
+        auction.cancel(session, msg);
+        return;
+      case 'talentBuy':
         handleTalentBuy(session, msg);
         return;
       case 'skillBuy':
@@ -701,6 +726,8 @@ function handleMessage(session, msg) {
         conn.send(hallPayload());
         hall.social.onHello(session);
         conn.send({ t: 'mailState', unread: hall.mail.state(pid).unread, total: hall.mail.state(pid).total, cap: hall.mail.state(pid).cap });
+        /* p66：登录下发拍卖摘要（在售/每日次数/钱包），客户端不必先开面板 */
+        conn.send({ t: 'auctionState', summary: true, rows: [], me: auction.me(pid), serverTs: Date.now() });
         /* p53：下发服务端商品价格，客户端展示与扣费从此保持同一份数据 */
         conn.send({ t: 'shopPrices', keys: shop.KEY_PRICES, keyDiamond: shop.KEY_DIAMOND });
         /* p54 G4：登录即下发签到状态，大厅可直接显示「今日可签」 */
@@ -932,6 +959,9 @@ if (!LEGACY_ROOMS) {
   if (tick.unref) tick.unref();
   const hb = setInterval(() => broadcastHall(), 3000);
   if (hb.unref) hb.unref();
+  /* p66：拍卖到期扫描每 5 秒一次；返回邮件满时每分钟重试 */
+  const at = setInterval(() => auction.tick(), 5000);
+  if (at.unref) at.unref();
 }
 
 process.on('SIGTERM', () => { log('SIGTERM, flush & exit'); store.flush(); aiProfiles.flush(); process.exit(0); });
@@ -940,6 +970,8 @@ process.on('uncaughtException', (e) => { console.error('[fatal]', e); });
 process.on('unhandledRejection', (e) => { console.error('[rejection]', e); });
 
 store.load();
+/* p66：加载后恢复在售挂单 / 过期退回 / 半成交对账；顺序必须在 store.load 之后 */
+try { auction.recover(); } catch (e) { console.error('[auction] recover failed', e.message); }
 server.listen(PORT, HOST, () => {
   log('千层魔塔联机服务启动 ws://' + HOST + ':' + PORT + '/ws');
   log('模式', LEGACY_ROOMS ? 'LEGACY_ROOMS 房间制' : '共享大厅（每层上限 ' + hall.cap + ' 人）');

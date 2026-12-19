@@ -154,6 +154,9 @@ class Social {
   /* 客户端上报背包快照：登记 uid 归属，拒绝他人已持有的 uid（防复制） */
   syncInv(pid, card) {
     if (!pid || !card) return;
+    /* p66：拍卖托管中的 originUid 不属于背包，任何客户端快照都不能把它复活 */
+    let escrowed = new Set();
+    try { escrowed = require('./items').escrowedOriginUids(pid); } catch (e) {}
     /* p61.1：客户端快照先并入服务端装备账本，再从账本补全内存归属，
        客户端本地存档丢失时也不会把服务端已购装备覆盖掉 */
     try { inventory.importCard(pid, card); } catch (e) {}
@@ -161,11 +164,12 @@ class Social {
     // p49 G2：金币以服务端钱包为准，客户端上报值只在首次迁移时使用
     iv.gold = this.hall.wallet ? this.hall.wallet.state(pid).gold : Math.max(0, Math.round(Number(card.gold) || 0));
     iv.bagCount = Math.max(0, Math.round(Number(card.bagCount) || 0));
-    iv.equipped = new Set((card.equippedUids || []).map(String));
+    iv.equipped = new Set((card.equippedUids || []).map(String).filter(function (u) { return !escrowed.has(u); }));
     const keep = new Set();
     for (const raw of (card.uids || [])) {
       const uid = String(raw);
       if (!uid || uid === '0' || uid === 'undefined') continue;
+      if (escrowed.has(uid)) continue;
       keep.add(uid);
     }
     // 交易锁中的物品即使本地快照抖动也必须保留，否则会破坏报价
@@ -175,7 +179,7 @@ class Social {
     iv.uids = keep;
     for (const it of (card.items || [])) {
       const uid = String(it.uid);
-      if (!keep.has(uid)) continue;
+      if (!keep.has(uid) || escrowed.has(uid)) continue;
       iv.meta.set(uid, {
         uid: uid, tplId: it.tplId, name: it.name || '', rarity: it.rarity || 0,
         enh: it.enh || 0, stats: it.stats || null, affixes: it.affixes || []
@@ -183,7 +187,7 @@ class Social {
     }
     for (const g of (card.gear || [])) {
       const uid = String(g.uid);
-      if (!uid || uid === '0') continue;
+      if (!uid || uid === '0' || escrowed.has(uid)) continue;
       iv.meta.set(uid, {
         uid: uid, tplId: g.tplId, name: g.name || '', rarity: g.rarity || 0,
         enh: g.enh || 0, stats: g.stats || null, affixes: g.affixes || []
@@ -195,6 +199,7 @@ class Social {
       const snap = inventory.snapshot(pid);
       for (const it of snap.items) {
         const uid = String(it.uid);
+        if (escrowed.has(uid)) continue;
         iv.uids.add(uid);
         if (!iv.meta.has(uid)) {
           iv.meta.set(uid, {

@@ -1332,7 +1332,7 @@ MP.renderHall = function () {
         '<div class="mp-tb-right">' +
           /* p70：家园入口（布置 / 发布托管 / 访客挑战） */
           '<button class="mp-tb-mail" id="mpHomeBtn">家 园</button>' +
-          '<button class="mp-tb-mail" id="mpAuctionBtn">交 易 所</button>' +
+          '<button class="mp-tb-mail" id="mpAuctionBtn">交 易</button>' +
           '<button class="mp-tb-mail" id="mpMailBtn">✉ 邮 箱<i class="fnum" id="mpMailBadge" style="display:none">0</i></button>' +
           '<button class="mp-tb-mail" id="mpSignBtn">签 到<i class="fnum" id="mpSignBadge" style="display:none">!</i></button>' +
           '<div class="mp-tb-status"><i></i><span>在线</span><b id="mpTotal">--</b></div>' +
@@ -1564,7 +1564,33 @@ MP.showArenaAsk = function (m) {
 Net.on('arenaList', function (m) { if (MP.arena.open) MP.renderArena(m); });
 Net.on('arenaAsk', function (m) { MP.showArenaAsk(m); });
 /* p67：竞技场地图 队伍 PK 邀请 / 轮次 / 结束 */
-Net.on('pkAsk', function (m) {
+/* p72：战斗中收到 PK 邀请先收进角标，避免弹窗盖住回合制战斗 */
+MP.pkPending = null;
+MP.pkBadge = function (show) {
+  const old = document.querySelector('.pk-badge');
+  if (old) old.remove();
+  if (!show) return;
+  const b = el('div', 'pk-badge', '<b>队伍 PK 邀请</b><span>战斗结束后处理 · 点此立即查看</span>');
+  b.onclick = function () {
+    Audio2.click();
+    const m = MP.pkPending;
+    MP.pkPending = null;
+    MP.pkBadge(false);
+    if (m) MP.showPkAsk(m);
+  };
+  document.getElementById('ui').appendChild(b);
+};
+Net.on('tbEnd', function () {
+  setTimeout(function () {
+    if (!MP.pkPending) return;
+    if (typeof TBB !== 'undefined' && TBB.active) return;
+    const m = MP.pkPending;
+    MP.pkPending = null;
+    MP.pkBadge(false);
+    MP.showPkAsk(m);
+  }, 1200);
+});
+MP.showPkAsk = function (m) {
   if (!m || !m.fromPid) return;
   const old = document.querySelector('.arena-pk-mask');
   if (old) old.remove();
@@ -1590,6 +1616,16 @@ Net.on('pkAsk', function (m) {
     close();
     Net.send({ t: 'pkAnswer', fromPid: m.fromPid, ok: ok });
   });
+};
+Net.on('pkAsk', function (m) {
+  if (!m || !m.fromPid) return;
+  if (typeof TBB !== 'undefined' && TBB.active) {
+    MP.pkPending = m;
+    MP.pkBadge(true);
+    toast('战斗中的队伍 PK 邀请已暂存 · 结束后处理', '#ffd88a');
+    return;
+  }
+  MP.showPkAsk(m);
 });
 Net.on('pkStart', function (m) {
   if (!m) return;
@@ -2606,7 +2642,7 @@ MP.updateHud = function () {
   const countNode = hud.querySelector('#mpHudCount');
   if (countNode) {
     if (MP.cave) countNode.textContent = '洞窟 · 队伍 ' + (MP.team ? MP.team.members.length : 1) + ' 人';
-    else if (MP.arenaMap) countNode.textContent = '竞技场 · 本擂台 ' + (MP.floorCount || 1) + ' 人' + (MP.team ? ' · 队伍 ' + (MP.team.members || []).length + '/4' : '');
+    else if (MP.arenaMap) countNode.textContent = '竞技场 · ' + (MP.floorCount || 1) + ' 人';
     else if (MP.mode === 'hall') countNode.textContent = '本层 ' + (MP.floorCount || 1) + ' 人' + (MP.team ? ' · 队伍 ' + (MP.team.members || []).length + '/4' : '');
     else countNode.innerHTML = '房间 <b>' + (MP.room ? MP.room.code : (MP.code || '----')) + '</b>';
   }

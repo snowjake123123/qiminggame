@@ -98,6 +98,8 @@ Object.defineProperty(Screens,'modalOpen',{ get(){ return Screens.blockers>0; } 
 
 Screens.clearUI=function(){
   if(Screens.titleRaf){ cancelAnimationFrame(Screens.titleRaf); Screens.titleRaf=0; }
+  /* p72：整屏重建时清掉战斗/开箱的临时状态类，避免 HUD 被永久隐藏 */
+  document.body.classList.remove('tb-open','p63-chest-open');
   // p26：聊天面板挂在 body（固定尺寸），切界面时一并关闭，避免残层拦截点击
   if(typeof Social!=='undefined'&&Social.chat&&Social.chat.open) Social.closeChat();
   const ui=document.getElementById('ui');
@@ -534,9 +536,9 @@ Screens.home=function(){
       '<div class="hero-row">'+
         '<div class="hero-orb"><canvas id="heroMini" width="300" height="300"></canvas></div>'+
         '<div class="hero-meta">'+
-          '<div class="hero-name">'+hd.name+' <span style="font-size:24px;color:#b69c78;letter-spacing:.2em">· '+hd.title+'</span></div>'+
+          '<div class="hero-name">'+hd.name+' <span class="hero-title-sub">· '+hd.title+'</span></div>'+
           '<div class="hero-power">战力 '+fmt(power())+(typeof Skills!=='undefined'&&Skills.powerBonus()>0?'（含战技 +'+fmt(Skills.powerBonus())+'）':'')+(set&&set.count>=2?' · 套装「'+set.name+'」'+set.count+'件':'')+'</div>'+
-          '<div style="font-size:24px;color:#8a7356;margin-top:6px;letter-spacing:.1em">"'+hd.quote+'"</div>'+
+          '<div class="hero-quote">"'+hd.quote+'"</div>'+
           '<div class="hero-passive" style="border-color:'+hexA(hd.tone,0.32)+'">被动 · '+hd.passive.name+' · '+hd.passive.desc+'</div>'+
         '</div>'+
       '</div>'+
@@ -547,12 +549,12 @@ Screens.home=function(){
       '</div>'+
     '</div>'+
     '<div class="progress-line"><span>登塔进度</span><span class="progress-bar"><i style="width:'+clamp(S.maxFloor,0,100)+'%"></i></span><span style="color:#f0c478">'+S.maxFloor+' / 100</span></div>'+
-    '<div style="position:absolute;left:60px;right:60px;top:874px;display:flex;justify-content:space-between;font-size:24px;color:#b69c78;letter-spacing:.06em;background:rgba(8,5,4,.72);border:1px solid rgba(206,154,80,.22);border-radius:11px;padding:10px 18px">'+
+    '<div class="home-info">'+
       '<span>石板 '+countTablets()+' / 10</span><span>遗物 '+countRelics()+' / 8</span><span>抉择 '+(S.votes||[]).length+'</span><span>'+(S.clearedGame?'已登顶':'未登顶')+'</span>'+
     '</div>'+
       '<div class="home-menu">'+
       '<button class="btn gold wide" data-act="map"><span>进 入 高 塔</span><span class="sub">'+(S.floor>=100?'塔顶 · 决战之地':floorName(S.floor))+'</span></button>'+
-      '<button class="btn" data-act="mp"><span>联 机 · 千 层 大 厅</span><span class="sub">同层共享 · 最多 30 人 · 队伍共斗</span></button>'+
+      '<button class="btn" data-act="mp"><span>联 机 · 千 层 大 厅</span><span class="sub">同层共享 · 组队共斗</span></button>'+
       '<button class="btn" data-act="bag">行 囊</button>'+
       '<button class="btn" data-act="shop">商 店</button>'+
       '<button class="btn" data-act="floors">楼层传送</button>'+
@@ -565,6 +567,20 @@ Screens.home=function(){
       '<button class="btn ghost" data-act="title">返回主页</button>'+
     '</div>';
   Screens.show(wrap);
+  /* p72：英雄卡高度随字号变化，进度与信息条按实际卡底排版，避免被卡片和菜单遮住 */
+  const heroCard=wrap.querySelector('.hero-card');
+  const pline=wrap.querySelector('.progress-line');
+  const hinfo=wrap.querySelector('.home-info');
+  const placeInfo=function(){
+    if(!heroCard||!pline||!hinfo||!heroCard.isConnected) return;
+    const top=heroCard.offsetTop+heroCard.offsetHeight+20;
+    pline.style.top=top+'px';
+    hinfo.style.top=(top+pline.offsetHeight+14)+'px';
+  };
+  placeInfo();
+  setTimeout(placeInfo,80);
+  setTimeout(placeInfo,360);
+  window.addEventListener('resize',placeInfo);
   const mini=wrap.querySelector('#heroMini').getContext('2d');
   Art.drawHeroPortrait(mini,Art.heroCutoutKey(S.hero),150,150,288,{ring:hexA(hd.tone,0.72),zoom:hd.id==='sheng'?1.2:1});
   document.addEventListener('art:ready',()=>{
@@ -603,9 +619,9 @@ function sheet(title,sub,bodyHTML,opts){
   wrap.innerHTML=
     '<div class="bgimg" style="background-image:url(art/home_bg.jpg);opacity:.16"></div>'+
     '<div class="bgdimmer" style="background:linear-gradient(180deg,rgba(5,3,2,.92),rgba(5,3,2,.8))"></div>'+
-    '<div style="position:absolute;inset:0;display:flex;flex-direction:column;padding:70px 44px 44px">'+
+    '<div class="sheet-inner" style="position:absolute;inset:0;display:flex;flex-direction:column;padding:70px 44px 44px">'+
       '<div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:26px">'+
-        '<div><div style="font-size:56px;letter-spacing:.2em" class="gold-text">'+title+'</div><div style="font-size:28px;color:#8a7356;letter-spacing:.24em;margin-top:8px">'+(sub||'')+'</div></div>'+
+        '<div><div style="font-size:56px;letter-spacing:.2em" class="gold-text">'+title+'</div><div class="sheet-sub">'+(sub||'')+'</div></div>'+
         '<button class="iconbtn" data-close>✕</button>'+
       '</div>'+
       (opts.top||'')+
@@ -778,7 +794,7 @@ Screens.bag=function(fromHome){
       return (a.b.id||0)-(b.b.id||0);
     });
     if(!items.length){
-      list.innerHTML='<div style="text-align:center;color:#6a5a46;font-size:24px;padding:60px 0">空空如也</div>';
+      list.innerHTML='<div class="empty-tip" style="padding:60px 0">空空如也</div>';
     }
     items.forEach(({b,i})=>list.appendChild(rowFor(b,i)));
     const cnt=items.reduce((a,b)=>a+b.b.count,0);
@@ -1214,7 +1230,7 @@ Screens.shop=function(fromHome){
     if(page<0) page=0;
     const slice=all.slice(page*PAGE,page*PAGE+PAGE);
     if(!total){
-      list.innerHTML='<div style="text-align:center;color:#6a5a46;font-size:24px;padding:70px 0">没有符合条件的商品</div>';
+      list.innerHTML='<div class="empty-tip" style="padding:70px 0">没有符合条件的商品</div>';
     }
     if(tab==='equip'){
       slice.forEach(tpl=>{
@@ -1626,7 +1642,7 @@ Screens.reward=function(opt){
     d.appendChild(ic); d.insertAdjacentHTML('beforeend','<span>'+label+'</span><span class="qty">'+qty+'</span>');
     list.appendChild(d);
   });
-  if(!items.length) list.innerHTML='<div style="text-align:center;color:#8a7356;font-size:24px;padding:18px">没有掉落</div>';
+  if(!items.length) list.innerHTML='<div class="empty-tip" style="padding:18px">没有掉落</div>';
   mask.querySelector('#rwLines').innerHTML=(opt.lines||[]).map(l=>'<div>'+l+'</div>').join('');
   // 点击任意处继续；若这次点击的位置正好压着地图上的怪物，关闭后直接寻路开战
   let closed=false;

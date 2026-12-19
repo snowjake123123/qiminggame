@@ -243,6 +243,8 @@ const Forge = {
       /* p57：从行囊进入时只弹掉锻造层，行囊原样保留（覆盖层栈），避免重复渲染或黑屏 */
       onClose: fromBag ? () => {} : () => { if (!fromHome) Screens.bag(false); }
     });
+    /* p72：锻造改为 960 居中弹窗，避免整屏 92% 纯黑 */
+    wrap.classList.add('forge-sheet');
     const mats = wrap.querySelector('#forgeMats');
     const bodyEl = wrap.querySelector('#forgeBody');
     const self = this;

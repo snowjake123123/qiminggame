@@ -90,6 +90,8 @@ TBB.onState = function (m) {
 
 TBB.open = function (b) {
   TBB.close(true);
+  /* p72：战斗期间隐藏地图/家园 HUD，避免被战斗面板叠压 */
+  document.body.classList.add('tb-open');
   /* p51：新一场战斗开始时重置结算去重状态，旧场的迟到结束包不能再打开面板 */
   TBB.endBattleId = '';
   TBB.endClosed = false;
@@ -238,6 +240,7 @@ TBB.close = function (silent) {
   if (TBB.root && TBB.root.parentNode) TBB.root.parentNode.removeChild(TBB.root);
   TBB.root = null;
   TBB.active = false;
+  document.body.classList.remove('tb-open');
   TBB.battle = null;
   TBB.result = null;
   TBB.deathAt = 0;

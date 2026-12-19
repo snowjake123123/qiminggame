@@ -101,6 +101,9 @@ body{font-family:var(--serif);color:var(--text);user-select:none;}
 .hero-orb canvas{width:100%;height:100%}
 .hero-meta{flex:1;min-width:0}
 .hero-name{font-size:44px;letter-spacing:.16em}
+.hero-title-sub{font-size:24px;color:#b69c78;letter-spacing:.2em}
+.hero-quote{font-size:24px;color:#8a7356;margin-top:6px;letter-spacing:.1em}
+.empty-tip{text-align:center;color:#6a5a46;font-size:24px}
 .hero-power{font-size:30px;color:var(--gold);margin-top:6px;letter-spacing:.1em}
 .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px;margin-top:26px}
 .stat-cell{background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:11px;padding:12px 16px;display:flex;justify-content:space-between;align-items:baseline}
@@ -113,6 +116,8 @@ body{font-family:var(--serif);color:var(--text);user-select:none;}
   background:rgba(8,5,4,.66);border:1px solid rgba(206,154,80,.2);border-radius:11px;padding:8px 18px}
 .progress-bar{height:12px;border-radius:99px;background:rgba(0,0,0,.5);border:1px solid var(--line2);flex:1;margin:0 20px;overflow:hidden}
 .progress-bar i{display:block;height:100%;background:linear-gradient(90deg,#8a5a24,#f0c274);box-shadow:0 0 14px rgba(240,190,110,.7)}
+.home-info{position:absolute;left:60px;right:60px;top:874px;display:flex;justify-content:space-between;font-size:24px;
+  color:#b69c78;letter-spacing:.06em;background:rgba(8,5,4,.72);border:1px solid rgba(206,154,80,.22);border-radius:11px;padding:10px 18px}
 
 /* 地图 HUD */
 .map-top{position:absolute;top:0;left:0;right:0;padding:34px 34px 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
@@ -195,7 +200,7 @@ body{font-family:var(--serif);color:var(--text);user-select:none;}
 .shoprow .price small{font-size:22px;color:rgba(255,236,200,.7)}
 
 /* 弹窗 */
-.modal-mask{position:absolute;inset:0;background:rgba(3,2,2,.72);z-index:47;display:flex;align-items:center;justify-content:center;animation:fadeIn .2s both}
+.modal-mask{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,rgba(24,16,11,.62),rgba(3,2,2,.84) 72%);z-index:47;display:flex;align-items:center;justify-content:center;animation:fadeIn .2s both}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .modal{width:820px;max-height:1500px;padding:40px 40px 34px;border-radius:20px;position:relative;animation:popIn .28s cubic-bezier(.2,.9,.3,1.15) both;display:flex;flex-direction:column}
 @keyframes popIn{from{opacity:0;transform:scale(.94) translateY(18px)}to{opacity:1;transform:none}}
@@ -649,11 +654,11 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 
 /* 楼层切换浮层 */
 .mp-switch{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(4,3,2,.74);pointer-events:auto;}
-.mp-switch-card{width:1000px;max-height:84vh;display:flex;flex-direction:column;padding:24px 30px 20px;background:linear-gradient(180deg,rgba(34,23,15,.98),rgba(14,10,7,.99));border:1px solid rgba(206,154,80,.4);border-radius:20px;box-shadow:0 26px 80px rgba(0,0,0,.7);}
+.mp-switch-card{width:1000px;max-height:1500px;display:flex;flex-direction:column;padding:24px 30px 20px;background:linear-gradient(180deg,rgba(34,23,15,.98),rgba(14,10,7,.99));border:1px solid rgba(206,154,80,.4);border-radius:20px;box-shadow:0 26px 80px rgba(0,0,0,.7);}
 .mp-switch-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;}
 .mp-switch-head b{font-size:44px;color:#ffe0a0;letter-spacing:.14em;}
 .mp-switch-head span{font-size:22px;color:#8a7356;}
-.mp-floors-switch{max-height:62vh;}
+.mp-floors-switch{max-height:1000px;}
 .mp-switch-foot{margin-top:12px;text-align:center;}
 .mp-switch-foot .btn{min-width:320px;}
 
@@ -680,7 +685,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
   .mp-hs b{font-size:44px;margin-top:3px;}
   .mp-hs .mp-state{font-size:30px;padding-top:4px;}
   .mp-queue-bar{width:100%;font-size:34px;padding:10px 12px;}
-  .mp-hall-card{width:100%;padding:20px 18px 22px;max-height:none;margin-top:12px;}
+  .mp-hall-card{width:984px;padding:20px 18px 22px;max-height:none;margin-top:12px;}
   .mp-hall .mp-label{font-size:36px;}
   .mp-hall .mp-row-tight{margin:8px 0;}
   .mp-hall-top .mp-input{width:100%;font-size:40px;padding:8px 12px;}
@@ -694,14 +699,14 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
   .mp-floors{max-height:860px;}
   .mp-floors-switch{max-height:1120px;}
   .mp-floor-region{font-size:30px;margin:10px 2px 5px;}
-  .mp-floor-grid{grid-template-columns:repeat(2,1fr);gap:8px;}
+  .mp-floor-grid{grid-template-columns:repeat(3,1fr);gap:10px;}
   .mp-floor{padding:9px 10px;gap:7px;border-radius:10px;}
   .mp-floor b{font-size:40px;flex-basis:48px;}
   .mp-floor .nm{font-size:30px;}
   .mp-floor .cnt{font-size:26px;}
   .mp-floor .qq{font-size:22px;top:-11px;padding:2px 7px;}
   .mp-switch{padding:0 18px;}
-  .mp-switch-card{width:100%;padding:20px 18px;max-height:94vh;}
+  .mp-switch-card{width:1000px;padding:20px 18px;max-height:1600px;}
   .mp-switch-head b{font-size:52px;}
   .mp-switch-head span{display:none;}
   .mp-floors-switch{max-height:1120px;}
@@ -1054,7 +1059,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .fc-t{font-size:30px;line-height:1.6;color:#c8b89a;flex:1}
 .end-decisive{font-size:30px;color:#ffd06a;letter-spacing:.06em;margin-bottom:16px;line-height:1.6}
 .end-cause{margin-top:16px;font-size:30px;line-height:1.8;color:#b69c78;max-width:840px}
-.end-replay{margin-top:16px;width:min(840px,86vw);text-align:left;color:#b69c78;font-size:26px}
+.end-replay{margin-top:16px;width:840px;text-align:left;color:#b69c78;font-size:26px}
 .end-replay summary{cursor:pointer;color:#c8a86a;letter-spacing:.08em;padding:8px 0}
 .end-replay-row{display:flex;gap:14px;align-items:baseline;padding:8px 12px;border-radius:9px;
   background:rgba(0,0,0,.28);margin-top:6px;font-size:22px}
@@ -1091,6 +1096,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .bag-hero-name{position:absolute;z-index:2;bottom:22px;font-size:34px;letter-spacing:.2em;text-shadow:0 2px 10px rgba(0,0,0,.9)}
 .bag-hero-sub{position:absolute;z-index:2;bottom:0;font-size:30px;color:#b69c78;letter-spacing:.12em}
 .bag-setline{display:flex;justify-content:space-between;font-size:30px;color:#8a7356;padding:0 4px}
+.sheet-sub{font-size:28px;color:#8a7356;letter-spacing:.24em;margin-top:8px}
 .bag-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .bag-count{font-size:30px;color:#8a7356}
 .bag-actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -1252,7 +1258,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .mp-chat-dock{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;
   background:rgba(3,2,2,.68);font-family:var(--serif)}
 .mp-chat-dock.folded{inset:auto;right:34px;top:92px;display:block;background:none;width:auto;height:auto}
-.mpc-panel{display:flex;flex-direction:column;width:min(620px,92vw);height:min(720px,72vh);overflow:hidden;
+.mpc-panel{display:flex;flex-direction:column;width:620px;height:720px;overflow:hidden;
   border-radius:14px;border:1px solid rgba(206,154,80,.45);
   background:linear-gradient(180deg,rgba(22,15,10,.98),rgba(8,5,4,.99));
   box-shadow:0 16px 44px rgba(0,0,0,.66)}
@@ -1299,7 +1305,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 
 /* p34：全服排行榜 */
 .rank-mask{z-index:60;display:flex;align-items:center;justify-content:center}
-.rank-panel{width:min(860px,94vw);max-height:82vh;display:flex;flex-direction:column;padding:22px 24px 18px}
+.rank-panel{width:860px;max-height:1450px;display:flex;flex-direction:column;padding:22px 24px 18px}
 .rank-head{display:flex;align-items:baseline;gap:12px;border-bottom:1px solid rgba(200,170,120,.22);padding-bottom:10px}
 .rank-head b{font-size:36px;letter-spacing:4px;color:#ffe0a0}
 .rank-tip{font-size:18px;color:#8a7356;flex:1}
@@ -1327,13 +1333,13 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 @media (max-width:900px){.rank-panel{padding:14px}.rank-head b{font-size:30px}.rk-pw{width:96px}}
 
 /* p35：竞技场 + 排行榜胜场 */
-.arena-panel{width:880px;max-width:94vw}
+.arena-panel{width:880px;max-width:960px}
 .arena-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
 .arena-head b{font-size:36px;color:#ffd88a;letter-spacing:2px}
 .arena-tip{font-size:22px;color:#8a7356;flex:1}
 .arena-note{font-size:22px;color:#c8b89a;margin-bottom:10px}
 .arena-note b{color:#ffd88a}
-.arena-list{max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px}
+.arena-list{max-height:900px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px}
 .arena-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #4a3a28;background:#1a130dcc;border-radius:8px}
 .arena-row.me{border-color:#8a6a2a;background:#241a0f}
 .arena-dot{width:14px;height:14px;border-radius:50%;flex:0 0 14px}
@@ -1346,7 +1352,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .arena-go{min-width:96px}
 .arena-foot{display:flex;align-items:center;gap:12px;margin-top:12px}
 .arena-rule{font-size:18px;color:#8a7356}
-.arena-ask{width:620px;max-width:92vw;text-align:center}
+.arena-ask{width:620px;max-width:700px;text-align:center}
 .arena-ask-clock{margin:16px 0;font-size:22px;color:#c8b89a}
 .arena-ask-clock b{color:#ffd88a;font-size:30px}
 .rank-sort{display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-size:18px;color:#8a7356}
@@ -1411,7 +1417,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 /* p62：回合制状态图标剩余秒数 */
 .tbx-buff u{font-style:normal;text-decoration:none;font-size:16px;line-height:1;
   opacity:.82;font-variant-numeric:tabular-nums}
-.tbx-log{position:absolute;right:36px;top:220px;width:318px;max-height:min(292px,32vh);padding:12px 14px;border-radius:12px;border:1px solid rgba(205,190,165,.16);background:linear-gradient(180deg,rgba(18,14,16,.82),rgba(8,7,9,.7));z-index:3;overflow:hidden;display:flex;flex-direction:column}
+.tbx-log{position:absolute;right:36px;top:220px;width:318px;max-height:292px;padding:12px 14px;border-radius:12px;border:1px solid rgba(205,190,165,.16);background:linear-gradient(180deg,rgba(18,14,16,.82),rgba(8,7,9,.7));z-index:3;overflow:hidden;display:flex;flex-direction:column}
 #tbxLog{overflow-y:auto;flex:1 1 auto;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(206,154,80,.45) transparent}
 #tbxLog::-webkit-scrollbar{width:4px}#tbxLog::-webkit-scrollbar-thumb{background:rgba(206,154,80,.45);border-radius:2px}
 .tbx-logtitle{font-size:18px;letter-spacing:4px;color:rgba(255,205,130,.6);border-bottom:1px solid rgba(255,205,130,.15);padding-bottom:8px;margin-bottom:8px}
@@ -2179,7 +2185,7 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 
 /* ---- 主页 ---- */
 .home-head .sub{font-size:34px}
-.hero-name span{font-size:30px!important}
+.hero-name span{font-size:34px!important}
 .hero-power{font-size:30px}
 .hero-passive{font-size:30px;line-height:1.6}
 .stat-cell .k{font-size:30px}
@@ -2628,8 +2634,9 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 
 /* ===== p63：宝箱开箱动画 ===== */
 .p63-chestmask{position:absolute;inset:0;z-index:62;display:flex;align-items:center;justify-content:center;
-  background:radial-gradient(ellipse at 50% 40%,rgba(26,18,11,.78),rgba(3,2,2,.95) 70%);
+  background:radial-gradient(ellipse at 50% 40%,rgba(22,15,10,.97),rgba(2,1,1,.995) 72%);
   opacity:0;transition:opacity .28s ease}
+body.p63-chest-open .guide-box,body.p63-chest-open .mp-hud,body.p63-chest-open .map-bottom{visibility:hidden}
 .p63-chestmask.show{opacity:1}
 .p63-cheststage{position:relative;width:920px;min-height:1180px;display:flex;flex-direction:column;align-items:center;
   padding:48px 40px 34px;border-radius:24px;overflow:hidden;
@@ -2975,7 +2982,7 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 
 /* p67：竞技场共享地图 · 玩家交互菜单（960 宽） */
 .arena-peer-mask{z-index:70}
-.arena-peer-panel{width:960px;max-width:94vw;padding:38px 44px 34px;position:relative;
+.arena-peer-panel{width:960px;max-width:960px;padding:38px 44px 34px;position:relative;
   background:linear-gradient(180deg,rgba(36,26,18,.98),rgba(14,10,8,.98));border:1px solid rgba(214,176,104,.4);
   box-shadow:0 26px 80px rgba(0,0,0,.65)}
 .arena-peer-panel .ap-head{display:flex;align-items:baseline;justify-content:space-between;gap:20px;
@@ -2995,7 +3002,7 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 .arena-peer-panel .ap-pk-line.dim{font-size:21px;color:#a79578;line-height:1.6}
 .arena-pk-panel .ap-btns{grid-template-columns:repeat(2,1fr)}
 @media (max-width:760px){
-  .arena-peer-panel{width:96vw;padding:26px 24px}
+  .arena-peer-panel{width:960px;padding:26px 24px}
   .arena-peer-panel .ap-btns{grid-template-columns:repeat(2,1fr)}
 }
 
@@ -3088,7 +3095,7 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 .hs-rrow .rc{color:#ffd88a}
 .hs-rrow .rp{text-align:right;color:#9c8a6e}
 /* 访客 HUD：顶部家园进度条 */
-.hs-hud{position:fixed;left:50%;top:168px;transform:translateX(-50%);z-index:71;width:820px;max-width:92vw;flex-wrap:nowrap;
+.hs-hud{position:fixed;left:50%;top:168px;transform:translateX(-50%);z-index:71;width:820px;max-width:1000px;flex-wrap:nowrap;
   display:flex;align-items:center;gap:22px;padding:14px 22px;border-radius:14px;
   background:linear-gradient(180deg,rgba(30,22,16,.94),rgba(12,9,8,.96));border:1px solid rgba(240,200,140,.34);
   box-shadow:0 12px 36px rgba(0,0,0,.55)}
@@ -3104,7 +3111,7 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
   background:rgba(70,30,22,.85);color:#ffb9a0;font-size:21px;letter-spacing:2px;cursor:pointer}
 .hs-hud .hh-exit:hover{background:rgba(96,40,28,.95)}
 /* 挑战结算 */
-.hs-settle-panel{width:820px;max-width:92vw;padding:46px 48px 36px;border-radius:20px;display:flex;flex-direction:column;gap:14px;
+.hs-settle-panel{width:820px;max-width:900px;padding:46px 48px 36px;border-radius:20px;display:flex;flex-direction:column;gap:14px;
   background:linear-gradient(180deg,rgba(38,27,19,.98),rgba(12,9,8,.99));border:1px solid rgba(240,200,140,.4)}
 .hs-settle-panel .hs-kicker{font-size:15px;letter-spacing:4px;color:#8f7a5a;text-align:center}
 .hs-settle-panel .hs-title{font-size:40px;letter-spacing:8px;text-align:center;margin-bottom:6px}
@@ -3115,10 +3122,243 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 .hs-settle-panel .hs-note{font-size:19px;line-height:1.7;color:#9c8a6e;text-align:center}
 .hs-settle-panel .hs-btns{display:flex;gap:16px;margin-top:10px}
 .hs-settle-panel .hs-btns .btn{flex:1;height:82px;font-size:27px}
+/* p72：战斗中的队伍 PK 邀请角标 */
+.pk-badge{position:absolute;right:40px;bottom:calc(var(--sab,0px) + 560px);z-index:48;display:flex;flex-direction:column;gap:3px;max-width:540px;
+  padding:14px 20px;border-radius:12px;border:1px solid rgba(255,205,130,.5);color:#ffd88a;cursor:pointer;
+  background:linear-gradient(180deg,rgba(62,38,18,.97),rgba(20,12,8,.98));box-shadow:0 12px 30px rgba(0,0,0,.55)}
+.pk-badge b{font-size:26px;letter-spacing:.08em;line-height:1.3}
+.pk-badge span{font-size:20px;color:#b9a888}
 @media (max-width:760px){
-  .hs-mask .hs-panel{width:96vw;height:auto;max-height:94vh}
+  .hs-mask .hs-panel{width:1000px;height:auto;max-height:1700px}
   .hs-grid{width:100%}
   .hs-overview{flex-direction:column}
   .hs-budget{grid-template-columns:1fr 1fr}
-  .hs-hud{min-width:0;width:94vw;flex-wrap:wrap;gap:10px;top:150px}
+  .hs-hud{min-width:0;width:1000px;flex-wrap:wrap;gap:10px;top:150px}
 }
+
+/* ===== p72：390/412 窄屏 UI 修复包 =====
+   舞台始终是 1080×1920，vw/vh 与 max-width 媒体查询按真实视口触发。
+   这里按 1080 设计稿还原布局，并把视觉字号抬到 12px 以上（CSS ≈ 34px）。 */
+@media (max-width:560px){
+  /* —— 标题页 —— */
+  .logo-kicker{font-size:34px;letter-spacing:.3em;padding-left:.3em;margin-bottom:26px;white-space:nowrap}
+  .title-badge,.title-foot,.tm-hint,.tb-ts,.newtag{font-size:34px}
+  .title-foot{line-height:1.7}
+  /* —— 单人主页 —— */
+  .hero-card{top:200px;padding:24px 26px 20px}
+  .hero-orb{width:120px;height:120px}
+  .hero-name{font-size:44px}
+  .hero-power{font-size:34px}
+  .hero-passive{font-size:34px;line-height:1.45}
+  .stat-grid{gap:10px 14px;margin-top:18px}
+  .stat-cell{padding:8px 14px}
+  .stat-cell .k,.stat-cell .v{font-size:34px}
+  .progress-line{font-size:34px}
+  .progress-line .progress-bar{margin:0 12px}
+  .home-info{font-size:34px;padding:10px 16px}
+  .home-menu{gap:18px}
+  .home-menu .btn{height:112px;font-size:38px}
+  .home-menu .btn .sub{font-size:34px}
+  /* —— 大厅 —— */
+  .mp-idname{font-size:42px;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mp-idhero{font-size:34px}
+  .mp-idline .mp-label{font-size:34px}
+  .mp-idhint{font-size:34px}
+  .mp-hall-top .mh-name{font-size:40px}
+  .mp-hall-top .mh-stat{font-size:34px}
+  .mp-hall-top .mh-tag,.mp-hall-top .mh-pas{font-size:34px}
+  .mp-hs span{font-size:34px}
+  .mp-hs b{font-size:46px}
+  .mp-floor-head{font-size:40px}
+  .mp-floor-region{font-size:34px}
+  .mp-floor{height:112px}
+  .mp-floor b{font-size:44px}
+  .mp-floor .nm{font-size:34px}
+  .mp-floor .cnt{font-size:34px}
+  .mp-floor .qq{font-size:34px}
+  .mp-hall-foot,.mp-hall-pop,.mp-hall-bottom{font-size:34px}
+  .mp-tb-mail,.mp-back-top{font-size:34px}
+  .mp-lv b{font-size:34px}
+  .mp-lv span{font-size:34px}
+  .mp-mode-compact .mp-mode-entry button,.mp-mode-compact .mp-mode-entry button b{font-size:34px}
+  /* —— 行囊 / 商店 —— */
+  .bag-hero-sub{font-size:34px}
+  .p63-wpnone{font-size:34px}
+  .bag-hero-name{font-size:38px}
+  .bag-slot .bs-label,.bag-slot .bs-name,.bag-slot .bs-enh{font-size:34px}
+  .bag-cell .item-nm{font-size:34px}
+  .bag-cell .item-sub{font-size:34px}
+  .bag-tab,.bag-tabs .tab,.bag-cur,.bag-count,.shop-flabel{font-size:34px}
+  .bag-tools .btn,.bag-tools .btn.sm{font-size:34px}
+  .p55-shop-tt h3{font-size:46px;white-space:nowrap}
+  .p55-shop-tt .sub{font-size:34px}
+  .p55-shop-lv{font-size:34px}
+  .p55-shop-foot .quote{font-size:34px;line-height:1.45}
+  .shop-name{font-size:36px}
+  .shop-sub,.shop-sub.dim{font-size:34px}
+  .shop-price{font-size:34px}
+  .sds-row{font-size:34px}
+  .rank-pager,.rank-empty{font-size:34px}
+  /* —— 排行榜 —— */
+  .rk-pw{width:180px;white-space:nowrap}
+  .rk-pw b{font-size:36px;white-space:nowrap}
+  .rank-head b{font-size:36px}
+  /* —— 竞技场面板 —— */
+  .arena-name{font-size:34px}
+  .arena-sub,.arena-pw,.arena-state,.arena-rule{font-size:34px}
+  .arena-pw{width:160px}
+  .arena-pw b{font-size:36px}
+  .arena-state{width:130px}
+  .arena-go{min-width:120px;font-size:34px}
+  .arena-tip,.arena-note,.arena-ask-clock{font-size:34px}
+  /* —— 联机地图 HUD —— */
+  .mp-hud-hall{width:760px;right:24px;top:300px;padding:18px 18px;gap:10px}
+  .mp-hud-top,.mp-hud-code,.mp-hud-top b{font-size:34px}
+  .mp-hud-team .mp-hud-p,.mp-hud-peer .mp-hud-p{font-size:34px}
+  .mp-hud-num{font-size:34px}
+  .mp-hud-btns .btn{font-size:34px;min-height:64px}
+  .mp-hud-team .mp-team-name{max-width:44%}
+  /* —— 960 弹窗文字 —— */
+  .arena-peer-panel .ap-head b{font-size:42px}
+  .arena-peer-panel .ap-head span,.arena-peer-panel .ap-hp span,.arena-peer-panel .ap-pk-line{font-size:34px}
+  .arena-peer-panel .ap-pk-line.dim{font-size:34px}
+  .arena-peer-panel .ap-btns .btn{font-size:34px}
+}
+@media (max-width:560px){
+  /* p72 补：基类选择器优先级更高，这里用 #stage 收口 */
+  #stage .title-btn .tb-ts,#stage .title-btn em,#stage .title-btn b,#stage .newtag,
+  #stage .mp-online small,#stage .tm-links button{font-size:34px}
+  #stage .hero-title-sub,#stage .hero-quote,#stage .empty-tip{font-size:34px}
+  #stage .bag-cur.dim{font-size:34px}
+  #stage .bag-slot .bs-name{font-size:34px}
+  #stage .tabbar .tab{font-size:34px}
+  #stage .p55-tab,#stage .p55-cur,#stage .p55-cur b,#stage .shelf-tip,#stage .p55-task-ic,
+  #stage .p55-task-btn,#stage .p55-sprice,#stage .p55-sprice b,#stage .p55-sbuy,
+  #stage .p55-pinfo,#stage .p55-pbtn,#stage .p55-refresh,#stage .p55-shop-lv,
+  #stage .p55-shop-tt .sub,#stage .p55-shop-foot .quote{font-size:34px}
+  #stage .p55-shop-tt h3{font-size:46px;white-space:nowrap}
+  #stage .mp-state{font-size:34px}
+  #stage .fnt,#stage .fnt em,#stage .fni,#stage .fchev,#stage .mp-tb-back,
+  #stage #mpTotal,#stage .mp-scroll-hint{font-size:34px}
+  #stage .mp-tb-four{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  #stage .mp-floor-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #stage .mp-idline{flex-wrap:wrap;row-gap:6px}
+  #stage .mp-idname{flex:1 1 auto;max-width:100%}
+  #stage .mp-idhint{flex:1 1 100%;margin-left:0;text-align:left}
+}
+@media (max-width:560px){
+  #stage .title-btn *{font-size:34px}
+  #stage .title-btn .tb-tt{font-size:52px}
+  #stage .title-btn .tb-ico{font-size:54px}
+  #stage .title-btn .tb-arw{font-size:44px}
+  #stage .mp-tb-four .mp-fn{width:auto;min-width:0}
+  #stage .mp-tb-four .fnt,#stage .mp-tb-four .fnt b{min-width:0;white-space:normal;line-height:1.25}
+  #stage .mp-hall-card{box-sizing:border-box}
+  #stage .mp-hall-stats .mp-hs{min-width:0}
+  #stage .p55-r,#stage .p55-sprice b{font-size:34px}
+}
+@media (max-width:560px){
+  #stage .sheet-sub{font-size:34px}
+  #stage .bag-setline{font-size:34px}
+  #stage .shop-frow .tab{font-size:34px}
+  #stage .tm-ghead em,#stage .tm-ghead b,#stage .tm-div{font-size:34px}
+  #stage .mp-tb-row1{gap:12px}
+  #stage .mp-tb-back{width:160px;font-size:34px}
+  #stage .mp-tb-mail{padding:0 10px;font-size:34px}
+  #stage .mp-tb-mail .fnum{font-size:26px}
+  #stage .mp-tb-title b{font-size:36px;letter-spacing:.04em;white-space:nowrap}
+}
+@media (max-width:560px){
+  #stage .p55-task-tx b,#stage .p55-task-tx span,#stage .p55-stx span,
+  #stage .p55-shop-stock span.r{font-size:34px}
+}
+@media (max-width:560px){
+  /* p72：功能带保持单行，隐藏英文副标题，避免 2×2 撑高压住身份区 */
+  #stage .mp-tb-four{display:flex;gap:10px}
+  #stage .mp-tb-four .mp-fn{flex:1 1 0;width:auto;min-width:0;padding:0 8px;height:152px}
+  #stage .mp-tb-four .mp-fn .fnt{flex:1 1 auto;min-width:0;font-size:34px;letter-spacing:0;white-space:nowrap;overflow:hidden}
+  #stage .mp-tb-four .mp-fn .fnt em{display:none}
+  #stage .mp-tb-four .mp-fn .fni{width:54px;height:54px;flex:0 0 54px;font-size:34px}
+  #stage .mp-tb-four .mp-fn .fchev{font-size:34px}
+  #stage .mp-tb-back{width:190px}
+  #stage .mp-tb-mail .fnum{display:none}
+  #stage .mp-tb-title b{font-size:34px}
+}
+@media (max-width:560px){
+  #stage .shop-flabel{width:auto;min-width:84px;white-space:nowrap}
+  .pk-badge b{font-size:34px}
+  .pk-badge span{font-size:30px}
+}
+@media (max-width:560px){
+  #stage .mp-tb-right{width:auto;margin-left:auto;gap:8px}
+  #stage .mp-tb-four .fchev{display:none}
+}
+@media (max-width:560px){
+  #stage .mp-tb-title{min-width:0}
+  #stage .mp-tb-title b{white-space:normal;line-height:1.15}
+  #stage .mp-tb-four .mp-fn .fnt{letter-spacing:-.03em}
+}
+@media (max-width:560px){
+  /* p72：竞技场/联机 HUD 改成横向折叠条，避免竖排标题与按钮折行 */
+  #stage .mp-hud-hall{width:760px;right:24px;top:auto;bottom:calc(var(--sab,0px) + 300px);padding:16px 18px}
+  #stage .mp-hud.collapsed{right:18px;bottom:calc(var(--sab,0px) + 300px)}
+  #stage .mp-hud.collapsed .mp-hud-tab{left:auto;right:0;top:auto;bottom:0;width:auto;min-width:250px;min-height:0;
+    padding:10px 18px;font-size:34px;letter-spacing:0;border-radius:14px;flex-direction:row;gap:8px}
+  #stage .mp-hud.collapsed .mp-hud-tab i{transform:none}
+  #stage .mp-hud-p span:first-child{max-width:44%}
+  #stage .mp-hud-btns{flex-wrap:nowrap}
+}
+/* p72：锻造覆盖层由整屏黑底改成 960 居中弹窗 */
+.forge-sheet{background:radial-gradient(ellipse at 50% 40%,rgba(24,17,11,.55),rgba(3,2,2,.82) 72%)!important}
+.forge-sheet .bgimg,.forge-sheet .bgdimmer{display:none}
+.forge-sheet .sheet-inner{inset:auto!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%);
+  width:960px;height:1180px;padding:40px 40px 34px!important;border-radius:20px;border:1px solid rgba(206,154,80,.34);
+  background:linear-gradient(180deg,rgba(28,20,14,.99),rgba(10,7,5,.995));box-shadow:0 26px 70px rgba(0,0,0,.7)}
+@media (max-width:560px){
+  .forge-sheet .sheet-inner{width:1000px;height:1320px;padding:44px 40px 36px!important}
+  .forge-sheet .sheet-inner>div:first-child>div>div:first-child{font-size:56px}
+  .forge-sheet #forgeMats,#forge-sheet .sheet-sub{font-size:34px}
+  .forge-sheet .tabbar .tab{font-size:34px}
+  .forge-sheet .fc-name{font-size:34px}
+  .forge-sheet .fc-sub,.forge-sheet .fc-gain{font-size:30px}
+}
+@media (max-width:560px){
+  #stage .mp-hud{padding-top:56px}
+  #stage .mp-hud-tab{left:auto;right:12px;top:10px;width:auto;min-height:0;height:46px;padding:0 14px;
+    flex-direction:row;align-items:center;gap:4px;font-size:34px;border-radius:10px;
+    background:linear-gradient(180deg,rgba(60,40,22,.97),rgba(16,10,7,.98));color:#f0d8a8;border:1px solid rgba(206,154,80,.4)}
+  #stage .mp-hud.collapsed .mp-hud-tab{left:auto;right:0;top:auto;bottom:0;min-width:250px;height:56px;min-height:0;
+    border-radius:14px;font-size:34px;padding:0 16px}
+  #stage .mp-hud.collapsed .mp-hud-tab i{transform:none}
+}
+@media (max-width:560px){
+  #stage .mp-hud-tab{writing-mode:horizontal-tb;white-space:nowrap}
+  #stage .mp-hud-tab i{writing-mode:horizontal-tb}
+}
+/* p72：主页菜单改 3 列，给登塔进度 / 石板遗物信息条留出空间 */
+.home-menu{grid-template-columns:repeat(3,minmax(0,1fr))}
+.home-menu .btn[data-act="mp"],.home-menu .btn[data-act="title"]{grid-column:span 3}
+@media (max-width:560px){
+  #stage .home-menu{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+  #stage .home-menu .btn[data-act="mp"],#stage .home-menu .btn[data-act="title"]{grid-column:span 3}
+}
+/* p72：商店标题不折行、行囊排序标签不竖排（全尺寸） */
+.p55-shop-tt h3{font-size:46px;white-space:nowrap}
+.p55-shop-tt{min-width:0}
+.p55-shop-tt h3{overflow:visible}
+.shop-flabel{width:auto;min-width:84px;white-space:nowrap}
+@media (max-width:560px){
+  #stage .mp-hud-code{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+/* p72：排行榜战力列不折行；战技锁定行允许换行，避免右侧文字被屏幕裁掉 */
+.rk-pw{width:150px;white-space:nowrap}
+.rk-pw b{white-space:nowrap}
+@media (max-width:560px){
+  #stage .sk-foot{flex-wrap:wrap;row-gap:6px}
+  #stage .sk-foot .sk-btns{flex:1 1 100%;display:flex;justify-content:flex-end}
+  #stage .sk-foot .btn{white-space:normal;line-height:1.25;height:auto;min-height:58px}
+}
+/* p72：回合制战斗 / 开箱等全屏演出期间隐藏地图 HUD，避免叠压 */
+body.tb-open .hs-hud,body.tb-open .hud-panel,body.tb-open .mp-hud,body.tb-open .map-top{display:none!important}
+/* p72：标题页 kicker 压缩字距并单行，避免压住 Logo */
+.logo-kicker{letter-spacing:.32em;padding-left:.32em;white-space:nowrap}

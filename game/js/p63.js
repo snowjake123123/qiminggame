@@ -104,6 +104,8 @@ P63.chestReveal = function (opt) {
       '<button class="btn gold p63-ok" id="p63Ok">收 下</button>' +
     '</div>';
   Screens.pushOverlay(mask);
+  /* p72：开箱层打开时隐藏引导气泡，避免引导压在演出上方 */
+  document.body.classList.add('p63-chest-open');
   requestAnimationFrame(function () { mask.classList.add('show'); });
   const box = mask.querySelector('#p63ChestBox');
   box.appendChild(P63.icon('chest', { level: lv, rarity: th.tier }, 300));
@@ -119,6 +121,7 @@ P63.chestReveal = function (opt) {
     closed = true;
     if (escFn) Screens.removeEsc(escFn);
     if (P63.chestmask === mask) P63.chestmask = null;
+    document.body.classList.remove('p63-chest-open');
     hideLayer(mask);
     /* p67：从覆盖层栈移除本层，避免行囊随后 pop 到已销毁的开箱层 */
     if (!Screens.removeOverlay(mask)) unlockUI();
@@ -324,6 +327,8 @@ P63.cavePanel = function (opt) {
       '</div>' +
     '</div>';
   Screens.pushOverlay(mask);
+  /* p72：开箱层打开时隐藏引导气泡，避免引导压在演出上方 */
+  document.body.classList.add('p63-chest-open');
   requestAnimationFrame(function () { mask.classList.add('show'); });
   mask.querySelector('#p63CaveArt').appendChild(P63.caveArch(250));
   const cost = mask.querySelector('#p63CaveCost');

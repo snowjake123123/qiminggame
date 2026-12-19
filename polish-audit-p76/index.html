@@ -1,0 +1,175 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>迷宫家园 p76 实机 UI 验收 · 五画板对照</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#070504;color:#e9dcc4;font:15px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background-image:radial-gradient(1100px 600px at 50% -10%,rgba(255,190,110,.09),transparent 70%)}
+a{color:#e8c17a}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px 90px}
+header{padding:54px 0 26px;border-bottom:1px solid rgba(206,154,80,.22)}
+.kicker{font-size:11px;letter-spacing:.42em;color:#8a7356}
+h1{margin:10px 0 6px;font-size:34px;letter-spacing:.12em;color:#f7dfae;font-weight:600}
+.sub{color:#b6a488;font-size:14px;max-width:900px}
+.sub b{color:#f2dcae}
+.meta{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.meta span{font-size:11.5px;padding:5px 10px;border-radius:99px;border:1px solid rgba(206,154,80,.3);color:#b7a184;background:rgba(255,220,160,.03)}
+.meta span b{color:#f0d6a4;font-weight:600}
+.kpis{display:flex;gap:12px;margin:26px 0 0;flex-wrap:wrap}
+.kpi{flex:1;min-width:150px;border:1px solid rgba(206,154,80,.24);border-radius:14px;padding:14px 16px;background:linear-gradient(180deg,rgba(255,220,160,.05),rgba(255,220,160,.01))}
+.kpi b{display:block;font-size:30px;line-height:1.1;color:#f7dfae}
+.kpi span{font-size:12px;color:#9c8a70;letter-spacing:.1em}
+.kpi.p0 b{color:#ff7a5e}.kpi.p1 b{color:#ffc575}.kpi.p2 b{color:#8fd8bb}
+.kpi.ok b{color:#8fd8bb}
+h2{font-size:22px;letter-spacing:.08em;color:#f4dfb4;margin:54px 0 6px;padding-left:12px;border-left:3px solid #c9a061}
+h2 em{font-style:normal;font-size:12px;color:#8a7356;letter-spacing:.2em;margin-left:10px}
+.lead{color:#a99274;font-size:13.5px;margin:0 0 18px;padding-left:15px}
+.filters{display:flex;gap:8px;align-items:center;margin:18px 0 20px;flex-wrap:wrap}
+.fbtn{padding:8px 14px;border-radius:99px;border:1px solid rgba(206,154,80,.3);background:transparent;color:#b7a184;font-size:12.5px;cursor:pointer}
+.fbtn.on{background:linear-gradient(180deg,#3a2a18,#1a120b);color:#f7dfae;border-color:rgba(240,196,120,.7)}
+.fbtn em{font-style:normal;color:#8a7356;margin-left:4px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0 20px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid rgba(206,154,80,.14);vertical-align:top}
+th{color:#c9a061;font-weight:600;font-size:12px;letter-spacing:.08em;background:rgba(255,220,160,.04)}
+td b{color:#f2dcae}
+td code,li code,p code{font-size:12px;color:#e0b97e;background:rgba(255,220,160,.07);padding:1px 5px;border-radius:4px}
+.sig{color:#8fd8bb;font-weight:600}
+.warn{color:#ffc575;font-weight:600}
+.bad{color:#ff8a77;font-weight:600}
+.boards{display:grid;grid-template-columns:repeat(auto-fit,minmax(520px,1fr));gap:18px}
+.board{border:1px solid rgba(206,154,80,.22);border-radius:16px;overflow:hidden;background:linear-gradient(180deg,rgba(30,22,15,.9),rgba(10,7,5,.96))}
+.board .bh{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid rgba(206,154,80,.16)}
+.board .bh b{font-size:15px;color:#f4dfb4;letter-spacing:.06em}
+.board .bh span{font-size:11px;color:#8a7356;letter-spacing:.16em}
+.board .bb{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px}
+.board .bb figure{margin:0}
+.board .bb figure img{width:100%;display:block;border-radius:9px;border:1px solid rgba(206,154,80,.18);cursor:zoom-in}
+.board .bb figcaption{font-size:10.5px;color:#8a7356;margin-top:5px;letter-spacing:.06em}
+.board .bl{font-size:12.5px;color:#b7a184;padding:0 14px 14px}
+.board .bl li{margin:3px 0}
+.iss{border:1px solid rgba(206,154,80,.22);border-radius:14px;margin:0 0 14px;overflow:hidden;background:rgba(255,220,160,.02)}
+.iss .ih{display:flex;align-items:center;gap:10px;padding:12px 16px;background:rgba(255,220,160,.04);border-bottom:1px solid rgba(206,154,80,.14)}
+.lv{font-size:11px;font-weight:700;padding:3px 8px;border-radius:5px;letter-spacing:.08em}
+.lv.p0{background:rgba(255,90,60,.16);color:#ff8a77;border:1px solid rgba(255,90,60,.4)}
+.lv.p1{background:rgba(255,180,90,.14);color:#ffc575;border:1px solid rgba(255,180,90,.38)}
+.lv.p2{background:rgba(120,210,180,.12);color:#8fd8bb;border:1px solid rgba(120,210,180,.34)}
+.ih b{font-size:12px;color:#8a7356;letter-spacing:.1em;font-weight:600}
+.ih h3{margin:0;font-size:15.5px;color:#f4dfb4;font-weight:600;flex:1}
+.ih .scr{font-size:11px;color:#8a7356;border:1px solid rgba(206,154,80,.25);border-radius:99px;padding:2px 9px}
+.iss .ib{display:grid;grid-template-columns:1fr 330px;gap:16px;padding:14px 16px}
+.iss .ib.nopic{grid-template-columns:1fr}
+.iss p{margin:0 0 8px;font-size:13px;color:#b9a68a}
+.iss p em{font-style:normal;color:#c9a061;font-size:11.5px;letter-spacing:.1em;margin-right:7px;display:inline-block;min-width:62px}
+.iss figure{margin:0}
+.iss figure img{width:100%;border-radius:10px;border:1px solid rgba(206,154,80,.2);cursor:zoom-in;display:block}
+.iss figcaption{font-size:10.5px;color:#8a7356;margin-top:6px;text-align:center}
+.pass{border:1px solid rgba(120,210,180,.25);border-radius:12px;padding:12px 16px;margin:10px 0 0;background:rgba(120,210,180,.04);font-size:13px;color:#b7a184}
+.pass b{color:#8fd8bb}
+.concl{border:1px solid rgba(240,196,120,.35);border-radius:16px;padding:20px 22px;margin-top:16px;background:linear-gradient(180deg,rgba(58,40,20,.5),rgba(14,10,7,.7))}
+.concl h3{margin:0 0 10px;font-size:17px;color:#f7dfae;letter-spacing:.06em}
+.concl ol{margin:0;padding-left:20px;font-size:13.5px;color:#c6b294}
+.concl li{margin:6px 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.two figure{margin:0}
+.two img{width:100%;border-radius:10px;border:1px solid rgba(206,154,80,.2);cursor:zoom-in}
+.two figcaption{font-size:11px;color:#8a7356;margin-top:6px}
+#lb{position:fixed;inset:0;background:rgba(3,2,1,.94);display:none;align-items:center;justify-content:center;z-index:99;padding:26px;cursor:zoom-out}
+#lb img{max-width:96vw;max-height:92vh;border-radius:8px;box-shadow:0 30px 80px #000}
+#lb.on{display:flex}
+footer{margin-top:60px;padding-top:20px;border-top:1px solid rgba(206,154,80,.2);font-size:11.5px;color:#6d5c48}
+@media(max-width:860px){
+  .iss .ib{grid-template-columns:1fr}
+  .boards{grid-template-columns:1fr}
+  .board .bb{grid-template-columns:1fr 1fr}
+  h1{font-size:26px}
+}
+</style></head><body><div class="wrap">
+<header>
+<div class="kicker">HOMESTEAD · P76 UI ACCEPTANCE</div>
+<h1>迷宫家园 · 实机 UI 验收</h1>
+<div class="sub">对象：线上 <b>20261219p77</b> 的迷宫家园（<code>homestead.js</code>/<code>style.css</code> 与 p76 的 MD5 完全一致，UI 未变）。对照上一轮交付的五块画板，重点看<b>视觉与动效是否落地</b>：总览牌坊、9×9 编辑器、模板、访客迷雾/涟漪/光柱、通关演出，以及 1080 与 390 两档的裁切、字号、热区、遮挡、层级。共 <b>19</b> 条问题（P0 2 / P1 9 / P2 8），每条含最小复现与实测尺寸。</div>
+<div class="meta">
+<span>版本 <b>20261219p76 / p77</b></span>
+<span>homestead.js <b>ce299856e79f10d1</b></span>
+<span>style.css <b>e082db06b70b7c5f</b></span>
+<span>1080×1920 · DPR1</span>
+<span>390×844 · DPR2</span>
+<span>截图 <b>27</b> 张</span>
+</div>
+<div class="kpis">
+<div class="kpi p0"><b>2</b><span>P0 阻断体验</span></div>
+<div class="kpi p1"><b>9</b><span>P1 重要</span></div>
+<div class="kpi p2"><b>8</b><span>P2 打磨</span></div>
+<div class="kpi ok"><b>11</b><span>复核通过项</span></div>
+</div>
+</header>
+
+<h2>方法与版本指纹<em>REPRODUCIBLE</em></h2>
+<table>
+<tr><th style="width:190px">项目</th><th>值</th></tr>
+<tr><td>线上地址 / 版本</td><td>http://114.55.154.26:18081/ · <b>20261219p77</b>（任务给的是 p76；实测 <code>homestead.js</code> 与 <code>style.css</code> 的 MD5 在 p76/p77 完全一致，UI 无差异，本报告对两版同时有效）</td></tr>
+<tr><td>资源指纹</td><td><code>js/homestead.js</code> 63,821 B · md5 <code>ce299856e79f10d1adf97611eb9b3b00</code><br><code>css/style.css</code> 273,112 B · md5 <code>e082db06b70b7c5fc3f9c769fa5b59c0</code></td></tr>
+<tr><td>采集环境</td><td>Playwright Chromium headless；1080×1920 @DPR1、390×844 @DPR2（is_mobile+has_touch）；截图 JPEG q86</td></tr>
+<tr><td>账号与场景</td><td>新建角色「验收员」Lv.12（服务端 caps 仍为 Lv.1，故用 <code>Homestead.caps</code> 放行编辑器渲染，仅用于观察；所有交互与动画走线上真实代码路径）；访客场景进入线上已发布家园「擦脸的家园」（<code>puj6pbqi2urp</code>，Lv.34，4 怪 / 3 箱 / 2 陷阱）</td></tr>
+<tr><td>测量方式</td><td><code>getBoundingClientRect</code>（含 stage scale）、<code>getComputedStyle</code> 字号/背景/动画、<code>scrollWidth/clientWidth</code> 判裁切、<code>elementFromPoint</code> 判遮挡；动效用 3 帧采样 transform 矩阵</td></tr>
+<tr><td>通关态说明</td><td>「本局结束」为真实流程（离开→服务端 <code>homeLeft</code>）；「通关」面板用同一 <code>settle()</code> 渲染管线注入进度，已先还原 <code>MP</code> 离场状态，避免大厅 HUD 干扰</td></tr>
+</table>
+
+<h2>五块画板对照<em>SIDE BY SIDE</em></h2>
+<div class="lead">逐项判定：<span class="sig">通过</span> / <span class="warn">部分落地</span> / <span class="bad">未落地</span> / 未验（受线上素材限制）。</div>
+<div class="boards"><div class="board" id="bA"><div class="bh"><b>画板 A · 总览「牌坊」</b><span>HOMESTEAD OVERVIEW</span></div><div class="bl"><table><tr><th style="width:150px">检查项</th><th style="width:70px">结论</th><th>实测 / 说明</th></tr><tr><td>牌坊体量与层次</td><td class="warn">部分</td><td>落地但缩水：牌匾 257×58 / 字号 30（稿 300×80 / 40）；柱 78×201（稿 96×352）；门洞为静态径向渐变，无呼吸光、无地面光池</td></tr><tr><td>灯笼摆动</td><td class="sig">通过</td><td>落地：3.4s ease-in-out alternate，实测旋转 −4°→+4°（matrix sin 0.069=3.95°），左右相位差 1.7s</td></tr><tr><td>门洞光 / 光尘</td><td class="bad">未落地</td><td>未落地：门洞无动画；全站只有 5 组 keyframes（hsIn/hsSway/hsBad/hsFowIn/hsConf），无 hs-dust 粒子</td></tr><tr><td>等级 + 托管三宫格</td><td class="sig">通过</td><td>落地：Lv.1 48px + 进度条 + 托管金币/钻石/访客通关三格（各 314×86）</td></tr><tr><td>访客记录 / 模板入口</td><td class="sig">通过</td><td>落地：空态文案 + 近 24 小时；模板三卡 330×234，点击进模板页；但缩略图 96px 高、信息密度低于稿</td></tr><tr><td>页面骨架</td><td class="sig">通过</td><td>落地：五页签 150×64、面板铺满 1080×1920、foot 126px 提示条；底部按钮 498×96</td></tr></table></div></div><div class="board" id="bB"><div class="bh"><b>画板 B · 编辑器 9×9</b><span>MAZE EDITOR</span></div><div class="bl"><table><tr><th style="width:150px">检查项</th><th style="width:70px">结论</th><th>实测 / 说明</th></tr><tr><td>9×9 网格 + 九宫调色板</td><td class="sig">通过</td><td>落地：81 格（95×95 含外圈墙）、9 个工具（地面/墙/隐形墙/草丛/陷阱/怪物/宝箱/起点/终点），计数实时</td></tr><tr><td>拖拽放置 / 拆除</td><td class="sig">通过</td><td>落地：一次 4 格拖拽落 4 面墙，点数 0→4/60；同格再点即拆；自动保存 1.2s 后回「已保存」</td></tr><tr><td>拖拽幽灵格</td><td class="bad">未落地</td><td>未落地：拖拽中无任何 ghost / 落点预览节点，格子在手指下瞬间变色</td></tr><tr><td>预算超限红</td><td class="sig">通过</td><td>落地：点数 12/10 → 顶部 chip 数字 rgb(255,138,119) + 六格中「点数」红框（.bd.bad）</td></tr><tr><td>隐形墙编辑态</td><td class="sig">通过</td><td>落地：青瓷 45° 斜纹（12px/24px 双色）+ 1px 虚线描边 + 中心 ◌ 形状编码；访客/试玩态按地面渲染</td></tr><tr><td>试玩 / 发布</td><td class="sig">通过</td><td>落地：试玩真实进入 preview（HUD 标「预演 · 无奖励」）；发布在 Lv.3 前禁用</td></tr><tr><td>预算六项 / 状态行</td><td class="warn">部分</td><td>落地但偏小：六格 18px、状态行 20px；390 档溢出（见 P1）</td></tr></table></div></div><div class="board" id="bC"><div class="bh"><b>画板 C · 模板</b><span>TEMPLATES</span></div><div class="bl"><table><tr><th style="width:150px">检查项</th><th style="width:70px">结论</th><th>实测 / 说明</th></tr><tr><td>模板卡与缩略图</td><td class="warn">部分</td><td>部分落地：线上只有 3 套（竹林/残垣/雾隐），缩略图 280×280（稿 304），暗色低对比、看不出起点终点</td></tr><tr><td>选中态</td><td class="bad">未落地</td><td>未落地：卡片只有 locked 一个状态类，无选中描边/勾选；点卡不选中，只能「套用」立即弹确认</td></tr><tr><td>锁定态</td><td class="warn">部分</td><td>落地但不可读：opacity .6 + disabled ghost，390 上「需 Lv.3」按钮几乎看不见</td></tr><tr><td>套用确认</td><td class="sig">通过</td><td>落地：780×500 居中弹窗，OK 340×156，ESC 可关</td></tr></table></div></div><div class="board" id="bD"><div class="bh"><b>画板 D · 访客 · 迷宫内</b><span>VISITOR VIEW</span></div><div class="bl"><table><tr><th style="width:150px">检查项</th><th style="width:70px">结论</th><th>实测 / 说明</th></tr><tr><td>迷雾</td><td class="bad">未落地</td><td>形同虚设：径向渐变半径 560，圆外无底色 → 圆外完全透明；390 长屏只压住中间一条 560px 带</td></tr><tr><td>草丛邻格显形</td><td class="">未验</td><td>无法在本局实测：所进家园（擦脸）无草丛；客户端 onReveal 分支存在（entity.hidden 切换 + grass 粒子）</td></tr><tr><td>隐形墙碰撞涟漪</td><td class="sig">通过</td><td>落地：620ms 三环 18→114px 青瓷描边 + shadowBlur 14，实测三环同屏可见；并给 1/3 次撞击文案</td></tr><tr><td>四类陷阱反馈</td><td class="sig">通过</td><td>落地：地刺红环+震屏、毒雾 10s 绿点+「中毒 10s」角标、传送紫环+白闪、警报橙环，文案各自不同</td></tr><tr><td>宝箱光柱</td><td class="warn">部分</td><td>落地但弱：36×166、alpha ≤.5、halo r52（稿 96×300）；实测截图可见但很淡</td></tr><tr><td>方向盘 / 道具位</td><td class="bad">未落地</td><td>未落地：全站无方向盘实现；mp-home 又把 .map-bottom（生命/背包/技能）与 .sc-fab 全部 display:none</td></tr><tr><td>访客 HUD</td><td class="warn">部分</td><td>880×92 顶部条 + 进度 20px；但顶部楼层牌仍写「第 1 层」，与副标题「访客模式」矛盾</td></tr></table></div></div><div class="board" id="bE"><div class="bh"><b>画板 E · 通关演出</b><span>CLEAR SEQUENCE</span></div><div class="bl"><table><tr><th style="width:150px">检查项</th><th style="width:70px">结论</th><th>实测 / 说明</th></tr><tr><td>镜头推近</td><td class="warn">部分</td><td>技术上生效：#world 400ms 时 1.072 → 1.08（900ms cubic-bezier），但结算遮罩（中心 α .72 / 边缘 .95）立刻盖住，肉眼看不到</td></tr><tr><td>奖励滚动</td><td class="sig">通过</td><td>落地：900ms easeOutCubic，金币 0→800、钻石 0→5；confetti 30 片 4.4s</td></tr><tr><td>路线回顾</td><td class="warn">部分</td><td>落地但缺信息：180×180 缩略图只有 9×9 空网格 + 路线金格 + 3 个宝箱点，不画墙体草丛（miniRouteHTML 不读 layout.tiles）</td></tr><tr><td>结算面板</td><td class="sig">通过</td><td>落地：840×761 居中、通关 64px、三格奖励 248×115、双按钮 378×92；390 档 354×326 无溢出</td></tr><tr><td>本局结束（真实离场）</td><td class="sig">通过</td><td>落地且干净：真实「离开」→ 服务端 homeLeft → 面板出现，HUD/迷雾/提示/大厅面板全部正确移除</td></tr></table></div></div></div>
+<div class="pass"><div class="pass">
+<b>本轮复核通过（可与开发确认）</b>：① 9×9=81 格 + 9 工具 + 计数实时；② 拖拽连续落子/同格拆除 + 1.2s 自动保存；
+③ 预算超限红（chip 数字 <code>rgb(255,138,119)</code> + <code>.bd.bad</code> 红框）；④ 隐形墙编辑态斜纹 + 虚线 + ◌，访客态按地面渲染；
+⑤ 隐形墙三环涟漪 620ms；⑥ 四类陷阱各自特效与文案；⑦ 灯笼 3.4s ±4° 摆动；⑧ 开面板 360ms <code>hsIn</code>；
+⑨ 奖励 900ms easeOutCubic 滚动 + 30 片 confetti；⑩ 结算面板两档均无溢出；⑪ 真实「离开」流程 HUD/迷雾/大厅面板全部正确清理。
+</div></div>
+<h2>问题清单<em>P0 / P1 / P2</em></h2>
+<div class="lead">按「现象 → 最小复现 → 实测 → 建议」写。截图可点开放大。</div>
+<div class="filters"><button class="fbtn on" data-f="ALL">全部 <em>19</em></button>
+<button class="fbtn" data-f="P0">P0 <em>2</em></button>
+<button class="fbtn" data-f="P1">P1 <em>9</em></button>
+<button class="fbtn" data-f="P2">P2 <em>8</em></button></div>
+<article class="iss" data-lv="P0"><div class="ih"><span class="lv p0">P0</span><b>P0-1</b><h3>迷雾在渐变半径外完全透明，迷宫几乎全图可见</h3><span class="scr">访客 · 迷宫内</span></div><div class="ib"><div class="txt"><p><em>现象</em>进入他人家园后，迷雾只压暗玩家周围一圈，圈外（上/下半屏）几乎全亮。390 长屏更严重：stage 高 2337 设计 px，只有中间约 560px 一条被压暗。</p><p><em>最小复现</em>家园 → 访客 → 进入「擦脸的家园」→ 观察地图上沿与下沿。</p><p><em>实测</em><code>.hs-fow</code> 1080×1920（390 档 1080×2337），<code>background: radial-gradient(circle 560px at 540px 1287px, transparent 0 32%, rgba(4,6,6,.46) 64%, rgba(3,4,4,.94) 100%)</code>；渐变圆外没有底色 → alpha=0。迷宫本体 1080×1080，玩家在 (4,7)。</p><p><em>建议</em>补底色：<code>background: radial-gradient(...), #030404</code>；半径按舞台高度自适应（如 <code>min(560px, stageH*.28)</code>）——中心已由 <code>--fx/--fy</code> 跟随玩家，问题只在半径与兜底色。</p></div><figure><img src="shots/p76-1080-visitor.jpg" alt="迷雾在渐变半径外完全透明，迷宫几乎全图可见" data-full><figcaption>1080 访客态：圈外全亮</figcaption></figure></div></article><article class="iss" data-lv="P0"><div class="ih"><span class="lv p0">P0</span><b>P0-2</b><h3>访客态没有任何血量显示，也不能用药</h3><span class="scr">访客 · 迷宫内</span></div><div class="ib"><div class="txt"><p><em>现象</em>踩地刺掉血、毒雾持续掉血，只有 toast 与「中毒 10s」角标，界面看不到剩余生命；背包/技能入口一起被隐藏，无法喝药。</p><p><em>最小复现</em>进入家园 → 走两步触发陷阱 → 找血量：屏幕上下都没有生命条；点右下也没有背包。</p><p><em>实测</em><code>body.mp-home .map-bottom{display:none}</code> → <code>.map-bottom</code> 计算 display=none（内含生命条/金币/攻防/背包/技能）；<code>.sc-fab</code> 0×0；全站 grep 无方向盘实现（<code>.dp</code> 不存在）。</p><p><em>建议</em>访客态保留一条轻量血条（贴在 hh-prog 右侧或 HUD 第二行），并把「背包/技能」缩成两个 96px 圆钮放在底栏；至少让 <code>#hpTxt</code> 可见。</p></div><figure><img src="shots/p76-390-visitor.jpg" alt="访客态没有任何血量显示，也不能用药" data-full><figcaption>390 访客态：下部 1/3 全黑，无血条无方向键</figcaption></figure></div></article><article class="iss" data-lv="P1"><div class="ih"><span class="lv p1">P1</span><b>P1-1</b><h3>390 档家园名被压成 0 宽，标题行信息缺一块</h3><span class="scr">总览 · 390</span></div><div class="ib"><div class="txt"><p><em>现象</em>标题行只剩「HOMESTEAD 家 园 草稿·仅自己可见 金币 200 钻石 10 ×」，园主家园名整体消失；徽章文字纵向被压。</p><p><em>最小复现</em>390×844 DPR2 打开家园面板，看顶部标题行。</p><p><em>实测</em><code>.hs-name</code> rect 宽 <b>0.2 CSS px</b>（内容需 237 设计 px）；<code>.hs-title .k</code> 250→90（裁切）；<code>.hs-badge</code> scrollH 55 / rectH 20.4（纵向裁切）。根因：p72 把该行字号统一抬到 34 设计 px，而 <code>.hs-head</code> 是 nowrap flex。</p><p><em>建议</em>390 档让 <code>.hs-head</code> 换行（<code>flex-wrap:wrap</code>），<code>.hs-name</code> 设 <code>flex:1 1 auto;max-width:46%</code>，隐藏 <code>.k</code>，徽章缩为「草稿」。</p></div><figure><img src="shots/p76-390-head-crop.jpg" alt="390 档家园名被压成 0 宽，标题行信息缺一块" data-full><figcaption>390 标题行放大：家园名缺失</figcaption></figure></div></article><article class="iss" data-lv="P1"><div class="ih"><span class="lv p1">P1</span><b>P1-2</b><h3>预算六项在 390 溢出错位，最后一格被裁</h3><span class="scr">编辑器 · 390</span></div><div class="ib"><div class="txt"><p><em>现象</em>六个 chip 挤成一行，圆角边框互相压住，「钻石池 0 / 200」的「200」被面板右缘裁掉。</p><p><em>最小复现</em>390×844 → 家园 → 布置 → 看点数下方那行六格。</p><p><em>实测</em>六列各 168 设计宽，内容 scrollWidth 分别 164 / 144 / 144 / 144 / <b>252</b> / 218；<code>white-space:nowrap</code> 且 34 设计 px 字号 → 溢出约 84 设计 px。</p><p><em>建议</em>390 档改 <code>grid-template-columns:repeat(3,1fr)</code> 两行，或对该行豁免 p72 字号（回 20），并把「金币池 50.0k」缩写为「金币 50k」。</p></div><figure><img src="shots/p76-390-budget-crop.jpg" alt="预算六项在 390 溢出错位，最后一格被裁" data-full><figcaption>390 预算行：边框互压、右端被裁</figcaption></figure></div></article><article class="iss" data-lv="P1"><div class="ih"><span class="lv p1">P1</span><b>P1-3</b><h3>大厅楼层面板残留在迷宫上，且「回大厅」可点</h3><span class="scr">访客 · 迷宫内</span></div><div class="ib"><div class="txt"><p><em>现象</em>地图右侧中部压着一块「本层 1 人 / 未组队 / 点同层玩家邀请 / 同层暂无其他玩家 / 清层后可上楼 / 回大厅」的半透明面板，挡住两列格子。</p><p><em>最小复现</em>进入他人家园后看右侧 1/3；点面板里的「回大厅」会直接退出家园。</p><p><em>实测</em><code>.mp-hud.mp-hud-hall</code> rect (754,1286,308×298)、z-index 8，在 <code>body.mp-home</code> 下仍然 display:flex；内部按钮 <code>pointer-events:auto</code>。</p><p><em>建议</em>加 <code>body.mp-home .mp-hud{display:none}</code>；若需保留联机信息，改放进入场 HUD 的 hh-left 内。</p></div><figure><img src="shots/p76-1080-visitor-fx.jpg" alt="大厅楼层面板残留在迷宫上，且「回大厅」可点" data-full><figcaption>1080 访客态：右侧大厅面板 + 两条 toast 压住玩区</figcaption></figure></div></article><article class="iss" data-lv="P1"><div class="ih"><span class="lv p1">P1</span><b>P1-4</b><h3>顶部楼层牌仍写「第 1 层」，与「访客模式」自相矛盾</h3><span class="scr">访客 · 迷宫内</span></div><div class="ib"><div class="txt"><p><em>现象</em>顶部大字是「第 1 层」，副标题却是「迷宫家园 · 竹林迷径 · 访客模式」。</p><p><em>最小复现</em>进入任意家园看顶部。</p><p><em>实测</em><code>visitHud()</code> 已把 <code>.fl-n</code> 改成「家 园」，但随后的 <code>updateHUD()</code> 每帧回写楼层号，最终文本仍为「第 1 层」；<code>.fl-t</code> 的改写保留。</p><p><em>建议</em>在 updateHUD 里加 <code>if (MP.home) return;</code> 跳过楼层号写入，或给 <code>.fl-n</code> 打 <code>data-home</code> 标记后改写。</p></div><figure><img src="shots/p76-390-visitor.jpg" alt="顶部楼层牌仍写「第 1 层」，与「访客模式」自相矛盾" data-full><figcaption>390 顶部：楼层牌写「第 1 层」，且被 HUD 压住半行</figcaption></figure></div></article><article class="iss" data-lv="P1"><div class="ih"><span class="lv p1">P1</span><b>P1-5</b><h3>1080 档字号系统性偏小，与「正文 ≥30 设计 px」差距明显</h3><span class="scr">全局</span></div><div class="ib nopic"><div class="txt"><p><em>现象</em>标签、计数、说明基本都是 16–24 px；宝箱角标 15px。1080 档是 1:1 设计像素，观感偏「密而小」。</p><p><em>最小复现</em>1080×1920 打开家园，统计面板内文本字号。</p><p><em>实测</em>面板内 75 个自持文本节点：<b>64 个 <30px</b>、48 个 <24px、12 个 <18px；最小 15（<code>.bdg</code>）、16（<code>.k</code>）、17（<code>.hs-badge</code>/<code>.ct</code>）、18（<code>.bd</code>/<code>.mt</code>）。390 档因 p72 兜底全部 ≥34 设计（12.3 CSS px）达标——代价就是 P1-1 / P1-2 的裁切。</p><p><em>建议</em>把次级文案提到 24–26、正文标签 ≥30：<code>.ct</code> 17→22、<code>.bd</code> 18→22、<code>.hs-badge</code> 17→22、<code>.k</code> 16→22、<code>.bdg</code> 15→20；同时把 390 档的 p72 豁免给固定宽度的 chip。</p></div></div></article><article class="iss" data-lv="P1"><div class="ih"><span class="lv p1">P1</span><b>P1-6</b><h3>触控热区普遍不足 44 CSS px</h3><span class="scr">全局 · 390</span></div><div class="ib"><div class="txt"><p><em>现象</em>手机上关闭、页签、调色板、页脚按钮都偏小，调色板和页签尤其容易点错行。</p><p><em>最小复现</em>390×844 打开家园，逐项量热区。</p><p><em>实测</em>关闭 × <b>15.7×19.5</b>；页签 54×23；调色板项 70.9×22.4；试玩/发布 69×30、撤销/重做 35×30；访客「离开」54×22；网格 34.3×34.3（=95 设计）。</p><p><em>建议</em>关闭 44×44（视觉仍可 32）；页签 44 高；页脚 44 高；网格把外圈墙列缩到 0.6 格，内格提到 40×40，并用整格热区（含 4px gap）。</p></div><figure><img src="shots/p76-390-editor.jpg" alt="触控热区普遍不足 44 CSS px" data-full><figcaption>390 编辑器：网格 34px/格，页脚按钮 30px 高</figcaption></figure></div></article><article class="iss" data-lv="P1"><div class="ih"><span class="lv p1">P1</span><b>P1-7</b><h3>拖拽没有幽灵格 / 落点预览</h3><span class="scr">编辑器</span></div><div class="ib"><div class="txt"><p><em>现象</em>按住拖动时，手指下方的格子直接变色，没有半透明预览、没有非法落点提示，跨格拖动容易多刷一格。</p><p><em>最小复现</em>布置 → 选墙 → 从 (2,2) 拖到 (5,2)：一次性出现 4 面墙，过程中没有任何浮层。</p><p><em>实测</em>拖拽中查询绝对定位且 class 含 ghost/drag/preview 的节点：<b>0 个</b>；<code>Homestead.dragging=true</code> 时仅有格子的 <code>t-wall</code> 类变化。</p><p><em>建议</em>加 <code>.hs-ghost</code>（当前瓦片 50% 透明 + 1px 金边 + 4px 外发光），跟随 pointermove；外圈/起点终点格显示红色禁止态。</p></div><figure><img src="shots/p76-1080-drag.jpg" alt="拖拽没有幽灵格 / 落点预览" data-full><figcaption>1080 拖拽中：无幽灵格</figcaption></figure></div></article><article class="iss" data-lv="P1"><div class="ih"><span class="lv p1">P1</span><b>P1-8</b><h3>牌坊体量偏小、门洞光静态，缺粒子层</h3><span class="scr">总览</span></div><div class="ib"><div class="txt"><p><em>现象</em>牌坊读起来更像「矿洞入口」：门洞是一块静态黑色拱形，没有光池/呼吸光；整个总览只有灯笼在动，缺稿里的光尘与光晕。</p><p><em>最小复现</em>1080 打开家园总览，盯 3 秒看动效。</p><p><em>实测</em>牌匾 257×58 / 30px（稿 300×80 / 40px）；柱 78×201（稿 96×352）；<code>.hs-door</code> 只有静态 radial-gradient，animation 为 none；CSS 内 keyframes 共 5 组，无 dust；<code>hs-dust</code> 命中 0。灯笼 ✓ 3.4s ±4°。</p><p><em>建议</em>门洞加 3.2s 呼吸（opacity .18→.34）+ 地面椭圆光池 + 2 条光束；牌匾 40px；补 12–26 颗 6–12s 光尘；牌坊整体放大到 600 高。</p></div><figure><img src="shots/p76-1080-gate.jpg" alt="牌坊体量偏小、门洞光静态，缺粒子层" data-full><figcaption>1080 牌坊：门洞为静态黑拱</figcaption></figure></div></article><article class="iss" data-lv="P1"><div class="ih"><span class="lv p1">P1</span><b>P1-9</b><h3>镜头推近被结算遮罩吃掉，玩家看不到</h3><span class="scr">通关</span></div><div class="ib"><div class="txt"><p><em>现象</em>点通关/离场后立刻弹出结算面板，遮罩几乎不透明，推镜只发生在面板背后。</p><p><em>最小复现</em>走完迷宫（或直接调用结算）→ 看 pop 的瞬间。</p><p><em>实测</em><code>#stage.hs-clear-zoom #world</code> 400ms 时 <code>matrix(1.072…)</code>（目标 1.08，900ms 生效 ✓）；但 <code>.hs-settle-mask</code> 立即出现，<code>radial-gradient(… rgba(30,20,10,.72), rgba(3,2,2,.95))</code> 把画布盖住。</p><p><em>建议</em>先推镜 320ms 再挂 <code>.hs-result</code>（可用 <code>setTimeout</code> 或给 panel 加 320ms delay 动画）；遮罩起始 alpha 提到 .9，避免背景标题透出。</p></div><figure><img src="shots/p76-1080-clear-clean-roll.jpg" alt="镜头推近被结算遮罩吃掉，玩家看不到" data-full><figcaption>1080 通关：面板四周透出背景标题</figcaption></figure></div></article><article class="iss" data-lv="P2"><div class="ih"><span class="lv p2">P2</span><b>P2-1</b><h3>访客态下方 1/3 屏幕纯黑，没有控件</h3><span class="scr">访客 · 390</span></div><div class="ib"><div class="txt"><p><em>现象</em>390 上迷宫只占屏幕中段（约 y 300–660 CSS），下方 180 CSS px 全黑，只有两行提示。</p><p><em>最小复现</em>390×844 进入家园，看屏幕下半。</p><p><em>实测</em>迷宫可视区 ≈360 CSS 高 / 屏幕 844；<code>.hs-vhint</code> 在 bottom:300 设计；<code>.dp</code> 不存在，<code>.map-bottom</code> 被隐藏。</p><p><em>建议</em>迷宫按可用高度居中放大（保持 9×9 正方形，占屏高 ≥62%），下方 200px 放方向盘 + 2 个道具位 + 进度条。</p></div><figure><img src="shots/p76-390-visitor.jpg" alt="访客态下方 1/3 屏幕纯黑，没有控件" data-full><figcaption>390 访客态：下半屏无内容</figcaption></figure></div></article><article class="iss" data-lv="P2"><div class="ih"><span class="lv p2">P2</span><b>P2-2</b><h3>宝箱光柱偏细偏暗</h3><span class="scr">访客 · 迷宫内</span></div><div class="ib"><div class="txt"><p><em>现象</em>光柱存在但很淡，站远一点几乎看不到「这里有宝箱」。</p><p><em>最小复现</em>进入家园，看未开启宝箱上方。</p><p><em>实测</em>绘制 36 宽 × 166 高，alpha 0.32–0.5，halo 半径 52（稿 96×300 + 外发光 0→0.45 呼吸）。</p><p><em>建议</em>宽度 72–96、高度 260–300、alpha 0.45–0.9 呼吸，底部加 96px 椭圆光池。</p></div><figure><img src="shots/p76-1080-visitor.jpg" alt="宝箱光柱偏细偏暗" data-full><figcaption>1080 宝箱（右）光柱极淡</figcaption></figure></div></article><article class="iss" data-lv="P2"><div class="ih"><span class="lv p2">P2</span><b>P2-3</b><h3>路线回顾不画墙体，看不出走的是哪条路</h3><span class="scr">通关</span></div><div class="ib"><div class="txt"><p><em>现象</em>缩略图是 9×9 空格 + 一串金色路线格 + 3 个宝箱点，没有墙/草丛，无法复盘。</p><p><em>最小复现</em>通关 → 看「本次路线」左侧 180×180 缩略图。</p><p><em>实测</em><code>miniRouteHTML()</code> 只用外圈 <code>b=1</code>，完全不读 <code>layout.tiles</code>；<code>.mapmini</code> 180×180（稿 252×252）。</p><p><em>建议</em>按 <code>layout.tiles</code> 渲染墙(深棕)/草丛(青绿)，路线改为 2px 金线连点 + 起点终点标记，尺寸 252。</p></div><figure><img src="shots/p76-390-clear-clean-roll.jpg" alt="路线回顾不画墙体，看不出走的是哪条路" data-full><figcaption>390 通关：缩略图只有路线格</figcaption></figure></div></article><article class="iss" data-lv="P2"><div class="ih"><span class="lv p2">P2</span><b>P2-4</b><h3>模板卡没有选中态</h3><span class="scr">模板</span></div><div class="ib"><div class="txt"><p><em>现象</em>三张卡地位相同，点卡片不会选中，直接「套用」弹确认，与稿里「先选中再套用」不一致。</p><p><em>最小复现</em>模板页点任意卡片：无高亮变化。</p><p><em>实测</em><code>.hs-tpl</code> 类名只有 <code>hs-tpl</code> / <code>hs-tpl locked</code>，无 selected 类；<code>[data-apply]</code> 直接触发 <code>confirmTemplate</code>。</p><p><em>建议</em>单击卡片加 <code>.sel</code>（金色 2px 内描边 + 右上 64px 勾选），底部“套用”按钮只在选中时高亮。</p></div><figure><img src="shots/p76-1080-templates.jpg" alt="模板卡没有选中态" data-full><figcaption>1080 模板：三卡无选中态</figcaption></figure></div></article><article class="iss" data-lv="P2"><div class="ih"><span class="lv p2">P2</span><b>P2-5</b><h3>390 缩略图纵向被裁 ~1.4 行</h3><span class="scr">模板 · 390</span></div><div class="ib"><div class="txt"><p><em>现象</em>缩略图底部缺一行多，最下面一行的终点/宝箱标记可能被裁掉。</p><p><em>最小复现</em>390×844 打开模板页看缩略图。</p><p><em>实测</em><code>.hs-tpl .thumb</code> clientHeight 280 / scrollHeight <b>340</b>：p72 把格内字号抬到 34，9 行被撑到 37.8/行。</p><p><em>建议</em>缩略图改为纯 CSS 方格（<code>i</code> 内字号 0）或用 SVG；或给定行高 <code>grid-auto-rows:1fr;min-height:0</code>。</p></div><figure><img src="shots/p76-390-templates.jpg" alt="390 缩略图纵向被裁 ~1.4 行" data-full><figcaption>390 模板：缩略图底部被裁</figcaption></figure></div></article><article class="iss" data-lv="P2"><div class="ih"><span class="lv p2">P2</span><b>P2-6</b><h3>toast 堆叠压住玩区</h3><span class="scr">访客 · 迷宫内</span></div><div class="ib"><div class="txt"><p><em>现象</em>撞隐形墙和踩毒雾的提示同时出现，两条气泡叠在画面中下部，和底部提示连成一片，挡住角色与涟漪。</p><p><em>最小复现</em>进入家园连续触发两个陷阱。</p><p><em>实测</em>同时存在 2 条 toast（y≈1350 / 1440 设计），<code>.hs-vhint</code> 在 1585；toast 容器无最大条数与位移。</p><p><em>建议</em>toast 改为单条替换（新盖旧）+ 底部安全区（bottom:420），或左对齐竖排并限 2 条。</p></div><figure><img src="shots/p76-1080-visitor-fx.jpg" alt="toast 堆叠压住玩区" data-full><figcaption>1080 两条 toast 叠在角色上方</figcaption></figure></div></article><article class="iss" data-lv="P2"><div class="ih"><span class="lv p2">P2</span><b>P2-7</b><h3>390 面板未铺满，上下各露 75px 底层大厅</h3><span class="scr">总览 · 390</span></div><div class="ib"><div class="txt"><p><em>现象</em>面板像一张浮在长屏中间的大卡，上下露出大厅的「地图/商店/设置」和标题字。</p><p><em>最小复现</em>390×844 打开家园。</p><p><em>实测</em><code>.hs-panel</code> 390×<b>693.3</b> @ y=75.3，stage 390×844（设计 1080×1920 vs 1080×2337）。</p><p><em>建议</em>390 档 <code>.hs-mask .hs-panel{height:100%}</code>（跟随 stage 2337），底部 foot 用 <code>padding-bottom:var(--sab)</code>。</p></div><figure><img src="shots/p76-390-overview.jpg" alt="390 面板未铺满，上下各露 75px 底层大厅" data-full><figcaption>390 总览：面板上下露底</figcaption></figure></div></article><article class="iss" data-lv="P2"><div class="ih"><span class="lv p2">P2</span><b>P2-8</b><h3>试玩提示用「旅人」占位，与 HUD 园主名不一致</h3><span class="scr">编辑器</span></div><div class="ib"><div class="txt"><p><em>现象</em>点试玩，toast 写「进入 旅人的家园」，进去后 HUD 写「HOMESTEAD 游侠LNU的家园 / 园主 游侠LNU」。</p><p><em>最小复现</em>布置 → 试玩。</p><p><em>实测</em>toast 取值 <code>layout.home.ownerName</code> 为空时回落「旅人」，而 <code>MP.home.ownerName</code> 有值。</p><p><em>建议</em>回退链改为 <code>layout.home.ownerName || MP.home.ownerName || MP.name</code>。</p></div><figure><img src="shots/p76-1080-playtest.jpg" alt="试玩提示用「旅人」占位，与 HUD 园主名不一致" data-full><figcaption>1080 试玩：toast 与 HUD 名字不一致</figcaption></figure></div></article>
+
+<h2>两档适配实测<em>1080 × 1920 / 390 × 844 (DPR 2)</em></h2>
+<table>
+<tr><th style="width:190px">项目</th><th>1080×1920</th><th>390×844</th></tr>
+<tr><td>舞台</td><td>1080×1920，scale 1.0</td><td>1080×2337 设计，scale <b>0.3611</b>，无黑边（p72 已修）</td></tr>
+<tr><td>家园面板</td><td>1080×1920 铺满</td><td>1080×1920 → CSS <b>390×693 @ y75.3</b>，上下各露 75px（P2-7）</td></tr>
+<tr><td>正文最小字号</td><td>15 设计 px（<code>.bdg</code>），64/75 节点 <30px（P1-5）</td><td>34 设计 px = <b>12.3 CSS px</b>（p72 兜底），全部 ≥10.8 ✓</td></tr>
+<tr><td>页面横向溢出</td><td>无</td><td>无（但 chip 内部溢出，P1-2）</td></tr>
+<tr><td>主要热区</td><td>格 95、页签 150×64、主按钮 190×84</td><td>格 34、页签 54×23、主按钮 69×30、关闭 15.7×19.5（P1-6）</td></tr>
+<tr><td>层级 / 遮挡</td><td>大厅 <code>.mp-hud</code> 压在迷宫上（P1-3）</td><td>顶部楼层牌被 HUD 压半行（P1-4）</td></tr>
+<tr><td>动效</td><td colspan="2">hsIn 360ms / 灯笼 3.4s / 涟漪 620ms / 陷阱 520–1200ms / 光柱 4s 呼吸 / 推镜 900ms / 滚动 900ms / confetti 4.4s — 全部可达 60fps，无掉帧（canvas 特效为增量绘制）</td></tr>
+</table>
+
+<h2>结论<em>VERDICT</em></h2>
+<div class="concl">
+<h3>视觉主干已落地约 6 成，但两条 P0 让「迷宫」这个卖点目前不成立，建议 p78 优先修，p77 不影响结论。</h3>
+<ol>
+<li><b>做得好的</b>：编辑器是真能用的一套（81 格、9 工具、拖拽连刷、撤销重做、1.2s 自动保存、预算六项与超限红、隐形墙编辑态的青瓷斜纹 + 虚线 + ◌）；碰撞涟漪与四类陷阱反馈的节奏和配色在线；奖励滚动 + confetti + 「本局结束」的真实离场流程干净无残留。</li>
+<li><b>必须先修的（P0）</b>：① 迷雾在渐变圆外完全透明，等于没有迷雾；② 访客态把血条/背包一起隐藏，踩陷阱掉血却看不到血量、也没法喝药。这两条直接决定「探索」是否成立。</li>
+<li><b>其次是（P1）</b>：390 档标题行把家园名压成 0 宽、预算六行溢出被裁、大厅楼层面板压在迷宫上、顶部还写「第 1 层」；再叠加 1080 档系统性偏小的字号与 390 档偏小的热区，手机上的第一眼质感会被拉低一档。</li>
+<li><b>与稿的差距集中在「动态」</b>：稿里靠门洞呼吸光、光尘、拖拽幽灵格、方向盘/道具位撑起「酷炫」；线上只落地了灯笼摆动一个常驻动效，其余都是瞬时反馈。补齐这四项，观感提升最大。</li>
+<li><b>给开发的优先级</b>：P0-1（补底色 + 半径自适应，半天）、P0-2（访客态恢复一条血条，半天）、P1-1/P1-2（390 断点两处，半天）、P1-3/P1-4（各两行 CSS/JS）、P1-6（热区，一天）。P1-5/P1-7/P1-8 与 P2 可与下个版本并行。</li>
+</ol>
+</div>
+<footer>原型设计师 · 迷宫家园 p76 实机 UI 验收 · 采集于 2026-12-19 · 截图目录 <code>shots/</code> · 逐条复现脚本思路见 spec.md</footer>
+</div>
+<div id="lb"><img alt=""></div>
+<script>
+document.querySelectorAll('.fbtn').forEach(function(b){b.onclick=function(){
+  document.querySelectorAll('.fbtn').forEach(function(x){x.classList.remove('on')});b.classList.add('on');
+  var f=b.dataset.f;
+  document.querySelectorAll('.iss').forEach(function(a){
+    a.style.display=(f==='ALL'||a.dataset.lv===f)?'':'none';
+  });
+};});
+var lb=document.getElementById('lb'), lbImg=lb.querySelector('img');
+document.querySelectorAll('img[data-full]').forEach(function(im){
+  im.onclick=function(){lbImg.src=im.src;lb.classList.add('on');};
+});
+lb.onclick=function(){lb.classList.remove('on');};
+document.addEventListener('keydown',function(e){if(e.key==='Escape')lb.classList.remove('on');});
+</script></body></html>

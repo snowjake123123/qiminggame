@@ -323,10 +323,14 @@ function buildCave(floor, seed, keyLevel) {
   for (let i = 0; i < piles; i++) {
     const cell = nextCell();
     const r = rnd();
-    if (r < 0.34) entities.push({ id: nil(), kind: 'equip', x: cell.x, y: cell.y, tplId: randomEquipForFloor(f, 1) });
-    else if (r < 0.62) entities.push({ id: nil(), kind: 'gold', x: cell.x, y: cell.y, count: Math.round((12 + f * 3) * goldMul) });
-    else if (r < 0.82) entities.push({ id: nil(), kind: 'potion', x: cell.x, y: cell.y, itemId: rndInt(0, 2), count: 1 });
-    else entities.push({ id: nil(), kind: 'chest', x: cell.x, y: cell.y, level: clamp(f, 1, 99) });
+    /* p68：洞窟是联机获取特殊道具的途径之一，随机会刷钥匙 / 卷轴 / 石板 */
+    if (r < 0.26) entities.push({ id: nil(), kind: 'equip', x: cell.x, y: cell.y, tplId: randomEquipForFloor(f, 1) });
+    else if (r < 0.46) entities.push({ id: nil(), kind: 'gold', x: cell.x, y: cell.y, count: Math.round((12 + f * 3) * goldMul) });
+    else if (r < 0.62) entities.push({ id: nil(), kind: 'potion', x: cell.x, y: cell.y, itemId: rndInt(0, 2), count: 1 });
+    else if (r < 0.74) entities.push({ id: nil(), kind: 'chest', x: cell.x, y: cell.y, level: clamp(f, 1, 99) });
+    else if (r < 0.86) entities.push({ id: nil(), kind: 'key', x: cell.x, y: cell.y, itemId: rndInt(1, 6), count: 1 });
+    else if (r < 0.94) entities.push({ id: nil(), kind: 'scroll', x: cell.x, y: cell.y, scrollId: rndInt(1, 6), count: 1 });
+    else entities.push({ id: nil(), kind: 'tablet', x: cell.x, y: cell.y, tabletIdx: rndInt(0, 9) });
   }
   const layout = {
     floor: f, cols, rows, tiles, entities, stairUp: null, stairDown: null,
@@ -447,6 +451,20 @@ function buildInst(srcFloor, seed, instIdx) {
   const piles = 3 + Math.floor(rnd() * 3);
   for (let i = 0; i < piles; i++) {
     const cell = nextCell();
+    /* p68：囚笼副本也会随机刷特殊道具（钥匙 / 卷轴 / 石板），作为联机获取途径 */
+    const rr = rnd();
+    if (rr < 0.10) {
+      entities.push({ id: nil(), kind: 'key', x: cell.x, y: cell.y, itemId: rndInt(1, 6), count: 1 });
+      continue;
+    }
+    if (rr < 0.18) {
+      entities.push({ id: nil(), kind: 'scroll', x: cell.x, y: cell.y, scrollId: rndInt(1, 6), count: 1 });
+      continue;
+    }
+    if (rr < 0.24) {
+      entities.push({ id: nil(), kind: 'tablet', x: cell.x, y: cell.y, tabletIdx: rndInt(0, 9) });
+      continue;
+    }
     if (idx === 1 || idx === 6) {
       const lo = idx === 1 ? [135, 315] : [2900, 4560];
       const amount = lo[0] + Math.floor(rnd() * (lo[1] - lo[0] + 1));
@@ -561,7 +579,12 @@ function buildFloor(n, seed) {
       entities.push({ id: 'i' + (nid++), kind: 'chest', x: e.x, y: e.y, level: clamp(e.level != null ? e.level : (e.itemId || 1), 1, 99) });
       continue;
     }
-    if (e.kind === 'gold' || e.kind === 'diamond' || e.kind === 'potion' || e.kind === 'key' || e.kind === 'equip' || e.kind === 'tablet' || e.kind === 'scroll') {
+    /* p68：联机普通楼层地面只保留药水与金币；装备/钥匙/卷轴/石板/遗物等特殊道具
+       改由洞窟与囚笼副本掉落（单机模板不受影响，buildFloor 只服务联机） */
+    if (e.kind === 'diamond' || e.kind === 'key' || e.kind === 'equip' || e.kind === 'tablet' || e.kind === 'scroll' || e.kind === 'relic') {
+      continue;
+    }
+    if (e.kind === 'gold' || e.kind === 'potion') {
       const item = { id: 'i' + (nid++), kind: e.kind, x: e.x, y: e.y };
       if (e.kind === 'gold' || e.kind === 'diamond') item.count = e.count || 1;
       if (e.kind === 'potion' || e.kind === 'key') item.itemId = e.itemId != null ? e.itemId : (e.kind === 'key' ? 1 : 0);

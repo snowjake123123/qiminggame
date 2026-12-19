@@ -91,7 +91,12 @@ P63.chestReveal = function (opt) {
   mask.innerHTML =
     '<div class="p63-cheststage">' +
       '<div class="p63-beam"></div>' +
+      '<div class="p63-rings"></div>' +
+      '<div class="p63-rays"></div>' +
       '<div class="p63-sparks" id="p63Sparks"></div>' +
+      '<div class="p63-embers" id="p63Embers"></div>' +
+      '<div class="p63-flash" id="p63Flash"></div>' +
+      '<div class="p63-tierbadge">' + th.name + '<i>' + th.tier + '</i></div>' +
       '<div class="p63-chestwrap" id="p63Chest"><div class="p63-chestglow"></div><div class="p63-chestbox" id="p63ChestBox"></div></div>' +
       '<div class="p63-chesthead"><b>' + (opt.title || '宝 箱 开 启') + '</b><i>' + (opt.sub || ('Lv.' + lv + ' · ' + th.name + '宝箱')) + '</i></div>' +
       '<div class="p63-cards" id="p63Cards"></div>' +
@@ -130,7 +135,7 @@ P63.chestReveal = function (opt) {
   setTimeout(function () { wrap.classList.add('shake'); }, 60);
   setTimeout(function () {
     wrap.classList.add('open');
-    mask.classList.add('openall');
+    mask.classList.add('openall', 'burst');
     P63.sfx('magic');
     const sparks = mask.querySelector('#p63Sparks');
     if (sparks) {
@@ -141,6 +146,24 @@ P63.chestReveal = function (opt) {
         d.style.setProperty('--dl', (i % 6) * 40 + 'ms');
         sparks.appendChild(d);
       }
+    }
+    /* p68：开箱爆闪 + 上升余烬，让演出更有仪式感 */
+    const flash = mask.querySelector('#p63Flash');
+    if (flash) { flash.classList.add('go'); setTimeout(function () { flash.classList.remove('go'); }, 620); }
+    const embers = mask.querySelector('#p63Embers');
+    if (embers) {
+      for (let i = 0; i < 26; i++) {
+        const e = document.createElement('i');
+        e.style.setProperty('--x', (Math.random() * 460 - 230).toFixed(0) + 'px');
+        e.style.setProperty('--dl', (Math.random() * 500).toFixed(0) + 'ms');
+        e.style.setProperty('--du', (1500 + Math.random() * 1400).toFixed(0) + 'ms');
+        e.style.setProperty('--sz', (2 + Math.random() * 4).toFixed(1) + 'px');
+        embers.appendChild(e);
+      }
+    }
+    /* 高稀有度再补一次金色冲击波 */
+    if ((th.tier || 0) >= 4) {
+      setTimeout(function () { mask.classList.add('legend'); P63.sfx('levelup'); }, 220);
     }
   }, 700);
   setTimeout(function () {
@@ -160,8 +183,11 @@ P63.chestReveal = function (opt) {
       const tx = document.createElement('div');
       tx.className = 'p63-ctx';
       tx.innerHTML = '<b>' + c.label + '</b>' + (c.sub ? '<i>' + c.sub + '</i>' : '');
+      const shine = document.createElement('span');
+      shine.className = 'p63-shine';
       d.appendChild(ic);
       d.appendChild(tx);
+      d.appendChild(shine);
       cardsEl.appendChild(d);
       setTimeout(function () { d.classList.add('in'); if (i < 4) P63.sfx('coin'); }, i * 95 + 30);
     });

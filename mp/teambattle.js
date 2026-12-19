@@ -113,6 +113,8 @@ class TeamBattle {
     this.turnSeq = 0;
     this.cur = null;
     this.deadline = 0;
+    /* p68：全队倒地后留给「还魂丹自救」的窗口（毫秒时间戳，0 表示无） */
+    this.selfRescueUntil = 0;
     this.nextAt = 0;
     /* p49 hotfix：回合看门狗，记录当前回合开始时间，任何状态都必须能推进 */
     this.turnStartedAt = 0;
@@ -234,7 +236,15 @@ class TeamBattle {
         if (this.round >= this.maxRounds) return this.finish('flee', 'rounds');
         this.round++;
         this.buildOrder();
-        if (!this.order.length) return this.finish('lose', 'down');
+        if (!this.order.length) {
+          /* p68：全队倒地先给 8 秒自救窗口 */
+          if (this.members.some(x => !x.left && (x.reviveItems || 0) > 0)) {
+            if (!this.selfRescueUntil) this.selfRescueUntil = now + 8000;
+            this.broadcastState();
+            return;
+          }
+          return this.finish('lose', 'down');
+        }
         continue;
       }
       const a = this.order[this.turnIdx];
@@ -273,10 +283,21 @@ class TeamBattle {
       this.broadcastState();
       return;
     }
+    /* p68：无人可行动时同样先等自救窗口 */
+    if (!this.aliveMembers().length && this.members.some(x => !x.left && (x.reviveItems || 0) > 0)) {
+      if (!this.selfRescueUntil) this.selfRescueUntil = now + 8000;
+      this.broadcastState();
+      return;
+    }
     return this.finish('lose', 'down');
   }
   tick(now) {
     if (this.ended) return;
+    /* p68：自救窗口到期仍全队倒地，才正式判负 */
+    if (this.selfRescueUntil && now >= this.selfRescueUntil) {
+      this.selfRescueUntil = 0;
+      if (!this.aliveMembers().length && !this.ended) return this.finish('lose', 'down');
+    }
     const dt = this.lastTick ? Math.max(0, Math.min(2, (now - this.lastTick) / 1000)) : 0;
     this.lastTick = now;
     this.tSec += dt;
@@ -503,6 +524,9 @@ class TeamBattle {
       target.lastRescueBy = mm.pid;
       target.acted = false;
       BuffEngine.clear(target.buffs);
+      /* 自救成功，取消全队倒地的判负计时，并重新推进回合 */
+      const fromWipe = this.selfRescueUntil > 0;
+      this.selfRescueUntil = 0;
       mm.acted = !opt.self;
       mm.stat.rescue += 1;
       mm.stat.heal += gain;
@@ -510,8 +534,11 @@ class TeamBattle {
       this.logLine(mm, label + '，' + target.name + ' 重新站起（恢复 ' + gain + ' 生命）');
       this.setFx({ kind: 'revive', pid: target.pid, by: mm.pid, dmg: gain });
       this.broadcastState();
-      /* p68：自救不消耗回合，不推进行动顺序 */
-      if (opt.self) return;
+      /* p68：自救不消耗回合；若此前已全队倒地停摆，需要重新推进回合 */
+      if (opt.self) {
+        if (fromWipe) return this.nextTurn(now);
+        return;
+      }
       return this.nextTurn(now);
     }
     /* p45：保护（转移 50% 单体伤害，保护者再减 30%，持续到保护者下次回合） */
@@ -714,7 +741,15 @@ class TeamBattle {
   monsterAct(now) {
     if (this.ended) return;
     const alive = this.aliveMembers();
-    if (!alive.length) return this.finish('lose', 'down');
+    if (!alive.length) {
+      /* p68：全队倒地先等自救窗口，窗口结束由 tick 判负 */
+      if (this.members.some(x => !x.left && (x.reviveItems || 0) > 0)) {
+        if (!this.selfRescueUntil) this.selfRescueUntil = now + 8000;
+        this.broadcastState();
+        return;
+      }
+      return this.finish('lose', 'down');
+    }
     if (this.tSec < this.monStunUntil) {
       this.logLine(null, this.mon.name + ' 仍在麻痹中，无法行动');
       this.setFx({ kind: 'stun' });
@@ -777,7 +812,15 @@ class TeamBattle {
     }
     this.lastProgressAt = now;
     this.broadcastState();
-    if (!this.aliveMembers().length) return this.finish('lose', 'down');
+    if (!this.aliveMembers().length) {
+      /* p68：全队倒地先等自救窗口 */
+      if (this.members.some(x => !x.left && (x.reviveItems || 0) > 0)) {
+        if (!this.selfRescueUntil) this.selfRescueUntil = now + 8000;
+        this.broadcastState();
+        return;
+      }
+      return this.finish('lose', 'down');
+    }
     this.nextTurn(now);
   }
 
@@ -802,7 +845,7 @@ class TeamBattle {
       mm.protectedBy = null;
     }
     BuffEngine.clear(mm.buffs);
-    this.logLine(null, mm.name + ' 倒下了，等待队友救援（回春诀 / 还魂丹）');
+    this.logLine(null, mm.name + ' 倒下了，可用本人还魂丹自救，或由已学会回春诀的队友救起');
     this.setFx({ kind: 'down', pid: mm.pid });
     /* 单人 PvE：每场一次「护心」，以 20% 生命重新站起；第二次倒地判负 */
     if (this.members.length === 1 && !mm.lastStandUsed) {
@@ -816,7 +859,13 @@ class TeamBattle {
       return 'stand';
     }
     if (!this.aliveMembers().length) {
-      /* 任何时刻全队倒地都立即判负，不等待救援 */
+      /* p68：全队倒地先给 8 秒自救窗口（还魂丹只能本人使用），窗口结束仍全倒才判负 */
+      const canSelf = this.members.some(x => !x.left && (x.reviveItems || 0) > 0);
+      if (canSelf) {
+        this.selfRescueUntil = now + 8000;
+        this.logLine(null, '全队倒地 · 8 秒内可用还魂丹自救');
+        return 'delay';
+      }
       this.finish('lose', 'down');
       return 'wipe';
     }
@@ -1072,7 +1121,8 @@ class TeamBattle {
       const skills = (mm.skills || []).filter(Boolean);
       const ready = skills.find(s => s.cd <= 0);
       const cd = ready ? 0 : Math.min.apply(null, skills.map(s => s.cd));
-      const rescuers = this.members.filter(x => x.pid !== mm.pid && !x.down && !x.left && x.hp > 0).map(x => x.pid);
+      /* p68：只有学会回春诀且本场还有次数的队友才算可救援 */
+      const rescuers = this.members.filter(x => x.pid !== mm.pid && !x.down && !x.left && x.hp > 0 && x.learnSpring && (x.reviveSkills || 0) > 0).map(x => x.pid);
       return {
         pid: mm.pid, name: mm.name, hero: mm.hero,
         hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax),

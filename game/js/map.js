@@ -926,12 +926,27 @@ function renderMap(dt){
   // 背景 + 地图外环境光（p56：按主题预烘焙，每帧一次 drawImage）
   const ts=themeStyle(MapScreen.floorNum);
   ctx.drawImage(backdropLayer(ts),0,0);
+  /* p68：竞技场整体氛围光（暖色沙场 + 四周压暗） */
+  if(f.arena){
+    const bg=ctx.createLinearGradient(0,0,0,1920);
+    bg.addColorStop(0,'rgba(58,30,14,.55)');
+    bg.addColorStop(.45,'rgba(120,74,30,.22)');
+    bg.addColorStop(1,'rgba(28,14,8,.65)');
+    ctx.fillStyle=bg; ctx.fillRect(0,0,1080,1920);
+    const rg=ctx.createRadialGradient(540,760,120,540,900,980);
+    rg.addColorStop(0,'rgba(255,196,110,.20)');
+    rg.addColorStop(.55,'rgba(255,150,60,.08)');
+    rg.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=rg; ctx.fillRect(0,0,1080,1920);
+  }
   ctx.translate(view.ox+(Math.random()-0.5)*wob, view.oy+(Math.random()-0.5)*wob);
   /* p56：地形整层一次 drawImage（预烘焙在设备像素），之后再用地图坐标绘制动态层 */
   ctx.drawImage(terrainLayer(f,view,ts),0,0);
   ctx.scale(view.z,view.z);
   if(MapScreen.shake>0) MapScreen.shake=Math.max(0,MapScreen.shake-dt*22);
 
+  /* p68：竞技场场景层（看台/火把/旗帜/沙地/入场门）画在地形之上、实体之下 */
+  if(f.arena) drawArenaScene(ctx,f);
   const left=-view.ox/view.z, top=-view.oy/view.z;
   const x0=Math.max(0,Math.floor(left/TILE)-1), x1=Math.min(f.cols,Math.ceil((left+1080/view.z)/TILE)+1);
   const y0=Math.max(0,Math.floor(top/TILE)-1), y1=Math.min(f.rows,Math.ceil((top+1920/view.z)/TILE)+1);
@@ -1476,6 +1491,158 @@ function drawDecor(ctx,px,py,d){
     ctx.beginPath(); ctx.moveTo(px+60,py+80); ctx.lineTo(px+72,py+72); ctx.stroke();
     ctx.beginPath(); ctx.arc(px+73,py+71,3,0,7); ctx.fillStyle='rgba(206,198,180,.5)'; ctx.fill();
   }
+  ctx.restore();
+}
+/* p68：竞技场场景——沙地、看台、旗帜、火盆、入场门与氛围粒子 */
+function drawArenaScene(ctx,f){
+  const t=MapScreen.t;
+  const sand=Art.cached('arenaSand',TILE,TILE,function(g,w,h){
+    const gr=g.createLinearGradient(0,0,0,h);
+    gr.addColorStop(0,'#c9a563'); gr.addColorStop(.5,'#b98f4d'); gr.addColorStop(1,'#a87a3c');
+    g.fillStyle=gr; g.fillRect(0,0,w,h);
+    let s=12345;
+    const rr=function(){ s=(s*1103515245+12345)&0x7fffffff; return s/0x7fffffff; };
+    for(let i=0;i<24;i++){
+      g.fillStyle='rgba(90,60,24,'+(0.05+rr()*0.08)+')';
+      g.fillRect(rr()*w,rr()*h,2+rr()*5,1.5+rr()*2);
+    }
+    g.strokeStyle='rgba(70,45,18,.10)'; g.lineWidth=1.5;
+    g.beginPath(); g.moveTo(0,h-1); g.lineTo(w,h-1); g.stroke();
+  });
+  ctx.save();
+  for(let y=1;y<f.rows-1;y++)for(let x=1;x<f.cols-1;x++){
+    if(!f.cells||f.cells[y*f.cols+x]===CELL.WALL) continue;
+    ctx.drawImage(sand,x*TILE,y*TILE);
+  }
+  // 中央擂台徽记
+  const cx=7.5*TILE, cy=6.5*TILE;
+  ctx.strokeStyle='rgba(255,214,150,.16)'; ctx.lineWidth=6;
+  ctx.beginPath(); ctx.arc(cx,cy,TILE*2.05,0,7); ctx.stroke();
+  ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(cx,cy,TILE*1.72,0,7); ctx.stroke();
+  ctx.strokeStyle='rgba(255,224,170,.12)'; ctx.lineWidth=7;
+  ctx.beginPath(); ctx.moveTo(cx-TILE,cy+TILE); ctx.lineTo(cx+TILE,cy-TILE); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx+TILE,cy+TILE); ctx.lineTo(cx-TILE,cy-TILE); ctx.stroke();
+  // 四周看台
+  for(let x=0;x<f.cols;x++){
+    drawArenaStand(ctx,x*TILE,0,1,x);
+    if(x!==6&&x!==7&&x!==8) drawArenaStand(ctx,x*TILE,(f.rows-1)*TILE,1,x+9);
+  }
+  for(let y=1;y<f.rows-1;y++){
+    drawArenaStand(ctx,0,y*TILE,0,y);
+    drawArenaStand(ctx,(f.cols-1)*TILE,y*TILE,0,y+9);
+  }
+  // 顶部旗帜（压到看台前沿，避免被顶部 HUD 挡住）
+  for(let x=1;x<f.cols-1;x+=2) drawArenaFlag(ctx,x*TILE+TILE*0.5,TILE*0.42,t,x);
+  // 柱子上的火盆：火焰抬到柱顶，从看台后也能看到
+  for(let y=1;y<f.rows-1;y++)for(let x=1;x<f.cols-1;x++){
+    if(!f.cells||f.cells[y*f.cols+x]!==CELL.WALL) continue;
+    drawTorch(ctx,x*TILE+TILE*0.5,y*TILE+TILE*0.30);
+  }
+  // 入场红毯与门侧火盆（保证镜头内也能看到“入场”感）
+  ctx.fillStyle='rgba(150,42,30,.30)';
+  ctx.fillRect(7*TILE+TILE*0.22,9*TILE,TILE*0.56,(f.rows-9)*TILE);
+  ctx.strokeStyle='rgba(255,200,120,.18)'; ctx.lineWidth=3;
+  ctx.strokeRect(7*TILE+TILE*0.22,9*TILE,TILE*0.56,(f.rows-9)*TILE);
+  drawTorch(ctx,6.1*TILE,(f.rows-1.6)*TILE);
+  drawTorch(ctx,8.9*TILE,(f.rows-1.6)*TILE);
+  // 入场门（底部中央三格）
+  drawArenaGate(ctx,6*TILE,(f.rows-1)*TILE,3*TILE,TILE,t);
+  // 浮尘氛围
+  const W=f.cols*TILE,H=f.rows*TILE;
+  for(let i=0;i<22;i++){
+    const sp=6+(i%5)*3;
+    const px=(i*97+t*sp)%W;
+    const py=(i*61+Math.sin(t*0.7+i)*24+t*3)%H;
+    ctx.globalAlpha=0.10+(i%4)*0.02;
+    ctx.fillStyle='#ffe0a0';
+    ctx.beginPath(); ctx.arc(px,py,1.6+(i%3),0,7); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  ctx.restore();
+}
+function drawArenaStand(ctx,x,y,horizontal,seed){
+  const w=TILE, h=TILE;
+  // 石质看台基座 + 向内延伸的台阶
+  ctx.fillStyle='rgba(26,19,14,.95)'; ctx.fillRect(x,y,w,h+10);
+  ctx.fillStyle='rgba(46,33,22,.95)'; ctx.fillRect(x,y,w,h*0.72);
+  ctx.strokeStyle='rgba(126,100,66,.35)'; ctx.lineWidth=2;
+  ctx.strokeRect(x+2,y+2,w-4,h-4);
+  ctx.strokeStyle='rgba(0,0,0,.35)';
+  ctx.beginPath(); ctx.moveTo(x,y+h*0.36); ctx.lineTo(x+w,y+h*0.36); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x,y+h*0.64); ctx.lineTo(x+w,y+h*0.64); ctx.stroke();
+  // 木凳
+  ctx.fillStyle='rgba(104,70,40,.95)';
+  ctx.fillRect(x+3,y+h*0.12,w-6,h*0.13);
+  ctx.fillRect(x+3,y+h*0.44,w-6,h*0.12);
+  ctx.fillRect(x+3,y+h*0.74,w-6,h*0.10);
+  // 观众（带衣色，确定性随机），让看台更热闹
+  const cloth=['#b8483a','#3f6fa8','#7c5ba8','#c08a3a','#4e8a5a','#a83b6a'];
+  for(let i=0;i<3;i++){
+    const k=(seed*7+i*13)%10;
+    if(k<5) continue;
+    const px=x+w*(0.18+i*0.29)+((seed+i)%3)*3;
+    const py=y+h*(0.06+(i%2)*0.30);
+    ctx.fillStyle='rgba(16,12,9,.9)';
+    ctx.beginPath(); ctx.arc(px,py,5,0,7); ctx.fill();
+    ctx.fillStyle=cloth[(seed+i*3)%cloth.length];
+    ctx.fillRect(px-5,py+4,10,8);
+    // 小旗/手幅
+    if((seed+i)%4===0){ ctx.fillStyle='rgba(255,210,140,.8)'; ctx.fillRect(px+4,py+2,5,3); }
+  }
+  // 侧沿暖光
+  const g=ctx.createLinearGradient(x,y,x+w,y+h);
+  g.addColorStop(0,'rgba(255,180,90,.10)'); g.addColorStop(1,'rgba(255,180,90,0)');
+  ctx.fillStyle=g; ctx.fillRect(x,y,w,h);
+}
+function drawArenaFlag(ctx,x,y,t,seed){
+  const sway=Math.sin(t*2.2+seed*0.7)*6;
+  ctx.save();
+  ctx.strokeStyle='rgba(40,30,20,.9)'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(x,y+34); ctx.lineTo(x,y-2); ctx.stroke();
+  const g=ctx.createLinearGradient(x,y,x+34,y);
+  g.addColorStop(0,'#c8432f'); g.addColorStop(1,'#7f1f18');
+  ctx.fillStyle=g;
+  ctx.beginPath();
+  ctx.moveTo(x,y);
+  ctx.quadraticCurveTo(x+18,y+3+sway*0.4,x+34,y+2+sway);
+  ctx.lineTo(x+30,y+18+sway*0.5);
+  ctx.quadraticCurveTo(x+15,y+16,x,y+20);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='rgba(255,220,150,.35)'; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.restore();
+}
+function drawArenaGate(ctx,x,y,w,h,t){
+  ctx.save();
+  // 门洞暖光
+  const g=ctx.createRadialGradient(x+w/2,y+h*0.5,8,x+w/2,y+h*0.5,w*0.75);
+  g.addColorStop(0,'rgba(255,196,110,.35)'); g.addColorStop(1,'rgba(255,160,70,0)');
+  ctx.fillStyle=g; ctx.fillRect(x-w*0.2,y-h*1.6,w*1.4,h*3.2);
+  // 石拱
+  ctx.fillStyle='#4a3623';
+  ctx.beginPath();
+  ctx.moveTo(x+6,y+h);
+  ctx.lineTo(x+6,y+h*0.62);
+  ctx.arc(x+w/2,y+h*0.62,w/2-6,Math.PI,0);
+  ctx.lineTo(x+w-6,y+h);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='rgba(214,176,110,.5)'; ctx.lineWidth=3; ctx.stroke();
+  // 木门
+  ctx.fillStyle='#2c1d12';
+  ctx.fillRect(x+w*0.19,y+h*0.66,w*0.62,h*0.34);
+  ctx.strokeStyle='rgba(160,120,70,.5)'; ctx.lineWidth=2;
+  for(let i=1;i<4;i++){ ctx.beginPath(); ctx.moveTo(x+w*0.19+w*0.62*i/4,y+h*0.66); ctx.lineTo(x+w*0.19+w*0.62*i/4,y+h); ctx.stroke(); }
+  // 门楣徽记
+  ctx.fillStyle='rgba(255,214,140,.8)';
+  ctx.beginPath(); ctx.arc(x+w/2,y+h*0.55,6,0,7); ctx.fill();
+  // 两侧火把
+  drawTorch(ctx,x-w*0.06,y+h*0.4);
+  drawTorch(ctx,x+w+w*0.06,y+h*0.4);
+  // 入口飘带
+  ctx.globalAlpha=0.5+Math.sin(t*2)*0.15;
+  ctx.fillStyle='rgba(220,80,50,.6)';
+  ctx.fillRect(x+w*0.12,y+h*0.66,w*0.06,h*0.3);
+  ctx.fillRect(x+w*0.82,y+h*0.66,w*0.06,h*0.3);
+  ctx.globalAlpha=1;
   ctx.restore();
 }
 function drawTorch(ctx,x,y){

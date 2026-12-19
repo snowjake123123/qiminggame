@@ -151,10 +151,24 @@ class Arena {
     for (const id of ids.slice(0, 8)) pool.set(id, buildAi(id, all[id]));
     return pool;
   }
-  send(pid, obj) {    const p = this.player(pid);
+  send(pid, obj) {
+    const p = this.player(pid);
+    /* p68：发给竞技场 AI 的邀请/挑战按真人流程自动应答，不再静默丢弃 */
+    if (p && p.bot && p.arenaAI && obj) this.botOnNotify(p, obj);
     if (p && p.send) { p.send(obj); return; }
     const s = this.sessionOf(pid);
     if (s && s.conn) s.conn.send(obj);
+  }
+  botOnNotify(bot, obj) {
+    if (obj.t === 'arenaAsk') {
+      setTimeout(() => {
+        try { this.answer({ pid: bot.pid, mode: 'arena' }, obj.fromPid, true); } catch (e) { /* 对手可能已取消 */ }
+      }, 700);
+    } else if (obj.t === 'pkAsk') {
+      setTimeout(() => {
+        try { this.teamAnswer({ pid: bot.pid, mode: 'arena' }, obj.fromPid, true); } catch (e) {}
+      }, 900);
+    }
   }
   inBattle(pid) { return this.byPid.has(String(pid)); }
   /* p67：竞技场地图 PK 只标记 pkBusy，不把玩家移出地图 */
@@ -317,9 +331,10 @@ class Arena {
   teamSnapshot(p) {
     const team = p && p.teamId ? this.hall.teams.get(p.teamId) : null;
     if (!team) return null;
+    /* p68：竞技场 AI 与真人同队同规则，KOF 时也要能上场 */
     const pids = Array.from(team.members).filter(pid => {
       const q = this.player(pid);
-      return q && q.ws && !q.bot && q.floor === p.floor && q.floor && q.floor.mode === 'arena';
+      return q && (q.ws || q.arenaAI) && q.floor === p.floor && q.floor && q.floor.mode === 'arena';
     });
     pids.sort((a, b) => a === team.leader ? -1 : (b === team.leader ? 1 : 0));
     const leader = this.player(team.leader);
@@ -408,7 +423,7 @@ class Arena {
       const team = kof.teams[i];
       while (kof.idx[i] < team.pids.length) {
         const p = this.player(team.pids[kof.idx[i]]);
-        if (p && p.ws) { fighters[i] = p; break; }
+        if (p && (p.ws || p.arenaAI)) { fighters[i] = p; break; }
         kof.idx[i]++;
       }
     }
@@ -608,6 +623,64 @@ class Arena {
         const seq = battle.turnSeq || 0;
         if (battle.aiSeq !== seq) { battle.aiSeq = seq; battle.aiAt = now + 800; }
         else if (now >= (battle.aiAt || 0)) this.doAction(battle, mm, 'attack', { auto: true });
+      }
+    }
+    this.tickArenaBots(now);
+  }
+  /* p68：竞技场 AI 行为——走动、聊天、发起/接受挑战、组队 PK（与真人同一套协议与规则） */
+  tickArenaBots(now) {
+    if (!this.hall || !this.hall.players) return;
+    for (const bot of Array.from(this.hall.players.values())) {
+      if (!bot || !bot.bot || !bot.arenaAI) continue;
+      const fl = bot.floor;
+      if (!fl || fl.mode !== 'arena' || bot.down) continue;
+      if (this.inBattle(bot.pid) || bot.battleId || bot.pkBusy) continue;
+      if (now < (bot.arenaThinkAt || 0)) continue;
+      bot.arenaThinkAt = now + 900 + Math.floor(Math.random() * 900);
+
+      /* 走动：在看台内侧的沙地上随机踱步 */
+      if (Math.random() < 0.72) {
+        const tx = Math.max(1, Math.min(fl.layout.cols - 2, bot.x + Math.floor(Math.random() * 5) - 2));
+        const ty = Math.max(1, Math.min(fl.layout.rows - 2, bot.y + Math.floor(Math.random() * 5) - 2));
+        if (tx !== bot.x || ty !== bot.y) fl.botStep(bot, { x: tx, y: ty });
+      }
+
+      /* 聊天：世界/队伍频道，行为与真人 AI 一致 */
+      if (now >= (bot.arenaSayAt || 0)) {
+        bot.arenaSayAt = now + 16000 + Math.floor(Math.random() * 14000);
+        try { fl.llmSay(bot, bot.teamId ? 'team' : 'world', '竞技场闲聊', bot.teamId ? 'team' : 'world'); } catch (e) {}
+      }
+
+      /* 向附近真人发起 1v1 挑战（被挑战方走正常的 arenaAsk 应答流程） */
+      if (now >= (bot.arenaChalAt || 0)) {
+        bot.arenaChalAt = now + 12000 + Math.floor(Math.random() * 12000);
+        if (Math.random() < 0.7) {
+          for (const q of fl.players.values()) {
+            if (!q || q.bot || !q.ws || q.pkBusy || q.battleId) continue;
+            if (Math.abs(q.x - bot.x) + Math.abs(q.y - bot.y) > 5) continue;
+            if (this.isBusy(q.pid) || this.isBusy(bot.pid)) break;
+            this.challenge({ pid: bot.pid, mode: 'arena' }, q.pid);
+            break;
+          }
+        }
+      }
+
+      /* 队伍 PK：AI 队长向附近的真人队长发起 KOF，真人可正常接受/拒绝 */
+      if (now >= (bot.arenaKofAt || 0)) {
+        bot.arenaKofAt = now + 22000 + Math.floor(Math.random() * 18000);
+        const team = bot.teamId ? this.hall.teams.get(bot.teamId) : null;
+        if (!team || team.leader !== bot.pid) continue;
+        const ta = this.teamSnapshot(bot);
+        if (!ta || ta.pids.length < 2) continue;
+        for (const q of fl.players.values()) {
+          if (!q || q.bot || !q.ws || !q.teamId || q.pkBusy) continue;
+          const qt = this.hall.teams.get(q.teamId);
+          if (!qt || qt.leader !== q.pid) continue;
+          const tb = this.teamSnapshot(q);
+          if (!tb || tb.pids.length < 2) continue;
+          this.teamChallenge({ pid: bot.pid, mode: 'arena' }, q.pid);
+          break;
+        }
       }
     }
   }

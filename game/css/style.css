@@ -1518,6 +1518,9 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .tbx-mem .rescue{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap}
 .tbx-mem .rescue button{border:1px solid rgba(120,255,180,.45);border-radius:7px;background:rgba(20,70,44,.45);color:#9ff0c0;font-family:var(--serif);font-size:18px;padding:4px 8px;cursor:pointer}
 .tbx-mem .rescue button.item{border-color:rgba(255,205,130,.5);background:rgba(90,60,20,.45);color:#ffd88f}
+/* p68：倒地自救按钮 */
+.tbx-selfpill{border:1px solid rgba(255,205,130,.6);border-radius:8px;background:linear-gradient(180deg,rgba(120,80,26,.7),rgba(60,36,12,.8));color:#ffe0a0;font-family:var(--serif);font-size:24px;padding:6px 16px;margin:0 10px;cursor:pointer;box-shadow:0 0 18px rgba(255,180,80,.18)}
+.tbx-selfpill:active{transform:scale(.96)}
 .tbx-mem .rescue button[disabled]{opacity:.4;cursor:not-allowed}
 .tbx-mem .rescue .far{font-size:18px;color:rgba(255,140,120,.8);align-self:center}
 .tbx-mem .protect-chip{border:1px solid rgba(140,200,255,.4);border-radius:7px;background:rgba(20,44,70,.4);color:#a8d8ff;font-family:var(--serif);font-size:18px;padding:4px 8px;cursor:pointer;margin-top:6px}
@@ -2644,7 +2647,40 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 .p63-card .p63-ctx i{font-size:20px;color:#b69c78;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p63-note{position:relative;z-index:3;margin-top:18px;min-height:34px;font-size:24px;color:#c8b89a;text-align:center}
 .p63-ok{position:relative;z-index:3;margin-top:16px;min-width:280px;opacity:0;transform:translateY(10px);transition:.3s;pointer-events:none}
-.p63-ok.show{opacity:1;transform:none;pointer-events:auto}
+.p63-ok.show{opacity:1;transform:none;pointer-events:auto;animation:p63OkPulse 1.8s ease-in-out infinite}
+/* p68：开箱演出升级——法阵、冲击波、爆闪、余烬、卡面流光、稀有度徽章 */
+.p63-rings{position:absolute;left:50%;top:140px;width:520px;height:520px;margin-left:-260px;border-radius:50%;pointer-events:none;z-index:1;
+  border:2px dashed rgba(255,225,170,.18);opacity:0;transition:opacity .8s}
+.p63-rings::before,.p63-rings::after{content:'';position:absolute;inset:34px;border-radius:50%;border:2px solid rgba(255,210,140,.16)}
+.p63-rings::after{inset:86px;border-style:dotted}
+.p63-chestmask.openall .p63-rings{opacity:1;animation:p63Spin 22s linear infinite}
+.p63-rays{position:absolute;left:50%;top:380px;width:760px;height:760px;margin:-380px 0 0 -380px;pointer-events:none;z-index:0;opacity:0;
+  background:repeating-conic-gradient(from 0deg, rgba(255,214,140,.16) 0deg 7deg, transparent 7deg 26deg);
+  -webkit-mask-image:radial-gradient(circle, #000 0%, rgba(0,0,0,.7) 38%, transparent 68%);
+  mask-image:radial-gradient(circle, #000 0%, rgba(0,0,0,.7) 38%, transparent 68%);transition:opacity .6s}
+.p63-chestmask.openall .p63-rays{opacity:1;animation:p63RaySpin 26s linear infinite}
+.p63-flash{position:absolute;inset:-200px;pointer-events:none;z-index:5;opacity:0;background:radial-gradient(circle at 50% 42%, rgba(255,250,220,.95), rgba(255,210,130,.45) 32%, transparent 62%)}
+.p63-flash.go{animation:p63Flash .62s ease-out}
+.p63-embers{position:absolute;left:50%;top:420px;width:0;height:0;z-index:2;pointer-events:none}
+.p63-embers i{position:absolute;left:0;top:0;width:var(--sz,3px);height:var(--sz,3px);border-radius:50%;background:#ffd88a;
+  box-shadow:0 0 10px rgba(255,190,90,.85);opacity:0;animation:p63Ember var(--du,2s) ease-out var(--dl,0ms) forwards}
+.p63-tierbadge{position:absolute;right:26px;top:26px;z-index:6;padding:8px 18px;border-radius:999px;font-size:22px;letter-spacing:2px;
+  color:#ffe6b8;border:1px solid rgba(255,210,140,.45);background:linear-gradient(180deg,rgba(120,70,22,.7),rgba(50,28,10,.8));
+  box-shadow:0 0 26px rgba(255,170,70,.25);display:flex;align-items:center;gap:8px;font-family:var(--serif)}
+.p63-tierbadge i{font-style:normal;font-size:18px;color:#ffcf7d;opacity:.9}
+.p63-shine{position:absolute;inset:0;border-radius:inherit;pointer-events:none;overflow:hidden}
+.p63-shine::after{content:'';position:absolute;top:-60%;left:-80%;width:60%;height:220%;transform:rotate(18deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.24),transparent);opacity:0}
+.p63-card.in .p63-shine::after{animation:p63CardShine 2.4s ease-in-out .35s infinite}
+.p63-chestmask.legend .p63-cheststage{animation:p63LegendKick .5s ease-out}
+.p63-chestmask.legend .p63-rays{background:repeating-conic-gradient(from 0deg, rgba(255,235,170,.3) 0deg 6deg, transparent 6deg 22deg)}
+@keyframes p63Spin{to{transform:rotate(360deg)}}
+@keyframes p63RaySpin{to{transform:rotate(-360deg)}}
+@keyframes p63Flash{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+@keyframes p63Ember{0%{opacity:0;transform:translate(0,0) scale(.6)}18%{opacity:.95}100%{opacity:0;transform:translate(var(--x,0),-460px) scale(.2)}}
+@keyframes p63CardShine{0%,55%{opacity:0;left:-80%}70%{opacity:1}100%{opacity:0;left:130%}}
+@keyframes p63OkPulse{0%,100%{box-shadow:0 0 0 rgba(255,190,90,0)}50%{box-shadow:0 0 26px rgba(255,190,90,.38)}}
+@keyframes p63LegendKick{0%{transform:scale(1)}35%{transform:scale(1.035)}100%{transform:scale(1)}}
 
 /* ===== p63：洞窟进入面板 ===== */
 .p63-cavemask{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;

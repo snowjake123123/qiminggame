@@ -191,6 +191,12 @@ TBB.open = function (b) {
     const pb = e.target.closest('[data-protect]');
     if (pb && !pb.disabled) { TBB.actProtect(pb.dataset.protect); return; }
   };
+  /* p68：倒地自救（只消耗本人还魂丹） */
+  const hintNode0 = root.querySelector('#tbxHint');
+  if (hintNode0) hintNode0.onclick = function (e) {
+    const sp = e.target.closest('[data-selfpill]');
+    if (sp && !sp.disabled) { TBB.actSelfRevive(); }
+  };
   const autoBtn = root.querySelector('#tbxAuto');
   if (autoBtn) autoBtn.onclick = function (e) {
     e.stopPropagation();
@@ -312,12 +318,19 @@ TBB.render = function (b) {
     let extra = '';
     if (mm.down && mm.pid !== TBB.myPid && !myDead && canAct) {
       const dist = TBB.slotDistance(me, mm);
-      const skillOk = (b.me.rescueCd || 0) <= 0 && dist <= rescueRange;
-      const itemOk = (b.me.reviveItems || 0) > 0;
+      /* p68：回春诀需已学会且本场有剩余次数；还魂丹只能消耗使用者本人的库存 */
+      const learned = !!b.me.learnSpring;
+      const skillsLeft = b.me.reviveSkills || 0;
+      const skillOk = learned && skillsLeft > 0 && (b.me.rescueCd || 0) <= 0 && dist <= rescueRange;
+      const itemOwn = b.me.reviveItems || 0;
+      const itemOk = itemOwn > 0 && dist <= ((b.me.itemRange || 4));
+      const skillTxt = !learned ? '未学会' :
+        (skillsLeft <= 0 ? '本场已用完' :
+          ((b.me.rescueCd || 0) > 0 ? 'CD ' + b.me.rescueCd : (dist > rescueRange ? '距离 ' + dist : '')));
       extra = '<div class="rescue">' +
-        '<button data-rescue="skill" data-pid="' + mm.pid + '"' + (skillOk ? '' : ' disabled') + '>回春诀' +
-          ((b.me.rescueCd || 0) > 0 ? '（CD ' + b.me.rescueCd + '）' : (dist > rescueRange ? '（距离 ' + dist + '）' : '')) + '</button>' +
-        '<button class="item" data-rescue="item" data-pid="' + mm.pid + '"' + (itemOk ? '' : ' disabled') + '>还魂丹 ' + (mm.reviveItems || 0) + '</button>' +
+        '<button data-rescue="skill" data-pid="' + mm.pid + '"' + (skillOk ? '' : ' disabled') + '>回春诀 ' + (learned ? (skillsLeft + '/' + (b.me.reviveSkillMax || 2)) : '') +
+          (skillTxt ? '（' + skillTxt + '）' : '') + '</button>' +
+        '<button class="item" data-rescue="item" data-pid="' + mm.pid + '"' + (itemOk ? '' : ' disabled') + '>还魂丹 ' + itemOwn + '</button>' +
         (dist > rescueRange && !itemOk ? '<span class="far">距离过远</span>' : '') +
         '</div>';
     } else if (!mm.down && mm.pid !== TBB.myPid && canAct) {
@@ -399,7 +412,10 @@ TBB.render = function (b) {
   const hint = root.querySelector('#tbxHint');
   if (me && me.down) {
     const helpers = (me.canBeRescuedBy || []).length;
-    hint.innerHTML = '<b class="warn">你已倒地</b> · 等待队友救援' + (helpers ? '（' + helpers + ' 人可救援）' : '');
+    const pills = me.reviveItems || 0;
+    hint.innerHTML = '<b class="warn">你已倒地</b> · ' +
+      (pills > 0 ? '<button class="tbx-selfpill" data-selfpill="1">服下还魂丹（剩 ' + pills + '）</button>' : '') +
+      (helpers ? '（' + helpers + ' 名队友可施展回春诀）' : '等待队友救援');
   } else if (myTurn && TBB.target) hint.innerHTML = '<b class="gold">轮到你行动</b> · <span id="tbxClock2">15</span> 秒后自动普攻';
   else if (myTurn && !TBB.target) hint.innerHTML = '请先选择目标';
   else if (b.turn && b.turn.kind === 'm') hint.innerHTML = '<b class="warn">' + TBB.esc(mon.name || '魔物') + '</b> 正在行动…';
@@ -409,7 +425,7 @@ TBB.render = function (b) {
   } else hint.textContent = '回合推进中…';
   root.querySelector('#tbxTip').textContent = pvp
     ? '最多 20 回合 · 每人 1 瓶药水 · 15 秒不操作自动普攻 · 认输判负'
-    : '倒地只能由队友回春诀/还魂丹救起 · 全队倒地判负 · 15 秒超时自动普攻';
+    : '倒地可用本人还魂丹自救，或由已学会「回春诀」的队友救起 · 全队倒地判负';
   TBB.tickClock(true);
   if (b.fx && b.fx.seq && b.fx.seq !== TBB.lastFx) {
     TBB.lastFx = b.fx.seq;
@@ -543,7 +559,18 @@ TBB.actRescue = function (pid, method) {
     target: { kind: 'member', pid: pid }
   });
   const hint = TBB.root && TBB.root.querySelector('#tbxHint');
-  if (hint) hint.innerHTML = '正在' + (method === 'item' ? '投掷还魂丹' : '施展回春诀') + ' · 等待服务端结算…';
+  if (hint) hint.innerHTML = '正在' + (method === 'item' ? '喂下还魂丹' : '施展回春诀') + ' · 等待服务端结算…';
+};
+/* p68：倒地后用自己的还魂丹自救（不占回合） */
+TBB.actSelfRevive = function () {
+  if (!TBB.active || !TBB.battle || TBB.result) return;
+  const b = TBB.battle;
+  if (!b.me || !b.me.down) return;
+  if (!(b.me.reviveItems > 0)) { toast('还魂丹已用完', '#ff8a6a'); return; }
+  try { Audio2.click(); } catch (e) {}
+  Net.send({ t: 'tbAct', action: 'rescue', method: 'item', itemId: 'revive_pill', target: { kind: 'member', pid: TBB.myPid } });
+  const hint = TBB.root && TBB.root.querySelector('#tbxHint');
+  if (hint) hint.innerHTML = '正在服下还魂丹 · 等待服务端结算…';
 };
 /* p45：保护队友，转移 50% 单体伤害 */
 TBB.actProtect = function (pid) {
@@ -583,7 +610,9 @@ TBB.onDenied = function (m) {
     TARGET_ALIVE: '目标已倒地，无法保护',
     TARGET_NOT_MEMBER: '目标不在战斗中',
     RESCUE_OUT_OF_RANGE: '站位距离过远',
-    NO_REVIVE_ITEM: '本场还魂丹已用完',
+    NO_REVIVE_ITEM: '还魂丹已用完',
+    NOT_LEARNED: '尚未学会「回春诀」，无法救援队友',
+    NO_REVIVE_SKILL: '本场回春诀已用完',
     RESCUE_LOCKED: '目标刚被救起，稍后再试',
     RESCUER_DOWN: '你已倒地，无法行动',
     SOLO_LAST_STAND_USED: '护心本场已触发过'

@@ -225,6 +225,8 @@ class Floor {
     if (this.mode === 'arena') {
       // p67：竞技场共享地图不产出怪物/物资/楼梯，也不叠加难度
       this.stairsOpen = false;
+      // p68：竞技场常驻 AI 玩家，行为与真人一致（走动/聊天/组队/挑战/KOF）
+      this.spawnArenaBots();
     } else if (this.cave) {
       // 洞窟沿用单人规则：怪物数值已按同层普通怪上调，不再叠加联机人数难度
       this.stairsOpen = false;
@@ -294,6 +296,64 @@ class Floor {
       }
     }
   }
+  /* p68：竞技场 AI 玩家：常驻共享擂台，两人一队，行为由 Arena.tickArenaBots 驱动 */
+  spawnArenaBots() {
+    /* 已有 6 个竞技场 AI 就不重复生成；楼层重建/清场后再次进入会补齐 */
+    let alive = 0;
+    for (const p of this.players.values()) if (p.bot && p.arenaAI) alive++;
+    if (alive >= 6) return;
+    const spots = [[4, 10], [5, 10], [9, 10], [10, 10], [5, 9], [9, 9], [3, 10], [11, 10]];
+    const made = [];
+    for (let i = 0; i < 6; i++) {
+      const pid = 'ai_arena_' + this.floor + '_' + i;
+      if (this.hall.players.has(pid)) { made.push(this.hall.players.get(pid)); continue; }
+      const prof = aiProfiles.get(pid) || aiProfiles.save(pid, {}) || {};
+      aiProfiles.save(pid, { floor: this.floor, mode: 'arena' });
+      const level = Math.max(6, Number(prof.level) || 12);
+      const st = aiProfiles.levelStats(level);
+      const suffix = ['甲', '乙', '丙', '丁', '戊', '己'][i] || (i + 1);
+      const rawName = (prof.name || BOT_NAMES[(this.floor + i * 3) % BOT_NAMES.length]) + '·' + suffix;
+      const name = cleanName(rawName, rawName);
+      const gear = (prof.gear && prof.gear.length ? prof.gear : aiProfiles.gearFor(this.floor, level)).map(g => ({
+        slot: g.slot, name: g.name, rarity: g.rarity || 0, enh: g.enh || 0
+      }));
+      const bot = {
+        pid, profId: pid, name, hero: prof.hero || ['sheng', 'wu', 'jin', 'li'][i % 4],
+        bot: true, arenaAI: true, level, maxFloor: Math.max(prof.maxFloor || this.floor, this.floor),
+        mode: 'arena', stats: st, hp: st.hpMax, hpMax: st.hpMax,
+        x: -1, y: -1, dir: 'down', down: false, downUntil: 0, lastAttack: 0, guardUsed: false,
+        teamId: null, session: null, ws: null, offlineSince: 0, affixBuffs: [], procBonusByBuff: {},
+        floor: this, wallet: prof.wallet || 0, exp: prof.exp || 0, kills: prof.kills || 0,
+        attitude: prof.attitude || '平静',
+        learnSpring: true,
+        revivePills: Number.isFinite(Number(prof.revive)) ? Math.max(0, Math.round(Number(prof.revive))) : 2,
+        arenaThinkAt: Date.now() + 1200 + i * 300,
+        arenaSayAt: Date.now() + 9000 + i * 4000,
+        arenaChalAt: Date.now() + 7000 + i * 2500,
+        arenaKofAt: Date.now() + 16000 + i * 5000,
+        card: {
+          level, name, talents: { atk: 4, def: 4, hp: 4 }, gear
+        },
+        send() {}
+      };
+      const spot = spots[i % spots.length];
+      if (this.walkableCell(spot[0], spot[1]) && !this.playerAt(spot[0], spot[1])) { bot.x = spot[0]; bot.y = spot[1]; }
+      else this.placeBot(bot);
+      this.players.set(pid, bot);
+      this.hall.players.set(pid, bot);
+      made.push(bot);
+    }
+    // 两人一队：前 4 个 AI 组成两支队伍，后 2 个自由身，方便真人邀请组队
+    for (let i = 0; i + 1 < Math.min(made.length, 4); i += 2) {
+      const lead = made[i], mate = made[i + 1];
+      if (!lead || !mate || lead.teamId || mate.teamId) continue;
+      const team = this.hall.newTeam(lead.pid);
+      team.members.add(mate.pid);
+      lead.teamId = team.id;
+      mate.teamId = team.id;
+    }
+  }
+
   /* p47：优先回到离开时的格子；被占用时在附近找空位，实在没有才回出生点 */
   restoreBotSpot(bot, x, y) {
     const free = (nx, ny) => this.walkableCell(nx, ny) && !this.playerAt(nx, ny) && !this.monsterAt(nx, ny);
@@ -527,6 +587,8 @@ class Floor {
   botTick(now) {
     for (const bot of Array.from(this.players.values())) {
       if (!bot.bot) continue;
+      // p68：竞技场 AI 的走动/聊天/挑战/组队由 Arena.tickArenaBots 统一驱动
+      if (this.mode === 'arena' && bot.arenaAI) continue;
       // p44：竞技场战斗中的 AI 不参与地图行为
       if (bot.battleId || this.hall.arena.inBattle(bot.pid)) continue;
       // p40：组队 AI 队员只跟随队长，不自行寻怪、上楼或游走
@@ -875,7 +937,8 @@ class Floor {
   }
   /* p53：优先挑「可走、无人、无怪、且 2 格内无活怪」的落点，找不到再退回普通空格 */
   safeCellNear() {
-    const base = (this.cave && this.layout.spawn)
+    /* p68：竞技场按入场门出生，不再落到左上角 */
+    const base = ((this.cave || this.layout.arena) && this.layout.spawn)
       ? this.layout.spawn
       : (this.layout.stairDown || this.layout.stairUp || { x: 1, y: 1 });
     const free = (x, y) => this.walkableCell(x, y) && !this.playerAt(x, y) && !this.monsterAt(x, y);
@@ -1798,6 +1861,8 @@ class Hall {
       inst = new Floor(this, floor, this.cycleNow(), mode);
       this.floors.set(key, inst);
     }
+    /* p68：竞技场楼层可能因无人被回收过 AI，进入时补齐常驻 AI */
+    if (mode === 'arena' && inst.spawnArenaBots) inst.spawnArenaBots();
     if (!inst.players.has(session.pid) && inst.players.size >= this.cap) {
       this.queueFor(session, floor, mode);
       return;

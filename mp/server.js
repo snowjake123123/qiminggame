@@ -803,6 +803,15 @@ function handleMessage(session, msg) {
         });
         return;
       }
+      case 'homeTemplates': {
+        conn.send({ t: 'homeTemplatesAck', reqId: msg.reqId || 0, ok: true, rows: hall.home.templates(session.pid) });
+        return;
+      }
+      case 'homeTemplateApply': {
+        const r = hall.home.applyTemplate(session.pid, String(msg.templateId || ''));
+        conn.send(Object.assign({ t: 'homeTemplateAck', reqId: msg.reqId || 0, templateId: msg.templateId || '' }, r));
+        return;
+      }
       case 'homeSaveDraft': {
         const r = hall.home.saveDraft(session.pid, msg.layout);
         conn.send({ t: 'homeDraftAck', reqId: msg.reqId || 0, ok: !!r.ok, budget: r.budget, errors: r.errors || [], draft: r.draft });

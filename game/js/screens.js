@@ -531,6 +531,8 @@ function sheet(title,sub,bodyHTML,opts){
     wrap._closed=true;
     Screens.removeEsc(wrap._escFn);
     Screens.popOverlay();
+    /* p61.1：行囊等面板关闭后恢复聊天悬浮球 */
+    if(wrap._hideFab&&typeof Social!=='undefined'&&Social.fab) Social.fab.style.display='';
     if(opts.onClose){ try{ opts.onClose(); }catch(e){} return; }
     if(opts.parent==='home') Screens.home();
     else if(opts.parent==='title') Screens.title();
@@ -580,6 +582,8 @@ Screens.bag=function(fromHome){
       '<div class="list bag-grid" id="bagList"></div>'+
     '</div>',
     {parent:fromHome?'home':'',top:'<div class="bag-top"><span class="bag-cur"><i class="bc-gold"></i>'+fmt(S.gold)+'</span><span class="bag-cur"><i class="bc-dia"></i>'+fmt(S.diamond)+'</span><span class="bag-cur dim">战力 '+fmt(power())+'</span></div>'});
+  /* p61.1：行囊打开时隐藏聊天悬浮球，避免压住左列装备卡 */
+  if(typeof Social!=='undefined'&&Social.fab){ Social.fab.style.display='none'; wrap._hideFab=true; }
   const slotL=wrap.querySelector('#slotsL');
   const slotR=wrap.querySelector('#slotsR');
   const list=wrap.querySelector('#bagList');

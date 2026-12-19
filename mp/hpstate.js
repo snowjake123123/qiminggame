@@ -49,5 +49,16 @@ function arenaCarry(prof, hp, hpMax, now) {
   if (ah >= cur) return { hp: cur, used: false };
   return { hp: Math.max(2, Math.min(max, Math.round(ah))), used: true };
 }
+/* p61.1：模式切换时的 HP 归一。竞技场残血档 30 分钟内有效时不得抬满，
+   否则「回大厅 → 切模式 → 刷新」会把 260/520 洗成 520。 */
+function modeSwitchHp(prof, hp, hpMax, now) {
+  const max = Math.max(1, Math.round(Number(hpMax) || 1));
+  const cur = clamp(hp, 0, max);
+  const ah = Number(prof && prof.arenaHp);
+  const at = Number(prof && prof.arenaHpAt) || 0;
+  const t = Number(now) || Date.now();
+  if (Number.isFinite(ah) && ah > 1 && t - at < ARENA_HP_TTL) return cur;
+  return max;
+}
 
-module.exports = { mergeReportedHp, needsRevive, reconcileHp, arenaCarry, ARENA_HP_TTL, clamp };
+module.exports = { mergeReportedHp, needsRevive, reconcileHp, arenaCarry, modeSwitchHp, ARENA_HP_TTL, clamp };

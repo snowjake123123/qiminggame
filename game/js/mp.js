@@ -526,10 +526,11 @@ MP.applyMailAck = function (m) {
 /* p32：切换模式必须回大厅、5 秒冷却、战斗中禁止；服务端二次校验 */
 MP.setCombatMode = function (mode, silent) {
   mode = mode === 'turn' ? 'turn' : 'click';
-  if (mode === MP.combatMode) { MP.updateModeUI(); return; }
+  if (mode === MP.combatMode) { MP.modeSwitch = null; MP.updateModeUI(); return; }
   if (MP.active) {
     // p42：楼层内点模式按钮时自动回大厅再切换，不再只提示“请先返回大厅”
     if (MP.mode === 'hall') {
+      MP.modeSwitch = { mode: mode, at: Date.now(), until: Date.now() + 6000 };
       toast('先返回大厅，正在切换模式…', '#ffb08a');
       MP.leaveFloorToHall();
       MP.lastModeSwitchAt = 0;
@@ -544,6 +545,14 @@ MP.setCombatMode = function (mode, silent) {
     toast('切换模式冷却中，还需 ' + Math.ceil(wait / 1000) + ' 秒', '#ffb08a');
     return;
   }
+  /* p61.1：切换期间挂起楼层点击，收到 mode 回执后再进入，避免 enterFloor / switchMode 竞态 */
+  MP.modeSwitch = { mode: mode, at: Date.now(), until: Date.now() + 6000 };
+  clearTimeout(MP._modeTimer);
+  MP._modeTimer = setTimeout(function () {
+    if (!MP.modeSwitch) return;
+    MP.modeSwitch = null;
+    MP.flushQueuedFloor();
+  }, 6200);
   MP.combatMode = mode;
   MP.lastModeSwitchAt = Date.now();
   MP.saveIdentity();
@@ -555,6 +564,12 @@ MP.setCombatMode = function (mode, silent) {
       : '已切换 · 点击模式：贴身点怪实时互殴，怪物会反击', '#ffe0a0');
   }
   if (MP.inLobby) MP.renderHall();
+};
+MP.flushQueuedFloor = function () {
+  const q = MP.queuedFloor;
+  MP.queuedFloor = null;
+  if (!q || !q.floor) return;
+  setTimeout(function () { MP.enterFloor(q.floor, q.mode); }, 60);
 };
 MP.modeLabel = function (mode) { return (mode || MP.combatMode) === 'turn' ? '回合制模式' : '点击模式'; };
 MP.hudModeLabel = function () { return MP.combatMode === 'turn' ? '回合制' : '点击'; };
@@ -645,6 +660,8 @@ MP.queueAction = function (fn) {
   else MP.ensureNet();
 };
 MP.hello = function () {
+  /* p61.1：直接从标题页进联机的账号也必须标记开局，否则 save() 会跳过装备落盘 */
+  try { if (typeof S !== 'undefined' && !S.started) { S.started = true; save(); } } catch (e) {}
   Net.send({
     t: 'hello', pid: MP.pid, name: MP.name, hero: MP.hero,
     level: MP.level || 1, exp: MP.exp || 0, maxFloor: S.maxFloor || 1, stats: MP.stats(), build: MP.build(), card: MP.cardInfo()
@@ -842,6 +859,10 @@ Net.on('mode', function (m) {
     MP.combatMode = m.mode;
     MP.saveIdentity();
     MP.updateModeUI();
+    /* p61.1：切换回执后放行被挂起的楼层点击 */
+    MP.modeSwitch = null;
+    clearTimeout(MP._modeTimer);
+    MP.flushQueuedFloor();
     if (MP.inLobby && !MP.active) MP.renderHall();
   }
 });
@@ -928,6 +949,9 @@ Net.on('shopAck', function (m) {
   MP.refreshWalletUI();
   if (cb) { try { cb(m); } catch (e) {} }
 });
+/* p61.1：服务端装备账本下发 / 回执 */
+Net.on('invState', function (m) { MP.applyServerInventory(m); });
+Net.on('invAck', function (m) { if (m && !m.ok) toast('装备同步失败，请稍后重试', '#ffb08a'); });
 Net.on('talentAck', function (m) {
   if (m && m.ok && m.talents && typeof S !== 'undefined') {
     S.talents = Object.assign({}, S.talents, m.talents);
@@ -1153,7 +1177,7 @@ MP.renderHall = function () {
       '</div>' +
       '<div class="mp-tb-row2 mp-tb-four">' +
         '<button class="mp-fn" id="mpArenaBtn"><span class="fni red">剑</span>' +
-          '<span class="fnt">竞 技 场<em>1v1 · 今日前 3 场全额</em></span><span class="fchev">›</span></button>' +
+          '<span class="fnt">竞 技 场<em>1v1 · 今日场次前 3 场全额</em></span><span class="fchev">›</span></button>' +
         '<button class="mp-fn" id="mpRankBtn"><span class="fni">榜</span>' +
           '<span class="fnt">排 行 榜<em>全服 · 战力 / 层数</em></span><span class="fchev">›</span></button>' +
         '<button class="mp-fn" id="mpFriendBtn"><span class="fni jade">友</span>' +
@@ -1311,9 +1335,9 @@ MP.renderArena = function (d) {
   mask.innerHTML =
     '<div class="panel modal arena-panel">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
-      '<div class="arena-head"><b>竞 技 场 · 1v1</b><span class="arena-tip">回合制模式 · 每天前 3 场全额奖励</span>' +
+      '<div class="arena-head"><b>竞 技 场 · 1v1</b><span class="arena-tip">回合制模式 · 今日场次前 3 场全额</span>' +
         '<button class="rk-close" id="arClose">×</button></div>' +
-      '<div class="arena-note">今日已完成 <b id="arDaily">' + MP.arena.daily + '</b> / 3 场全额 · 同对手 10 分钟冷却 · 认输判负</div>' +
+      '<div class="arena-note">今日场次 <b id="arDaily">' + MP.arena.daily + '</b> / 3 场全额 · 超出后奖励衰减 · 同对手 10 分钟冷却 · 认输判负</div>' +
       '<div class="arena-list">' + (rows.length ? rows.map(MP.arenaRow).join('')
         : '<div class="rank-empty">' + (d ? '当前回合制大厅没有其他在线玩家' : '加载中…') + '</div>') + '</div>' +
       '<div class="arena-foot"><button class="btn sm ghost" id="arRefresh">刷 新</button>' +
@@ -1555,6 +1579,12 @@ MP.enterFloor = function (floor, mode) {
   floor = clamp(Math.round(floor) || 1, 1, 99);
   mode = mode === 'turn' ? 'turn' : (mode === 'click' ? 'click' : MP.combatMode);
   MP.away = false;
+  /* p61.1：模式切换尚未完成时先记下目标楼层，避免 enterFloor 与 switchMode 抢跑 */
+  if (MP.modeSwitch && Date.now() < MP.modeSwitch.until) {
+    MP.queuedFloor = { floor: floor, mode: MP.modeSwitch.mode };
+    toast('正在切换模式 · 完成后自动进入第 ' + floor + ' 层', '#ffe0a0');
+    return;
+  }
   if (MP.active && MP.floor === floor && MP.combatMode === mode) { toast('你已在本层', '#c8b89a'); return; }
   MP.pendingFloor = floor;
   MP.queued = null;
@@ -2933,7 +2963,7 @@ MP.applyLoot = function (items, from) {
     if (it.kind === 'diamond') { if (!MP.walletActive()) { addDiamond(it.count || 0); names.push('钻石 +' + (it.count || 0)); } continue; }
     else if (it.kind === 'potion') { addPotion(it.id || 0, it.count || 1); names.push(potionDef(it.id || 0).name + ' ×' + (it.count || 1)); }
     else if (it.kind === 'key') { addKey(it.id || 1, it.count || 1); names.push(keyLabel(it.id || 1) + ' ×' + (it.count || 1)); }
-    else if (it.kind === 'equip') { addEquip(it.tplId); names.push('装备「' + eqTpl(it.tplId).name + '」'); }
+    else if (it.kind === 'equip') { addEquip(it.tplId, it.stats || undefined, it.uid != null ? { uid: it.uid } : undefined); names.push('装备「' + eqTpl(it.tplId).name + '」'); }
     else if (it.kind === 'exp') { S.exp = (S.exp || 0) + (it.count || 0); names.push('经验 +' + fmt(it.count || 0)); }
     else if (it.kind === 'chest') { addChest(it.level || 1, 1); names.push('宝箱 Lv' + (it.level || 1)); }
     else if (it.kind === 'tablet') { addTablet(it.idx || 0); names.push('石板'); }
@@ -2945,6 +2975,103 @@ MP.applyLoot = function (items, from) {
   toast('获得 ' + names.join(' · '), '#ffd88a');
   // 背包变化后同步属性给服务端
   MP.sendStats(false);
+  /* p61.1：装备类战利品立刻写入服务端账本，避免刷新后只剩金币 */
+  if (items.some(function (it) { return it && it.kind === 'equip'; })) MP.syncInventory();
+};
+
+/* ---------- p61.1：服务端装备账本 ---------- */
+MP.lastInvUids = new Set();
+MP._invSig = '';
+MP.invSnapshot = function () {
+  const items = [];
+  if (typeof SLOTS === 'undefined') return items;
+  SLOTS.forEach(function (slot) {
+    const it = S.equipped[slot];
+    if (it && it.tplId != null) {
+      items.push({ uid: it.uid, tplId: it.tplId, enh: it.enh || 0, stats: it.stats, affixes: it.affixes || [], slot: slot });
+    }
+  });
+  (S.bag || []).forEach(function (b) {
+    if (b && b.kind === 'equip' && b.tplId != null && b.uid) {
+      items.push({ uid: b.uid, tplId: b.tplId, enh: b.enh || 0, stats: b.stats, affixes: b.affixes || [], slot: '' });
+    }
+  });
+  return items;
+};
+MP.invSig = function (items) {
+  return (items || []).map(function (it) { return String(it.uid) + ':' + it.tplId + ':' + (it.enh || 0) + ':' + (it.slot || ''); }).sort().join('|');
+};
+MP.syncInventory = function (extraRemoved) {
+  if (!Net.connected || !MP.helloDone) return false;
+  const items = MP.invSnapshot();
+  const sig = MP.invSig(items);
+  MP._invSig = sig;
+  const now = new Set(items.map(function (it) { return String(it.uid); }));
+  const removed = [];
+  MP.lastInvUids.forEach(function (uid) { if (!now.has(uid)) removed.push(uid); });
+  (extraRemoved || []).forEach(function (uid) { const k = String(uid); if (!now.has(k) && removed.indexOf(k) < 0) removed.push(k); });
+  MP.lastInvUids = now;
+  Net.send({ t: 'invSync', items: items, removed: removed });
+  return true;
+};
+MP.scheduleInvSync = function () {
+  if (!Net.connected || !MP.helloDone || MP._invTimer) return;
+  const items = MP.invSnapshot();
+  if (MP.invSig(items) === MP._invSig) return;
+  MP._invTimer = setTimeout(function () {
+    MP._invTimer = 0;
+    MP.syncInventory();
+  }, 1200);
+};
+MP.applyServerInventory = function (m) {
+  if (!m || !Array.isArray(m.items)) return;
+  const local = new Set();
+  if (typeof SLOTS !== 'undefined') {
+    SLOTS.forEach(function (slot) {
+      const it = S.equipped[slot];
+      if (it && it.uid != null) local.add(String(it.uid));
+    });
+  }
+  (S.bag || []).forEach(function (b) { if (b && b.uid != null) local.add(String(b.uid)); });
+  let changed = false;
+  const wantEquip = [];
+  for (const it of m.items) {
+    if (!it || it.uid == null || it.tplId == null) continue;
+    const uid = String(it.uid);
+    MP.lastInvUids.add(uid);
+    if (!local.has(uid)) {
+      let tpl = null;
+      try { tpl = eqTpl(it.tplId); } catch (e) {}
+      if (!tpl) continue;
+      addStack({
+        kind: 'equip', tplId: it.tplId,
+        stats: it.stats || equipStats(tpl),
+        enh: it.enh || 0, uid: it.uid,
+        affixes: (Array.isArray(it.affixes) && it.affixes.length) ? it.affixes :
+          (typeof BuffEngine !== 'undefined' ? BuffEngine.rollAffixes(tpl.rarity || 0) : []),
+        count: 1
+      });
+      local.add(uid);
+      changed = true;
+    }
+    if (it.slot && typeof S.equipped !== 'undefined' && !S.equipped[it.slot]) wantEquip.push(uid);
+  }
+  // 服务端记录为「已穿戴」的装备，在本地对应槽位为空时补穿回去
+  for (const uid of wantEquip) {
+    if (typeof S.equipped !== 'undefined' && S.equipped[itSlotOf(uid)]) continue;
+    const idx = (S.bag || []).findIndex(function (b) { return b && b.kind === 'equip' && String(b.uid) === uid; });
+    if (idx >= 0 && equipFromBag(idx)) changed = true;
+  }
+  function itSlotOf(uid) {
+    for (const it of m.items) if (it && String(it.uid) === uid) return it.slot;
+    return '';
+  }
+  if (changed) {
+    try { save(); } catch (e) {}
+    if (typeof updateHUD === 'function') updateHUD();
+    if (MP.active && MP.sendStats) MP.sendStats(true);
+    MP.syncInventory();
+  }
 };
 MP.onDown = function (m) {
   MP.stopAttack();

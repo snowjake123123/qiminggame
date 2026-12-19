@@ -1,7 +1,7 @@
 /* p55：残血重连规则单测（node mp/test/hp-state.test.js）
    覆盖 p54 复测第 1 项：78/104/260 等残血重连后必须保留，只有 0/1 血回满 */
 const assert = require('assert');
-const { mergeReportedHp, needsRevive, reconcileHp, arenaCarry, ARENA_HP_TTL } = require('../hpstate');
+const { mergeReportedHp, needsRevive, reconcileHp, arenaCarry, modeSwitchHp, ARENA_HP_TTL } = require('../hpstate');
 
 let n = 0;
 function eq(actual, expected, label) {
@@ -56,5 +56,11 @@ eq(arenaCarry({ arenaHp: 1, arenaHpAt: now - 1000 }, 520, 520, now).hp, 520, '0/
 eq(arenaCarry({ arenaHp: 260, arenaHpAt: now - ARENA_HP_TTL - 1 }, 520, 520, now).hp, 520, '超过 30 分钟不再采用');
 eq(arenaCarry({}, 520, 520, now).hp, 520, '无档案不改变血量');
 eq(arenaCarry({ arenaHp: 999, arenaHpAt: now }, 520, 520, now).hp, 520, '越界档案不回抬');
+
+/* 9. p61.1：切模式 / F5 不得把竞技场残血洗满 */
+eq(modeSwitchHp({ arenaHp: 260, arenaHpAt: now - 1000 }, 260, 520, now), 260, '切模式保留 260/520');
+eq(modeSwitchHp({ arenaHp: 260, arenaHpAt: now - 1000 }, 78, 520, now), 78, '切模式不覆盖更低残血');
+eq(modeSwitchHp({ arenaHp: 260, arenaHpAt: now - ARENA_HP_TTL - 1 }, 260, 520, now), 520, '残血档过期后切模式归一');
+eq(modeSwitchHp({}, 260, 520, now), 520, '无竞技场残血切模式归一');
 
 console.log('hp-state 单测通过：' + n + ' 项');

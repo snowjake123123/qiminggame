@@ -1745,7 +1745,10 @@ class Hall {
       if (lead && lead !== p && lead.floor === inst) this.clusterBehind(lead, p);
     }
     // 模式切换后 HP 归一，避免带着残血跨模式
-    if (msg && msg.modeSwitch) p.hp = p.hpMax;
+    /* p61.1：竞技场残血档（30 分钟内）优先于模式切换归一，否则 F5 / 离线回来会被抬满 520 */
+    if (msg && msg.modeSwitch) {
+      p.hp = HPState.modeSwitchHp(store.profile(p.pid), p.hp, p.hpMax);
+    }
     p.session = session;
     p.ws = session.conn;
     session.floorRef = inst;

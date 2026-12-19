@@ -637,7 +637,10 @@ function endingResolve(){
 /* ---------- 存档 ---------- */
 let dirty=false, saveTimer=null;
 function markDirty(){ dirty=true; if(!saveTimer) saveTimer=setTimeout(()=>{saveTimer=null;save();},400); }
-function touch(){ S.statsCache=null; markDirty(); if(window.HUDRefresh) window.HUDRefresh(); }
+function touch(){ S.statsCache=null; markDirty(); if(window.HUDRefresh) window.HUDRefresh();
+  /* p61.1：装备/背包变化节流同步到服务端账本（仅联机且握手完成后生效） */
+  if(typeof MP!=='undefined'&&MP.scheduleInvSync) MP.scheduleInvSync();
+}
 function save(){
   if(!S.started) return;
   // 联机中也要落盘：交易/拾取会改金币与背包，掉线重连不能回滚出“复制”。

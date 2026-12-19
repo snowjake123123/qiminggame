@@ -12,6 +12,7 @@ const soloRank = require('./solorank');
 const llm = require('./llm');
 const leveling = require('./leveling');
 const shop = require('./shop');
+const inventory = require('./inventory');
 const G = require('./gamedata');
 
 const PORT = parseInt(process.env.QM_PORT || '18082', 10);
@@ -210,6 +211,10 @@ function handleShopBuy(session, msg) {
   if (!pid) return conn.send({ t: 'shopAck', ok: false, code: 'NO_LOGIN', msg: '请先登录' });
   const q = shop.quote(msg.kind, msg.id, msg.count);
   if (!q) return conn.send({ t: 'shopAck', ok: false, code: 'BAD_ITEM', msg: '商品不存在' });
+  /* 装备先检查容量再扣款，避免扣了钱却放不进账本 */
+  if (q.kind === 'equip' && !inventory.hasRoom(pid)) {
+    return conn.send({ t: 'shopAck', ok: false, code: 'INV_FULL', msg: '装备栏已满，请先熔炼或清理' });
+  }
   const r = hall.wallet.debit(pid, q.price, 'shop', q.kind + ':' + q.id);
   if (!r.ok) {
     return conn.send({ t: 'shopAck', ok: false, code: r.code, msg: r.code === 'NO_DIAMOND' ? '钻石不足' : '金币不足' });
@@ -218,6 +223,17 @@ function handleShopBuy(session, msg) {
   if (q.kind === 'key') {
     hall.keys.add(pid, q.id, q.count);
     conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name });
+    return;
+  }
+  /* p61.1：装备购买由服务端生成 uid 并立即落档案，刷新/重连/换端都能恢复 */
+  if (q.kind === 'equip') {
+    const item = inventory.createShopItem(pid, q.id);
+    if (!item) {
+      hall.wallet.credit(pid, q.price, 'shop', 'refund:equip:' + q.id);
+      return conn.send({ t: 'shopAck', ok: false, code: 'INV_FULL', msg: '装备栏已满，已退回金币' });
+    }
+    conn.send({ t: 'loot', from: 'shop', items: [{ kind: 'equip', tplId: q.id, uid: item.uid }] });
+    conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: 1, price: q.price, name: q.name, uid: item.uid });
     return;
   }
   conn.send({ t: 'loot', from: 'shop', items: shop.goodsOf(q) });
@@ -391,6 +407,12 @@ function handleMessage(session, msg) {
         return;      case 'talentBuy':
         handleTalentBuy(session, msg);
         return;
+      /* p61.1：装备账本同步（购买后强化/词条、熔炼删除、穿戴槽位） */
+      case 'invSync': {
+        const r = inventory.merge(session.pid, msg.items || [], msg.removed || []);
+        conn.send({ t: 'invAck', ok: true, count: r.count });
+        return;
+      }
       case 'chestOpen':
         handleChestOpen(session, msg);
         return;
@@ -618,6 +640,8 @@ function handleMessage(session, msg) {
       const imported = hall.wallet.importOnce(pid, card.gold, card.diamond);
       hall.wallet.push(pid, imported.imported ? { imported: true, capped: imported.capped || null } : null);
       if (msg.build) store.updateProfile(pid, { build: msg.build });
+      /* p61.1：首次登录把旧客户端背包/穿戴装备并入服务端装备账本（幂等） */
+      if (msg.card) inventory.importCard(pid, msg.card);
       // p34：排行榜需要 6 件装备名称与品质（不含 uid / 金币）
       if (msg.card && Array.isArray(msg.card.gear)) {
         store.updateProfile(pid, {
@@ -634,6 +658,8 @@ function handleMessage(session, msg) {
         t: 'hello', pid, profile: prof, mode: LEGACY_ROOMS ? 'legacy' : 'hall',
         level: lvProf.level, exp: lvProf.exp || 0, need: leveling.expNeed(lvProf.level)
       });
+      /* p61.1：下发服务端装备账本；客户端合并缺失装备后回传完整快照 */
+      conn.send(Object.assign({ t: 'invState' }, inventory.snapshot(pid)));
       if (!LEGACY_ROOMS) {
         conn.send(hallPayload());
         hall.social.onHello(session);
@@ -656,6 +682,11 @@ function handleMessage(session, msg) {
             ap.battleId = null;
           }
           /* p51/p52：刷新重连回原层时解除倒地并回血；hp<=1 的卡血也一并修复 */
+          /* p61.1：先把竞技场残血档合入，再做倒地修复，避免残血被满血覆盖 */
+          try {
+            const carry = require('./hpstate').arenaCarry(store.profile(pid), ap.hp, ap.hpMax);
+            if (carry.used) ap.hp = carry.hp;
+          } catch (e) {}
           hall.reviveIfIdle(ap);
           /* p52：会话层恢复原楼层，保证重连后布局/位置/血量快照一致（客户端不必再手动进层） */
           if (ap.floor && !session.floorRef) {

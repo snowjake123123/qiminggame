@@ -6,6 +6,7 @@
    - 聊天：世界 / 队伍 / 私聊；限频、同文去重、屏蔽双向、举报落盘、历史与未读补发 */
 const store = require('./store');
 const leveling = require('./leveling');
+const inventory = require('./inventory');
 
 const BAG_MAX = 999;            // 与服务端背包上限一致（state.js 的 999 格）
 const ITEM_MAX = 6;             // 单次交易最多放 6 件装备
@@ -49,7 +50,8 @@ class Social {
     this.dms = new Map();         // key -> 消息数组
     this.tradeSeq = 0;
     this.msgSeq = 0;
-    this.uidSeq = UID_BASE;
+    /* p61.1：交易新 uid 以启动时间打底，避免服务重启后从固定基数重发造成撞号 */
+    this.uidSeq = Math.floor(Date.now() % 1000000000) * 1000;
     this.sessionSource = function () { return []; };
     this.loadPersisted();
   }
@@ -152,6 +154,9 @@ class Social {
   /* 客户端上报背包快照：登记 uid 归属，拒绝他人已持有的 uid（防复制） */
   syncInv(pid, card) {
     if (!pid || !card) return;
+    /* p61.1：客户端快照先并入服务端装备账本，再从账本补全内存归属，
+       客户端本地存档丢失时也不会把服务端已购装备覆盖掉 */
+    try { inventory.importCard(pid, card); } catch (e) {}
     const iv = this.invOf(pid);
     // p49 G2：金币以服务端钱包为准，客户端上报值只在首次迁移时使用
     iv.gold = this.hall.wallet ? this.hall.wallet.state(pid).gold : Math.max(0, Math.round(Number(card.gold) || 0));
@@ -185,6 +190,21 @@ class Social {
       });
       iv.equipped.add(uid);
     }
+    /* 服务端账本兜底：卡片里缺失的已购装备仍然保留，可交易、可恢复 */
+    try {
+      const snap = inventory.snapshot(pid);
+      for (const it of snap.items) {
+        const uid = String(it.uid);
+        iv.uids.add(uid);
+        if (!iv.meta.has(uid)) {
+          iv.meta.set(uid, {
+            uid: uid, tplId: it.tplId, name: '', rarity: 0,
+            enh: it.enh || 0, stats: it.stats || null, affixes: it.affixes || []
+          });
+        }
+        if (it.slot) iv.equipped.add(uid);
+      }
+    } catch (e) {}
   }
   /* uid 只在单个玩家背包内唯一（客户端各自自增），锁与归属都按 玩家+uid 记 */
   lockKey(pid, uid) { return pid + '|' + uid; }
@@ -456,6 +476,11 @@ class Social {
     }
     give(t.a, t.b, A, B, offA.items, gotB);
     give(t.b, t.a, B, A, offB.items, gotA);
+    /* p61.1：交易结果写入服务端装备账本（老 uid 删除、新 uid 落盘） */
+    try {
+      inventory.move(t.a, t.b, offA.items, gotB);
+      inventory.move(t.b, t.a, offB.items, gotA);
+    } catch (e) { console.error('[inv] trade move failed', e && e.message); }
     A.gold = this.hall.wallet ? this.hall.wallet.state(t.a).gold : Math.max(0, A.gold - goldA + goldB);
     B.gold = this.hall.wallet ? this.hall.wallet.state(t.b).gold : Math.max(0, B.gold - goldB + goldA);
     t.state = 'done';

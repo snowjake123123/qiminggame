@@ -358,6 +358,7 @@ Social.applyTrade = function (m) {
   touch(); save();
   // 背包与金币变了：把最新快照同步给服务端，保持交易/资料卡一致
   if (typeof MP !== 'undefined' && MP.active && MP.sendStats) MP.sendStats(true);
+  if (typeof MP !== 'undefined' && MP.syncInventory) MP.syncInventory();
   if (typeof MapScreen !== 'undefined' && MapScreen.updateHud) { try { MapScreen.updateHud(); } catch (e) {} }
   const parts = [];
   if (added) parts.push('获得 ' + added + ' 件装备');

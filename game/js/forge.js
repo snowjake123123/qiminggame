@@ -91,6 +91,8 @@ const Forge = {
     if (!count) return { ok: false, msg: '没有可熔炼的装备' };
     f.iron += iron; f.soul += soul;
     this.touch();
+    /* p61.1：被熔炼的装备显式从服务端账本删除，避免刷新后被恢复导致复制 */
+    if (typeof MP !== 'undefined' && MP.syncInventory) MP.syncInventory(list);
     return { ok: true, iron: iron, soul: soul, count: count };
   },
 
@@ -117,8 +119,9 @@ const Forge = {
     if (this.previewUid(it.uid)) return { ok: false, reason: '请先处理当前预览' };
     if (this.tradingUid(it.uid)) return { ok: false, reason: '交易中' };
     const r = this.tplOf(it).rarity || 0;
+    /* p61.1：白色装备按设计没有词条，明确提示而不是静默隐藏 */
+    if (r === 0) return { ok: false, reason: '白色装备没有词条，无法重铸；可熔炼换精铁' };
     if (!this.reforgeSlots(it)) return { ok: false, reason: '该品质没有可重铸词条' };
-    if (this.lockMax(r) === 0 && r >= 1) return { ok: true, reason: '' };
     return { ok: true, reason: '' };
   },
   affixValue(def, rarity) {
@@ -438,7 +441,10 @@ const Forge = {
       }
       const items = S.bag.filter(x => x && x.kind === 'equip' && self.reforgeSlots(x) > 0);
       if (!items.length) {
-        bodyEl.innerHTML = '<div style="text-align:center;color:#6a5a46;font-size:30px;padding:60px 0">没有可重铸词条的装备</div>';
+        const anyEquip = S.bag.some(x => x && x.kind === 'equip');
+        bodyEl.innerHTML = '<div style="text-align:center;color:#6a5a46;font-size:30px;padding:60px 0;line-height:1.8">' +
+          (anyEquip ? '白色装备没有词条，无法重铸<br><span style="font-size:25px;color:#8a7356">可在「熔炼」页把白装换成精铁</span>' : '背包里没有可重铸的装备') +
+          '</div>';
         return;
       }
       if (!self.selUid || !items.some(x => String(x.uid) === String(self.selUid))) self.selUid = String(items[0].uid);

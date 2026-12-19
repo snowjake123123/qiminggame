@@ -46,11 +46,6 @@ BattleScreen.open=function(opt){
   // 各角色攻击动作节奏：笙快、烬中、芜中、砺重
   BattleScreen.attackRate={sheng:6.0,jin:4.6,wu:4.8,li:3.4}[S.hero]||4.4;
   BattleScreen.low=(window.innerWidth||1080)<900;
-  /* p62：表现层按本场重置，低画质跟随设置 / 窄屏 */
-  if(typeof P62!=='undefined'){
-    P62.reset();
-    P62.setLow(BattleScreen.low||S.quality==='low');
-  }
   BattleScreen.introActive=false;
   // 关键：上一场战斗的「击杀动画中」标记必须复位，否则第二场战斗双方都打不出伤害
   BattleScreen.killing=false;
@@ -267,14 +262,9 @@ function refreshBattleBars(){
   // Buff 图标 / 层数 / 剩余时间条
   const B=BattleScreen;
   if(B.hbuff){
-    // p62：把表现层负面（流血 / 中毒）并入同一排图标，剩余秒数由 updateBuffStrip 统一渲染
-    const hlist=BuffEngine.snapshot(B.hbuff,B.buffT);
-    const mlist=BuffEngine.snapshot(B.mbuff,B.buffT);
-    const extraH=(typeof P62!=='undefined')?P62.vfxList('hero'):[];
-    const extraM=(typeof P62!=='undefined')?P62.vfxList('mon'):[];
-    updateBuffStrip(r.querySelector('#bHeroBuffs'),hlist.concat(extraH),'H');
-    updateBuffStrip(r.querySelector('#bMonBuffs'),mlist.concat(extraM),'M');
-    const dotOn=BuffEngine.dotParts(B.mbuff).length>0||extraM.some(b=>P62.statusKind&&P62.statusKind(b));
+    updateBuffStrip(r.querySelector('#bHeroBuffs'),BuffEngine.snapshot(B.hbuff,B.buffT),'H');
+    updateBuffStrip(r.querySelector('#bMonBuffs'),BuffEngine.snapshot(B.mbuff,B.buffT),'M');
+    const dotOn=BuffEngine.dotParts(B.mbuff).length>0;
     const pv=r.querySelector('#bPoison');
     if(pv) pv.classList.toggle('on',dotOn);
   }
@@ -293,7 +283,6 @@ function updateBuffStrip(node,list,key){
     node.innerHTML=shown.map(b=>
       '<div class="b-buff" style="--bc:'+b.color+'" title="'+b.name+'：'+Math.round(b.remain*10)/10+'s">'+
         '<i>'+b.icon+'</i>'+(b.stacks>1?'<b>'+b.stacks+'</b>':'')+
-        '<u>'+Math.max(0,Math.ceil(b.remain||0))+'s</u>'+
         '<span><em style="width:'+(b.ratio*100)+'%"></em></span>'+
       '</div>').join('')+
       (extra?'<div class="b-buff more" title="其余 '+extra+' 个状态已折叠">+'+extra+'</div>':'');
@@ -314,8 +303,6 @@ function battleLoop(ts){
 }
 function updateBattle(dt){
   const B=BattleScreen;
-  /* p62：表现层推进（帧率采样 / DoT 脉冲 / 消散队列），与数值无关 */
-  if(typeof P62!=='undefined') P62.step(dt);
   B.heroLunge=Math.max(0,B.heroLunge-dt*B.attackRate*1.6);
   B.monLunge=Math.max(0,B.monLunge-dt*7);
   B.heroHurt=Math.max(0,B.heroHurt-dt*3.6);
@@ -375,16 +362,12 @@ function updateBattle(dt){
           const d=Math.max(1,Math.round(p.dps*(1-(B.mon.dotResist||0))));
           B.mon.hp-=d;
           addFloat(B.monX+(Math.random()-0.5)*60,(B.monY||1200)-24,'-'+fmt(d),p.color||'#8ee06a',30);
-          if(typeof P62!=='undefined') P62.dotPulse(B.monX,B.monY+180,p.id||p.name);
           if(B.mon.hp<=0){ B.mon.hp=0; break; }
         }
         if(hot>0&&B.hero.hp>0){
           const before=B.hero.hp;
           B.hero.hp=Math.min(B.heroMax,B.hero.hp+Math.max(1,Math.round(hot)));
-          if(B.hero.hp>before){
-            addFloat(B.heroX+(Math.random()-0.5)*40,B.heroY-70,'+'+fmt(Math.round(B.hero.hp-before)),'#8ed178',28);
-            if(typeof P62!=='undefined') P62.healPulse(B.heroX,B.heroY+420);
-          }
+          if(B.hero.hp>before) addFloat(B.heroX+(Math.random()-0.5)*40,B.heroY-70,'+'+fmt(Math.round(B.hero.hp-before)),'#8ed178',28);
         }
         if(B.mon.hp<=0) break;
       }
@@ -490,11 +473,10 @@ function strike(isHero){
         slashFx(B.monX,B.monY,res.crit,Art.heroFxColor(S.hero));
         /* p58：命中闪白 + 火花 + 远程弹道；只做表现，不影响伤害结算 */
         B.hitWhite=1; B.hitCrit=!!res.crit;
-        if(typeof P62!=='undefined') P62.wound('mon');
         if(typeof P58!=='undefined'){
           const st=p58AtkStyle();
           P58.spark(B.particles,B.monX,B.monY+60,res.crit?12:7,st.rgb,210);
-          if(st.s==='ranged'&&typeof P62==='undefined'){
+          if(st.s==='ranged'){
             B.projs.push(P58.proj({
               x0:B.heroX+110,y0:B.heroY+250,x1:B.monX-20,y1:B.monY+150,
               dur:0.15,arc:24,rgb:st.rgb,kind:S.hero==='wu'?'soul':'fire',crit:res.crit
@@ -524,11 +506,6 @@ function strike(isHero){
       }
       def.hp-=dmg;
       if(dmg>0){ B.heroHurt=1; B.hitFlash=1; B.heroWhite=1; }
-      /* p62：怪物给玩家挂负面 —— 纯表现状态（图标 / 跳字 / 身上动画），不改结算 */
-      if(dmg>0&&typeof P62!=='undefined'){
-        const bad=P62.monsterDebuff('hero',BattleScreen.monInfo.tier||0);
-        if(bad) addFloat(B.heroX+(Math.random()-0.5)*50,B.heroY+30,bad.name,bad.color,32);
-      }
       if(typeof P58!=='undefined'&&dmg>0) P58.spark(B.particles,B.heroX,B.heroY+300,6,'255,140,90',170);
       if(B.ultSet&&dmg>0) B.rage=Math.min(RAGE_MAX,B.rage+RAGE_ON_HURT);
       if(dmg>0){
@@ -744,38 +721,12 @@ function renderBattle(dt){
   const auraCol=Art.heroFxColor(S.hero);
   glow(ctx,B.heroX,B.heroY+heroH*0.5,300,auraCol+'ALPHA)',0.15);
   const hstate=B.dying?'down':(B.heroAttack>0.15?'attack':'idle');
-  /* p62：装备搭配待机光效（品质 / 强化 / 套装 / 武器），绘制在人物下方并裁在舞台区 */
-  const p62Prof=(typeof P62!=='undefined')?P62.profile({heroId:S.hero}):null;
-  if(typeof P62!=='undefined'&&!B.dying){
-    P62.idle(ctx,{x:B.heroX,y:stageY+48,s:heroH,t:B.t,p:p62Prof,low:B.low});
-  }
   const hdrew=Art.drawHeroFigure(ctx,Art.heroCutoutKey(S.hero),B.heroX+heroShake,stageY+48,heroH,B.t,
     {dir:'right',state:hstate,attackK:B.heroAttack,hurt:B.heroHurt,seed:2,low:B.low,fxColor:auraCol,noSlash:true});
   if(!hdrew) Art.drawHero(ctx,B.heroX-B.heroLunge*36+heroShake,B.heroY+heroH*0.55,320,B.t,'right',{attack:B.heroAttack>0.2});
-  // p62：增益持续光效 / 释放法阵 / 负面状态动画（实时战斗）
-  if(typeof P62!=='undefined'){
-    const hSnap=BuffEngine.snapshot(B.hbuff,B.buffT);
-    const mSnap=BuffEngine.snapshot(B.mbuff,B.buffT);
-    P62.buffs(ctx,{key:'hero',x:B.heroX,y:stageY+48,s:heroH,t:B.t,list:hSnap,low:B.low});
-    P62.statuses(ctx,{x:B.heroX,y:stageY+48,w:heroH*0.45,h:heroH,t:B.t,list:P62.mergeStatus(hSnap,'hero'),low:B.low});
-    if(B.mon.hp>0||B.monDeadT<0){
-      P62.statuses(ctx,{x:B.monX,y:stageY+34,w:monH*0.48,h:monH,t:B.t,list:P62.mergeStatus(mSnap,'mon'),low:B.low});
-    }
-  }
   // p58：近战突进刀光弧 / 远程弹道拖尾 / 技能蓄力 / 命中闪白
   const atkStyle=p58AtkStyle();
-  if(typeof P62!=='undefined'){
-    /* p62：攻击轨迹按武器类型（剑 / 枪 / 弓 / 法杖）区分，品质越高越亮 */
-    if(B.heroAttack>0.04&&!B.dying){
-      P62.attack(ctx,{
-        from:{x:B.heroX+90,y:B.heroY+320},to:{x:B.monX-26,y:fxY+monH*0.10},
-        k:1-B.heroAttack,crit:B.fxCrit,p:p62Prof,dir:1,scale:monH,t:B.t
-      });
-    }
-    for(const pr of B.projs) P58.drawProj(ctx,pr);
-    if(B.heroWhite>0) P58.hitBurst(ctx,B.heroX,B.heroY+heroH*0.46,150,1-B.heroWhite,'255,130,90',false);
-    if(B.ultCharge>0) P58.charge(ctx,B.heroX,B.heroY+heroH*0.40,200,1-B.ultCharge/0.42,'170,220,255');
-  }else if(typeof P58!=='undefined'){
+  if(typeof P58!=='undefined'){
     if(atkStyle.s==='melee'&&B.heroAttack>0.05&&!B.dying){
       P58.slashArc(ctx,B.monX-20,fxY,monH*0.33,1-B.heroAttack,atkStyle.rgb,B.fxCrit,1);
     }

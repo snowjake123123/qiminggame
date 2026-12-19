@@ -350,7 +350,8 @@ MP.renderMail = function () {
         '<i class="mail-dot"></i>' +
         '<span class="mail-ic">' + (m.kind === 'friend' ? '友' : m.kind === 'pm' ? '聊' : '邮') + '</span>' +
         '<span class="mail-main"><b>' + MP.escName(m.title || '邮件') + '</b>' +
-        '<em>' + MP.mailKind(m) + (m.from && m.from.name ? ' · ' + MP.escName(m.from.name) : '') + ' · ' + MP.mailTime(m.at) + '</em></span>' +
+        '<em>' + MP.mailKind(m) + (m.from && m.from.name ? ' · ' + MP.escName(m.from.name) : '') + '</em>' +
+        '<span class="mail-when">' + MP.mailTime(m.at) + '</span></span>' +
         tag + '</button>';
     }).join('')
     : '<div class="mail-empty">邮箱空空如也</div>';

@@ -517,7 +517,7 @@ function sheet(title,sub,bodyHTML,opts){
     '<div class="bgdimmer" style="background:linear-gradient(180deg,rgba(5,3,2,.92),rgba(5,3,2,.8))"></div>'+
     '<div style="position:absolute;inset:0;display:flex;flex-direction:column;padding:70px 44px 44px">'+
       '<div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:26px">'+
-        '<div><div style="font-size:56px;letter-spacing:.2em" class="gold-text">'+title+'</div><div style="font-size:26px;color:#8a7356;letter-spacing:.24em;margin-top:8px">'+(sub||'')+'</div></div>'+
+        '<div><div style="font-size:56px;letter-spacing:.2em" class="gold-text">'+title+'</div><div style="font-size:28px;color:#8a7356;letter-spacing:.24em;margin-top:8px">'+(sub||'')+'</div></div>'+
         '<button class="iconbtn" data-close>✕</button>'+
       '</div>'+
       (opts.top||'')+
@@ -1536,7 +1536,9 @@ Screens.confirm=function(opt){
   '</div>';
   document.getElementById('ui').appendChild(mask);
   lockUI();
-  const close=()=>{ hideLayer(mask); unlockUI(); };
+  const close=()=>{ hideLayer(mask); unlockUI(); Screens.removeEsc(escFn); };
+  /* p61：确认框补 ESC（只关确认框，不关闭底下的锻造/行囊） */
+  const escFn=Screens.pushEsc(()=>{ close(); return true; });
   mask.querySelector('#cfNo').onclick=()=>{ Audio2.click(); close(); if(opt.onCancel) opt.onCancel(); };
   mask.querySelector('#cfYes').onclick=()=>{ Audio2.click(); close(); if(opt.onOk) opt.onOk(); };
 };

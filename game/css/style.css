@@ -2508,3 +2508,82 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
 .mp-tb-four .mp-fn .fnt em{font-size:20px}
 .mp-hall-top .mp-hero{min-height:232px}
 .mp-hall-top .mh-pas{margin-top:8px}
+
+/* ===== p61：背包 / 锻造 / 签到 / 邮箱 像素级细排 =====
+   规格：2×N 栅格；正文 30 / 次要 28；图标 84（背包）、72（锻造）、64（邮箱）；
+   1080 舞台内不裁切，390 等比缩放下正文 ≈10.8px 仍可读。 */
+
+/* ---- 行囊：道具格改 2 列横向卡片 ---- */
+.bag-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-content:start}
+.bag-cell{flex-direction:row;align-items:center;justify-content:flex-start;text-align:left;
+  min-height:156px;height:auto;padding:16px 18px;gap:16px}
+.bag-cell .item-ic{width:84px;height:84px;flex:0 0 auto;border-radius:12px}
+.bag-cell .item-ic canvas{width:76px;height:76px}
+.bag-cell .item-tx{flex:1;min-width:0;width:auto;margin-top:0;padding-right:40px}
+.bag-cell .item-nm{font-size:30px;line-height:1.28;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bag-cell .item-sub{font-size:28px;line-height:1.32;margin-top:4px;min-height:0;white-space:normal;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bag-cell .item-cnt{right:10px;top:9px;font-size:28px;padding:2px 8px;border-radius:8px}
+#bagList > div:only-child{grid-column:1/-1}
+
+/* ---- 锻造：装备卡 2 列（勾选 / 图标 / 名称 / 收益） ---- */
+.forge-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-content:start}
+.forge-card{position:relative;display:grid;grid-template-columns:44px 72px minmax(0,1fr);grid-template-rows:auto auto;
+  align-items:center;gap:4px 14px;min-height:150px;padding:16px 18px;cursor:pointer;transition:.15s;
+  border:1px solid rgba(206,154,80,.22);border-radius:14px;
+  background:linear-gradient(90deg,rgba(42,29,20,.9),rgba(16,11,8,.92))}
+.forge-card:hover{border-color:rgba(240,196,128,.7);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.forge-card.sel{border-color:#f0c478;background:rgba(206,154,80,.14);box-shadow:inset 0 0 0 1px rgba(240,196,128,.28)}
+.forge-card .fchk{grid-column:1;grid-row:1/3;width:40px;height:40px;flex:0 0 auto}
+.forge-card .fc-ic{grid-column:2;grid-row:1/3;width:64px;height:64px;flex:0 0 auto}
+.forge-card .fc-ic canvas{width:64px;height:64px}
+.forge-card .fc-tx{grid-column:3;grid-row:1;min-width:0}
+.forge-card .fc-out{grid-column:3;grid-row:2;min-width:0;font-size:28px;line-height:1.35;color:#b69c78;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.forge-card.no-chk{grid-template-columns:72px minmax(0,1fr)}
+.forge-card.no-chk .fc-ic{grid-column:1}
+.forge-card.no-chk .fc-tx,.forge-card.no-chk .fc-out{grid-column:2}
+.fc-name{font-size:30px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-sub{font-size:28px;line-height:1.3;color:#8a7356;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.forge-reforge{display:flex;flex-direction:column;gap:16px}
+.forge-rlist{max-height:482px;overflow-y:auto;padding:2px 6px 2px 2px}
+.forge-rdetail{padding:18px 20px;border:1px solid rgba(206,154,80,.22);border-radius:14px;background:rgba(20,13,9,.72)}
+/* ---- 签到：2 列横卡，第 7 天通栏；副标题独占一行 ---- */
+.signin-head{flex-wrap:wrap;row-gap:8px}
+.signin-head b{font-size:52px}
+.signin-head span{order:4;flex:1 0 100%;font-size:28px;line-height:1.4;color:#9c8464}
+.signin-head .mail-close{order:3;margin-left:auto}
+.signin-days{grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;gap:16px;padding:24px 36px 18px}
+.signin-day{display:grid;grid-template-columns:132px minmax(0,1fr);grid-template-areas:"n t" "ic r";
+  align-items:center;gap:12px 18px;min-height:172px;padding:20px 24px;border-radius:16px}
+.signin-day .sd-n{grid-area:n;font-size:30px;color:#9c8464;text-align:left}
+.signin-day .sd-t{grid-area:t;justify-self:end;font-size:28px;color:#8f7858}
+.signin-day .sd-ic{grid-area:ic;width:76px;height:76px;font-size:38px;justify-self:center}
+.signin-day .sd-r{grid-area:r;font-size:30px;color:#e8d8bd;text-align:left;line-height:1.4;min-height:0}
+.signin-day:nth-child(7){grid-column:1/-1}
+.signin-day.today .sd-t{color:#ffcf8a}
+
+/* ---- 邮箱：2 列卡片（图标 / 标题两行 / 时间两行 / 附件角标） ---- */
+.mail-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-content:start;padding:24px 28px 18px}
+.mail-row{display:grid;grid-template-columns:64px minmax(0,1fr);grid-template-areas:"ic main";
+  align-items:center;gap:12px 16px;margin:0;padding:18px 20px;min-height:184px;border-radius:16px}
+.mail-row .mail-dot{position:absolute;left:12px;top:12px;width:12px;height:12px}
+.mail-row .mail-ic{grid-area:ic;width:64px;height:64px;font-size:30px;justify-self:center}
+.mail-row .mail-main{grid-area:main;gap:4px}
+.mail-row .mail-main b{font-size:30px;line-height:1.3;white-space:normal;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mail-row .mail-main em{font-size:28px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.mail-row .mail-when{font-size:28px;line-height:1.2;color:#7d6748}
+.mail-row .mail-tag{position:absolute;right:14px;bottom:14px;font-size:28px;padding:5px 12px}
+.mail-empty{grid-column:1/-1}
+
+/* p61 回归修正：排行榜行高随换行自适应（p60 放大字号后固定 102 高会叠压）；
+   商店页脚刷新按钮改单行并补足 12px 内容高度 */
+.rank-row{height:auto;min-height:104px;padding:12px}
+.rank-row.me{height:auto;min-height:116px}
+.rk-name{flex-wrap:wrap;column-gap:10px;row-gap:2px;line-height:1.3}
+.rk-gear{margin-top:6px}
+.p55-refresh{width:200px;flex:0 0 200px;white-space:nowrap}
+.p55-shop-foot{height:auto;min-height:96px;padding:12px 32px}
+.p55-shop-foot .quote{font-size:28px;line-height:1.4}
+.p55-shop{height:1592px;max-height:1592px}

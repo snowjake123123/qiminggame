@@ -229,7 +229,7 @@ const Forge = {
     const state = this.ensure();
     const cfg = this.cfg() || { materials: { iron: { name: '精铁' }, soul: { name: '魂屑' } } };
     const body =
-      '<div id="forgeMats" style="display:flex;gap:14px;align-items:center;margin-bottom:14px;font-size:23px"></div>' +
+      '<div id="forgeMats" style="display:flex;gap:14px;align-items:center;margin-bottom:14px;font-size:28px"></div>' +
       '<div class="tabbar" id="forgeTabs" style="margin-bottom:10px">' +
         '<div class="tab' + (this.tab === 'smelt' ? ' on' : '') + '" data-ft="smelt">熔 炼</div>' +
         '<div class="tab' + (this.tab === 'reforge' ? ' on' : '') + '" data-ft="reforge">重 铸</div>' +
@@ -248,7 +248,7 @@ const Forge = {
       mats.innerHTML =
         '<span style="color:' + ((cfg.materials.iron || {}).color || '#cfd8e4') + '">精铁 <b>' + fmt(f.iron) + '</b></span>' +
         '<span style="color:' + ((cfg.materials.soul || {}).color || '#b98cff') + '">魂屑 <b>' + fmt(f.soul) + '</b></span>' +
-        '<span style="margin-left:auto;color:#8a7356;font-size:19px">连续放弃 ' + (f.abandon || 0) + '/' + (self.reforgeCfg().pity || 10) + (f.pity ? ' · 保底已触发' : '') + '</span>';
+        '<span style="margin-left:auto;color:#8a7356;font-size:24px">连续放弃 ' + (f.abandon || 0) + '/' + (self.reforgeCfg().pity || 10) + (f.pity ? ' · 保底已触发' : '') + '</span>';
     }
     wrap.querySelector('#forgeTabs').onclick = (e) => {
       const t = e.target.closest('[data-ft]'); if (!t) return;
@@ -256,28 +256,30 @@ const Forge = {
       wrap.querySelectorAll('#forgeTabs .tab').forEach(x => x.classList.toggle('on', x.dataset.ft === self.tab));
       render();
     };
-    function itemRow(it, withCheck) {
+    /* p61：装备卡统一结构（2 列栅格），名称 30 / 副行 28 / 收益行 28，去掉小字号内联样式 */
+    function itemRow(it, withCheck, outHTML, selected) {
       const tpl = self.tplOf(it);
       const r = RARITY[tpl.rarity] || RARITY[0];
-      const row = el('div', 'forge-row');
-      row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid rgba(206,154,80,.14);min-height:88px';
+      const row = el('div', 'forge-card' + (withCheck ? '' : ' no-chk') + (selected ? ' sel' : ''));
       if (withCheck) {
         const cb = document.createElement('input');
-        cb.type = 'checkbox'; cb.checked = self.checks.has(String(it.uid));
-        cb.style.cssText = 'width:44px;height:44px;flex:0 0 auto';
+        cb.type = 'checkbox'; cb.className = 'fchk'; cb.checked = self.checks.has(String(it.uid));
         cb.onchange = () => {
           if (cb.checked) self.checks.add(String(it.uid)); else self.checks.delete(String(it.uid));
           render();
         };
         row.appendChild(cb);
       }
-      const ic = iconEl('equip', equipIconMeta(tpl), 56);
-      ic.style.flex = '0 0 auto'; row.appendChild(ic);
-      const tx = el('div', '');
-      tx.style.cssText = 'flex:1;min-width:0';
-      tx.innerHTML = '<div style="font-size:24px;color:' + r.color + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + tpl.name + (it.enh ? ' <span style="color:#8ee67e">+' + it.enh + '</span>' : '') + '</div>' +
-        '<div style="font-size:20px;color:#8a7356">' + r.name + ' · 词条 ' + self.affixList(it).length + ' 条</div>';
+      const ic = iconEl('equip', equipIconMeta(tpl), 64);
+      ic.className = 'fc-ic';
+      row.appendChild(ic);
+      const tx = el('div', 'fc-tx');
+      tx.innerHTML = '<div class="fc-name" style="color:' + r.color + '">' + tpl.name + (it.enh ? ' <span style="color:#8ee67e">+' + it.enh + '</span>' : '') + '</div>' +
+        '<div class="fc-sub">' + r.name + ' · 词条 ' + self.affixList(it).length + ' 条</div>';
       row.appendChild(tx);
+      const out = el('div', 'fc-out');
+      out.innerHTML = outHTML || '';
+      row.appendChild(out);
       return row;
     }
 
@@ -289,33 +291,31 @@ const Forge = {
       }
       bodyEl.innerHTML = '';
       if (!items.length) {
-        bodyEl.innerHTML = '<div style="text-align:center;color:#6a5a46;font-size:24px;padding:60px 0">背包里没有可熔炼的装备</div>';
+        bodyEl.innerHTML = '<div style="text-align:center;color:#6a5a46;font-size:30px;padding:60px 0">背包里没有可熔炼的装备</div>';
         return;
       }
-      const list = el('div', ''); list.style.cssText = 'border:1px solid rgba(206,154,80,.16);border-radius:10px;overflow:hidden';
+      const list = el('div', 'forge-grid');
       items.forEach(it => {
-        const row = itemRow(it, true);
         const chk = self.canSmelt(it);
         const v = self.smeltValue(it);
-        const out = el('div', '');
-        out.style.cssText = 'flex:0 0 150px;text-align:right;font-size:22px;line-height:1.55';
+        let outHTML = '';
         if (chk.ok) {
-          out.innerHTML = '<div style="color:#cfd8e4">精铁 +' + v.iron + '</div>' + (v.soul ? '<div style="color:#b98cff">魂屑 +' + v.soul + '</div>' : '');
-          const cb = row.querySelector('input');
-          if (cb && !cb.checked) row.style.opacity = '0.95';
+          outHTML = '<span style="color:#cfd8e4">精铁 +' + v.iron + '</span>' + (v.soul ? ' · <span style="color:#b98cff">魂屑 +' + v.soul + '</span>' : '');
         } else {
-          out.innerHTML = '<div style="color:#ef5f42">' + chk.reason + '</div>';
+          outHTML = '<span style="color:#ef5f42">' + chk.reason + '</span>';
+        }
+        const row = itemRow(it, true, outHTML);
+        if (!chk.ok) {
           row.style.opacity = '0.45';
           const cb = row.querySelector('input'); if (cb) cb.disabled = true;
         }
-        row.appendChild(out);
         list.appendChild(row);
       });
       /* p57：全选 / 取消全选（只勾可熔炼装备），底部计数随勾选实时同步 */
       const okItems = items.filter(it => self.canSmelt(it).ok);
       const allSel = okItems.length > 0 && okItems.every(it => self.checks.has(String(it.uid)));
       const bar = el('div', '');
-      bar.style.cssText = 'display:flex;align-items:center;gap:14px;margin-bottom:10px;font-size:20px;color:#b69c78';
+      bar.style.cssText = 'display:flex;align-items:center;gap:14px;margin-bottom:10px;font-size:26px;color:#b69c78';
       bar.innerHTML = '<span style="flex:1">可熔炼 <b style="color:#f0c478">' + okItems.length + '</b> 件 · 已选 <b style="color:#f0c478">' + self.checks.size + '</b> 件</span>';
       const sa = el('button', 'btn sm ghost', allSel ? '取 消 全 选' : '全 选 可 熔 炼');
       sa.id = 'forgeSelAll';
@@ -339,7 +339,7 @@ const Forge = {
       }
       const foot = el('div', '');
       foot.style.cssText = 'position:sticky;bottom:0;margin-top:14px;padding:14px 16px;background:rgba(12,8,6,.96);border:1px solid rgba(206,154,80,.3);border-radius:10px;display:flex;align-items:center;gap:16px';
-      foot.innerHTML = '<div style="flex:1;font-size:21px;color:#e8d8bd">已选 <b>' + n + '</b> 件 · <span style="color:#cfd8e4">精铁 +' + iron + '</span> · <span style="color:#b98cff">魂屑 +' + soul + '</span></div>';
+      foot.innerHTML = '<div style="flex:1;font-size:26px;color:#e8d8bd">已选 <b>' + n + '</b> 件 · <span style="color:#cfd8e4">精铁 +' + iron + '</span> · <span style="color:#b98cff">魂屑 +' + soul + '</span></div>';
       const btn = el('button', 'btn gold', '熔 炼');
       btn.style.minWidth = '200px';
       btn.disabled = n === 0;
@@ -353,7 +353,7 @@ const Forge = {
         const total = rows.reduce((a, it) => { const v = self.smeltValue(it); a.iron += v.iron; a.soul += v.soul; return a; }, { iron: 0, soul: 0 });
         Screens.confirm({
           title: '熔 炼 确 认', sub: '装 备 将 永 久 消 失 · 不 返 还 金 币', ok: '确 认 熔 炼', cancel: '再 想 想',
-          body: '<div style="font-size:21px;line-height:1.9;max-height:520px;overflow:auto">' +
+          body: '<div style="font-size:26px;line-height:1.9;max-height:520px;overflow:auto">' +
             rows.map(it => { const t = self.tplOf(it), v = self.smeltValue(it); return '<div style="display:flex;justify-content:space-between;gap:14px"><span style="color:' + RARITY[t.rarity].color + '">' + t.name + (it.enh ? ' +' + it.enh : '') + '</span><span style="color:#cfd8e4">精铁 +' + v.iron + (v.soul ? ' · 魂屑 +' + v.soul : '') + '</span></div>'; }).join('') +
             '<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(206,154,80,.3);color:#f0c478">合计：精铁 +' + total.iron + ' · 魂屑 +' + total.soul + '</div></div>',
           onOk: () => {
@@ -370,7 +370,7 @@ const Forge = {
 
     function affixRow(a, lockable, locked, onToggle, idx) {
       const d = el('div', '');
-      d.style.cssText = 'display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid rgba(206,154,80,.12);font-size:21px';
+      d.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid rgba(206,154,80,.12);font-size:28px';
       const txt = a ? (BuffEngine.affixText(a) || ('未知词条 ' + a.id)) : '空词条';
       d.innerHTML = '<span style="color:#c58cff;flex:1">' + txt + '</span>';
       if (lockable) {
@@ -379,7 +379,7 @@ const Forge = {
         b.onclick = (e) => { e.stopPropagation(); onToggle(idx); };
         d.appendChild(b);
       } else if (locked) {
-        d.innerHTML += '<span style="color:#f0c478;font-size:17px">锁定</span>';
+        d.innerHTML += '<span style="color:#f0c478;font-size:24px">锁定</span>';
       }
       return d;
     }
@@ -387,14 +387,14 @@ const Forge = {
     function renderPreview(p, item) {
       const box = el('div', '');
       box.style.cssText = 'margin-top:12px;padding:12px;border:1px solid rgba(206,154,80,.3);border-radius:10px;background:rgba(24,16,11,.8)';
-      box.innerHTML = '<div style="font-size:23px;color:#f0c478;margin-bottom:6px">未完成重铸 · 已支付 ' + p.cost + ' 精铁' + (p.pity ? ' · 保底' : '') + '</div>' +
-        '<div style="font-size:18px;color:#8a7356;margin-bottom:10px">刷新页面不会丢失；放弃退还 ' + Math.floor(p.cost * (self.reforgeCfg().refundPct || 0.5)) + ' 精铁</div>';
+      box.innerHTML = '<div style="font-size:28px;color:#f0c478;margin-bottom:6px">未完成重铸 · 已支付 ' + p.cost + ' 精铁' + (p.pity ? ' · 保底' : '') + '</div>' +
+        '<div style="font-size:24px;color:#8a7356;margin-bottom:10px">刷新页面不会丢失；放弃退还 ' + Math.floor(p.cost * (self.reforgeCfg().refundPct || 0.5)) + ' 精铁</div>';
       const cols = el('div', '');
       cols.style.cssText = 'display:flex;gap:12px';
       const oldBox = el('div', ''); oldBox.style.cssText = 'flex:1;min-width:0';
-      oldBox.innerHTML = '<div style="font-size:19px;color:#8a7356;margin-bottom:4px">当前词条</div>';
+      oldBox.innerHTML = '<div style="font-size:26px;color:#8a7356;margin-bottom:4px">当前词条</div>';
       const newBox = el('div', ''); newBox.style.cssText = 'flex:1;min-width:0';
-      newBox.innerHTML = '<div style="font-size:19px;color:#8ed178;margin-bottom:4px">预览词条</div>';
+      newBox.innerHTML = '<div style="font-size:26px;color:#8ed178;margin-bottom:4px">预览词条</div>';
       for (let i = 0; i < p.new.length; i++) {
         oldBox.appendChild(affixRow(p.old[i], false, p.locks[i], null, i));
         const nrow = affixRow(p.new[i], false, p.locks[i], null, i);
@@ -438,24 +438,19 @@ const Forge = {
       }
       const items = S.bag.filter(x => x && x.kind === 'equip' && self.reforgeSlots(x) > 0);
       if (!items.length) {
-        bodyEl.innerHTML = '<div style="text-align:center;color:#6a5a46;font-size:24px;padding:60px 0">没有可重铸词条的装备</div>';
+        bodyEl.innerHTML = '<div style="text-align:center;color:#6a5a46;font-size:30px;padding:60px 0">没有可重铸词条的装备</div>';
         return;
       }
       if (!self.selUid || !items.some(x => String(x.uid) === String(self.selUid))) self.selUid = String(items[0].uid);
-      const wrap2 = el('div', '');
-      wrap2.style.cssText = 'display:flex;gap:14px;align-items:flex-start';
-      const list = el('div', '');
-      list.style.cssText = 'flex:0 0 46%;border:1px solid rgba(206,154,80,.16);border-radius:10px;overflow:hidden;max-height:1050px;overflow-y:auto';
+      const wrap2 = el('div', 'forge-reforge');
+      const list = el('div', 'forge-grid forge-rlist');
       items.forEach(it => {
-        const row = itemRow(it, false);
-        row.style.cursor = 'pointer';
-        if (String(it.uid) === String(self.selUid)) row.style.background = 'rgba(206,154,80,.14)';
+        const row = itemRow(it, false, '<span style="color:#e0aa54">重铸 ' + self.reforgeCost(it, []) + ' 精铁</span>', String(it.uid) === String(self.selUid));
         row.onclick = () => { Audio2.click(); self.selUid = String(it.uid); self.locks = []; render(); };
         list.appendChild(row);
       });
       wrap2.appendChild(list);
-      const detail = el('div', '');
-      detail.style.cssText = 'flex:1;min-width:0;padding:12px;border:1px solid rgba(206,154,80,.22);border-radius:10px;background:rgba(20,13,9,.72)';
+      const detail = el('div', 'forge-rdetail');
       const it = items.find(x => String(x.uid) === String(self.selUid));
       const tpl = self.tplOf(it), rarity = tpl.rarity || 0, slots = self.reforgeSlots(it);
       if (self.locks.length !== slots) self.locks = new Array(slots).fill(false);
@@ -463,8 +458,8 @@ const Forge = {
       const max = self.lockMax(rarity);
       const lockedCount = self.locks.filter(Boolean).length;
       const cost = self.reforgeCost(it, self.locks);
-      detail.innerHTML = '<div style="font-size:26px;color:' + RARITY[rarity].color + ';margin-bottom:2px">' + tpl.name + (it.enh ? ' <span style="color:#8ee67e;font-size:20px">+' + it.enh + '</span>' : '') + '</div>' +
-        '<div style="font-size:18px;color:#8a7356;margin-bottom:8px">' + RARITY[rarity].name + ' · 可锁 ' + max + ' 条 · 强化等级不变</div>';
+      detail.innerHTML = '<div style="font-size:34px;color:' + RARITY[rarity].color + ';margin-bottom:2px">' + tpl.name + (it.enh ? ' <span style="color:#8ee67e;font-size:26px">+' + it.enh + '</span>' : '') + '</div>' +
+        '<div style="font-size:26px;color:#8a7356;margin-bottom:10px">' + RARITY[rarity].name + ' · 可锁 ' + max + ' 条 · 强化等级不变</div>';
       const affBox = el('div', ''); affBox.style.cssText = 'border:1px solid rgba(206,154,80,.14);border-radius:8px;overflow:hidden';
       for (let i = 0; i < slots; i++) {
         affBox.appendChild(affixRow(cur[i], true, self.locks[i], (idx) => {
@@ -476,10 +471,10 @@ const Forge = {
       }
       detail.appendChild(affBox);
       const info = el('div', '');
-      info.style.cssText = 'margin-top:12px;font-size:20px;line-height:1.8;color:#b69c78';
+      info.style.cssText = 'margin-top:12px;font-size:26px;line-height:1.8;color:#b69c78';
       info.innerHTML = '本次消耗：<span style="color:#cfd8e4">' + cost + ' 精铁</span>（' + self.reforgeCfg().base + ' + ' + self.reforgeCfg().perRarity + '×' + rarity + ' + ' + self.reforgeCfg().perLock + '×' + lockedCount + '）<br>' +
         '连续放弃：' + (f.abandon || 0) + '/' + (self.reforgeCfg().pity || 10) + (f.pity ? ' · <span style="color:#f0c478">下次必出不低于当前品质</span>' : '') + '<br>' +
-        '<span style="color:#8a7356;font-size:17px">预览生成后先扣材料，采用才替换词条；放弃退 50%</span>';
+        '<span style="color:#8a7356;font-size:24px">预览生成后先扣材料，采用才替换词条；放弃退 50%</span>';
       detail.appendChild(info);
       const go = el('button', 'btn gold', '重 铸 预 览 · ' + cost + ' 精铁');
       go.style.cssText = 'width:100%;margin-top:12px;min-height:70px';

@@ -333,6 +333,8 @@ const Skills = {
       Audio2.magic();
       B.caption=name+' !'; B.capT=0.9;
     }
+    /* p62：战技释放瞬间补一层光环 / 地面法阵（刷新已有 Buff 时也能看到） */
+    if(typeof P62!=='undefined') P62.onSkill(sk,B);
     if(typeof refreshBattleBars==='function') refreshBattleBars();
     S.hp=Math.max(0,Math.ceil(B.hero.hp));
     if(typeof checkEnd==='function') checkEnd();

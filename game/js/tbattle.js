@@ -140,6 +140,12 @@ TBB.open = function (b) {
   TBB.fxq = [];
   TBB.fxCur = null;
   TBB.fxParticles = [];
+  /* p62：表现层按本场重置；回合制站位更高，舞台裁剪随之上移 */
+  if (typeof P62 !== 'undefined') {
+    P62.reset();
+    P62.setLow((typeof S !== 'undefined' && S.quality === 'low') || (window.innerWidth || 1080) < 900);
+    P62.setClip(470, 1470);
+  }
   // p43：战斗层不再保留大厅聊天坞（竞技场从大厅进入时尤其会压住回合计时）
   if (b.pvp || b.arena) {
     try { if (MP.closeArena) MP.closeArena(); } catch (e) {}
@@ -209,6 +215,10 @@ TBB.close = function (silent) {
   TBB.fxCur = null;
   TBB.fxParticles = [];
   TBB.sentTurn = 0;
+  /* p62：清掉本场的表现层队列（保留帧率 / 粒子峰值采样，便于本地验收） */
+  if (typeof P62 !== 'undefined') {
+    P62.casts = []; P62.fades = []; P62.pulses = []; P62.vfx = {}; P62._tr = {};
+  }
   /* p51：关面板即视为本场结束，之后到达的 tbEnd（含 endCache 重放）一律忽略，不再重开 */
   TBB.endClosed = true;
   TBB.stateAskedAt = 0;
@@ -245,7 +255,7 @@ TBB.render = function (b) {
   root.querySelector('#tbxMonFill').style.width = (mr * 100) + '%';
   root.querySelector('#tbxMonFill').className = mr <= 0.25 ? 'low' : '';
   root.querySelector('#tbxMonNum').textContent = Math.round(mon.hp || 0) + ' / ' + Math.round(mon.maxHp || 0);
-  root.querySelector('#tbxMonBuffs').innerHTML = TBB.buffHtml(mon.buffs);
+  root.querySelector('#tbxMonBuffs').innerHTML = TBB.buffHtml(TBB.mergeBuffs(mon.buffs, 'mon'));
   root.querySelector('#tbxMonInfo').classList.toggle('targeted', !!TBB.target);
   root.querySelector('#tbxTargetChip').style.opacity = TBB.target ? 1 : 0.25;
 
@@ -294,7 +304,7 @@ TBB.render = function (b) {
       '<div class="face"><img src="art/hero_' + mh + '_down.jpg?v=' + (typeof ART_VER !== 'undefined' ? ART_VER : 'p20') + '" alt="" onerror="this.style.display=\'none\'"><span>' + slotLabel + '</span></div>' +
       '<div class="body"><div class="nm"><b style="color:' + (mm.pid === TBB.myPid ? '#ffe0a0' : TBB.heroTone(mh)) + '">' + TBB.esc(mm.name || TBB.heroName(mh)) + '</b><i>战力 ' + mm.power + '</i></div>' +
         '<div class="hp"><i style="width:' + (ratio * 100) + '%"></i><span>' + Math.round(mm.hp || 0) + ' / ' + Math.round(mm.hpMax || 0) + '</span></div>' +
-        TBB.buffHtml(mm.buffs) +
+        TBB.buffHtml(TBB.mergeBuffs(mm.buffs, mm.pid)) +
         '<div class="tags">' + tags.join('') + '</div>' + extra + '</div></div>';
   }).join('');
 
@@ -377,6 +387,15 @@ TBB.render = function (b) {
   }
 };
 
+/* p62：服务端 Buff 与表现层负面（怪物挂的流血 / 中毒）合并成同一排图标 */
+TBB.mergeBuffs = function (list, key) {
+  const out = Array.isArray(list) ? list.slice() : [];
+  if (typeof P62 === 'undefined' || !key) return out;
+  for (const e of P62.vfxList(key)) {
+    if (!out.some(function (b) { return b && b.id === e.id; })) out.push(e);
+  }
+  return out;
+};
 TBB.buffHtml = function (list) {
   if (!Array.isArray(list) || !list.length) return '';
   const MAX = 8, KEEP = 7;
@@ -384,7 +403,9 @@ TBB.buffHtml = function (list) {
   const extra = list.length > MAX ? list.length - KEEP : 0;
   return '<div class="tbx-buffs-row">' + shown.map(function (b) {
     return '<span class="tbx-buff" style="--bc:' + (b.color || '#e8d8bd') + '" title="' + TBB.esc(b.name) + '：' + b.remain + 's">' +
-      (b.icon || '◆') + (b.stacks > 1 ? '<b>' + b.stacks + '</b>' : '') + '<i><em style="width:' + Math.round((b.ratio || 0) * 100) + '%"></em></i></span>';
+      (b.icon || '◆') + (b.stacks > 1 ? '<b>' + b.stacks + '</b>' : '') +
+      '<u>' + Math.max(0, Math.ceil(b.remain || 0)) + 's</u>' +
+      '<i><em style="width:' + Math.round((b.ratio || 0) * 100) + '%"></em></i></span>';
   }).join('') + (extra ? '<span class="tbx-buff more">+' + extra + '</span>' : '') + '</div>';
 };
 
@@ -823,6 +844,37 @@ TBB.fxStyle = function (fx) {
   const hero = m ? TBB.artHero(m.hero, m.pid) : 'sheng';
   return (hero === 'jin' || hero === 'wu') ? 'ranged' : 'melee';
 };
+/* p62：把服务端 fx 翻译成表现层效果 ——
+   攻击留斩痕、DoT 每跳出脉冲、怪物命中玩家挂纯表现负面（图标 + 跳字 + 身上动画）、
+   增益类补一层释放法阵。全部只画不结算，服务端回合照常推进。 */
+TBB.p62Fx = function (fx, kind) {
+  const mon = TBB.monPos(TBB.battle);
+  let lay = {};
+  try { lay = TBB.layout(TBB.battle); } catch (e) { lay = {}; }
+  const lp = fx && fx.pid ? lay[fx.pid] : null;
+  if (kind === 'hit' || kind === 'skill') {
+    P62.wound('mon');
+  } else if (kind === 'dot' || kind === 'poison') {
+    P62.dotPulse(mon.x, mon.y + 120, (fx && (fx.name || fx.id)) || 'poison');
+  } else if (kind === 'heal' || kind === 'revive') {
+    P62.healPulse(lp ? lp.x : mon.x, lp ? lp.y - 40 : mon.y);
+  } else if (kind === 'stun') {
+    P62.addPulse(mon.x, mon.y + 120, 'paralyze');
+  } else if (kind === 'hurt') {
+    const key = (fx && fx.pid) || 'hero';
+    P62.wound(key);
+    const bad = P62.monsterDebuff(key, ((TBB.battle && TBB.battle.monster) || {}).tier || 0);
+    if (bad) {
+      const left = lp ? (lp.x / 1080 * 100).toFixed(1) + '%' : '22%';
+      const top = lp ? ((lp.y - 330) / 1920 * 100).toFixed(1) + '%' : '42%';
+      P62.tbFloat(bad.icon + ' ' + bad.name, bad.color, left, top);
+    }
+  } else if (kind === 'buff' || kind === 'guard') {
+    const bk = P62.buffKind({ id: (fx && fx.buff) || '', name: (fx && fx.name) || '', kind: '' }) || 'def';
+    P62.castAt(lp ? ((fx && fx.pid) || 'hero') : 'mon', bk,
+      lp ? lp.x : mon.x, lp ? lp.y + 4 : mon.y + 24, lp ? lp.size : mon.size, null, P62.now());
+  }
+};
 TBB.stepFx = function (now) {
   if (TBB.fxCur && now - TBB.fxCur.start >= TBB.fxCur.dur) TBB.fxCur = null;
   if (!TBB.fxCur && TBB.fxq.length) {
@@ -839,6 +891,8 @@ TBB.stepFx = function (now) {
         P58.spark(TBB.fxParticles, tp.x, tp.y, n.fx.crit ? 12 : 7, '255,190,130', 220);
       }
     }
+    /* p62：状态 / 增益的表现层挂载（只画光效与图标，不参与任何结算） */
+    if (typeof P62 !== 'undefined') TBB.p62Fx(n.fx, k);
   }
   TBB.anim = TBB.fxCur
     ? { kind: TBB.fxCur.fx.kind, at: TBB.fxCur.start, dmg: TBB.fxCur.fx.dmg, crit: TBB.fxCur.fx.crit, by: TBB.fxCur.fx.by, pid: TBB.fxCur.fx.pid, style: TBB.fxCur.style }
@@ -964,6 +1018,8 @@ TBB.draw = function () {
   /* p58：先推进演出队列（只影响画面，不阻塞服务端回合） */
   const now = performance.now();
   TBB.stepFx(now);
+  /* p62：表现层推进（帧率采样 / 脉冲过期），与回合推进无关 */
+  if (typeof P62 !== 'undefined') P62.step(0.016);
   const cur = TBB.fxCur;
   const curK = cur ? clamp((now - cur.start) / cur.dur, 0, 1) : 1;
   const lay = TBB.layout(b);
@@ -994,6 +1050,10 @@ TBB.draw = function () {
       P58.shadow(ctx, x + ox, y + 6, size * 0.31, size * 0.078, 0.85);
       P58.aura(ctx, x + ox, y + 4, size * 0.26, size * 0.062, hrgb, t, { low: size < 340 });
     }
+    /* p62：装备搭配待机光效（品质 / 强化 / 套装 / 武器），裁在舞台区，不压血条与操作栏 */
+    if (!mm.down && typeof P62 !== 'undefined') {
+      P62.idle(ctx, { x: x + ox, y: y + 4, s: size, t: t, p: P62.memberProfile(mm.pid, mh), low: size < 340 });
+    }
     ctx.save();
     if (mm.down) { ctx.globalAlpha = 0.35; ctx.translate(x, y); ctx.rotate(-0.28); ctx.translate(-x, -y); }
     try {
@@ -1005,6 +1065,13 @@ TBB.draw = function () {
       });
     } catch (e) {}
     ctx.restore();
+    /* p62：增益持续光效 / 释放法阵 / 负面状态动画（含怪物挂给玩家的流血、中毒） */
+    if (typeof P62 !== 'undefined' && !mm.down) {
+      const blist = Array.isArray(mm.buffs) ? mm.buffs : [];
+      P62.buffs(ctx, { key: mm.pid, x: x + ox, y: y + 4, s: size, t: t, list: blist, low: size < 340 });
+      P62.statuses(ctx, { x: x + ox, y: y + 4, w: size * 0.45, h: size, t: t, list: P62.mergeStatus(blist, mm.pid), low: size < 340 });
+      P62.weaponGlow(ctx, { x: x + ox, y: y + 4, s: size, t: t, p: P62.memberProfile(mm.pid, mh), low: size < 340 });
+    }
   }
   // 怪物 / 对手
   const mon = b.monster || {};
@@ -1052,6 +1119,11 @@ TBB.draw = function () {
     }
   }
   ctx.restore();
+  /* p62：怪物身上的负面状态动画（斩痕 / 中毒 / 灼烧 / 麻痹 / 冰冻） */
+  if (typeof P62 !== 'undefined') {
+    const mlist = Array.isArray(mon.buffs) ? mon.buffs : [];
+    P62.statuses(ctx, { x: mx + lunge, y: my + 24, w: msize * 0.44, h: msize, t: t, list: P62.mergeStatus(mlist, 'mon') });
+  }
   // 死亡溶解 + 余烬
   if (dying && deathK < 1) {
     if (typeof P58 !== 'undefined') {
@@ -1097,7 +1169,30 @@ TBB.draw = function () {
   /* p58：攻击演出（队列驱动）
      近战：突进 + 刀光弧；远程：弹道 + 拖尾；技能：蓄力 + 光束；
      命中：闪白 + 火花 + 冲击环。全部只读队列进度，不等待服务端。 */
-  if (typeof P58 !== 'undefined' && cur) {
+  if (typeof P62 !== 'undefined' && cur && (cur.style === 'melee' || cur.style === 'ranged')) {
+    /* p62：普攻轨迹按武器类型（剑 / 枪 / 弓 / 法杖）区分；怪物出手用爪击风格 */
+    const fx = cur.fx;
+    const byMember = !!(fx.by && lay[fx.by]);
+    const atk = byMember
+      ? { x: lay[fx.by].x + 130, y: lay[fx.by].y - 210 }
+      : { x: mx - 140, y: my - 240 };
+    const tgt = TBB.targetPos(fx);
+    let prof;
+    if (byMember) {
+      const am = (b.members || []).find(function (q) { return q.pid === fx.by; });
+      const ah = TBB.artHero(am && am.hero, fx.by);
+      prof = fx.by === TBB.myPid ? P62.profile({ heroId: ah }) : P62.memberProfile(fx.by, ah);
+    } else {
+      prof = {
+        rarity: (mon.tier || 0) >= 2 ? 3 : 1, enh: 0, setMax: 0, count: 0,
+        wcat: 'sword', wcatName: '爪', rgb: '255,120,90', color: '#ff7a5a', glow: 0.55, weaponName: ''
+      };
+    }
+    P62.attack(ctx, {
+      from: atk, to: tgt, k: curK, crit: !!fx.crit, p: prof,
+      dir: byMember ? 1 : -1, scale: byMember ? 220 : 240, t: t
+    });
+  } else if (typeof P58 !== 'undefined' && cur) {
     const fx = cur.fx;
     const byMember = !!(fx.by && lay[fx.by]);
     const atk = byMember
@@ -1163,6 +1258,7 @@ TBB.draw = function () {
       P58.aura(ctx, tgt.x, tgt.y + 60, 90, 26, '255,210,120', t, { k: 1 - curK });
     }
   }
+  if (typeof P62 !== 'undefined') P62.drawPulses(ctx);
   if (typeof P58 !== 'undefined') P58.drawParticles(ctx, TBB.fxParticles);
   // 暗角
   const vg = ctx.createRadialGradient(W / 2, H * 0.46, 300, W / 2, H * 0.5, 980);

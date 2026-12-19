@@ -1,0 +1,54 @@
+/* p72b：竞技场分段 / 回春诀学习 / 还魂丹商店样式（正文 30，标题 40–48） */
+
+/* 竞技场段位条 */
+.p72b-bracket{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 16px;margin:10px 0 4px;
+  padding:12px 18px;border-radius:12px;border:1px solid rgba(240,196,128,.32);
+  background:linear-gradient(180deg,rgba(78,52,22,.55),rgba(24,16,10,.55));font-size:26px;color:#c8b89a}
+.p72b-bracket b{font-size:30px;color:#ffe0a0;font-weight:500;letter-spacing:.08em}
+.p72b-bracket span{color:#d8c8ad}
+.p72b-bracket em{font-style:normal;color:#8f7a5c}
+.p72b-bracket i.warn{flex:1 0 100%;font-style:normal;color:#ffb08a;font-size:26px}
+.p72b-tier{display:inline-block;margin-left:8px;padding:0 8px;border-radius:8px;
+  border:1px solid rgba(240,196,128,.45);color:#f0c478;font-style:normal;font-size:22px;line-height:1.6}
+.p72b-tier.low{border-color:rgba(255,176,138,.5);color:#ffb08a}
+
+/* 竞技场地图内的分段匹配入口 */
+.p72b-match-fab{position:absolute;left:36px;top:206px;z-index:34;pointer-events:auto;
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 18px;
+  border-radius:12px;border:1px solid rgba(240,196,128,.5);cursor:pointer;
+  background:linear-gradient(180deg,rgba(96,62,24,.92),rgba(38,22,10,.92));color:#ffe6b8;
+  font-family:var(--serif);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.p72b-match-fab b{font-size:30px;font-weight:500;letter-spacing:.12em}
+.p72b-match-fab span{font-size:22px;color:#b69c78}
+.p72b-match-fab:active{transform:scale(.97)}
+
+/* 技能面板：回春诀学习卡 */
+.p72b-spring-card{border-color:rgba(140,220,170,.4) !important;
+  background:linear-gradient(180deg,rgba(24,52,38,.55),rgba(10,20,16,.55)) !important}
+.p72b-spring-card .sk-tag{border-color:rgba(140,220,170,.5);color:#8ee0b0}
+.p72b-spring-card .p72b-tag{color:#8ee0b0;border-color:rgba(140,220,170,.5)}
+.p72b-ok{font-size:26px;color:#7fe0b0;letter-spacing:.08em}
+
+/* 战斗内学习弹窗 */
+.p72b-learn{width:720px;max-width:94vw;padding:30px 34px 26px}
+.p72b-learn-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.p72b-learn-head b{font-size:44px;color:#ffe0a0;font-weight:500;letter-spacing:.16em}
+.p72b-learn-body p{margin:0 0 12px;font-size:30px;line-height:1.55;color:#d8c8ad}
+.p72b-learn-body p.cost b{color:#ffd06a}
+.p72b-learn-body p.tip{font-size:26px;color:#8f7a5c}
+
+/* 商店：还魂丹卡片 */
+.p72b-pill-card{display:flex;align-items:center;gap:16px;margin:10px 0 6px;padding:14px 18px;
+  border-radius:12px;border:1px solid rgba(240,196,128,.38);
+  background:linear-gradient(180deg,rgba(74,30,30,.5),rgba(20,10,10,.5))}
+.p72b-pill-ico{flex:0 0 58px;width:58px;height:58px;display:flex;align-items:center;justify-content:center;
+  border-radius:10px;border:1px solid rgba(255,150,130,.6);background:linear-gradient(180deg,#7a2a22,#3a1210);
+  color:#ffd6c8;font-size:30px}
+.p72b-pill-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.p72b-pill-tx b{font-size:30px;color:#ffe0c8;font-weight:500;letter-spacing:.06em}
+.p72b-pill-tx span{font-size:26px;color:#a08b6c;line-height:1.4}
+.p72b-pill-tx i{font-style:normal;font-size:26px;color:#c8b89a}
+.p72b-pill-tx i b{font-size:26px;color:#ffd06a}
+.p72b-pill-price{flex:0 0 150px;text-align:right;font-size:26px;color:#b69c78}
+.p72b-pill-price b{font-size:30px;color:#ffd06a}
+.p72b-pill-card .btn{flex:0 0 130px}

@@ -6,8 +6,6 @@ const { computeStats } = require('./heroes');
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 2;
 const TICK_MS = 100;          // 10Hz 快照
-const DOWN_MS = 8000;         // 倒地自动复活时间
-const REVIVE_RATE = 0.5;      // 复活血量比例
 
 const PASSIVES = {
   sheng: { id: 'blade', lowHpAtk: 1.25 },
@@ -368,7 +366,8 @@ class Room {
     p.hp = Math.max(0, p.hp - dmg);
     if (p.hp <= 0) {
       p.down = true;
-      p.downUntil = Date.now() + DOWN_MS;
+      // p47：不再自动复起，真人倒地由回合制救援处理
+      p.downUntil = 0;
       p.hp = 0;
       p.lastAttack = 0;
       this.broadcast({ t: 'down', pid: p.pid, by: mon.id, name: mon.mon.name });
@@ -396,16 +395,6 @@ class Room {
       if (Math.random() * 100 < (m.mon.stats.crit || 0)) { crit = true; dmg *= 2; }
       this.hurtPlayer(target, m, Math.max(1, Math.round(dmg)), crit);
       this.broadcast({ t: 'strike', id: m.id, pid: target.pid }, target.pid);
-    }
-  }
-  reviveTick(now) {
-    for (const p of this.players.values()) {
-      if (p.down && now >= p.downUntil) {
-        p.down = false;
-        p.hp = Math.max(1, Math.round(p.hpMax * REVIVE_RATE));
-        p.guardUsed = false;
-        this.broadcast({ t: 'revive', pid: p.pid, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax) });
-      }
     }
   }
 
@@ -483,7 +472,6 @@ class Room {
   tick() {
     if (this.state !== 'playing') return;
     const now = Date.now();
-    this.reviveTick(now);
     this.monsterTick(now);
     const snap = this.snapshot();
     this.broadcast(snap);

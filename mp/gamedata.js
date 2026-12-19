@@ -29,26 +29,50 @@ function skillBuild(input) {
     const lv = clamp(Math.round(Number(levels[sk.id]) || 0), 0, maxLv);
     if (lv > 0) power += (Number(sk.power) || 0) + (lv - 1) * (Number(sk.powerPer) || 0);
   }
-  /* p30：回合制多战技按装配槽顺序取用（槽 1 优先）；槽 1 冷却中才轮到槽 2。
-     倍率与 CD 均取该战技在单人存档中的等级，不再按倍率高低挑“最强的那个”。 */
-  const list = [];
-  for (const id of slots) {
-    if (!id) continue;
-    const sk = (cfg.skills || []).find(s => s.id === id);
-    if (!sk || sk.cat !== 'dmg') continue;
-    const lv = clamp(Math.round(Number(levels[sk.id]) || 0), 0, maxLv);
-    if (lv <= 0) continue;
-    const pct = (Number(sk.dmgPct) || 1) + (lv - 1) * (Number(sk.dmgPctPer) || 0);
-    list.push({ id: sk.id, name: String(sk.name || '战技').slice(0, 12), mult: pct, cd: Math.max(1, Number(sk.cd) || 12) });
+  /* p65：战技槽与服务端逐槽对齐（修复非伤害战技被过滤导致槽位错位）。
+     每个槽位保留自己的战技与类型，联机战斗按同一槽位显示和释放。 */
+  const entries = [];
+  for (let i = 0; i < 3; i++) {
+    const id = slots[i];
+    let e = null;
+    if (id) {
+      const sk = (cfg.skills || []).find(s => s.id === id);
+      if (sk) {
+        const lv = clamp(Math.round(Number(levels[sk.id]) || 0), 0, maxLv);
+        if (lv > 0) {
+          const base = { id: sk.id, name: String(sk.name || '战技').slice(0, 12), cat: sk.cat || 'dmg', cd: Math.max(1, Number(sk.cd) || 12) };
+          if (sk.cat === 'dmg') {
+            e = Object.assign(base, { mult: (Number(sk.dmgPct) || 1) + (lv - 1) * (Number(sk.dmgPctPer) || 0) });
+          } else if (sk.cat === 'heal') {
+            e = Object.assign(base, { healPct: (Number(sk.healPct) || 0.2) + (lv - 1) * (Number(sk.healPctPer) || 0) });
+          } else if (sk.cat === 'buff') {
+            e = Object.assign(base, { buffId: sk.buffId || '', buffPct: (Number(sk.buffPct) || 0.2) + (lv - 1) * (Number(sk.buffPctPer) || 0) });
+          } else if (sk.cat === 'clean') {
+            e = Object.assign(base, {
+              healPct: (Number(sk.healPct) || 0.08) + (lv - 1) * (Number(sk.healPctPer) || 0),
+              buffId: sk.buffId || '', buffPct: (Number(sk.buffPct) || 0) + (lv - 1) * (Number(sk.buffPctPer) || 0)
+            });
+          }
+        }
+      }
+    }
+    entries.push(e);
   }
-  const best = list[0] || null;
+  /* 空槽补「全力一击」：配置不满 3 槽或只装了非伤害战技时，
+     仍有一个可显示、可释放的基础战技，不再整体回落默认槽。 */
+  const basic = { id: 'basic', name: '全力一击', cat: 'dmg', mult: 1.8, cd: 12, basic: true };
+  let placed = false;
+  for (let i = 0; i < 3; i++) {
+    if (!entries[i] && !placed) { entries[i] = Object.assign({}, basic); placed = true; }
+  }
+  const first = entries.find(e => e && e.cat === 'dmg' && !e.basic) || entries.find(e => e && e.cat === 'dmg') || null;
   return {
     power: Math.round(clamp(power, 0, 999999)),
-    mult: Math.round(clamp(best ? best.mult : 1.8, 1, 4) * 100) / 100,
-    name: best ? best.name : '全力一击',
-    cd: best ? best.cd : 12,
-    equipped: !!best,
-    list: list
+    mult: Math.round(clamp(first ? first.mult : 1.8, 1, 4) * 100) / 100,
+    name: first ? first.name : '全力一击',
+    cd: first ? first.cd : 12,
+    equipped: !!first,
+    list: entries
   };
 }
 
@@ -195,6 +219,309 @@ function rollMonsterDrop(mon, floor) {
 
 const WALK_BLOCK = new Set(['#', '~', 'L']);
 
+/* p46：联机洞窟布局
+   沿用单人洞窟规则：9×16 副本模板、小怪按同层普通怪小幅上调、1 只洞窟 BOSS、
+   1–3 处物资堆、入口与传送门固定；洞窟怪物不重生，离开即重置。
+   keyLevel 只影响金币系数，保证不同颜色钥匙收益有差异。 */
+function buildCave(floor, seed, keyLevel) {
+  const f = clamp(Math.round(floor) || 1, 1, 99);
+  const list = Array.isArray(floors.instances) ? floors.instances : [];
+  const tpl = list.length ? list[(seed >>> 3) % list.length] : null;
+  const cols = (tpl && (tpl.w || tpl.cols)) || 9;
+  const rows = (tpl && (tpl.h || tpl.rows)) || 16;
+  const tiles = [];
+  for (let y = 0; y < rows; y++) {
+    const row = String((tpl && tpl.tiles && tpl.tiles[y]) || '#########').padEnd(cols, '#');
+    tiles.push(row);
+  }
+  const rnd = mulberry32((seed ^ 0x5bf03635) >>> 0);
+  const spawn = { x: Math.floor(cols / 2), y: rows - 3 };
+  const portal = { x: spawn.x, y: rows - 2 };
+  const setTile = (x, y, ch) => {
+    if (y < 0 || y >= rows || x < 0 || x >= cols) return;
+    const row = tiles[y];
+    tiles[y] = row.slice(0, x) + ch + row.slice(x + 1);
+  };
+  setTile(spawn.x, spawn.y, '.');
+  setTile(portal.x, portal.y, '.');
+  const free = [];
+  for (let y = 1; y < rows - 1; y++) {
+    for (let x = 1; x < cols - 1; x++) {
+      if (tiles[y][x] !== '.') continue;
+      if (x === spawn.x && y === spawn.y) continue;
+      if (x === portal.x && y === portal.y) continue;
+      free.push({ x, y });
+    }
+  }
+  for (let i = free.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const tmp = free[i]; free[i] = free[j]; free[j] = tmp;
+  }
+  let idx = 0;
+  const nextCell = () => free[idx++] || { x: spawn.x, y: Math.max(1, spawn.y - 1) };
+  const theme = clamp(Math.floor((f - 1) / 10), 0, 9);
+  const pool = (monsters.skins.normal || []).slice(theme * 20, theme * 20 + 20);
+  const fd = floors.floors[String(f)] || { entities: [] };
+  const floorMon = (fd.entities || []).filter(e => e.kind === 'monster' && (e.tier || 0) === 0);
+  const base = floorMon.length ? monsterStats(floorMon[0])
+    : { hp: 400, atkMin: 20, atkMax: 26, defMin: 4, defMax: 7, spd: 6, crit: 0, luk: 0 };
+  const goldMul = 1 + 0.15 * (clamp(Math.round(keyLevel) || 1, 1, 6) - 1);
+  const entities = [];
+  let nid = 0;
+  const nil = () => 'i' + (nid++);
+  const monCount = clamp(3 + Math.round(f * 0.6), 4, 9);
+  for (let i = 0; i < monCount; i++) {
+    const skin = pool.length ? pool[Math.floor(rnd() * pool.length)] : (monsters.skins.normal[0] || {});
+    const k = 0.9 + rnd() * 0.25;
+    const stats = {
+      hp: Math.max(1, Math.round(base.hp * k * 1.12)),
+      atkMin: Math.max(1, Math.round(base.atkMin * k * 1.12)),
+      atkMax: Math.max(2, Math.round(base.atkMax * k * 1.12)),
+      defMin: Math.max(0, Math.round(base.defMin * k)),
+      defMax: Math.max(1, Math.round(base.defMax * k)),
+      spd: base.spd, crit: base.crit, luk: base.luk
+    };
+    const cell = nextCell();
+    const mid = 'm' + (nid++);
+    entities.push({
+      id: mid, kind: 'monster', x: cell.x, y: cell.y,
+      mon: {
+        id: mid, name: skin.name || '洞窟魔物', sprite: skin.sprite, tier: 0,
+        level: Math.max(1, Math.round(f * 0.9)), stats, hp: stats.hp, maxHp: stats.hp,
+        gold: Math.round((10 + f * 3.4) * goldMul), drop: 'drop:dungeon',
+        diamondChance: 8, equipChance: 30, theme
+      }
+    });
+  }
+  const bossEnt = (fd.entities || []).find(e => e.kind === 'monster' && (e.tier || 0) >= 2);
+  const bossBase = bossEnt ? monsterStats(bossEnt) : {
+    hp: Math.round(base.hp * 3.2), atkMin: Math.round(base.atkMin * 1.35),
+    atkMax: Math.round(base.atkMax * 1.35), defMin: Math.round(base.defMin * 1.3),
+    defMax: Math.round(base.defMax * 1.3), spd: base.spd, crit: base.crit, luk: base.luk
+  };
+  const big = monsters.skins.big || [];
+  const bigSkin = big.length ? big[Math.floor(rnd() * big.length)] : { name: '洞窟 BOSS', sprite: 'big0' };
+  const bstats = {
+    hp: Math.max(1, Math.round(bossBase.hp * 1.25)),
+    atkMin: Math.max(1, Math.round(bossBase.atkMin * 1.05)),
+    atkMax: Math.max(2, Math.round(bossBase.atkMax * 1.05)),
+    defMin: Math.round(bossBase.defMin * 1.05), defMax: Math.round(bossBase.defMax * 1.05),
+    spd: bossBase.spd, crit: bossBase.crit, luk: bossBase.luk
+  };
+  const bc = nextCell();
+  const bid = 'm' + (nid++);
+  entities.push({
+    id: bid, kind: 'monster', x: bc.x, y: bc.y, boss: true,
+    mon: {
+      id: bid, name: bigSkin.name || '洞窟 BOSS', sprite: bigSkin.sprite, tier: 2,
+      bossLabel: '洞窟 BOSS', level: Math.round(f * 1.2), stats: bstats,
+      hp: bstats.hp, maxHp: bstats.hp, gold: Math.round((10 + f * 3.4) * 3.2 * goldMul),
+      drop: 'drop:cave_boss', diamondChance: 100, equipChance: 100, theme
+    }
+  });
+  const piles = 1 + Math.floor(rnd() * 3);
+  for (let i = 0; i < piles; i++) {
+    const cell = nextCell();
+    const r = rnd();
+    /* p68：洞窟是联机获取特殊道具的途径之一，随机会刷钥匙 / 卷轴 / 石板 */
+    if (r < 0.26) entities.push({ id: nil(), kind: 'equip', x: cell.x, y: cell.y, tplId: randomEquipForFloor(f, 1) });
+    else if (r < 0.46) entities.push({ id: nil(), kind: 'gold', x: cell.x, y: cell.y, count: Math.round((12 + f * 3) * goldMul) });
+    else if (r < 0.62) entities.push({ id: nil(), kind: 'potion', x: cell.x, y: cell.y, itemId: rndInt(0, 2), count: 1 });
+    else if (r < 0.74) entities.push({ id: nil(), kind: 'chest', x: cell.x, y: cell.y, level: clamp(f, 1, 99) });
+    else if (r < 0.86) entities.push({ id: nil(), kind: 'key', x: cell.x, y: cell.y, itemId: rndInt(1, 6), count: 1 });
+    else if (r < 0.94) entities.push({ id: nil(), kind: 'scroll', x: cell.x, y: cell.y, scrollId: rndInt(1, 6), count: 1 });
+    else entities.push({ id: nil(), kind: 'tablet', x: cell.x, y: cell.y, tabletIdx: rndInt(0, 9) });
+  }
+  const layout = {
+    floor: f, cols, rows, tiles, entities, stairUp: null, stairDown: null,
+    spawn, portal, cave: true, caveKey: clamp(Math.round(keyLevel) || 1, 1, 6),
+    seed, theme, name: '洞窟 Lv.' + f,
+    wallMat: (tpl && tpl.wallMat) || 'graystone',
+    groundMat: (tpl && tpl.groundMat != null) ? tpl.groundMat : 2,
+    groundVar: (tpl && tpl.groundVar) || 1
+  };
+  layout.layoutHash = crypto.createHash('sha1').update(JSON.stringify({
+    floor: f, cave: true, caveKey: layout.caveKey, cols, rows, tiles,
+    entities: entities.map(e => [e.id, e.kind, e.x, e.y, e.mon ? [e.mon.name, e.mon.stats.hp] : e.level != null ? e.level : e.count])
+  })).digest('hex').slice(0, 16);
+  return layout;
+}
+
+/* p65：联机囚笼副本布局。规则与单机 makeCave 的 isInst 分支一致：
+   固定副本模板、6 只小怪 + 1 只副本 BOSS、3–5 处物资堆、入口与传送门固定。 */
+const INST_NAMES = ['懒念囚笼', '贪念囚笼', '馋念囚笼', '怯念囚笼', '藏念囚笼',
+  '妒念囚笼', '吝念囚笼', '怨念囚笼', '奢念囚笼', '狂念囚笼'];
+const INST_DROPS = ['drop:inst_equip0', 'drop:inst_gold', 'drop:inst_potion', 'drop:inst_equip1', 'drop:inst_chest',
+  'drop:inst_equip2', 'drop:inst_gold', 'drop:inst_equip3', 'drop:inst_diamond', 'drop:inst_color'];
+function buildInst(srcFloor, seed, instIdx) {
+  const f = clamp(Math.round(srcFloor) || 1, 1, 99);
+  const idx = clamp(Math.round(instIdx) || 0, 0, 9);
+  const list = Array.isArray(floors.instances) ? floors.instances : [];
+  const tpl = list[idx] || list[0] || null;
+  const cols = (tpl && (tpl.w || tpl.cols)) || 9;
+  const rows = (tpl && (tpl.h || tpl.rows)) || 16;
+  const tiles = [];
+  for (let y = 0; y < rows; y++) {
+    const row = String((tpl && tpl.tiles && tpl.tiles[y]) || '#########').padEnd(cols, '#');
+    tiles.push(row);
+  }
+  const rnd = mulberry32((seed ^ 0x7a3f91c5) >>> 0);
+  const spawn = { x: Math.floor(cols / 2), y: rows - 3 };
+  const portal = { x: spawn.x, y: rows - 2 };
+  const setTile = (x, y, ch) => {
+    if (y < 0 || y >= rows || x < 0 || x >= cols) return;
+    tiles[y] = tiles[y].slice(0, x) + ch + tiles[y].slice(x + 1);
+  };
+  setTile(spawn.x, spawn.y, '.');
+  setTile(portal.x, portal.y, '.');
+  const free = [];
+  for (let y = 1; y < rows - 1; y++) {
+    for (let x = 1; x < cols - 1; x++) {
+      if (tiles[y][x] !== '.') continue;
+      if (x === spawn.x && y === spawn.y) continue;
+      if (x === portal.x && y === portal.y) continue;
+      free.push({ x, y });
+    }
+  }
+  for (let i = free.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const tmp = free[i]; free[i] = free[j]; free[j] = tmp;
+  }
+  let fi = 0;
+  const nextCell = () => free[fi++] || { x: spawn.x, y: Math.max(1, spawn.y - 1) };
+  const theme = clamp(Math.floor((f - 1) / 10), 0, 9);
+  const pool = (monsters.skins.normal || []).slice(theme * 20, theme * 20 + 20);
+  const fd = floors.floors[String(f)] || { entities: [] };
+  const floorMon = (fd.entities || []).filter(e => e.kind === 'monster' && (e.tier || 0) === 0);
+  const base = floorMon.length ? monsterStats(floorMon[0])
+    : { hp: 400, atkMin: 20, atkMax: 26, defMin: 4, defMax: 7, spd: 6, crit: 0, luk: 0 };
+  const entities = [];
+  let nid = 0;
+  const nil = () => 'i' + (nid++);
+  const drop = INST_DROPS[idx] || 'drop:inst_equip0';
+  for (let i = 0; i < 6; i++) {
+    const skin = pool.length ? pool[Math.floor(rnd() * pool.length)] : (monsters.skins.normal[0] || {});
+    const k = 0.9 + rnd() * 0.25;
+    const stats = {
+      hp: Math.max(1, Math.round(base.hp * k * 1.25)),
+      atkMin: Math.max(1, Math.round(base.atkMin * k * 1.25)),
+      atkMax: Math.max(2, Math.round(base.atkMax * k * 1.25)),
+      defMin: Math.max(0, Math.round(base.defMin * k)),
+      defMax: Math.max(1, Math.round(base.defMax * k)),
+      spd: base.spd, crit: base.crit, luk: base.luk
+    };
+    const cell = nextCell();
+    const mid = 'm' + (nid++);
+    entities.push({
+      id: mid, kind: 'monster', x: cell.x, y: cell.y,
+      mon: {
+        id: mid, name: skin.name || '囚笼魔物', sprite: skin.sprite, tier: 0,
+        level: Math.max(1, Math.round(f * 0.9)), stats, hp: stats.hp, maxHp: stats.hp,
+        gold: Math.round((10 + f * 3.4) * 1.2), drop,
+        diamondChance: 0, equipChance: 0, theme
+      }
+    });
+  }
+  const bossEnt = (fd.entities || []).find(e => e.kind === 'monster' && (e.tier || 0) >= 2);
+  const bossBase = bossEnt ? monsterStats(bossEnt) : {
+    hp: Math.round(base.hp * 3.2), atkMin: Math.round(base.atkMin * 1.35),
+    atkMax: Math.round(base.atkMax * 1.35), defMin: Math.round(base.defMin * 1.3),
+    defMax: Math.round(base.defMax * 1.3), spd: base.spd, crit: base.crit, luk: base.luk
+  };
+  const big = monsters.skins.big || [];
+  const bigSkin = big.length ? big[Math.floor(rnd() * big.length)] : { name: '副本 BOSS', sprite: 'big0' };
+  const bstats = {
+    hp: Math.max(1, Math.round(bossBase.hp * 1.5)),
+    atkMin: Math.max(1, Math.round(bossBase.atkMin * 1.12)),
+    atkMax: Math.max(2, Math.round(bossBase.atkMax * 1.12)),
+    defMin: Math.round(bossBase.defMin * 1.1), defMax: Math.round(bossBase.defMax * 1.1),
+    spd: bossBase.spd, crit: bossBase.crit, luk: bossBase.luk
+  };
+  const bc = nextCell();
+  const bid = 'm' + (nid++);
+  entities.push({
+    id: bid, kind: 'monster', x: bc.x, y: bc.y, boss: true,
+    mon: {
+      id: bid, name: bigSkin.name || '副本 BOSS', sprite: bigSkin.sprite, tier: 2,
+      bossLabel: '副本 BOSS', level: Math.round(f * 1.2), stats: bstats,
+      hp: bstats.hp, maxHp: bstats.hp, gold: Math.round((10 + f * 3.4) * 3.2),
+      drop, diamondChance: 100, equipChance: 100, theme
+    }
+  });
+  const piles = 3 + Math.floor(rnd() * 3);
+  for (let i = 0; i < piles; i++) {
+    const cell = nextCell();
+    /* p68：囚笼副本也会随机刷特殊道具（钥匙 / 卷轴 / 石板），作为联机获取途径 */
+    const rr = rnd();
+    if (rr < 0.10) {
+      entities.push({ id: nil(), kind: 'key', x: cell.x, y: cell.y, itemId: rndInt(1, 6), count: 1 });
+      continue;
+    }
+    if (rr < 0.18) {
+      entities.push({ id: nil(), kind: 'scroll', x: cell.x, y: cell.y, scrollId: rndInt(1, 6), count: 1 });
+      continue;
+    }
+    if (rr < 0.24) {
+      entities.push({ id: nil(), kind: 'tablet', x: cell.x, y: cell.y, tabletIdx: rndInt(0, 9) });
+      continue;
+    }
+    if (idx === 1 || idx === 6) {
+      const lo = idx === 1 ? [135, 315] : [2900, 4560];
+      const amount = lo[0] + Math.floor(rnd() * (lo[1] - lo[0] + 1));
+      entities.push({ id: nil(), kind: 'gold', x: cell.x, y: cell.y, count: 5 * Math.round(amount / 5) });
+    } else if (idx === 2) {
+      entities.push({ id: nil(), kind: 'potion', x: cell.x, y: cell.y, itemId: 1 + Math.floor(rnd() * 2), count: 1 });
+    } else if (idx === 4) {
+      entities.push({ id: nil(), kind: 'chest', x: cell.x, y: cell.y, level: clamp(f, 1, 99) });
+    } else if (idx === 8) {
+      entities.push({ id: nil(), kind: 'diamond', x: cell.x, y: cell.y, count: 1 + Math.floor(rnd() * 2) });
+    } else {
+      const rar = [0, 0, 1, 1, 2, 2, 3, 3, 4, 5][idx] || 0;
+      entities.push({ id: nil(), kind: 'equip', x: cell.x, y: cell.y, tplId: randomEquipOfRarity(rar) });
+    }
+  }
+  const layout = {
+    floor: f, cols, rows, tiles, entities, stairUp: null, stairDown: null,
+    spawn, portal, cave: true, instIdx: idx, name: INST_NAMES[idx] || ('囚笼 ' + (idx + 1)),
+    seed, theme,
+    wallMat: (tpl && tpl.wallMat) || 'graystone',
+    groundMat: (tpl && tpl.groundMat != null) ? tpl.groundMat : 2,
+    groundVar: (tpl && tpl.groundVar) || 1
+  };
+  layout.layoutHash = crypto.createHash('sha1').update(JSON.stringify({
+    floor: f, inst: idx, cols, rows, tiles,
+    entities: entities.map(e => [e.id, e.kind, e.x, e.y, e.level != null ? e.level : e.count])
+  })).digest('hex').slice(0, 16);
+  return layout;
+}
+
+/* p67：竞技场共享地图。固定 15×13 开放擂台，无怪物/物资/楼梯，
+   只承载玩家自由走动、对话、交易、组队与 PK。 */
+function buildArena(seed) {
+  const cols = 15, rows = 13;
+  const tiles = [];
+  for (let y = 0; y < rows; y++) {
+    let row = '';
+    for (let x = 0; x < cols; x++) {
+      const edge = x === 0 || y === 0 || x === cols - 1 || y === rows - 1;
+      const pillar = (x === 4 || x === 10) && (y === 3 || y === 6 || y === 9);
+      row += (edge || pillar) ? '#' : '.';
+    }
+    tiles.push(row);
+  }
+  const spawn = { x: 7, y: 10 };
+  const layout = {
+    floor: 1, cols, rows, tiles, entities: [],
+    stairUp: null, stairDown: null, spawn, portal: null,
+    cave: false, arena: true, name: '竞技场 · 共享擂台',
+    seed: seed >>> 0, theme: 0, wallMat: 'stone', groundMat: 1, groundVar: 1
+  };
+  layout.layoutHash = crypto.createHash('sha1').update(JSON.stringify({
+    arena: true, cols, rows, tiles
+  })).digest('hex').slice(0, 16);
+  return layout;
+}
+
 /* 生成楼层布局：几何来自楼层模板，种子决定怪物血量/金币抖动与掉落变体 */
 function buildFloor(n, seed) {
   const fd = floors.floors[String(n)];
@@ -220,7 +547,12 @@ function buildFloor(n, seed) {
   for (const e of (fd.entities || [])) {
     if (e.kind === 'stair_up') { stairUp = { x: e.x, y: e.y }; continue; }
     if (e.kind === 'stair_down') { stairDown = { x: e.x, y: e.y }; continue; }
-    if (e.kind === 'spawn' || e.kind === 'door' || e.kind === 'npc' || e.kind === 'storyNpc' || e.kind === 'instDoor') continue;
+    if (e.kind === 'instDoor') {
+      // p65：联机层保留囚笼石门，队长靠近后可带全队进入副本
+      entities.push({ id: 'inst' + (e.instIdx || 0), kind: 'instDoor', instIdx: clamp(Math.round(e.instIdx) || 0, 0, 9), x: e.x, y: e.y });
+      continue;
+    }
+    if (e.kind === 'spawn' || e.kind === 'door' || e.kind === 'npc' || e.kind === 'storyNpc') continue;
     if (e.kind === 'monster') {
       const stats = monsterStats(e);
       // 种子抖动：同一房间内两端看到的数值完全一致
@@ -247,7 +579,12 @@ function buildFloor(n, seed) {
       entities.push({ id: 'i' + (nid++), kind: 'chest', x: e.x, y: e.y, level: clamp(e.level != null ? e.level : (e.itemId || 1), 1, 99) });
       continue;
     }
-    if (e.kind === 'gold' || e.kind === 'diamond' || e.kind === 'potion' || e.kind === 'key' || e.kind === 'equip' || e.kind === 'tablet' || e.kind === 'scroll') {
+    /* p68：联机普通楼层地面只保留药水与金币；装备/钥匙/卷轴/石板/遗物等特殊道具
+       改由洞窟与囚笼副本掉落（单机模板不受影响，buildFloor 只服务联机） */
+    if (e.kind === 'diamond' || e.kind === 'key' || e.kind === 'equip' || e.kind === 'tablet' || e.kind === 'scroll' || e.kind === 'relic') {
+      continue;
+    }
+    if (e.kind === 'gold' || e.kind === 'potion') {
       const item = { id: 'i' + (nid++), kind: e.kind, x: e.x, y: e.y };
       if (e.kind === 'gold' || e.kind === 'diamond') item.count = e.count || 1;
       if (e.kind === 'potion' || e.kind === 'key') item.itemId = e.itemId != null ? e.itemId : (e.kind === 'key' ? 1 : 0);
@@ -274,6 +611,118 @@ function buildFloor(n, seed) {
   return layout;
 }
 
+/* p70：家园怪物模板。只开放普通怪与少量精英（tier 0/1），按等级给玩家选择。
+   tplId 结构：n<索引> 普通怪，e<索引> 精英怪；都是 monsters.json 里的固定模板。 */
+const HOME_TPL = (function () {
+  const out = [];
+  const normal = monsters.skins.normal || [];
+  const mini = monsters.skins.mini || [];
+  const picks = [0, 18, 36, 54, 72, 90, 108, 126, 144, 162, 180, 198];
+  for (const i of picks) {
+    const e = normal[i];
+    if (!e) continue;
+    out.push({
+      tplId: 'n' + i, name: e.name || '家园魔物', sprite: e.sprite, artKey: e.artKey,
+      tier: 0, level: clamp(Math.round(Number(e.level) || 1), 1, 60), base: e
+    });
+  }
+  for (const i of [0, 10, 20, 30]) {
+    const e = mini[i];
+    if (!e) continue;
+    out.push({
+      tplId: 'e' + i, name: (e.name || '精英魔物') + '·精英', sprite: e.sprite, artKey: e.artKey,
+      tier: 1, level: clamp(Math.round(Number(e.level) || 10), 1, 60), base: e
+    });
+  }
+  return out;
+})();
+const HOME_TPL_MAP = new Map(HOME_TPL.map(t => [t.tplId, t]));
+function homeTemplate(id) { return HOME_TPL_MAP.get(String(id || '')) || null; }
+/* 家园怪物数值：以模板为基础，按园主设置的等级做线性放大 */
+function homeMonsterStats(tpl, level) {
+  const base = monsterStats(tpl.base);
+  const lv = clamp(Math.round(Number(level) || 1), 1, 60);
+  const k = clamp(0.55 + 0.075 * lv, 0.8, 3.2);
+  return {
+    hp: Math.max(1, Math.round(base.hp * k)),
+    atkMin: Math.max(1, Math.round(base.atkMin * k)),
+    atkMax: Math.max(2, Math.round(base.atkMax * k)),
+    defMin: Math.max(0, Math.round(base.defMin * k)),
+    defMax: Math.max(1, Math.round(base.defMax * k)),
+    spd: base.spd, crit: base.crit, luk: base.luk
+  };
+}
+
+/* p70：家园实例布局，9×9，出生点与出口来自园主布局；怪物/陷阱/奖励箱来自园主布置。
+   已击杀的怪物与已领取的宝箱按访客实例（visit）恢复，保证断线重连保持进度。 */
+function buildHome(home) {
+  const cols = 9, rows = 9;
+  const lay = (home && home.layout) || {};
+  const spawn = lay.spawn || { x: 4, y: 7 };
+  const exit = lay.exit || { x: 4, y: 1 };
+  const killed = new Set((home && home.killed) || []);
+  const claimed = (home && home.claimed) || {};
+  const tiles = [];
+  for (let y = 0; y < rows; y++) {
+    let row = '';
+    for (let x = 0; x < cols; x++) {
+      const edge = x === 0 || y === 0 || x === cols - 1 || y === rows - 1;
+      row += edge ? '#' : '.';
+    }
+    tiles.push(row);
+  }
+  const setTile = (x, y, ch) => {
+    if (y < 0 || y >= rows || x < 0 || x >= cols) return;
+    tiles[y] = tiles[y].slice(0, x) + ch + tiles[y].slice(x + 1);
+  };
+  setTile(spawn.x, spawn.y, '.');
+  setTile(exit.x, exit.y, 'v');
+  const entities = [];
+  const monsters = Array.isArray(lay.monsters) ? lay.monsters : [];
+  for (const m of monsters) {
+    const tpl = homeTemplate(m.tplId);
+    if (!tpl) continue;
+    const stats = homeMonsterStats(tpl, m.level);
+    const mon = {
+      id: m.id, name: tpl.name, sprite: tpl.sprite, artKey: tpl.artKey,
+      tier: tpl.tier, level: clamp(Math.round(Number(m.level) || 1), 1, 60),
+      stats, hp: stats.hp, maxHp: stats.hp,
+      gold: 0, drop: 'drop:t0', diamondChance: 0, equipChance: 0,
+      bossLabel: tpl.tier === 1 ? '家园精英' : ''
+    };
+    entities.push({
+      id: m.id, kind: 'monster', x: m.x, y: m.y, mon,
+      dead: killed.has(m.id)
+    });
+  }
+  const traps = Array.isArray(lay.traps) ? lay.traps : [];
+  for (const t of traps) {
+    entities.push({ id: t.id, kind: 'homeTrap', x: t.x, y: t.y });
+  }
+  const rewards = Array.isArray(lay.rewards) ? lay.rewards : [];
+  for (const r of rewards) {
+    entities.push({
+      id: r.id, kind: 'homeReward', x: r.x, y: r.y,
+      rewardId: r.id, rewardKind: r.kind === 'diamond' ? 'diamond' : 'gold',
+      amount: Math.max(0, Math.round(Number(r.amount) || 0)),
+      requiresKills: monsters.length,
+      taken: !!claimed[r.id]
+    });
+  }
+  const layout = {
+    floor: 1, cols, rows, tiles, entities,
+    stairUp: null, stairDown: exit, spawn, portal: null,
+    cave: false, home: true,
+    name: (home && home.name) || '家园',
+    wallMat: 'stone', groundMat: 3, groundVar: 1,
+    ownerPid: home && home.ownerPid, ownerName: home && home.ownerName,
+    visitId: home && home.visitId, visitPreview: !!(home && home.preview),
+    layoutHash: (home && home.layoutHash) || '',
+    theme: 2, seed: 1
+  };
+  return layout;
+}
+
 function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -287,6 +736,7 @@ function walkableChar(ch) { return !WALK_BLOCK.has(ch); }
 
 module.exports = {
   floors, monBySprite, equips, potions, chestsCfg, drops, skillsCfg, skillBuild,
-  buildFloor, monsterStats, rollChest, rollMonsterDrop, rollMonsterLoot: rollMonsterDrop,
+  buildFloor, buildCave, buildInst, buildArena, buildHome, INST_NAMES, monsterStats, rollChest, rollMonsterDrop, rollMonsterLoot: rollMonsterDrop,
+  HOME_TPL, homeTemplate, homeMonsterStats,
   clamp, rndInt, pick, hashSeed, walkableChar
 };

@@ -6,6 +6,8 @@ const Social = {
   cardPid: '', card: null, cardNode: null,
   trade: null, tradeNode: null, pick: null, goldInput: 0, tradeWanted: false,
   blocked: new Set(),
+  friends: { list: [], reqs: [], loaded: false },
+  friendNode: null,
   chat: {
     open: false, node: null, tab: 'world', cur: '', unread: { world: 0, team: 0, dm: {} },
     msgs: { world: [], team: [], dm: {} }, contacts: {}, seen: {}
@@ -59,11 +61,18 @@ Social.totalUnread = function () {
   return n;
 };
 Social.updateBadge = function () {
-  const b = document.getElementById('scBadge');
-  if (!b) return;
   const n = Social.totalUnread();
-  b.style.display = n > 0 ? 'block' : 'none';
-  b.textContent = n > 99 ? '99+' : String(n);
+  const b = document.getElementById('scBadge');
+  if (b) {
+    b.style.display = n > 0 ? 'block' : 'none';
+    b.textContent = n > 99 ? '99+' : String(n);
+  }
+  // p46：大厅聊天入口移到顶部功能带，未读角标同步到功能卡
+  const c = document.getElementById('mpChatBadge');
+  if (c) {
+    c.style.display = n > 0 ? 'flex' : 'none';
+    c.textContent = n > 99 ? '99+' : String(n);
+  }
 };
 
 /* ---------- 资料卡 ---------- */
@@ -128,6 +137,7 @@ Social.renderCard = function () {
       '</div>' +
       '<div class="sc-power"><span>战力</span><b>' + fmt(c.power || 0) + '</b><span>等级</span><b>' + (c.level || 1) + '</b>' +
         '<span>在线</span><b style="color:' + (c.online ? '#7fe0b0' : '#8a7356') + '">' + (c.online ? '在线' : '离线') + '</b></div>' +
+      '<div class="sc-lvbar"><span>经验</span><i><em style="width:' + Math.max(0, Math.min(100, (c.exp || 0) / Math.max(1, c.expNeed || 100) * 100)) + '%"></em></i><b>' + (c.exp || 0) + ' / ' + (c.expNeed || 100) + '</b></div>' +
       '<div class="sc-sec-t">基础属性</div>' +
       '<div class="sc-stats">' +
         '<div><i>生命上限</i><b>' + fmt(st.hpMax || 0) + '</b></div>' +
@@ -143,6 +153,7 @@ Social.renderCard = function () {
       '<div class="sc-card-btns">' +
         '<button class="btn sm gold" id="scArena">发起挑战</button>' +
         '<button class="btn sm ghost" id="scDm">私聊</button>' +
+        '<button class="btn sm ghost" id="scFriend">' + (c.friend ? '删除好友' : (c.friendReq ? '接受好友' : (c.friendIn ? '已申请' : '加好友'))) + '</button>' +
         '<button class="btn sm ghost" id="scTeam">邀请组队</button>' +
         '<button class="btn sm gold" id="scTrade">交易</button>' +
         '<button class="btn sm ghost" id="scBlock">' + (blocked ? '取消屏蔽' : '屏蔽') + '</button>' +
@@ -157,7 +168,7 @@ Social.renderCard = function () {
   mask.querySelector('#scArena').onclick = function () {
     Audio2.click();
     if (typeof MP === 'undefined') return;
-    if (MP.combatMode !== 'turn') { toast('竞技场仅在回合制模式开放', '#ffb08a'); return; }
+    if (MP.combatMode !== 'turn' && !MP.arenaMap) { toast('请在竞技场地图内发起挑战', '#ffb08a'); return; }
     Net.send({ t: 'arenaChallenge', pid: Social.cardPid });
     Social.closeCard();
   };
@@ -166,6 +177,25 @@ Social.renderCard = function () {
     const pid = Social.cardPid;
     Social.closeCard();
     Social.openChat('dm', pid, c.name);
+  };
+  mask.querySelector('#scFriend').onclick = function () {
+    Audio2.click();
+    const pid = Social.cardPid;
+    const name = c.name || '玩家';
+    if (c.friend) {
+      Screens.confirm({
+        title: '删除好友',
+        sub: name,
+        body: '<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">删除后双方好友关系同时解除，<br>历史私聊记录仍会保留。</div>',
+        ok: '删除好友', cancel: '再想想',
+        onOk: function () { Net.send({ t: 'friendDel', pid: pid }); }
+      });
+      return;
+    }
+    if (c.friendReq) { Net.send({ t: 'friendAccept', fromPid: pid }); Social.closeCard(); return; }
+    if (c.friendIn) { toast('好友申请已发送，等待对方通过', '#e0aa3c'); return; }
+    Net.send({ t: 'friendAdd', pid: pid });
+    Social.closeCard();
   };
   mask.querySelector('#scTeam').onclick = function () {
     Audio2.click();
@@ -311,7 +341,7 @@ Social.applyTrade = function (m) {
   const got = m.got || { items: [], gold: 0 };
   let removed = 0, added = 0;
   (gave.uids || []).forEach(function (uid) { if (Social.removeItemByUid(uid)) removed++; });
-  S.gold = Math.max(0, (S.gold || 0) - (gave.gold || 0) + (got.gold || 0));
+  // p49 G2：金币由服务端交易结算并推送 walletState，客户端不再本地加减
   (got.items || []).forEach(function (it) {
     if (!it || it.tplId == null) return;
     const tpl = eqTpl(it.tplId);
@@ -328,6 +358,7 @@ Social.applyTrade = function (m) {
   touch(); save();
   // 背包与金币变了：把最新快照同步给服务端，保持交易/资料卡一致
   if (typeof MP !== 'undefined' && MP.active && MP.sendStats) MP.sendStats(true);
+  if (typeof MP !== 'undefined' && MP.syncInventory) MP.syncInventory();
   if (typeof MapScreen !== 'undefined' && MapScreen.updateHud) { try { MapScreen.updateHud(); } catch (e) {} }
   const parts = [];
   if (added) parts.push('获得 ' + added + ' 件装备');
@@ -500,17 +531,27 @@ Social.mountLobbyChat = function () {
     Social.renderLobbyChat();
     return;
   }
-  const dock = el('div', 'mp-chat-dock');
+  const dock = el('div', 'mp-chat-dock folded');
   dock.innerHTML =
-    '<div class="mpc-head"><b>大 厅 聊 天</b><span>世界频道</span>' +
-      '<button class="mpc-min" id="mpcMin" title="收起 / 展开">—</button></div>' +
-    '<div class="mpc-body" id="mpcBody"></div>' +
-    '<div class="mpc-foot">' +
-      '<input id="mpcInput" maxlength="120" placeholder="对全服说点什么…" autocomplete="off">' +
-      '<button class="btn sm gold" id="mpcSend">发送</button>' +
+    '<div class="mpc-panel">' +
+      '<div class="mpc-head"><b>大 厅 聊 天</b><span>世界频道</span>' +
+        '<button class="mpc-min" id="mpcMin" title="展开 / 收起">聊</button></div>' +
+      '<div class="mpc-body" id="mpcBody"></div>' +
+      '<div class="mpc-foot">' +
+        '<input id="mpcInput" maxlength="120" placeholder="对全服说点什么…" autocomplete="off">' +
+        '<button class="btn sm gold" id="mpcSend">发送</button>' +
+      '</div>' +
     '</div>';
   document.body.appendChild(dock);
   Social.lobbyChat = dock;
+  // p43：默认折叠成右上角小胶囊；展开为居中浮层，不再压住竞技场/排行榜/聊天/返回主页入口
+  const fold = function (on) {
+    const folded = on == null ? !dock.classList.contains('folded') : !!on;
+    dock.classList.toggle('folded', folded);
+    const btn = dock.querySelector('#mpcMin');
+    if (btn) btn.textContent = folded ? '聊' : '—';
+  };
+  Social.foldLobbyChat = fold;
   const send = function () { Social.sendLobbyChat(); };
   dock.querySelector('#mpcSend').onclick = function (e) { e.stopPropagation(); Audio2.click(); send(); };
   dock.querySelector('#mpcInput').onkeydown = function (e) {
@@ -519,7 +560,15 @@ Social.mountLobbyChat = function () {
   };
   dock.querySelector('#mpcMin').onclick = function (e) {
     e.stopPropagation();
-    dock.classList.toggle('folded');
+    fold();
+  };
+  dock.querySelector('.mpc-head').onclick = function (e) {
+    e.stopPropagation();
+    if (dock.classList.contains('folded')) fold(false);
+  };
+  dock.onclick = function (e) {
+    // 点击浮层外的暗色遮罩收起聊天
+    if (e.target === dock) fold(true);
   };
   Net.send({ t: 'chatHistory', ch: 'world' });
   Social.renderLobbyChat();
@@ -565,6 +614,126 @@ Social.sendLobbyChat = function () {
 };
 Social.unmountLobbyChat = function () {
   if (Social.lobbyChat) { Social.lobbyChat.remove(); Social.lobbyChat = null; }
+};
+
+/* ---------- 好友 ---------- */
+Social.heroTone = function (hero) {
+  try { return heroDef(hero).tone; } catch (e) { return '#e8d8bd'; }
+};
+/* 在线状态与所在层：大厅候场显示「大厅」，楼层内显示层数，离线只显示离线 */
+Social.friendWhere = function (f) {
+  if (!f || !f.online) return '离线';
+  if (f.bot) return 'AI · ' + (f.floor ? '第 ' + f.floor + ' 层' : '大厅');
+  return f.floor ? '在线 · 第 ' + f.floor + ' 层' : '在线 · 大厅';
+};
+Social.updateFriendBadge = function () {
+  const n = (Social.friends.reqs || []).length;
+  const b = document.getElementById('mpFriendBadge');
+  if (b) {
+    b.style.display = n > 0 ? 'flex' : 'none';
+    b.textContent = n > 99 ? '99+' : String(n);
+  }
+};
+Social.onFriendList = function (m) {
+  if (!m) return;
+  Social.friends.list = Array.isArray(m.friends) ? m.friends : [];
+  Social.friends.reqs = Array.isArray(m.requests) ? m.requests : [];
+  Social.friends.loaded = true;
+  Social.updateFriendBadge();
+  // 面板已打开时热更新，好友上下线 / 进层无需手动刷新
+  if (Social.friendNode && Social.friendNode.isConnected) Social.renderFriends();
+};
+Social.openFriends = function () {
+  if (typeof Net === 'undefined' || !Net.connected) { toast('未连接服务器，暂时无法使用好友', '#ffb08a'); return; }
+  Net.send({ t: 'friendList' });
+  Social.renderFriends();
+};
+Social.closeFriends = function () {
+  if (Social.friendNode) { Social.friendNode.remove(); Social.friendNode = null; }
+  if (Social._friendEsc) { Screens.removeEsc(Social._friendEsc); Social._friendEsc = null; }
+};
+Social.renderFriends = function () {
+  if (!document.getElementById('ui')) return;
+  if (Social.friendNode) Social.friendNode.remove();
+  const list = Social.friends.list || [];
+  const reqs = Social.friends.reqs || [];
+  const online = list.filter(function (f) { return f.online; }).length;
+  const rowHTML = function (f) {
+    const nm = Social.esc(f.name || '玩家');
+    return '<div class="sc-fr-row">' +
+      '<i class="sc-fr-dot' + (f.online ? ' on' : '') + '"></i>' +
+      '<div class="sc-fr-id"><b style="color:' + Social.heroTone(f.hero) + '">' + nm +
+        (f.bot ? '<em class="sc-fr-ai">AI</em>' : '') + '</b>' +
+        '<span>' + Social.esc(Social.friendWhere(f)) + '</span></div>' +
+      ((f.unread || 0) > 0 ? '<i class="sc-fr-unread">' + f.unread + '</i>' : '') +
+      '<button class="btn sm ghost sc-fr-act" data-dm="' + Social.esc(f.pid) + '" data-name="' + nm + '">私聊</button>' +
+      '<button class="btn sm red sc-fr-act" data-del="' + Social.esc(f.pid) + '" data-name="' + nm + '">删除</button>' +
+    '</div>';
+  };
+  const reqHTML = function (f) {
+    const nm = Social.esc(f.name || '玩家');
+    return '<div class="sc-fr-row req">' +
+      '<i class="sc-fr-dot on"></i>' +
+      '<div class="sc-fr-id"><b style="color:' + Social.heroTone(f.hero) + '">' + nm + '</b>' +
+        '<span>请求添加你为好友 · ' + Social.esc(Social.friendWhere(f)) + '</span></div>' +
+      '<button class="btn sm gold sc-fr-act" data-acc="' + Social.esc(f.pid) + '">接受</button>' +
+      '<button class="btn sm ghost sc-fr-act" data-rej="' + Social.esc(f.pid) + '">拒绝</button>' +
+    '</div>';
+  };
+  const body =
+    (reqs.length
+      ? '<div class="sc-fr-sec">好友申请 <b>' + reqs.length + '</b></div><div class="sc-fr-list">' + reqs.map(reqHTML).join('') + '</div>'
+      : '') +
+    '<div class="sc-fr-sec">我的好友 <b>' + list.length + '</b><span>在线 ' + online + '</span></div>' +
+    (list.length
+      ? '<div class="sc-fr-list">' + list.map(rowHTML).join('') + '</div>'
+      : '<div class="sc-fr-empty">还没有好友。<br>在同层点击玩家打开资料卡，或在大厅邀请后点「加好友」。</div>') +
+    '<div class="mp-tm-tip">好友关系与在线状态由服务端保存；删除好友对双方同时生效。</div>';
+  const layer = document.createElement('div');
+  layer.id = 'scFriendDlg';
+  layer.className = 'mp-tm-layer';
+  layer.innerHTML =
+    '<div class="mp-tm-panel mp-friend-panel">' +
+      '<div class="mp-tm-head"><b>好 友</b><span>在线 ' + online + ' / 共 ' + list.length + ' 人' +
+        (reqs.length ? ' · 待处理 ' + reqs.length : '') + '</span>' +
+        '<button class="mp-tm-x" id="scFrX" title="关闭">×</button></div>' +
+      '<div class="mp-tm-body sc-fr-body">' + body + '</div>' +
+      '<div class="mp-tm-foot"><button class="btn ghost" id="scFrClose">关 闭</button></div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(layer);
+  Social.friendNode = layer;
+  // 与其它弹窗一致：× / ESC / 点遮罩 都能关闭
+  Social._friendEsc = Screens.pushEsc(function () { Social.closeFriends(); return true; });
+  layer.onclick = function (e) {
+    if (e.target === layer) { Social.closeFriends(); return; }
+    const dm = e.target.closest('[data-dm]');
+    if (dm) {
+      Audio2.click();
+      const pid = dm.dataset.dm, name = dm.dataset.name || '';
+      Social.closeFriends();
+      Social.openChat('dm', pid, name);
+      return;
+    }
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      Audio2.click();
+      const pid = del.dataset.del, name = del.dataset.name || '好友';
+      Screens.confirm({
+        title: '删除好友',
+        sub: name,
+        body: '<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">删除后双方好友关系同时解除，<br>历史私聊记录仍会保留。</div>',
+        ok: '删除好友', cancel: '再想想',
+        onOk: function () { Net.send({ t: 'friendDel', pid: pid }); }
+      });
+      return;
+    }
+    const acc = e.target.closest('[data-acc]');
+    if (acc) { Audio2.click(); Net.send({ t: 'friendAccept', fromPid: acc.dataset.acc }); return; }
+    const rej = e.target.closest('[data-rej]');
+    if (rej) { Audio2.click(); Net.send({ t: 'friendReject', fromPid: rej.dataset.rej }); return; }
+  };
+  layer.querySelector('#scFrX').onclick = function () { Audio2.click(); Social.closeFriends(); };
+  layer.querySelector('#scFrClose').onclick = function () { Audio2.click(); Social.closeFriends(); };
 };
 
 /* ---------- 聊天 ---------- */
@@ -719,7 +888,8 @@ Social.renderChat = function () {
   const c = Social.chat;
   if (!c.open) return;
   if (Social.chatNode) { Social.chatNode.remove(); Social.chatNode = null; }
-  const mask = el('div', 'modal-mask sc-mask sc-chat-mask sc-chat-fixed');
+  /* p59：聊天浮层挂进 1080×1920 舞台，跟随舞台缩放；手机上不再撑到满屏 */
+  const mask = el('div', 'modal-mask sc-mask sc-chat-mask sc-chat-stage');
   mask.innerHTML =
     '<div class="panel modal sc-chat">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
@@ -739,7 +909,7 @@ Social.renderChat = function () {
       '</div>' +
       '<div class="sc-chat-hint">世界 1 条/2 秒 · 队伍 / 私聊 1 条/1 秒 · 同文 10 秒去重 · 战斗内世界频道只读</div>' +
     '</div>';
-  document.body.appendChild(mask);
+  (document.getElementById('stage') || document.body).appendChild(mask);
   Social.chatNode = mask;
   mask.querySelector('#scChatClose').onclick = function () { Audio2.click(); Social.closeChat(); };
   mask.onclick = function (e) { if (e.target === mask) Social.closeChat(); };

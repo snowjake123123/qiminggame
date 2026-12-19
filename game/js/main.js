@@ -1,11 +1,57 @@
 /* 启动 / 适配 / 全局输入 */
+/* p72：窄屏字号下限
+   舞台固定 1080×1920 后整体缩放，手机上 CSS 30px 只有约 10.8px。
+   这里按“视觉 ≥12px”反推所需 CSS 字号，统一抬升所有仍偏小的文本节点，
+   避免逐个类打补丁时漏掉新界面。桌面缩放接近 1 时直接跳过。 */
+const P72 = { minVisual: 12.2, raf: 0, obs: null };
+window.P72 = P72;
+P72.hasOwnText = function (e) {
+  for (const n of e.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) return true;
+  return false;
+};
+P72.apply = function () {
+  /* 只对手机窄屏生效：桌面矮窗口缩放虽小，但布局仍是桌面版，不能整体放大字号 */
+  if (window.innerWidth > 560) return;
+  const stage = document.getElementById('stage');
+  if (!stage) return;
+  const m = new DOMMatrixReadOnly(getComputedStyle(stage).transform);
+  const s = m.a || 1;
+  if (s > 0.9) return;
+  const min = Math.ceil(P72.minVisual / s);
+  for (const e of stage.querySelectorAll('*')) {
+    if (!P72.hasOwnText(e)) continue;
+    const cs = getComputedStyle(e);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    const fs = parseFloat(cs.fontSize) || 0;
+    if (fs > 0 && fs < min - 0.5) e.style.setProperty('font-size', min + 'px', 'important');
+  }
+};
+P72.schedule = function () {
+  if (P72.raf) return;
+  P72.raf = requestAnimationFrame(function () { P72.raf = 0; P72.apply(); });
+};
+P72.watch = function () {
+  if (P72.obs) return;
+  const stage = document.getElementById('stage');
+  if (!stage) return;
+  P72.obs = new MutationObserver(P72.schedule);
+  P72.obs.observe(stage, { childList: true, subtree: true });
+  P72.schedule();
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', P72.watch);
+else P72.watch();
+
 function fitStage(){
   const vw=window.innerWidth, vh=window.innerHeight;
   const s=Math.min(vw/1080, vh/1920);
   const stage=document.getElementById('stage');
+  /* p72：窄屏按宽度缩放时，把舞台高度补到视口高度，消除上下黑边；
+     宽度受限的机型两侧装饰由 #backdrop 填充 */
+  const designH=Math.max(1920, Math.round(vh/s));
+  stage.style.height=designH+'px';
   stage.style.transform='scale('+s+')';
   stage.style.left=((vw-1080*s)/2)+'px';
-  stage.style.top=((vh-1920*s)/2)+'px';
+  stage.style.top=((vh-designH*s)/2)+'px';
   // 竖屏安全区：把 env() 的物理像素换算回 1080×1920 设计空间
   const probe=document.getElementById('safeProbe');
   if(probe){
@@ -19,6 +65,7 @@ function fitStage(){
   const barW=(vw-1080*s)/2;
   document.documentElement.style.setProperty('--bar-w',barW.toFixed(0)+'px');
   document.body.classList.toggle('wide',barW>120);
+  P72.schedule();
 }
 window.addEventListener('resize',fitStage);
 window.addEventListener('orientationchange',()=>setTimeout(fitStage,200));
@@ -59,7 +106,7 @@ async function boot(){
     Art.loadImages(); // 高清立绘后台继续加载，不阻塞进入游戏；未到位时使用矢量绘制
     setLoading(82,'唤醒塔中的人…');
     await new Promise(r=>setTimeout(r,180));
-    if(load()) Audio2.setMuted(S.muted);
+    if(load()){ Audio2.setMuted(S.muted); if(Audio2.setMusicOff) Audio2.setMusicOff(S.musicOff); if(Audio2.setSfxOff) Audio2.setSfxOff(S.sfxOff); }
     if(typeof Sys!=='undefined') Sys.ensure();
     if(typeof Forge!=='undefined') Forge.ensure();
     setLoading(100,'完成');

@@ -5,6 +5,8 @@
             成交写 trade_journal；拒绝 / 取消 / 掉线 / 超时一律解锁
    - 聊天：世界 / 队伍 / 私聊；限频、同文去重、屏蔽双向、举报落盘、历史与未读补发 */
 const store = require('./store');
+const leveling = require('./leveling');
+const inventory = require('./inventory');
 
 const BAG_MAX = 999;            // 与服务端背包上限一致（state.js 的 999 格）
 const ITEM_MAX = 6;             // 单次交易最多放 6 件装备
@@ -48,12 +50,21 @@ class Social {
     this.dms = new Map();         // key -> 消息数组
     this.tradeSeq = 0;
     this.msgSeq = 0;
-    this.uidSeq = UID_BASE;
+    /* p61.1：交易新 uid 以启动时间打底，避免服务重启后从固定基数重发造成撞号 */
+    this.uidSeq = Math.floor(Date.now() % 1000000000) * 1000;
     this.sessionSource = function () { return []; };
     this.loadPersisted();
   }
   attachSessions(fn) { this.sessionSource = fn || this.sessionSource; }
-  sessions() { try { return this.sessionSource() || []; } catch (e) { return []; } }
+  /* p49 hotfix：会话源可能是 Set（server.js 传的是 sessions Set），统一归一化为数组，
+     避免 friendAdd / enterFloor / 定时广播里的 .some 抛错中断整条处理链 */
+  sessions() {
+    try {
+      const src = this.sessionSource();
+      if (!src) return [];
+      return Array.isArray(src) ? src : Array.from(src);
+    } catch (e) { return []; }
+  }
 
   /* ---------- 持久化 ---------- */
   loadPersisted() {
@@ -143,14 +154,22 @@ class Social {
   /* 客户端上报背包快照：登记 uid 归属，拒绝他人已持有的 uid（防复制） */
   syncInv(pid, card) {
     if (!pid || !card) return;
+    /* p66：拍卖托管中的 originUid 不属于背包，任何客户端快照都不能把它复活 */
+    let escrowed = new Set();
+    try { escrowed = require('./items').escrowedOriginUids(pid); } catch (e) {}
+    /* p61.1：客户端快照先并入服务端装备账本，再从账本补全内存归属，
+       客户端本地存档丢失时也不会把服务端已购装备覆盖掉 */
+    try { inventory.importCard(pid, card); } catch (e) {}
     const iv = this.invOf(pid);
-    iv.gold = Math.max(0, Math.round(Number(card.gold) || 0));
+    // p49 G2：金币以服务端钱包为准，客户端上报值只在首次迁移时使用
+    iv.gold = this.hall.wallet ? this.hall.wallet.state(pid).gold : Math.max(0, Math.round(Number(card.gold) || 0));
     iv.bagCount = Math.max(0, Math.round(Number(card.bagCount) || 0));
-    iv.equipped = new Set((card.equippedUids || []).map(String));
+    iv.equipped = new Set((card.equippedUids || []).map(String).filter(function (u) { return !escrowed.has(u); }));
     const keep = new Set();
     for (const raw of (card.uids || [])) {
       const uid = String(raw);
       if (!uid || uid === '0' || uid === 'undefined') continue;
+      if (escrowed.has(uid)) continue;
       keep.add(uid);
     }
     // 交易锁中的物品即使本地快照抖动也必须保留，否则会破坏报价
@@ -160,7 +179,7 @@ class Social {
     iv.uids = keep;
     for (const it of (card.items || [])) {
       const uid = String(it.uid);
-      if (!keep.has(uid)) continue;
+      if (!keep.has(uid) || escrowed.has(uid)) continue;
       iv.meta.set(uid, {
         uid: uid, tplId: it.tplId, name: it.name || '', rarity: it.rarity || 0,
         enh: it.enh || 0, stats: it.stats || null, affixes: it.affixes || []
@@ -168,13 +187,29 @@ class Social {
     }
     for (const g of (card.gear || [])) {
       const uid = String(g.uid);
-      if (!uid || uid === '0') continue;
+      if (!uid || uid === '0' || escrowed.has(uid)) continue;
       iv.meta.set(uid, {
         uid: uid, tplId: g.tplId, name: g.name || '', rarity: g.rarity || 0,
         enh: g.enh || 0, stats: g.stats || null, affixes: g.affixes || []
       });
       iv.equipped.add(uid);
     }
+    /* 服务端账本兜底：卡片里缺失的已购装备仍然保留，可交易、可恢复 */
+    try {
+      const snap = inventory.snapshot(pid);
+      for (const it of snap.items) {
+        const uid = String(it.uid);
+        if (escrowed.has(uid)) continue;
+        iv.uids.add(uid);
+        if (!iv.meta.has(uid)) {
+          iv.meta.set(uid, {
+            uid: uid, tplId: it.tplId, name: '', rarity: 0,
+            enh: it.enh || 0, stats: it.stats || null, affixes: it.affixes || []
+          });
+        }
+        if (it.slot) iv.equipped.add(uid);
+      }
+    } catch (e) {}
   }
   /* uid 只在单个玩家背包内唯一（客户端各自自增），锁与归属都按 玩家+uid 记 */
   lockKey(pid, uid) { return pid + '|' + uid; }
@@ -198,7 +233,11 @@ class Social {
     const st = target.stats || {};
     const card = {
       name: target.name, hero: target.hero,
-      level: target.bot ? (target.level || target.maxFloor || 1) : (target.maxFloor || 1),
+      // p47：等级取真实成长等级；经验进度用于角色面板展示
+      level: target.level || target.maxFloor || 1,
+      exp: Math.max(0, Math.round(Number(target.exp) || 0)),
+      /* p51：经验分母与服务端升级曲线一致（旧公式 100+80*(lv-1) 会让 Lv.1 显示 100） */
+      expNeed: leveling.expNeed(target.level || target.maxFloor || 1),
       floor: target.floor && target.floor.floor ? target.floor.floor : 0,
       online: target.bot ? true : !!target.ws,
       bot: !!target.bot,
@@ -214,7 +253,11 @@ class Social {
       gear: ((target.card && target.card.gear) || []).map(function (g) {
         return { slot: g.slot, name: g.name || '', rarity: g.rarity || 0, enh: g.enh || 0 };
       }),
-      mate: mate
+      mate: mate,
+      // p48：好友关系（viewer 视角）
+      friend: (Array.isArray(store.profile(session.pid).friends) ? store.profile(session.pid).friends.map(String) : []).includes(target.pid),
+      friendIn: (Array.isArray(store.profile(target.pid).friendReq) ? store.profile(target.pid).friendReq.map(String) : []).includes(session.pid),
+      friendReq: (Array.isArray(store.profile(session.pid).friendReq) ? store.profile(session.pid).friendReq.map(String) : []).includes(target.pid)
     };
     // 详细词条 / 天赋 / 当前血量：仅同队可见
     if (mate) {
@@ -346,7 +389,8 @@ class Social {
       list.push(uid);
     }
     const g = Math.max(0, Math.round(Number(gold) || 0));
-    if (g > iv.gold) return this.tradeReject(session, '金币不足，无法报出 ' + g);
+    const walletGold = this.hall.wallet ? this.hall.wallet.state(pid).gold : iv.gold;
+    if (g > walletGold) return this.tradeReject(session, '金币不足，无法报出 ' + g);
     const prev = t.offers[pid] || { items: [], gold: 0 };
     const same = prev.gold === g && prev.items.length === list.length &&
       prev.items.every((u, i) => u === list[i]);
@@ -385,7 +429,8 @@ class Social {
       for (const uid of offer.items) {
         if (!iv.uids.has(uid) || iv.equipped.has(uid)) return false;
       }
-      return offer.gold <= iv.gold;
+      const gold = this.hall.wallet ? this.hall.wallet.state(pid).gold : iv.gold;
+      return offer.gold <= gold;
     };
     if (!verify(t.a, A, offA) || !verify(t.b, B, offB)) {
       t.ready[t.a] = false; t.ready[t.b] = false;
@@ -424,11 +469,25 @@ class Social {
       ivFrom.bagCount = Math.max(0, ivFrom.bagCount - uids.length);
       ivTo.bagCount += uids.length;
     };
+    const goldA = offA.gold, goldB = offB.gold;
+    // p49 G2：先结算金币，再交换物品，避免钱失败但物品已转移
+    const paid = this.hall.wallet
+      ? this.hall.wallet.trade(t.a, t.b, goldA, goldB, t.id)
+      : { ok: true };
+    if (!paid.ok) {
+      t.ready[t.a] = false; t.ready[t.b] = false;
+      this.pushState(t, '金币余额不足，请重新确认');
+      return this.noticePid(paid.side === 'b' ? t.b : t.a, '金币余额不足，交易已取消');
+    }
     give(t.a, t.b, A, B, offA.items, gotB);
     give(t.b, t.a, B, A, offB.items, gotA);
-    const goldA = offA.gold, goldB = offB.gold;
-    A.gold = Math.max(0, A.gold - goldA + goldB);
-    B.gold = Math.max(0, B.gold - goldB + goldA);
+    /* p61.1：交易结果写入服务端装备账本（老 uid 删除、新 uid 落盘） */
+    try {
+      inventory.move(t.a, t.b, offA.items, gotB);
+      inventory.move(t.b, t.a, offB.items, gotA);
+    } catch (e) { console.error('[inv] trade move failed', e && e.message); }
+    A.gold = this.hall.wallet ? this.hall.wallet.state(t.a).gold : Math.max(0, A.gold - goldA + goldB);
+    B.gold = this.hall.wallet ? this.hall.wallet.state(t.b).gold : Math.max(0, B.gold - goldB + goldA);
     t.state = 'done';
     const payloadA = this.tradePayload(t);
     payloadA.gave = { uids: offA.items.slice(), gold: goldA };
@@ -489,6 +548,159 @@ class Social {
     this.rate.delete(pid);
   }
 
+  /* ---------- 好友 ---------- */
+  /* p48：在线 = 楼层内仍有连接（含 AI），或仍保持大厅会话；掉线保留期内视为离线 */
+  isOnline(pid) {
+    const p = this.playerOf(pid);
+    if (p) return !!(p.bot || p.ws);
+    return this.sessions().some(s => s && s.pid === pid && s.conn);
+  }
+  friendRows(pid) {
+    const prof = store.profile(pid);
+    const ids = Array.isArray(prof.friends) ? prof.friends.map(String) : [];
+    const un = this.unreadOf(pid);
+    const friends = ids.map(tpid => {
+      const p = this.playerOf(tpid);
+      const pp = store.profile(tpid);
+      return {
+        pid: tpid,
+        name: p ? p.name : (pp.name || '玩家'),
+        hero: p ? p.hero : (pp.hero || 'sheng'),
+        level: p ? (p.level || 1) : (pp.level || 1),
+        online: this.isOnline(tpid),
+        bot: !!(p && p.bot),
+        floor: p && p.floor ? p.floor.floor : 0,
+        unread: (un.dm && un.dm.get(tpid)) || 0
+      };
+    });
+    friends.sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || String(a.name).localeCompare(String(b.name)));
+    const reqIds = Array.isArray(prof.friendReq) ? prof.friendReq.map(String) : [];
+    const requests = reqIds.map(tpid => {
+      const p = this.playerOf(tpid);
+      const pp = store.profile(tpid);
+      return {
+        pid: tpid, name: p ? p.name : (pp.name || '玩家'),
+        hero: p ? p.hero : (pp.hero || 'sheng'),
+        online: this.isOnline(tpid),
+        floor: p && p.floor ? p.floor.floor : 0
+      };
+    });
+    return { friends, requests };
+  }
+  /* p48：好友上下线 / 进出楼层时，把最新状态推给双方，弹窗无需手动刷新 */
+  broadcastFriendPresence(pid) {
+    if (!pid) return;
+    const prof = store.profile(pid);
+    const ids = Array.isArray(prof.friends) ? prof.friends.map(String) : [];
+    for (const f of ids) if (this.playerOf(f)) this.sendFriendState(f);
+    if (this.playerOf(pid)) this.sendFriendState(pid);
+  }
+  sendFriendState(pid) {
+    if (!pid) return;
+    const d = this.friendRows(pid);
+    this.sendPid(pid, { t: 'friendList', friends: d.friends, requests: d.requests });
+  }
+  friendList(session) {
+    if (!session || !session.pid) return;
+    const d = this.friendRows(session.pid);
+    session.conn.send({ t: 'friendList', friends: d.friends, requests: d.requests });
+  }
+  friendAdd(session, targetPid) {
+    const pid = session && session.pid;
+    if (!pid) return;
+    const tid = String(targetPid || '');
+    if (!tid || tid === pid) return this.notice(session, '不能添加自己为好友');
+    if (this.isBlocked(pid, tid) || this.isBlocked(tid, pid)) return this.notice(session, '存在屏蔽关系，无法添加好友');
+    const all = store.allProfiles();
+    if (!this.playerOf(tid) && !all[tid]) return this.notice(session, '该玩家不存在或已离开');
+    const me = store.profile(pid);
+    me.friends = Array.isArray(me.friends) ? me.friends.map(String) : [];
+    if (me.friends.includes(tid)) return this.notice(session, '你们已经是好友');
+    if (me.friends.length >= 100) return this.notice(session, '好友数量已达上限（100）');
+    const now = Date.now();
+    this._friendAt = this._friendAt || new Map();
+    if (now - (this._friendAt.get(pid) || 0) < 800) return this.notice(session, '操作过于频繁，请稍后再试');
+    this._friendAt.set(pid, now);
+    const target = this.playerOf(tid);
+    // AI 没有客户端可确认，直接互加，避免好友申请永远悬空
+    if (target && target.bot) {
+      me.friends.push(tid);
+      const them = store.profile(tid);
+      them.friends = Array.isArray(them.friends) ? them.friends.map(String) : [];
+      if (!them.friends.includes(pid)) them.friends.push(pid);
+      store.updateProfile(pid, { friends: me.friends });
+      store.updateProfile(tid, { friends: them.friends });
+      this.notice(session, '已添加好友：' + target.name);
+      this.sendFriendState(pid); this.sendFriendState(tid);
+      return;
+    }
+    const them = store.profile(tid);
+    them.friendReq = Array.isArray(them.friendReq) ? them.friendReq.map(String) : [];
+    if (!them.friendReq.includes(pid)) {
+      if (them.friendReq.length >= 50) return this.notice(session, '对方的好友申请已满');
+      them.friendReq.push(pid);
+      store.updateProfile(tid, { friendReq: them.friendReq });
+    }
+    store.updateProfile(pid, { friends: me.friends });
+    this.notice(session, '好友申请已发送');
+    this.noticePid(tid, (session.name || '玩家') + ' 请求添加你为好友', '#7fe0b0');
+    /* p51 G3：对方离线时把好友申请补发到邮箱，上线后可一键通过；p52：邮箱满时明确提示 */
+    if (!target || !target.ws) {
+      const r = this.hall.mail.friendRequest(tid, { pid: pid, name: session.name || '玩家' });
+      this.notice(session, r.ok
+        ? '对方离线，好友申请已存入其邮箱'
+        : '对方邮箱已满，好友申请未送达');
+    }
+    this.sendFriendState(pid); this.sendFriendState(tid);
+  }
+  friendAccept(session, fromPid) {
+    const pid = session && session.pid;
+    if (!pid) return;
+    const fid = String(fromPid || '');
+    const me = store.profile(pid);
+    me.friendReq = Array.isArray(me.friendReq) ? me.friendReq.map(String) : [];
+    if (!fid || !me.friendReq.includes(fid)) return this.notice(session, '好友申请不存在或已失效');
+    me.friendReq = me.friendReq.filter(x => x !== fid);
+    me.friends = Array.isArray(me.friends) ? me.friends.map(String) : [];
+    if (!me.friends.includes(fid) && me.friends.length < 100) me.friends.push(fid);
+    const other = store.profile(fid);
+    other.friends = Array.isArray(other.friends) ? other.friends.map(String) : [];
+    if (!other.friends.includes(pid)) other.friends.push(pid);
+    other.friendReq = Array.isArray(other.friendReq) ? other.friendReq.filter(x => x !== pid) : [];
+    store.updateProfile(pid, { friendReq: me.friendReq, friends: me.friends });
+    store.updateProfile(fid, { friends: other.friends, friendReq: other.friendReq });
+    this.notice(session, '已添加好友');
+    this.noticePid(fid, (session.name || '玩家') + ' 已通过你的好友申请', '#7fe0b0');
+    this.hall.mail.resolveFriend(pid, fid, 'accepted');
+    this.sendFriendState(pid); this.sendFriendState(fid);
+  }
+  friendReject(session, fromPid) {
+    const pid = session && session.pid;
+    if (!pid) return;
+    const fid = String(fromPid || '');
+    const me = store.profile(pid);
+    me.friendReq = Array.isArray(me.friendReq) ? me.friendReq.filter(x => String(x) !== fid) : [];
+    store.updateProfile(pid, { friendReq: me.friendReq });
+    this.hall.mail.resolveFriend(pid, fid, 'declined');
+    this.sendFriendState(pid);
+  }
+  friendDel(session, targetPid) {
+    const pid = session && session.pid;
+    if (!pid) return;
+    const tid = String(targetPid || '');
+    if (!tid) return;
+    const me = store.profile(pid);
+    me.friends = Array.isArray(me.friends) ? me.friends.filter(x => String(x) !== tid) : [];
+    store.updateProfile(pid, { friends: me.friends });
+    const other = store.profile(tid);
+    if (Array.isArray(other.friends)) {
+      other.friends = other.friends.filter(x => String(x) !== pid);
+      store.updateProfile(tid, { friends: other.friends });
+    }
+    this.notice(session, '已删除好友');
+    this.sendFriendState(pid); this.sendFriendState(tid);
+  }
+
   /* ---------- 聊天 ---------- */
   unreadOf(pid) {
     let u = this.unread.get(pid);
@@ -535,10 +747,11 @@ class Social {
     }
   }
   deliver(m, team, to) {
-    const self = this;
-    const seen = {};
+    /* p53：同一账号可能同时存在多个连接（多标签/重连残留），消息要发给该账号的每个在线会话；
+       仅对未读计数去重，避免 B 账号因旧会话排在前而收不到世界频道与回显 */
+    const bumped = {};
     for (const s of this.sessions()) {
-      if (!s || !s.pid || !s.conn || seen[s.pid]) continue;
+      if (!s || !s.pid || !s.conn) continue;
       const pid = s.pid;
       if (m.ch === 'dm') {
         if (pid !== m.from.pid && pid !== to) continue;
@@ -549,10 +762,9 @@ class Social {
       } else {
         if (this.isBlocked(pid, m.from.pid)) continue;
       }
-      seen[pid] = 1;
       s.conn.send({ t: 'chat', ch: m.ch, id: m.id, from: m.from, to: m.to, text: m.text, ts: m.ts });
       this.lastSeen.set(pid, m.ts || Date.now());
-      if (pid !== m.from.pid) this.bump(pid, m.ch, m.from.pid);
+      if (pid !== m.from.pid && !bumped[pid]) { bumped[pid] = 1; this.bump(pid, m.ch, m.from.pid); }
     }
   }
   chatSend(session, msg) {
@@ -596,6 +808,26 @@ class Social {
     if (ch === 'dm') m.to = to;
     this.record(m, team, to);
     this.deliver(m, team, to);
+    /* p51 G3/p53：私聊对象离线时转入邮箱；邮箱满必须明确告知发送方，不能静默丢弃 */
+    if (ch === 'dm') {
+      const online = this.sessions().some(function (s) { return s && s.pid === to && s.conn; });
+      if (!online) {
+        const r = this.hall.mail.pm(to, m.from, text);
+        if (r.ok) {
+          session.conn.send({ t: 'chatAck', ok: true, offline: true, to: to });
+          session.conn.send({ t: 'notice', msg: '对方离线，消息已存入其邮箱' });
+        } else {
+          const code = r.code || 'MAIL_FULL';
+          session.conn.send({
+            t: 'chatAck', ok: false, code: code, to: to,
+            msg: code === 'MAIL_FULL' ? '对方邮箱已满，消息未送达' : '消息未送达'
+          });
+          this.notice(session, code === 'MAIL_FULL' ? '对方邮箱已满，消息未送达' : '消息未送达');
+        }
+      } else {
+        session.conn.send({ t: 'chatAck', ok: true, to: to });
+      }
+    }
   }
   history(session, msg) {
     const pid = session.pid;

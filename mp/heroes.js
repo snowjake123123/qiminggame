@@ -1,5 +1,7 @@
 /* 角色模板与属性核算：与前端 data.js/state.js 同一份公式
    服务端不再直接信任客户端上报的最终属性，而是按 hero + 装备汇总重算并钳制。 */
+const leveling = require('./leveling');
+
 const PLAYER_BASE = { hp: 520, atkMin: 22, atkMax: 33, defMin: 8, defMax: 13, spd: 7, crit: 3, luk: 0 };
 
 const HEROES = {
@@ -45,7 +47,7 @@ function sanitizeProcMap(g) {
   return out;
 }
 
-function computeStats(build, heroFallback) {
+function computeStats(build, heroFallback, level) {
   build = build || {};
   const heroId = HEROES[build.hero] ? build.hero : (HEROES[heroFallback] ? heroFallback : 'sheng');
   const hero = HEROES[heroId];
@@ -62,11 +64,13 @@ function computeStats(build, heroFallback) {
   };
   const kAtk = 1 + 0.03 * tAtk, kDef = 1 + 0.03 * tDef, kHp = 1 + 0.04 * tHp;
   const affixAtk = 1 + clamp(gear.atkPct || 0, 0, 0.5);
-  let hp = (PLAYER_BASE.hp + gear.hp) * hero.mul.hp * kHp * setMul.hp;
-  let atkMin = (PLAYER_BASE.atkMin + gear.atkMin) * hero.mul.atk * kAtk * setMul.atk * affixAtk;
-  let atkMax = (PLAYER_BASE.atkMax + gear.atkMax) * hero.mul.atk * kAtk * setMul.atk * affixAtk;
-  let defMin = (PLAYER_BASE.defMin + gear.defMin) * hero.mul.def * kDef * setMul.def;
-  let defMax = (PLAYER_BASE.defMax + gear.defMax) * hero.mul.def * kDef * setMul.def;
+  // p49 G1：等级温和成长，每级 +1% 生命/攻击/防御，与装备、天赋、套装同一乘区
+  const lvMul = leveling.levelMul(level);
+  let hp = (PLAYER_BASE.hp + gear.hp) * hero.mul.hp * kHp * setMul.hp * lvMul;
+  let atkMin = (PLAYER_BASE.atkMin + gear.atkMin) * hero.mul.atk * kAtk * setMul.atk * affixAtk * lvMul;
+  let atkMax = (PLAYER_BASE.atkMax + gear.atkMax) * hero.mul.atk * kAtk * setMul.atk * affixAtk * lvMul;
+  let defMin = (PLAYER_BASE.defMin + gear.defMin) * hero.mul.def * kDef * setMul.def * lvMul;
+  let defMax = (PLAYER_BASE.defMax + gear.defMax) * hero.mul.def * kDef * setMul.def * lvMul;
   const stats = {
     hpMax: clamp(Math.round(hp), 1, FINAL_CAP.hpMax),
     atkMin: clamp(Math.round(atkMin), 1, FINAL_CAP.atkMin),

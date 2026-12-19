@@ -10,7 +10,17 @@ const FILES = {
   drops: path.join(DATA_DIR, 'drops-ledger.json'),
   trades: path.join(DATA_DIR, 'trade_journal.json'),
   reports: path.join(DATA_DIR, 'reports.json'),
-  chat: path.join(DATA_DIR, 'chat-history.json')
+  chat: path.join(DATA_DIR, 'chat-history.json'),
+  walletTx: path.join(DATA_DIR, 'wallet-tx.json'),
+  mail: path.join(DATA_DIR, 'mail.json'),
+  /* p66：拍卖行挂单 / 托管物品 / 审计流水 */
+  auctions: path.join(DATA_DIR, 'auction-listings.json'),
+  escrow: path.join(DATA_DIR, 'auction-escrow.json'),
+  auctionJournal: path.join(DATA_DIR, 'auction-journal.json'),
+  /* p70：家园 / 访客实例 / 家园流水 */
+  homes: path.join(DATA_DIR, 'homes.json'),
+  homeVisits: path.join(DATA_DIR, 'home-visits.json'),
+  homeJournal: path.join(DATA_DIR, 'home-journal.json')
 };
 
 let profiles = {};
@@ -19,11 +29,28 @@ let ledger = [];
 let tradeJournal = [];
 let reports = [];
 let chatHistory = null;
+let walletTxs = [];
+let mails = {};            // pid -> { seq, list: [] }（p51 G3 邮箱）
+let auctions = { seq: 0, listings: {} };   // p66：拍卖挂单
+let escrow = { seq: 0, items: {} };        // p66：服务端托管物品
+let auctionJournal = { entries: [] };      // p66：拍卖审计流水
+/* p70：家园数据 */
+let homes = { seq: 0, homes: {} };
+let homeVisits = { seq: 0, visits: {}, byPid: {} };
+let homeJournal = { entries: [] };
 let ledgerDirty = false;
 let roomsDirty = false;
 let tradesDirty = false;
 let reportsDirty = false;
 let chatDirty = false;
+let walletDirty = false;
+let mailDirty = false;
+let auctionDirty = false;
+let escrowDirty = false;
+let auctionJournalDirty = false;
+let homesDirty = false;
+let homeVisitsDirty = false;
+let homeJournalDirty = false;
 let saveTimer = null;
 
 function ensureDir() {
@@ -53,10 +80,48 @@ function load() {
   reports = readJSON(FILES.reports, []) || [];
   if (!Array.isArray(reports)) reports = [];
   chatHistory = readJSON(FILES.chat, null) || null;
+  walletTxs = readJSON(FILES.walletTx, []) || [];
+  if (!Array.isArray(walletTxs)) walletTxs = [];
+  mails = readJSON(FILES.mail, {}) || {};
+  if (typeof mails !== 'object' || Array.isArray(mails)) mails = {};
+  auctions = readJSON(FILES.auctions, { seq: 0, listings: {} }) || { seq: 0, listings: {} };
+  if (!auctions || typeof auctions !== 'object' || typeof auctions.listings !== 'object' || Array.isArray(auctions.listings)) {
+    auctions = { seq: 0, listings: {} };
+  }
+  if (!Number.isFinite(Number(auctions.seq))) auctions.seq = 0;
+  escrow = readJSON(FILES.escrow, { seq: 0, items: {} }) || { seq: 0, items: {} };
+  if (!escrow || typeof escrow !== 'object' || typeof escrow.items !== 'object' || Array.isArray(escrow.items)) {
+    escrow = { seq: 0, items: {} };
+  }
+  if (!Number.isFinite(Number(escrow.seq))) escrow.seq = 0;
+  auctionJournal = readJSON(FILES.auctionJournal, { entries: [] }) || { entries: [] };
+  if (!auctionJournal || !Array.isArray(auctionJournal.entries)) auctionJournal = { entries: [] };
+  homes = readJSON(FILES.homes, { seq: 0, homes: {} }) || { seq: 0, homes: {} };
+  if (!homes || typeof homes !== 'object' || typeof homes.homes !== 'object' || Array.isArray(homes.homes)) {
+    homes = { seq: 0, homes: {} };
+  }
+  homeVisits = readJSON(FILES.homeVisits, { seq: 0, visits: {}, byPid: {} }) || { seq: 0, visits: {}, byPid: {} };
+  if (!homeVisits || typeof homeVisits !== 'object' || typeof homeVisits.visits !== 'object' || Array.isArray(homeVisits.visits)) {
+    homeVisits = { seq: 0, visits: {}, byPid: {} };
+  }
+  if (!homeVisits.byPid || typeof homeVisits.byPid !== 'object') homeVisits.byPid = {};
+  homeJournal = readJSON(FILES.homeJournal, { entries: [] }) || { entries: [] };
+  if (!homeJournal || !Array.isArray(homeJournal.entries)) homeJournal = { entries: [] };
 }
 
 function profile(pid) {
-  if (!profiles[pid]) profiles[pid] = { id: pid, name: '', hero: 'sheng', maxFloor: 1, createdAt: Date.now(), lastSeen: Date.now() };
+  if (!profiles[pid]) {
+    profiles[pid] = {
+      id: pid, name: '', hero: 'sheng', maxFloor: 1, createdAt: Date.now(), lastSeen: Date.now(),
+      // p49：等级与钱包字段默认值；迁移在 leveling / wallet 首次调用时执行
+      level: 1, exp: 0, totalExp: 0, levelVersion: 0, starterExpGranted: false,
+      gold: 0, diamond: 0, walletVersion: 0, walletImportedAt: 0,
+      // p52：洞窟钥匙服务端账本
+      keys: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }, keyVersion: 0, keyImportedAt: 0,
+      // p54：七日签到与新手礼包
+      signin: { last: '', streak: 0, cycle: 0, total: 0 }, starterGiftAt: 0
+    };
+  }
   return profiles[pid];
 }
 function localDate() {
@@ -136,6 +201,32 @@ function addTradeJournal(entry) {
   tradesDirty = true;
   scheduleSave();
 }
+/* p49：钱包流水，保留最近 20000 条用于对账与客服追溯 */
+function addWalletTx(entry) {
+  walletTxs.push(entry);
+  if (walletTxs.length > 20000) walletTxs = walletTxs.slice(-18000);
+  walletDirty = true;
+  scheduleSave();
+}
+function walletTxOf(pid, limit) {
+  const out = [];
+  for (let i = walletTxs.length - 1; i >= 0 && out.length < (limit || 50); i--) {
+    if (walletTxs[i] && walletTxs[i].pid === pid) out.push(walletTxs[i]);
+  }
+  return out;
+}
+/* 对账：按类型汇总产出与消耗（正数为产出，负数为消耗） */
+function walletTotals() {
+  const byType = {};
+  for (const tx of walletTxs) {
+    if (!tx) continue;
+    const row = byType[tx.type] || (byType[tx.type] = { gold: 0, diamond: 0, count: 0 });
+    row.gold += Number(tx.gold) || 0;
+    row.diamond += Number(tx.diamond) || 0;
+    row.count += 1;
+  }
+  return byType;
+}
 /* 举报：原样落盘，含时间 / 双方 / 原因 / 附带文本 */
 function addReport(entry) {
   reports.push(entry);
@@ -162,6 +253,226 @@ function blocksOf(pid) {
   const p = profiles[pid];
   return p && Array.isArray(p.blocks) ? p.blocks : [];
 }
+/* p51 G3：邮箱。按 pid 分箱，entry 结构由 mail 模块定义；这里只负责持久化与增删改查 */
+function mailbox(pid) {
+  if (!mails[pid] || typeof mails[pid] !== 'object') mails[pid] = { seq: 0, list: [] };
+  if (!Array.isArray(mails[pid].list)) mails[pid].list = [];
+  return mails[pid];
+}
+function mailAdd(pid, entry) {
+  const box = mailbox(pid);
+  box.seq = (box.seq || 0) + 1;
+  const e = Object.assign({ id: 'm' + box.seq, at: Date.now(), read: false }, entry || {});
+  box.list.push(e);
+  mailDirty = true;
+  scheduleSave();
+  return e;
+}
+function mailList(pid) { return mailbox(pid).list; }
+function mailOf(pid, id) { return mailbox(pid).list.find(function (m) { return m.id === id; }) || null; }
+function mailUpdate(pid, id, patch) {
+  const m = mailOf(pid, id);
+  if (!m) return null;
+  Object.assign(m, patch || {});
+  mailDirty = true;
+  scheduleSave();
+  return m;
+}
+function mailDelete(pid, ids) {
+  const box = mailbox(pid);
+  const set = new Set(Array.isArray(ids) ? ids.map(String) : [String(ids || '')]);
+  const before = box.list.length;
+  box.list = box.list.filter(function (m) { return !set.has(m.id); });
+  if (box.list.length !== before) { mailDirty = true; scheduleSave(); }
+  return before - box.list.length;
+}
+function mailCount() {
+  let n = 0;
+  for (const k of Object.keys(mails)) n += (mails[k] && mails[k].list ? mails[k].list.length : 0);
+  return n;
+}
+/* ---------- p66：拍卖行持久化 ----------
+   挂单 / 托管 / 审计三张表分开落盘：
+   - auction-listings.json：全量挂单，已结算只保留最近 5000 条
+   - auction-escrow.json：托管物品，sold/returned 保留 30 天用于审计
+   - auction-journal.json：上架/成交/下架/过期/恢复，保留 10000 条 */
+function auctionSeqNext() {
+  auctions.seq = Math.max(0, Number(auctions.seq) || 0) + 1;
+  auctionDirty = true;
+  scheduleSave();
+  return 'au_' + String(auctions.seq).padStart(6, '0');
+}
+function auctionsAll() {
+  return Object.keys(auctions.listings).map(function (k) { return auctions.listings[k]; }).filter(Boolean);
+}
+function auctionOf(id) { return auctions.listings[String(id || '')] || null; }
+function auctionSave(listing) {
+  if (!listing || !listing.id) return null;
+  auctions.listings[listing.id] = listing;
+  auctions.seq = Math.max(Number(auctions.seq) || 0, parseInt(String(listing.id).replace(/\D/g, ''), 10) || 0);
+  auctionDirty = true;
+  scheduleSave();
+  return listing;
+}
+function escrowSeqNext() {
+  escrow.seq = Math.max(0, Number(escrow.seq) || 0) + 1;
+  escrowDirty = true;
+  scheduleSave();
+  return 'ai_' + String(escrow.seq).padStart(6, '0');
+}
+function escrowAll() {
+  return Object.keys(escrow.items).map(function (k) { return escrow.items[k]; }).filter(Boolean);
+}
+function escrowOf(id) { return escrow.items[String(id || '')] || null; }
+function escrowAdd(item) {
+  if (!item || !item.itemId) return null;
+  escrow.items[item.itemId] = item;
+  escrow.seq = Math.max(Number(escrow.seq) || 0, parseInt(String(item.itemId).replace(/\D/g, ''), 10) || 0);
+  escrowDirty = true;
+  scheduleSave();
+  return item;
+}
+function escrowUpdate(id, patch) {
+  const it = escrowOf(id);
+  if (!it) return null;
+  Object.assign(it, patch || {});
+  it.updatedAt = Date.now();
+  escrowDirty = true;
+  scheduleSave();
+  return it;
+}
+function auctionJournalAdd(entry) {
+  const e = Object.assign({ at: Date.now() }, entry || {});
+  auctionJournal.entries.push(e);
+  if (auctionJournal.entries.length > 10000) auctionJournal.entries = auctionJournal.entries.slice(-9000);
+  auctionJournalDirty = true;
+  scheduleSave();
+  return e;
+}
+function auctionJournalAll() { return auctionJournal.entries; }
+/* 按流水 id 查找：重启对账用，避免把半成交写回 active */
+function walletTxFind(id) {
+  const key = String(id || '');
+  if (!key) return null;
+  for (let i = walletTxs.length - 1; i >= 0; i--) {
+    if (walletTxs[i] && walletTxs[i].id === key) return walletTxs[i];
+  }
+  return null;
+}
+/* ---------- p70：家园持久化 ----------
+   homes.json         每个账号一份家园（草稿 + 已发布快照 + 托管）
+   home-visits.json   访客实例（击杀/领取/状态），保留 30 天
+   home-journal.json  发布/下架/进入/击杀/领取流水，保留 10000 条 */
+function homesAll() {
+  return Object.keys(homes.homes).map(function (k) { return homes.homes[k]; }).filter(Boolean);
+}
+function homeOf(pid) { return homes.homes[String(pid || '')] || null; }
+function homeSave(home) {
+  if (!home || !home.pid) return null;
+  homes.homes[home.pid] = home;
+  homesDirty = true;
+  scheduleSave();
+  return home;
+}
+function homeSeqNext() {
+  homes.seq = Math.max(0, Number(homes.seq) || 0) + 1;
+  homesDirty = true;
+  scheduleSave();
+  return homes.seq;
+}
+function homeVisitOf(id) { return homeVisits.visits[String(id || '')] || null; }
+function homeVisitAdd(visit) {
+  if (!visit || !visit.id) return null;
+  homeVisits.visits[visit.id] = visit;
+  const pid = String(visit.visitorPid || '');
+  if (pid) {
+    const list = homeVisits.byPid[pid] || (homeVisits.byPid[pid] = []);
+    if (list.indexOf(visit.id) < 0) list.push(visit.id);
+  }
+  homeVisitsDirty = true;
+  scheduleSave();
+  return visit;
+}
+function homeVisitUpdate(id, patch) {
+  const v = homeVisitOf(id);
+  if (!v) return null;
+  Object.assign(v, patch || {});
+  homeVisitsDirty = true;
+  scheduleSave();
+  return v;
+}
+function homeVisitsOf(pid) {
+  const ids = homeVisits.byPid[String(pid || '')] || [];
+  const out = [];
+  for (const id of ids) {
+    const v = homeVisits.visits[id];
+    if (v) out.push(v);
+  }
+  return out;
+}
+function homeVisitsAll() {
+  return Object.keys(homeVisits.visits).map(function (k) { return homeVisits.visits[k]; }).filter(Boolean);
+}
+/* 过旧实例清理：非活跃且超过 30 天的删除 */
+function homeVisitsPrune(now) {
+  const ts = Number(now) || Date.now();
+  const keep = {};
+  const byPid = {};
+  for (const id of Object.keys(homeVisits.visits)) {
+    const v = homeVisits.visits[id];
+    if (!v) continue;
+    if (v.state === 'active') { keep[id] = v; }
+    else if (ts - (v.leftAt || v.enteredAt || 0) < 30 * 86400000) keep[id] = v;
+    if (!keep[id]) continue;
+    const pid = String(v.visitorPid || '');
+    if (pid) (byPid[pid] || (byPid[pid] = [])).push(id);
+  }
+  const before = Object.keys(homeVisits.visits).length;
+  homeVisits.visits = keep;
+  homeVisits.byPid = byPid;
+  if (before !== Object.keys(keep).length) {
+    homeVisitsDirty = true;
+    scheduleSave();
+  }
+}
+function homeJournalAdd(entry) {
+  const e = Object.assign({ at: Date.now() }, entry || {});
+  homeJournal.entries.push(e);
+  if (homeJournal.entries.length > 10000) homeJournal.entries = homeJournal.entries.slice(-9000);
+  homeJournalDirty = true;
+  scheduleSave();
+  return e;
+}
+function homeJournalAll() { return homeJournal.entries; }
+/* 归档裁剪：保留在售 + 最近结算，防止文件无限增长 */
+function auctionPrune(now) {
+  const ts = Number(now) || Date.now();
+  const list = auctionsAll();
+  if (list.length <= 5000) return;
+  const remain = list.filter(function (l) {
+    if (l.status === 'active') return true;
+    return ts - (l.soldAt || l.createdAt || 0) < 30 * 86400000;
+  });
+  const sorted = remain.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+  const keep = sorted.slice(-4500);
+  const map = {};
+  for (const l of keep) map[l.id] = l;
+  auctions.listings = map;
+  auctionDirty = true;
+}
+function escrowPrune(now) {
+  const ts = Number(now) || Date.now();
+  const list = escrowAll();
+  if (list.length <= 6000) return;
+  const keep = list.filter(function (it) {
+    if (it.status === 'escrow') return true;
+    return ts - (it.updatedAt || it.createdAt || 0) < 30 * 86400000;
+  }).sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).slice(-4500);
+  const map = {};
+  for (const it of keep) map[it.itemId] = it;
+  escrow.items = map;
+  escrowDirty = true;
+}
 /* p34：排行榜需要遍历账号档案（只读） */
 function allProfiles() { return profiles; }
 function scheduleSave() {
@@ -174,17 +485,39 @@ function flush() {
   if (tradesDirty) { writeJSON(FILES.trades, tradeJournal); tradesDirty = false; }
   if (reportsDirty) { writeJSON(FILES.reports, reports); reportsDirty = false; }
   if (chatDirty) { writeJSON(FILES.chat, chatHistory || {}); chatDirty = false; }
+  if (walletDirty) { writeJSON(FILES.walletTx, walletTxs); walletDirty = false; }
+  if (mailDirty) { writeJSON(FILES.mail, mails); mailDirty = false; }
+  if (auctionDirty) { writeJSON(FILES.auctions, auctions); auctionDirty = false; }
+  if (escrowDirty) { writeJSON(FILES.escrow, escrow); escrowDirty = false; }
+  if (auctionJournalDirty) { writeJSON(FILES.auctionJournal, auctionJournal); auctionJournalDirty = false; }
+  if (homesDirty) { writeJSON(FILES.homes, homes); homesDirty = false; }
+  if (homeVisitsDirty) { writeJSON(FILES.homeVisits, homeVisits); homeVisitsDirty = false; }
+  if (homeJournalDirty) { writeJSON(FILES.homeJournal, homeJournal); homeJournalDirty = false; }
   writeJSON(FILES.profiles, profiles);
 }
 function stats() {
   return {
     dataDir: DATA_DIR, profiles: Object.keys(profiles).length, rooms: Object.keys(rooms).length,
-    ledger: ledger.length, trades: tradeJournal.length, reports: reports.length
+    ledger: ledger.length, trades: tradeJournal.length, reports: reports.length,
+    walletTx: walletTxs.length, mail: mailCount(),
+    auctions: Object.keys(auctions.listings).length,
+    escrow: Object.keys(escrow.items).length,
+    auctionJournal: auctionJournal.entries.length,
+    homes: Object.keys(homes.homes).length,
+    homeVisits: Object.keys(homeVisits.visits).length,
+    homeJournal: homeJournal.entries.length
   };
 }
 
 module.exports = {
   load, profile, updateProfile, raiseMaxFloor, saveRoom, removeRoom, addLedger, flush, stats,
   DATA_DIR, markFirstKill, takeEquipQuota, gearUsed, addTradeJournal, addReport, saveChat, readChat,
-  setBlocks, blocksOf, allProfiles
+  setBlocks, blocksOf, allProfiles, addWalletTx, walletTxOf, walletTotals,
+  mailbox, mailAdd, mailList, mailOf, mailUpdate, mailDelete, mailCount,
+  auctionSeqNext, auctionsAll, auctionOf, auctionSave, auctionPrune,
+  escrowSeqNext, escrowAll, escrowOf, escrowAdd, escrowUpdate, escrowPrune,
+  auctionJournalAdd, auctionJournalAll, walletTxFind,
+  homesAll, homeOf, homeSave, homeSeqNext,
+  homeVisitOf, homeVisitAdd, homeVisitUpdate, homeVisitsOf, homeVisitsAll, homeVisitsPrune,
+  homeJournalAdd, homeJournalAll
 };

@@ -19,6 +19,11 @@ function powerOf(st) {
   return Math.round(st.hpMax * (1 + def / 50) * 0.5 +
     atk * (1 + 0.03 * (st.spd || 0)) * (1 + (st.crit || 0) / 100) * (1 + (st.luk || 0) / 150) * 2);
 }
+function cleanAiName(v, fallback) {
+  // p44：AI 榜昵称去掉任何 AI 前缀
+  const s = String(v || '').replace(/^\s*AI[\s·._\-:：]*/i, '').trim().slice(0, 12);
+  return s || fallback || '无名旅人';
+}
 function normGear(list) {
   const map = {};
   for (const g of (list || [])) {
@@ -43,11 +48,15 @@ class Rank {
     const all = store.allProfiles ? store.allProfiles() : {};
     for (const pid of Object.keys(all)) {
       const p = all[pid];
-      const st = computeStats(p.build || {}, p.hero);
+      // 未登录过的老档案按迁移公式展示等级，不在这里写盘
+      const lv = p.levelVersion ? Math.round(p.level || 1)
+        : Math.max(Math.round(p.level || 1), 1 + Math.floor(Math.max(1, Math.round(p.maxFloor || 1)) / 3));
+      const st = computeStats(p.build || {}, p.hero, lv);
       rows.push({
         pid,
-        name: String(p.name || p.hero || '无名旅人').slice(0, 12),
+        name: cleanAiName(p.name, p.hero || '无名旅人'),
         power: powerOf(st.stats),
+        level: Math.max(1, Math.min(60, Math.round(lv || 1))),
         maxFloor: Math.max(1, Math.min(100, Math.round(p.maxFloor || 1))),
         gear: normGear(p.cardGear),
         arenaWins: Math.max(0, Number(p.arenaWins) || 0)
@@ -66,7 +75,7 @@ class Rank {
       const p = all[id];
       const st = aiProfiles.levelStats(p.level || 1);
       rows.push({
-        name: String(p.name || 'AI').slice(0, 12),
+        name: cleanAiName(p.name, '无名旅人'),
         power: powerOf(st),
         maxFloor: Math.max(p.maxFloor || 0, p.floor || 0, 1),
         gear: normGear(p.gear),
@@ -92,7 +101,7 @@ class Rank {
     const p = Math.max(1, Math.min(pages, Math.round(Number(page) || 1)));
     const start = (p - 1) * PAGE;
     const pick = r => ({
-      rank: r.rank, name: r.name, power: r.power, maxFloor: r.maxFloor, gear: r.gear,
+      rank: r.rank, name: r.name, power: r.power, level: r.level || 1, maxFloor: r.maxFloor, gear: r.gear,
       arenaWins: r.arenaWins || 0
     });
     // p36：只展示 Top100；Top100 之外的自己仍然返回，由客户端置顶并标注「第 N 名 · 未上榜」
@@ -103,6 +112,8 @@ class Rank {
       if (hit) {
         me = pick(hit);
         me.unranked = hit.rank > TOP;
+        /* p51：未上榜时按实际参与人数展示，不再给出误导性的绝对名次 */
+        me.total = total;
       }
     }
     return { board, page: p, pages, total, pageSize: PAGE, sort: sort, rows: out, me, cachedAt: this.cache[board].at };

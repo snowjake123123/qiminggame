@@ -162,6 +162,52 @@ const Skills = {
     touch(); save();
     return {ok:true,lv:lv+1,cost};
   },
+  /* p63：服务端已扣费后，客户端只落等级与装配，不再二次扣本地金币 */
+  applyLearned(id){
+    const sk=this.byId(id);
+    if(!sk) return {ok:false,msg:'战技不存在'};
+    if(this.learned(id)) return {ok:false,msg:'已学会'};
+    this.st().levels[id]=1;
+    const slots=this.st().slots;
+    let slot=-1;
+    const empty=slots.indexOf(null);
+    if(empty>=0){ slots[empty]=id; slot=empty; }
+    else if(slots.length<3){ slots.push(id); slot=slots.length-1; }
+    touch(); save();
+    return {ok:true,lv:1,slot:slot};
+  },
+  applyUpgrade(id){
+    const lv=this.level(id);
+    if(lv<=0) return {ok:false,msg:'尚未学习'};
+    if(lv>=this.maxLevel()) return {ok:false,msg:'已满级'};
+    this.st().levels[id]=lv+1;
+    touch(); save();
+    return {ok:true,lv:lv+1};
+  },
+  /* 统一购买入口：联机走服务端钱包（先刷新余额），单机走本地扣费 */
+  purchase(op,id,cb){
+    const done=cb||function(){};
+    const sk=this.byId(id);
+    if(!sk){ done({ok:false,msg:'战技不存在'}); return; }
+    if(op==='learn'&&this.learned(id)){ done({ok:false,msg:'已学会'}); return; }
+    if(op==='up'&&!this.learned(id)){ done({ok:false,msg:'尚未学习'}); return; }
+    if(op==='learn'&&!this.isUnlocked(sk)){ done({ok:false,msg:'尚未解锁：需击败第 '+sk.unlockFloor+' 层区域 BOSS'}); return; }
+    if(op==='up'&&this.level(id)>=this.maxLevel()){ done({ok:false,msg:'已满级'}); return; }
+    const lv=this.level(id);
+    if(typeof MP!=='undefined'&&MP.walletActive&&MP.walletActive()&&MP.skillBuy){
+      const finish=function(res){
+        if(!res||!res.ok){ done({ok:false,msg:(res&&res.msg)||'金币不足'}); return; }
+        const r=op==='learn'?Skills.applyLearned(id):Skills.applyUpgrade(id);
+        try{ if(MP.sendStats) MP.sendStats(false); }catch(e){}
+        done(r);
+      };
+      /* 学习前先取服务端最新余额，避免用过期金币判定 */
+      if(MP.refreshWallet) MP.refreshWallet(function(){ MP.skillBuy(op,id,lv,finish); });
+      else MP.skillBuy(op,id,lv,finish);
+      return;
+    }
+    done(op==='learn'?this.learn(id):this.upgrade(id));
+  },
   equip(id,slot){
     const sk=this.byId(id);
     if(!sk||!this.learned(id)) return {ok:false,msg:'尚未学习'};
@@ -333,6 +379,8 @@ const Skills = {
       Audio2.magic();
       B.caption=name+' !'; B.capT=0.9;
     }
+    /* p62：战技释放瞬间补一层光环 / 地面法阵（刷新已有 Buff 时也能看到） */
+    if(typeof P62!=='undefined') P62.onSkill(sk,B);
     if(typeof refreshBattleBars==='function') refreshBattleBars();
     S.hp=Math.max(0,Math.ceil(B.hero.hp));
     if(typeof checkEnd==='function') checkEnd();
@@ -481,17 +529,26 @@ Screens.skills=function(fromHome){
     }
     const learn=e.target.closest('[data-learn]');
     if(learn){
-      const r=Skills.learn(learn.dataset.learn);
-      if(r.ok){ Audio2.magic(); toast('学会「'+(Skills.byId(learn.dataset.learn)||{}).name+'」'+(r.slot>=0?' · 已装配到槽 '+(r.slot+1):''),'#ffd06a'); }
-      else toast(r.msg||'无法学习','#f0463a');
-      render(); return;
+      const id=learn.dataset.learn;
+      Audio2.click();
+      /* p63：联机时由服务端钱包扣费并返回结果，再刷新面板 */
+      Skills.purchase('learn',id,function(r){
+        if(r.ok){ Audio2.magic(); toast('学会「'+(Skills.byId(id)||{}).name+'」'+(r.slot>=0?' · 已装配到槽 '+(r.slot+1):''),'#ffd06a'); }
+        else toast(r.msg||'无法学习','#f0463a');
+        render();
+      });
+      return;
     }
     const up=e.target.closest('[data-up]');
     if(up){
-      const r=Skills.upgrade(up.dataset.up);
-      if(r.ok){ Audio2.magic(); toast('战技提升 · Lv.'+r.lv,'#ffd06a'); }
-      else toast(r.msg||'无法升级','#f0463a');
-      render(); return;
+      const id=up.dataset.up;
+      Audio2.click();
+      Skills.purchase('up',id,function(r){
+        if(r.ok){ Audio2.magic(); toast('战技提升 · Lv.'+r.lv,'#ffd06a'); }
+        else toast(r.msg||'无法升级','#f0463a');
+        render();
+      });
+      return;
     }
     const eq=e.target.closest('[data-eq]');
     if(eq){

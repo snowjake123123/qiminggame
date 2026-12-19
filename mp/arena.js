@@ -9,6 +9,67 @@ const store = require('./store');
 const G = require('./gamedata');
 const Rng = require('./rng');
 const { computeStats } = require('./heroes');
+const aiProfiles = require('./aiprofiles');
+const BuffEngine = require('./buff').BuffEngine;
+/* p72b：分段匹配（等级段位 + 战力窗口），只做筛选/校验，不改战斗结算 */
+const arenaMatch = require('./arena-match');
+
+/* p65：竞技场战技槽与服务端逐槽对齐，空槽保留 null，至少补一个「全力一击」 */
+function arenaSkills(skill) {
+  const src = (Array.isArray(skill && skill.list) && skill.list.length) ? skill.list.slice(0, 3) : [skill || {}];
+  const out = src.map((s, i) => {
+    if (!s) return null;
+    return {
+      id: s.id || ('sk' + i), name: String(s.name || '全力一击').slice(0, 12), cat: s.cat || 'dmg',
+      mult: clamp(Number(s.mult) || 2.4, 1, 4),
+      healPct: clamp(Number(s.healPct) || 0, 0, 1),
+      buffId: s.buffId || '', buffPct: clamp(Number(s.buffPct) || 0, 0, 1),
+      cdRounds: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
+    };
+  });
+  if (!out.some(Boolean)) out[0] = { id: 'basic', name: '全力一击', cat: 'dmg', mult: 2.4, healPct: 0, buffId: '', buffPct: 0, cdRounds: 2, cd: 0 };
+  return out;
+}
+function arenaSkillUp(st, key) {
+  let m = 1;
+  for (const id of Object.keys((st && st.list) || {})) {
+    const d = BuffEngine.defs[id];
+    const b = st.list[id];
+    if (d && d[key] && b) m *= 1 + d[key] * (b.stacks || 1);
+  }
+  return m;
+}
+function arenaClearDebuffs(st) {
+  if (!st || !st.list) return 0;
+  let n = 0;
+  for (const id of Object.keys(st.list)) {
+    const d = BuffEngine.defs[id];
+    if (!d) continue;
+    if (d.kind === 'dot' || d.kind === 'debuff' || d.kind === 'control' || d.dotPct > 0 || d.atkDown > 0 || d.defDown > 0) { delete st.list[id]; n++; }
+  }
+  return n;
+}
+
+/* p44：AI 对手昵称统一去掉 AI 前缀 */
+function aiName(v, fallback) {
+  const s = String(v || '').replace(/^\s*AI[\s·._\-:：]*/i, '').trim().slice(0, 12);
+  return s || fallback || '无名旅人';
+}
+
+/* p44：把 AI 档案转成常驻竞技场对手，保证大厅列表里始终有 AI 可挑战 */
+function buildAi(pid, prof) {
+  const level = Math.max(1, prof.level || prof.maxFloor || prof.floor || 1);
+  const st = aiProfiles.levelStats(level);
+  return {
+    pid, name: aiName(prof.name, '无名旅人'), hero: prof.hero || 'sheng', bot: true,
+    level, stats: st, hp: st.hpMax, hpMax: st.hpMax,
+    maxFloor: Math.max(level, prof.maxFloor || prof.floor || 1),
+    x: -1, y: -1, dir: 'down', down: false, downUntil: 0,
+    teamId: null, session: null, ws: null, floor: null, battleId: null,
+    card: { level, gear: prof.gear || [] },
+    send() {}
+  };
+}
 const { PASSIVES } = require('./room');
 
 const TURN_MS = 15000;
@@ -53,6 +114,8 @@ class Arena {
   constructor(hall) {
     this.hall = hall;
     this.pending = new Map();     // targetPid -> { fromPid, at }
+    this.pkPending = new Map();   // p67：对方队长pid -> { fromPid, at }
+    this.kofs = new Map();        // p67：队伍 PK（KOF）状态
     this.byPid = new Map();       // pid -> battle
     this.battles = new Map();     // id -> battle
     this.seq = 0;
@@ -79,13 +142,51 @@ class Arena {
     session.mode = 'turn';
     return p;
   }
+  /* p44：常驻 AI 对手池；p72b 改按段位/战力分层，同段不足时只降一档 */
+  aiOpponents(me) {
+    const all = aiProfiles.all();
+    const ids = Object.keys(all);
+    if (!ids.length) return { pool: new Map(), match: null };
+    const target = {
+      level: Math.max(1, Math.round(Number(me && me.level) || 1)),
+      power: Math.max(0, Math.round(Number(me && me.power) || 0))
+    };
+    const cand = [];
+    for (const id of ids) {
+      const prof = all[id] || {};
+      const p = buildAi(id, prof);
+      cand.push({ id: id, level: p.level || prof.level || 1, power: powerOf(p.stats) });
+    }
+    const picked = arenaMatch.selectAi(cand, target, 8);
+    const pool = new Map();
+    for (const c of picked.list) pool.set(c.id, buildAi(c.id, all[c.id]));
+    return { pool: pool, match: arenaMatch.matchInfo(target, picked.bracket, picked.fallback) };
+  }
   send(pid, obj) {
     const p = this.player(pid);
+    /* p68：发给竞技场 AI 的邀请/挑战按真人流程自动应答，不再静默丢弃 */
+    if (p && p.bot && p.arenaAI && obj) this.botOnNotify(p, obj);
     if (p && p.send) { p.send(obj); return; }
     const s = this.sessionOf(pid);
     if (s && s.conn) s.conn.send(obj);
   }
+  botOnNotify(bot, obj) {
+    if (obj.t === 'arenaAsk') {
+      setTimeout(() => {
+        try { this.answer({ pid: bot.pid, mode: 'arena' }, obj.fromPid, true); } catch (e) { /* 对手可能已取消 */ }
+      }, 700);
+    } else if (obj.t === 'pkAsk') {
+      setTimeout(() => {
+        try { this.teamAnswer({ pid: bot.pid, mode: 'arena' }, obj.fromPid, true); } catch (e) {}
+      }, 900);
+    }
+  }
   inBattle(pid) { return this.byPid.has(String(pid)); }
+  /* p67：竞技场地图 PK 只标记 pkBusy，不把玩家移出地图 */
+  isBusy(pid) {
+    const p = this.player(pid);
+    return this.inBattle(pid) || !!(p && p.pkBusy);
+  }
   cooldownLeft(pid, opPid) {
     const prof = arenaProfile(pid);
     const map = prof.arenaLast || {};
@@ -97,9 +198,12 @@ class Arena {
     if (prof.arenaDay !== dayKey()) return 0;
     return Math.max(0, Number(prof.arenaDayCount) || 0);
   }
-  /* 在线且处于回合制模式的真人列表（竞技场面板） */
+  /* 在线且处于回合制模式的真人 + 始终在线的 AI（竞技场面板） */
   list(session) {
     const me = session && session.pid;
+    /* p72b：挑战者段位/战力，用于面板展示与列表分段 */
+    const mine = me ? (this.player(me) || this.ensure(me)) : null;
+    const meInfo = { level: mine ? (mine.level || mine.maxFloor || 1) : 1, power: mine ? powerOf(mine.stats) : 0 };
     const rows = [];
     const seen = new Set();
     const sessions = this.hall.social ? this.hall.social.sessions() : [];
@@ -107,46 +211,112 @@ class Arena {
       if (!s || !s.pid || !s.conn || seen.has(s.pid)) continue;
       seen.add(s.pid);
       const p = this.ensure(s.pid);
+      // p44：真人只看当前连接（ws），不再依赖过期标记
       if (!p || p.bot || !p.ws) continue;
       if ((p.mode || s.mode) !== 'turn') continue;
       const prof = arenaProfile(p.pid);
       rows.push({
         pid: p.pid, name: p.name, hero: p.hero,
-        power: powerOf(p.stats), level: Math.max(1, Math.round(p.maxFloor || 1)),
+        power: powerOf(p.stats), level: Math.max(1, Math.round(p.level || 1)),
+        floor: Math.max(1, Math.round(p.maxFloor || 1)),
         wins: Math.max(0, Number(prof.arenaWins) || 0),
         cdLeft: me ? this.cooldownLeft(me, p.pid) : 0,
         busy: this.inBattle(p.pid) || !!p.battleId,
         self: p.pid === me
       });
     }
-    rows.sort((a, b) => b.wins - a.wins || b.power - a.power);
-    return { t: 'arenaList', rows: rows, daily: me ? this.dailyCount(me) : 0, maxDaily: DAILY_FULL };
+    // p44：已在玩家表里且仍有连接的真人，直接按连接判定在线
+    for (const p of this.hall.players.values()) {
+      if (!p || p.bot || !p.ws || seen.has(p.pid)) continue;
+      seen.add(p.pid);
+      if ((p.mode || 'click') !== 'turn') continue;
+      const prof = arenaProfile(p.pid);
+      rows.push({
+        pid: p.pid, name: p.name, hero: p.hero,
+        power: powerOf(p.stats), level: Math.max(1, Math.round(p.level || 1)),
+        floor: Math.max(1, Math.round(p.maxFloor || 1)),
+        wins: Math.max(0, Number(prof.arenaWins) || 0),
+        cdLeft: me ? this.cooldownLeft(me, p.pid) : 0,
+        busy: this.inBattle(p.pid) || !!p.battleId,
+        self: p.pid === me
+      });
+    }
+    // p44：AI 视为在线，固定出现在可挑战列表里（优先楼层里的 AI，其次常驻对手池）
+    for (const p of this.hall.players.values()) {
+      if (!p || !p.bot || seen.has(p.pid)) continue;
+      seen.add(p.pid);
+      const prof = arenaProfile(p.pid);
+      rows.push({
+        pid: p.pid, name: aiName(p.name, '无名旅人'), hero: p.hero,
+        power: powerOf(p.stats), level: Math.max(1, Math.round(p.maxFloor || p.level || 1)),
+        wins: Math.max(0, Number(prof.arenaWins) || 0),
+        cdLeft: me ? this.cooldownLeft(me, p.pid) : 0,
+        busy: this.inBattle(p.pid) || !!p.battleId,
+        self: false, ai: true
+      });
+    }
+    for (const [pid, p] of this.aiOpponents(meInfo).pool) {
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      const prof = arenaProfile(pid);
+      rows.push({
+        pid, name: p.name, hero: p.hero,
+        power: powerOf(p.stats), level: Math.max(1, Math.round(p.maxFloor || p.level || 1)),
+        wins: Math.max(0, Number(prof.arenaWins) || 0),
+        cdLeft: me ? this.cooldownLeft(me, pid) : 0,
+        busy: this.inBattle(pid),
+        self: false, ai: true
+      });
+    }
+    // 自己置顶，其余按胜场/战力排序
+    rows.sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || b.wins - a.wins || b.power - a.power);
+    /* p72b：只保留同段位（或降一档）的对手，并下发段位与战力区间 */
+    const matched = arenaMatch.filterRows(rows, meInfo);
+    return { t: 'arenaList', rows: matched.rows, match: matched.match, daily: me ? this.dailyCount(me) : 0, maxDaily: DAILY_FULL };
   }
 
   /* ---------- 挑战 ---------- */
   challenge(session, targetPid) {
     if (!session || !session.pid) return;
     const sid = session.pid;
-    const tSess = this.sessionOf(String(targetPid || ''));
+    const tid = String(targetPid || '');
+    const tSess = this.sessionOf(tid);
     const me = this.ensure(sid);
-    const target = tSess ? this.ensure(tSess.pid) : null;
+    // p44：AI 没有会话，从玩家表/常驻对手池取；真人仍按当前连接判断在线
+    const aiProf = aiProfiles.get(tid);
+    const target = this.player(tid) || this.ensure(tid) || (aiProf ? buildAi(tid, aiProf) : null);
     if (!me) return;
     if (!target) return this.notice(sid, '对方不在线');
-    if ((session.mode || 'click') !== 'turn' || (tSess.mode || 'click') !== 'turn') {
-      return this.notice(sid, '竞技场仅在回合制模式开放');
+    const targetTurn = target.bot ? true : !!tSess && (tSess.mode || 'click') === 'turn';
+    const aArena = !!(me.floor && me.floor.mode === 'arena');
+    const bArena = !!(target.floor && target.floor.mode === 'arena');
+    if (!(aArena && bArena) && ((session.mode || 'click') !== 'turn' || !targetTurn)) {
+      return this.notice(sid, '请在竞技场地图内向对手发起挑战');
     }
-    if (target.bot) return this.notice(sid, '对方无法参与竞技场对战');
     if (target.pid === sid) return this.notice(sid, '不能挑战自己');
-    if (this.inBattle(sid)) return this.notice(sid, '你已在竞技场战斗中');
-    if (this.inBattle(target.pid) || target.battleId) return this.notice(sid, '对方正在战斗中');
+    /* p72b：服务端校验分段，禁止越段挑战（客户端只展示匹配结果） */
+    const segment = arenaMatch.allowChallenge(
+      { level: me.level || me.maxFloor || 1, power: powerOf(me.stats) },
+      { level: target.level || target.maxFloor || 1, power: powerOf(target.stats) }
+    );
+    if (!segment.ok) return this.notice(sid, segment.msg);
+    if (segment.fallback) this.notice(sid, '同段位暂无对手，本场为降一档匹配（' + segment.tier + '）');
+    if (this.isBusy(sid)) return this.notice(sid, '你已在竞技场战斗中');
+    if (this.isBusy(target.pid) || target.battleId) return this.notice(sid, '对方正在战斗中');
     const cd = this.cooldownLeft(sid, target.pid);
     if (cd > 0) return this.notice(sid, '同一对手 10 分钟冷却，还需 ' + Math.ceil(cd / 1000) + ' 秒');
+    // AI 立刻应战，不再走 30 秒等待
+    if (target.bot) {
+      this.start(me, target);
+      return this.notice(sid, '已向 ' + target.name + ' 发起挑战');
+    }
     const exist = this.pending.get(target.pid);
     if (exist) return this.notice(sid, '对方正在处理其他挑战，请稍后再试');
     this.pending.set(target.pid, { fromPid: sid, at: Date.now() });
     this.send(target.pid, {
       t: 'arenaAsk', fromPid: sid, fromName: me.name, hero: me.hero,
-      power: powerOf(me.stats), level: Math.max(1, Math.round(me.maxFloor || 1)),
+      power: powerOf(me.stats), level: Math.max(1, Math.round(me.level || 1)),
+      floor: Math.max(1, Math.round(me.maxFloor || 1)),
       ttl: CHALLENGE_MS
     });
     this.notice(sid, '挑战已发出 · 等待对方回应（30 秒）');
@@ -175,51 +345,231 @@ class Arena {
     for (const [target, r] of Array.from(this.pending.entries())) {
       if (r.fromPid === pid) this.pending.delete(target);
     }
+    for (const [target, r] of Array.from(this.pkPending.entries())) {
+      if (r.fromPid === pid || target === pid) this.pkPending.delete(target);
+    }
+  }
+
+  /* ---------- p67：竞技场地图 · 队伍 PK（KOF 串行 1v1） ---------- */
+  teamSnapshot(p) {
+    const team = p && p.teamId ? this.hall.teams.get(p.teamId) : null;
+    if (!team) return null;
+    /* p68：竞技场 AI 与真人同队同规则，KOF 时也要能上场 */
+    const pids = Array.from(team.members).filter(pid => {
+      const q = this.player(pid);
+      return q && (q.ws || q.arenaAI) && q.floor === p.floor && q.floor && q.floor.mode === 'arena';
+    });
+    pids.sort((a, b) => a === team.leader ? -1 : (b === team.leader ? 1 : 0));
+    const leader = this.player(team.leader);
+    return {
+      teamId: team.id, leader: team.leader,
+      name: (leader ? leader.name : '队伍') + '队',
+      pids: pids,
+      names: pids.map(pid => (this.player(pid) || {}).name || '队员')
+    };
+  }
+  teamChallenge(session, targetPid) {
+    if (!session || !session.pid) return;
+    const sid = session.pid, tid = String(targetPid || '');
+    const me = this.player(sid), target = this.player(tid);
+    if (!me || !target) return this.notice(sid, '对方不在竞技场');
+    if (sid === tid) return this.notice(sid, '不能挑战自己');
+    if (!me.floor || !target.floor || me.floor !== target.floor || me.floor.mode !== 'arena') {
+      return this.notice(sid, '请在竞技场地图内发起队伍 PK');
+    }
+    const ta = this.teamSnapshot(me), tb = this.teamSnapshot(target);
+    if (!ta || !tb) return this.notice(sid, '双方都需要先组队');
+    if (ta.teamId === tb.teamId) return this.notice(sid, '不能挑战自己的队伍');
+    if (ta.leader !== sid) return this.notice(sid, '只有队长可以发起队伍 PK');
+    if (tb.leader !== tid) return this.notice(sid, '只能向对方队长发起队伍 PK');
+    if (this.isBusy(sid) || this.isBusy(tid)) return this.notice(sid, '双方有队员正在战斗中');
+    if (!ta.pids.length || !tb.pids.length) return this.notice(sid, '队伍中没有在线队员');
+    const old = this.pkPending.get(tid);
+    if (old && Date.now() - old.at < 30000) return this.notice(sid, '对方队长正在处理其他队伍挑战');
+    this.pkPending.set(tid, { fromPid: sid, at: Date.now() });
+    this.send(tid, {
+      t: 'pkAsk', fromPid: sid, fromName: me.name, teamName: ta.name,
+      fromSize: ta.pids.length, size: tb.pids.length, ttl: 30000
+    });
+    this.notice(sid, '队伍 PK 邀请已发出 · 等待对方队长确认');
+    this.notice(tid, me.name + ' 的队伍向你发起 PK，30 秒内有效');
+  }
+  teamAnswer(session, fromPid, ok) {
+    if (!session || !session.pid) return;
+    const req = this.pkPending.get(session.pid);
+    if (!req || req.fromPid !== String(fromPid || '')) return this.notice(session.pid, '队伍 PK 邀请已失效');
+    this.pkPending.delete(session.pid);
+    const a = this.player(req.fromPid), b = this.player(session.pid);
+    if (!a || !b) return this.notice(session.pid, '对方已离开，队伍 PK 取消');
+    if (!ok) {
+      this.notice(session.pid, '你拒绝了队伍 PK');
+      return this.notice(req.fromPid, '对方队长拒绝了队伍 PK');
+    }
+    const ta = this.teamSnapshot(a), tb = this.teamSnapshot(b);
+    if (!ta || !tb || !ta.pids.length || !tb.pids.length) return this.notice(session.pid, '队伍状态已变化，PK 取消');
+    if (this.isBusy(a.pid) || this.isBusy(b.pid)) return this.notice(session.pid, '双方有队员正在战斗中');
+    this.startKof(a, b, ta, tb);
+  }
+  startKof(a, b, ta, tb) {
+    const kof = {
+      id: 'pk' + (++this.seq), teams: [ta, tb], idx: [0, 0], scores: [0, 0],
+      round: 1, ended: false, timer: null, current: null
+    };
+    this.kofs.set(kof.id, kof);
+    const pids = ta.pids.concat(tb.pids);
+    for (const pid of pids) {
+      const p = this.player(pid);
+      if (p) { p.pkBusy = true; p.pkKind = 'kof'; }
+    }
+    this.kofBroadcast(kof, 'pkStart', { round: kof.round, scores: kof.scores.slice() });
+    kof.timer = setTimeout(() => this.kofDuel(kof), 900);
+  }
+  kofBroadcast(kof, type, extra) {
+    const data = Object.assign({
+      t: type, kofId: kof.id, round: kof.round, scores: kof.scores.slice(),
+      teams: kof.teams.map(t => ({ name: t.name, leader: t.leader, size: t.pids.length, names: t.names })),
+      next: kof.teams.map(t => t.names[kof.idx[t === kof.teams[0] ? 0 : 1]] || null)
+    }, extra || {});
+    const seen = new Set();
+    for (const team of kof.teams) {
+      for (const pid of team.pids) {
+        if (seen.has(pid)) continue;
+        seen.add(pid);
+        this.send(pid, data);
+      }
+    }
+  }
+  kofDuel(kof) {
+    if (!kof || kof.ended) return;
+    const fighters = [];
+    for (let i = 0; i < 2; i++) {
+      const team = kof.teams[i];
+      while (kof.idx[i] < team.pids.length) {
+        const p = this.player(team.pids[kof.idx[i]]);
+        if (p && (p.ws || p.arenaAI)) { fighters[i] = p; break; }
+        kof.idx[i]++;
+      }
+    }
+    if (!fighters[0] || !fighters[1]) {
+      const winner = fighters[0] ? 0 : (fighters[1] ? 1 : -1);
+      return this.kofFinish(kof, winner, '对手队伍无人应战');
+    }
+    kof.current = [fighters[0].pid, fighters[1].pid];
+    this.kofBroadcast(kof, 'pkRound', {
+      fighters: fighters.map(p => ({ pid: p.pid, name: p.name, hero: p.hero })),
+      scores: kof.scores.slice()
+    });
+    this.start(fighters[0], fighters[1], { kof: kof, round: kof.round, kofIdx: [kof.idx[0], kof.idx[1]] });
+  }
+  kofAfterDuel(battle, winnerPid) {
+    const kof = battle.kof;
+    if (!kof || kof.ended || !kof.current) return;
+    const [pa, pb] = kof.current;
+    if (winnerPid === pa) { kof.scores[0]++; kof.idx[1]++; }
+    else if (winnerPid === pb) { kof.scores[1]++; kof.idx[0]++; }
+    else { kof.idx[0]++; kof.idx[1]++; }
+    kof.round++;
+    const alive0 = kof.idx[0] < kof.teams[0].pids.length;
+    const alive1 = kof.idx[1] < kof.teams[1].pids.length;
+    if (!alive0 && !alive1) return this.kofFinish(kof, -1, '双方队员全部淘汰');
+    if (!alive0) return this.kofFinish(kof, 1, '对方队伍全员淘汰');
+    if (!alive1) return this.kofFinish(kof, 0, '对方队伍全员淘汰');
+    this.kofBroadcast(kof, 'pkRound', { waiting: true });
+    kof.timer = setTimeout(() => this.kofDuel(kof), 2600);
+  }
+  kofFinish(kof, winnerIdx, reason) {
+    if (!kof || kof.ended) return;
+    kof.ended = true;
+    if (kof.timer) { clearTimeout(kof.timer); kof.timer = null; }
+    this.kofs.delete(kof.id);
+    for (const team of kof.teams) {
+      for (const pid of team.pids) {
+        const p = this.player(pid);
+        if (p && !this.inBattle(pid)) { p.pkBusy = false; p.pkKind = null; }
+      }
+    }
+    const winner = winnerIdx >= 0 ? kof.teams[winnerIdx] : null;
+    this.kofBroadcast(kof, 'pkEnd', {
+      winner: winner ? { name: winner.name, leader: winner.leader } : null,
+      winnerIdx: winnerIdx, reason: reason || '队伍 PK 结束'
+    });
+  }
+  cancelKofFor(pid, reason) {
+    pid = String(pid || '');
+    for (const kof of Array.from(this.kofs.values())) {
+      const inA = kof.teams[0].pids.indexOf(pid) >= 0;
+      const inB = kof.teams[1].pids.indexOf(pid) >= 0;
+      if (!inA && !inB) continue;
+      const winnerIdx = inA ? (inB ? -1 : 1) : 0;
+      kof.ended = true;
+      if (kof.timer) { clearTimeout(kof.timer); kof.timer = null; }
+      if (this.inBattle(pid)) this.leave(pid);
+      kof.ended = false;
+      this.kofFinish(kof, winnerIdx, reason || '队员离开');
+    }
   }
 
   /* ---------- 开战 ---------- */
-  start(a, b) {
-    // 战斗统一回大厅，避免地图移动/怪物战斗互相干扰
+  start(a, b, opts) {
+    opts = opts || {};
+    const kof = opts.kof || null;
+    /* p67：竞技场 PK 不再强制回大厅/拆队，只在原地图标记 pkBusy；
+       KOF 的每一场仍是复用本函数的串行 1v1。 */
     for (const p of [a, b]) {
-      const s = p.session;
-      if (s && s.floorRef) this.hall.leaveFloor(s);
-      if (p.teamId) this.hall.leaveTeam(p, true);
       if (this.hall.social) this.hall.social.cancelBy(p.pid, 'arena', true);
       p.hp = p.hpMax;
-      p.battleId = p.battleId || null;
+      p.pkBusy = true;
+      p.pkKind = kof ? 'kof' : 'arena';
     }
     const battle = {
       id: 'ar' + (++this.seq),
-      pvp: true, round: 0, order: [], turnIdx: -1, cur: null,
+      kind: 'arena', pvp: true, phase: 'turn', turnSeq: 0, round: 0, order: [], turnIdx: -1, cur: null,
       deadline: 0, nextAt: 0, rotate: 0, log: [], fx: null, fxSeq: 0,
       ended: false, startedAt: Date.now(), offlineSince: {},
+      kof: kof, kofRound: opts.round || 0,
       members: [this.makeMember(a), this.makeMember(b)]
     };
-    for (const mm of battle.members) this.byPid.set(mm.pid, battle);
+    for (const mm of battle.members) {
+      this.byPid.set(mm.pid, battle);
+      const p = this.player(mm.pid);
+      if (p) p.battleId = battle.id;
+    }
     this.battles.set(battle.id, battle);
     battle.log.push({ n: 1, text: '竞技场开战：' + battle.members[0].name + ' 对阵 ' + battle.members[1].name, at: Date.now() });
     battle.log.push({ n: 2, text: '最多 20 回合 · 每人 1 瓶药水 · 认输即判负', at: Date.now() });
     this.begin(battle, Date.now());
   }
   makeMember(p) {
+    // p44：AI 对手按 AI 档案等级属性直接生成，不依赖账号档案
+    if (p.bot) {
+      const st = p.stats || aiProfiles.levelStats(p.level || 1);
+      const sk = G.skillBuild({});
+      const skills = arenaSkills(sk);
+      return {
+        pid: p.pid, name: aiName(p.name, '无名旅人'), hero: p.hero || 'sheng',
+        stats: st, hp: Math.max(1, Math.round(st.hpMax)), hpMax: Math.max(1, Math.round(st.hpMax)),
+        power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.level || p.maxFloor || 1)),
+        skills: skills, skillCd: 0, skillName: (skills.filter(Boolean)[0] || {}).name || '全力一击',
+        potions: POTION_LIMIT, down: false, guard: false, guardUsed: false,
+        row: 'front', ai: true, left: false, buffs: BuffEngine.newState()
+      };
+    }
     const prof = arenaProfile(p.pid);
     // 只信任账号档案：客户端上报的 stats 一律丢弃，按 build 重新计算
-    const calc = computeStats(prof.build || {}, prof.hero || p.hero);
+    // p48：build 可能来自登录时的旧快照，角色以当前玩家对象为准，避免立绘/属性回落成第一位角色
+    const srcBuild = Object.assign({}, prof.build || {});
+    if (p.hero) srcBuild.hero = p.hero;
+    const calc = computeStats(srcBuild, p.hero || prof.hero, p.level);
     const st = calc.stats;
     const skill = G.skillBuild((prof.build && prof.build.skills) || {});
-    const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list : [skill];
-    const skills = srcList.map(s => ({
-      id: s.id || '', name: String(s.name || '五雷轰顶').slice(0, 12),
-      mult: clamp(Number(s.mult) || 2.4, 1, 4),
-      cdRounds: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
-    }));
+    const skills = arenaSkills(skill);
     return {
       pid: p.pid, name: p.name, hero: calc.hero,
       stats: st, hp: Math.max(1, Math.round(st.hpMax)), hpMax: Math.max(1, Math.round(st.hpMax)),
-      power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.maxFloor || 1)),
-      skills: skills, skillCd: 0, skillName: skills[0] ? skills[0].name : '五雷轰顶',
+      power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.level || 1)),
+      skills: skills, skillCd: 0, skillName: (skills.filter(Boolean)[0] || {}).name || '全力一击',
       potions: POTION_LIMIT, down: false, guard: false, guardUsed: false,
-      row: 'front', ai: false, left: false
+      row: 'front', ai: !!p.bot, left: false, buffs: BuffEngine.newState()
     };
   }
   begin(battle, now) {
@@ -248,9 +598,10 @@ class Arena {
       const mm = this.member(battle, a.pid);
       if (!mm || mm.down || mm.left) continue;
       mm.guard = false;
-      for (const s of mm.skills) if (s.cd > 0) s.cd--;
+      for (const s of mm.skills) if (s && s.cd > 0) s.cd--;
       if (mm.skillCd > 0) mm.skillCd--;
       battle.cur = a;
+      battle.turnSeq = (battle.turnSeq || 0) + 1;
       battle.deadline = now + TURN_MS;
       battle.nextAt = 0;
       this.broadcast(battle);
@@ -290,6 +641,70 @@ class Arena {
       if (battle.deadline && now >= battle.deadline) {
         this.doAction(battle, mm, 'attack', { auto: true, timeout: true });
       }
+      // p44：AI 对手自动行动（约 0.8 秒后普攻），挑战 AI 不再卡在等待
+      if (mm.ai) {
+        const seq = battle.turnSeq || 0;
+        if (battle.aiSeq !== seq) { battle.aiSeq = seq; battle.aiAt = now + 800; }
+        else if (now >= (battle.aiAt || 0)) this.doAction(battle, mm, 'attack', { auto: true });
+      }
+    }
+    this.tickArenaBots(now);
+  }
+  /* p68：竞技场 AI 行为——走动、聊天、发起/接受挑战、组队 PK（与真人同一套协议与规则） */
+  tickArenaBots(now) {
+    if (!this.hall || !this.hall.players) return;
+    for (const bot of Array.from(this.hall.players.values())) {
+      if (!bot || !bot.bot || !bot.arenaAI) continue;
+      const fl = bot.floor;
+      if (!fl || fl.mode !== 'arena' || bot.down) continue;
+      if (this.inBattle(bot.pid) || bot.battleId || bot.pkBusy) continue;
+      if (now < (bot.arenaThinkAt || 0)) continue;
+      bot.arenaThinkAt = now + 900 + Math.floor(Math.random() * 900);
+
+      /* 走动：在看台内侧的沙地上随机踱步 */
+      if (Math.random() < 0.72) {
+        const tx = Math.max(1, Math.min(fl.layout.cols - 2, bot.x + Math.floor(Math.random() * 5) - 2));
+        const ty = Math.max(1, Math.min(fl.layout.rows - 2, bot.y + Math.floor(Math.random() * 5) - 2));
+        if (tx !== bot.x || ty !== bot.y) fl.botStep(bot, { x: tx, y: ty });
+      }
+
+      /* 聊天：世界/队伍频道，行为与真人 AI 一致 */
+      if (now >= (bot.arenaSayAt || 0)) {
+        bot.arenaSayAt = now + 16000 + Math.floor(Math.random() * 14000);
+        try { fl.llmSay(bot, bot.teamId ? 'team' : 'world', '竞技场闲聊', bot.teamId ? 'team' : 'world'); } catch (e) {}
+      }
+
+      /* 向附近真人发起 1v1 挑战（被挑战方走正常的 arenaAsk 应答流程） */
+      if (now >= (bot.arenaChalAt || 0)) {
+        bot.arenaChalAt = now + 12000 + Math.floor(Math.random() * 12000);
+        if (Math.random() < 0.7) {
+          for (const q of fl.players.values()) {
+            if (!q || q.bot || !q.ws || q.pkBusy || q.battleId) continue;
+            if (Math.abs(q.x - bot.x) + Math.abs(q.y - bot.y) > 5) continue;
+            if (this.isBusy(q.pid) || this.isBusy(bot.pid)) break;
+            this.challenge({ pid: bot.pid, mode: 'arena' }, q.pid);
+            break;
+          }
+        }
+      }
+
+      /* 队伍 PK：AI 队长向附近的真人队长发起 KOF，真人可正常接受/拒绝 */
+      if (now >= (bot.arenaKofAt || 0)) {
+        bot.arenaKofAt = now + 22000 + Math.floor(Math.random() * 18000);
+        const team = bot.teamId ? this.hall.teams.get(bot.teamId) : null;
+        if (!team || team.leader !== bot.pid) continue;
+        const ta = this.teamSnapshot(bot);
+        if (!ta || ta.pids.length < 2) continue;
+        for (const q of fl.players.values()) {
+          if (!q || q.bot || !q.ws || !q.teamId || q.pkBusy) continue;
+          const qt = this.hall.teams.get(q.teamId);
+          if (!qt || qt.leader !== q.pid) continue;
+          const tb = this.teamSnapshot(q);
+          if (!tb || tb.pids.length < 2) continue;
+          this.teamChallenge({ pid: bot.pid, mode: 'arena' }, q.pid);
+          break;
+        }
+      }
     }
   }
   act(session, msg) {
@@ -298,8 +713,18 @@ class Arena {
     if (!battle || battle.ended) return this.notice(session.pid, '当前不在竞技场战斗中');
     const mm = this.member(battle, session.pid);
     if (!mm || mm.down || mm.left) return;
+    const action = String((msg && msg.action) || 'attack') === 'forfeit' ? 'flee' : String((msg && msg.action) || 'attack');
+    /* p56：认输是无条件动作，不再要求「轮到自己」。
+       旧逻辑在非本人回合忽略认输，服务端继续推进回合，客户端战斗层卡在半场无法结算。 */
+    if (action === 'flee') {
+      this.logLine(battle, mm, '选择认输，退出了竞技场');
+      return this.finish(battle, this.opponent(battle, mm.pid) ? this.opponent(battle, mm.pid).pid : null, 'flee', '认输');
+    }
     if (!battle.cur || battle.cur.pid !== session.pid) return this.notice(session.pid, '还没轮到你行动');
-    this.doAction(battle, mm, String((msg && msg.action) || 'attack'), {});
+    if (msg && msg.turnSeq != null && Number(msg.turnSeq) !== (battle.turnSeq || 0)) {
+      return this.send(session.pid, { t: 'tbDenied', code: 'TURN_STALE', msg: '回合已变化，已同步最新状态' });
+    }
+    this.doAction(battle, mm, action, { skillId: msg && msg.skillId });
   }
   doAction(battle, mm, action, opt) {
     opt = opt || {};
@@ -335,22 +760,38 @@ class Arena {
 
     let mult = 1, label = '挥出一击';
     if (action === 'skill') {
-      const ready = (mm.skills || []).find(s => s.cd <= 0);
+      const list = (mm.skills || []).filter(Boolean);
+      const ready = (opt.skillId ? list.find(s => s.id === opt.skillId && s.cd <= 0) : null) ||
+        list.find(s => s.cd <= 0);
       if (!ready) {
-        const cd = Math.min.apply(null, (mm.skills || [{ cd: 2 }]).map(s => s.cd));
+        const cd = Math.min.apply(null, list.map(s => s.cd));
         return this.notice(mm.pid, '技能冷却中（' + Math.max(1, cd) + ' 回合）');
       }
       ready.cd = ready.cdRounds + 1;
       mm.skillCd = ready.cd;
       mm.skillName = ready.name;
+      /* p65：回复 / 净化 / 增益战技按自身效果结算 */
+      if (ready.cat === 'heal' || ready.cat === 'clean' || ready.cat === 'buff') {
+        let cleared = 0, heal = 0;
+        if (ready.cat === 'clean') cleared = arenaClearDebuffs(mm.buffs);
+        if (ready.cat !== 'buff') {
+          heal = Math.max(0, Math.round(mm.hpMax * (ready.healPct || 0)));
+          mm.hp = Math.min(mm.hpMax, mm.hp + heal);
+        }
+        if (ready.buffId) BuffEngine.apply(mm.buffs, ready.buffId, Date.now() / 1000, { hpMax: mm.hpMax });
+        this.logLine(battle, mm, '引动「' + ready.name + '」' + (cleared ? '，净化 ' + cleared + ' 个减益' : '') + (heal ? '，回复 ' + heal + ' 生命' : '') + (ready.cat === 'buff' ? '，获得增益' : ''));
+        this.setFx(battle, { kind: ready.cat === 'buff' ? 'buff' : 'heal', pid: mm.pid, dmg: heal, name: ready.name });
+        this.broadcast(battle);
+        return this.nextTurn(battle, Date.now());
+      }
       mult = ready.mult;
       label = '引动「' + ready.name + '」';
     }
     const passive = PASSIVES[mm.hero] || PASSIVES.sheng || {};
     let atkMul = 1;
     if (passive.lowHpAtk && mm.hp / Math.max(1, mm.hpMax) < 0.4) atkMul *= passive.lowHpAtk;
-    let dmg = rndInt(st.atkMin * atkMul * mult, st.atkMax * atkMul * mult) -
-      rndInt(dd.stats.defMin, dd.stats.defMax);
+    let dmg = rndInt(st.atkMin * atkMul * mult * arenaSkillUp(mm.buffs, 'atkUp'), st.atkMax * atkMul * mult * arenaSkillUp(mm.buffs, 'atkUp')) -
+      rndInt(dd.stats.defMin * arenaSkillUp(dd.buffs, 'defUp'), dd.stats.defMax * arenaSkillUp(dd.buffs, 'defUp'));
     dmg = Math.max(1, dmg);
     let crit = false;
     if (Rng.chance(st.crit || 0)) { crit = true; dmg *= passive.critMul || 2; }
@@ -394,21 +835,34 @@ class Arena {
     const now = Date.now();
     const day = dayKey();
     const rewards = { gold: 0, diamond: 0, decayed: false, daily: 0 };
+    const dailyByPid = {};
+    const levelRes = {};
     for (const mm of battle.members) {
       const prof = arenaProfile(mm.pid);
       const patch = {};
+      /* p64：每个玩家都计算「今日第 N 场」，失败方也能看到正确场次 */
+      const used = prof.arenaDay === day ? Math.max(0, Number(prof.arenaDayCount) || 0) : 0;
+      dailyByPid[mm.pid] = used + 1;
       if (winnerPid === mm.pid) {
         patch.arenaWins = Math.max(0, Number(prof.arenaWins) || 0) + 1;
-        const used = prof.arenaDay === day ? Math.max(0, Number(prof.arenaDayCount) || 0) : 0;
         const full = used < DAILY_FULL;
         const baseGold = Math.min(1600, BASE_GOLD + 12 * mm.level);
-        const gold = full ? baseGold : Math.round(baseGold * DECAY);
-        const diamond = full ? BASE_DIAMOND : Math.round(BASE_DIAMOND * DECAY);
+        /* p64：衰减场次至少给 1，避免出现「+0 金币 / +0 钻石」 */
+        const gold = full ? baseGold : Math.max(1, Math.round(baseGold * DECAY));
+        const diamond = full ? BASE_DIAMOND : Math.max(1, Math.round(BASE_DIAMOND * DECAY));
         rewards.gold = gold;
         rewards.diamond = diamond;
         rewards.decayed = !full;
         rewards.daily = used + 1;
+        // p49 G2：竞技奖励直接进服务端钱包，客户端只展示
+        this.hall.wallet.credit(mm.pid, { gold: gold, diamond: diamond }, 'arena', battle.id);
         store.addLedger({ type: 'arena', pid: mm.pid, op: (this.opponent(battle, mm.pid) || {}).pid || '', gold: gold, diamond: diamond, at: now });
+      }
+      // p49 G1：竞技同样给经验（胜负不同），升级按服务端档案结算
+      const p = this.player(mm.pid);
+      if (p && !p.bot) {
+        const gain = winnerPid === mm.pid ? (60 + 8 * Math.max(1, mm.level || 1)) : (20 + 3 * Math.max(1, mm.level || 1));
+        levelRes[mm.pid] = this.hall.grantExp(p, gain);
       }
       const last = Object.assign({}, prof.arenaLast || {});
       const op = this.opponent(battle, mm.pid);
@@ -420,17 +874,60 @@ class Arena {
       patch.arenaDay = day;
       patch.arenaDayCount = (prof.arenaDay === day ? Math.max(0, Number(prof.arenaDayCount) || 0) : 0) + 1;
       store.updateProfile(mm.pid, patch);
+      /* p51 G3：竞技战报写入邮箱（离线也能看到结果与奖励明细） */
+      if (!mm.bot) {
+        try {
+          const op = this.opponent(battle, mm.pid);
+          const win = winnerPid === mm.pid;
+          const resText = winnerPid ? (win ? '胜 利' : '失 败') : '平 局';
+          const gold = win ? rewards.gold : 0;
+          const diamond = win ? rewards.diamond : 0;
+          const gain = levelRes[mm.pid] && levelRes[mm.pid].gain ? levelRes[mm.pid].gain : 0;
+          this.hall.mail.system(mm.pid, {
+            title: '竞技场战报 · ' + resText,
+            body: '对手 ' + (op ? op.name : '未知') + ' · ' + resText + ' · 金币 +' + gold + ' · 钻石 +' + diamond + ' · 经验 +' + gain +
+              (rewards.decayed ? ' · 今日超额场次奖励已衰减' : ''),
+            refId: 'arena:' + battle.id
+          });
+        } catch (e) { console.error('[mail] arena report failed', e && e.message); }
+      }
     }
+    /* p53：回大厅血量 —— 胜者回满，失败者按规格 50% 扶起（不再 1 血） */
+    for (const mm of battle.members) {
+      const p = this.player(mm.pid);
+      if (!p) continue;
+      p.down = false;
+      p.downUntil = 0;
+      p.battleId = null;
+      p.hp = winnerPid === mm.pid ? p.hpMax : Math.max(1, Math.round(p.hpMax * 0.5));
+      /* p57：结算残血写入账号档案，重连（新会话）按该值恢复；
+         满血不写，0/1 血仍交由 reviveIfIdle 回满 */
+      if (!p.bot && p.hp > 1 && p.hp < p.hpMax) {
+        try { store.updateProfile(mm.pid, { arenaHp: Math.round(p.hp), arenaHpAt: Date.now() }); } catch (e) {}
+      } else if (!p.bot) {
+        try { store.updateProfile(mm.pid, { arenaHp: 0 }); } catch (e) {}
+      }
+    }
+    const kofInfo = battle.kof ? {
+      id: battle.kof.id, round: battle.kof.round,
+      scores: battle.kof.scores.slice(),
+      teams: battle.kof.teams.map(t => ({ name: t.name, leader: t.leader, size: t.pids.length }))
+    } : null;
     const payload = (pid) => {
       const mm = this.member(battle, pid);
       const op = this.opponent(battle, pid);
       const result = winnerPid ? (winnerPid === pid ? 'win' : 'lose') : 'draw';
+      const pp = this.player(pid);
       return {
         t: 'tbEnd', you: pid, arena: true, result: result, reason: reason,
         reasonText: reasonText,
-        rewards: result === 'win' ? rewards : { gold: 0, diamond: 0, decayed: false, daily: rewards.daily },
+        me: levelRes[pid] || null,
+        hpAfter: pp ? pp.hp : 0,
+        hpMaxAfter: pp ? pp.hpMax : 0,
+        rewards: result === 'win' ? rewards : { gold: 0, diamond: 0, decayed: false, daily: dailyByPid[pid] || rewards.daily },
         members: battle.members.map(x => ({ pid: x.pid, name: x.name, hero: x.hero, hp: x.hp, hpMax: x.hpMax, power: x.power, level: x.level })),
         op: op ? { name: op.name, power: op.power, level: op.level } : null,
+        kof: kofInfo,
         log: battle.log.slice(-10)
       };
     };
@@ -439,12 +936,13 @@ class Arena {
       this.byPid.delete(mm.pid);
     }
     this.battles.delete(battle.id);
-    // 战斗结束后双方回满，回到大厅等待
-    for (const mm of battle.members) {
-      const p = this.player(mm.pid);
-      if (!p) continue;
-      p.hp = p.hpMax;
-      p.battleId = null;
+    if (battle.kof) {
+      this.kofAfterDuel(battle, winnerPid);
+    } else {
+      for (const mm of battle.members) {
+        const p = this.player(mm.pid);
+        if (p) { p.pkBusy = false; p.pkKind = null; }
+      }
     }
     this.hall.notify();
   }
@@ -495,14 +993,16 @@ class Arena {
     return {
       t: 'tbState', arena: true, you: pid,
       battle: {
-        arena: true, pvp: true, id: battle.id, round: battle.round, maxRounds: MAX_ROUNDS,
-        floor: 0, mono: false,
-        turn: battle.cur ? { index: battle.turnIdx, kind: 'p', pid: battle.cur.pid, name: battle.cur.name } : null,
-        order: battle.order.map(a => ({ kind: 'p', pid: a.pid, name: a.name, hero: a.hero })),
+        arena: true, pvp: true, kind: 'arena', phase: 'turn', id: battle.id, round: battle.round, maxRounds: MAX_ROUNDS,
+        floor: 0, mono: false, serverNow: now, turnSeq: battle.turnSeq || 0, deadlineAt: battle.deadline || 0,
+        turn: battle.cur ? { index: battle.turnIdx, kind: 'p', pid: battle.cur.pid, name: battle.cur.name, seq: battle.turnSeq || 0, total: battle.order.length } : null,
+        order: battle.order.map(a => ({ kind: 'p', pid: a.pid, name: a.name, hero: a.hero, spd: a.spd, alive: true })),
         members: battle.members.map(mm => ({
           pid: mm.pid, name: mm.name, hero: mm.hero, power: mm.power, spd: mm.spd,
           hp: mm.hp, hpMax: mm.hpMax, down: mm.down, guard: mm.guard,
           potions: mm.potions, skillCd: mm.skillCd, skillName: mm.skillName,
+          skillReady: (mm.skills || []).filter(Boolean).some(s => s.cd <= 0),
+          skills: (mm.skills || []).map(s => s ? ({ id: s.id, name: s.name, cat: s.cat, cd: s.cd, cdMax: s.cdRounds || 2, mult: s.mult, ready: s.cd <= 0 }) : null),
           ai: false, offline: !!battle.offlineSince[mm.pid], row: 'front', level: mm.level
         })),
         monster: op ? {
@@ -513,7 +1013,7 @@ class Arena {
         fx: battle.fx,
         remain: battle.deadline ? Math.max(0, battle.deadline - now) : 0,
         turnMs: TURN_MS,
-        me: me ? { potions: me.potions, guard: me.guard } : null,
+        me: me ? { potions: me.potions, guard: me.guard, canAct: !!(battle.cur && battle.cur.pid === pid && !me.down && !me.left), skills: (me.skills || []).map(s => s ? ({ id: s.id, name: s.name, cat: s.cat, cd: s.cd, ready: s.cd <= 0 }) : null) } : null,
         offlineLeft: battle.offlineSince[pid] ? Math.max(0, RECONNECT_MS - (now - battle.offlineSince[pid])) : 0
       }
     };

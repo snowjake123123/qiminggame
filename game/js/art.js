@@ -229,13 +229,29 @@ function rrect(ctx,x,y,w,h,r){
   ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
   ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath();
 }
+/* p56：光晕改为预烘焙精灵 + globalAlpha，避免每个怪物/火把每帧新建径向渐变 */
+const _glowSpr = new Map();
+function glowSprite(key, color) {
+  let c = _glowSpr.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, color.replace('ALPHA', '1'));
+  g.addColorStop(0.45, color.replace('ALPHA', '0.55'));
+  g.addColorStop(1, color.replace('ALPHA', '0'));
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  _glowSpr.set(key, c);
+  return c;
+}
 function glow(ctx,x,y,r,color,alpha){
-  const g=ctx.createRadialGradient(x,y,0,x,y,r);
-  g.addColorStop(0,color.replace('ALPHA', alpha||0.4));
-  g.addColorStop(0.45,color.replace('ALPHA', (alpha||0.4)*0.55));
-  g.addColorStop(1,color.replace('ALPHA','0'));
-  ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.fillStyle=g;
-  ctx.fillRect(x-r,y-r,r*2,r*2); ctx.restore();
+  const a = alpha || 0.4;
+  const key = color.replace('ALPHA', '');
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = Math.min(1, a);
+  ctx.drawImage(glowSprite(key, color), x - r, y - r, r * 2, r * 2);
+  ctx.restore();
 }
 function rgba(hex,a){
   const h=hex.replace('#','');
@@ -1063,8 +1079,8 @@ Art.drawHeroFigure = function (ctx, key, cx, baseY, h, t, opt) {
   ctx.scale(sx, sy);
   drawBody(ctx);
   ctx.restore();
-  // 挥砍弧光：颜色跟随角色
-  if (state === 'attack' && attackK > 0.15) {
+  // 挥砍弧光：颜色跟随角色（p58：战斗层改由 P58 统一演出，可用 noSlash 关闭）
+  if (state === 'attack' && attackK > 0.15 && !opt.noSlash) {
     const p = Math.sin(attackK * Math.PI);
     ctx.save();
     ctx.translate(cx + dx, baseY + bob);

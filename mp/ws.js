@@ -35,6 +35,8 @@ class Conn {
     this.frags = [];
     this.onmessage = null;
     this.onclose = null;
+    this.rlAt = 0;
+    this.rlCount = 0;
     this._closeHooks = [];
     socket.on('data', (chunk) => this._onData(chunk));
     socket.on('close', () => this._closed());
@@ -88,6 +90,10 @@ class Conn {
         if (!fin) continue;
         const text = Buffer.concat(this.frags).toString('utf8');
         this.frags = [];
+        // p41：轻量消息限流，防止回合战斗消息刷屏
+        const now = Date.now();
+        if (now - this.rlAt >= 1000) { this.rlAt = now; this.rlCount = 0; }
+        if (++this.rlCount > 80) continue;
         if (this.onmessage) {
           try { this.onmessage(text); } catch (e) { console.error('[ws] handler error', e); }
         }

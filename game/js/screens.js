@@ -16,6 +16,72 @@ function toast(msg,color){
 }
 function lockUI(){ Screens.blockers++; }
 function unlockUI(){ Screens.blockers=Math.max(0,Screens.blockers-1); }
+
+/* ---------- p69：昵称规则（2–12 字，过滤非法字符与敏感词） ----------
+   昵称是单机存档的固定身份，联机大厅 / 名牌 / 排行榜 / 聊天 / 组队统一沿用。 */
+const NICK_RESERVED = ['admin','gm','root','system','管理员','系统','官方','客服','gm01'];
+const NICK_SLURS = ['傻逼','煞笔','沙比','操你','草泥马','他妈','狗日','强奸','色情','赌博','外挂','作弊','fuck','shit','bitch','asshole'];
+function sanitizeNickname(raw){
+  let s=String(raw==null?'':raw);
+  s=s.replace(/[\u0000-\u001f\u007f-\u009f]/g,'');
+  /* 去掉标签/引号/路径/符号等非法字符，只保留中英文、数字、下划线与间隔号 */
+  s=s.replace(/[<>&"'`\\\/|{}[\]()*#@$%^+=~!?;:,.\s]/g,'');
+  s=s.replace(/[^\u4e00-\u9fa5A-Za-z0-9_·]/g,'');
+  if(Array.from(s).length>12) s=Array.from(s).slice(0,12).join('');
+  const low=s.toLowerCase();
+  const bad=NICK_SLURS.some(w=>low.indexOf(w)>=0)||NICK_RESERVED.indexOf(low)>=0;
+  const n=Array.from(s).length;
+  if(n<2) return {ok:false,name:s,msg:'昵称需要 2–12 个字'};
+  if(bad) return {ok:false,name:s,msg:'昵称包含敏感词，换一个吧'};
+  if(/^\d+$/.test(s)) return {ok:false,name:s,msg:'昵称不能全是数字'};
+  return {ok:true,name:s,msg:''};
+}
+/* 昵称输入界面：新档开局、老档补昵称共用 */
+Screens.pickName=function(onDone,opt){
+  opt=opt||{};
+  Screens.clearUI();
+  const wrap=el('div','screen show pick-name');
+  wrap.innerHTML=
+    '<div class="bgimg" style="background-image:url(art/home_bg.jpg);opacity:.45"></div>'+
+    '<div class="bgdimmer"></div>'+
+    '<div class="pn-box">'+
+      '<div class="pn-kicker">NAME YOURSELF</div>'+
+      '<div class="pn-title gold-text">'+(opt.title||(opt.old?'补 一 个 称 呼':'留 下 你 的 名 字'))+'</div>'+
+      '<div class="pn-sub">'+(opt.old?'这是旧存档，第一次进入需要补一个昵称，之后固定不再询问':'这个名字会写进存档 · 单人 / 联机共用，之后固定')+'</div>'+
+      '<input id="pnInput" class="pn-input" maxlength="12" autocomplete="off" spellcheck="false" placeholder="2–12 个字">'+
+      '<div class="pn-row"><span id="pnCount" class="pn-count">0 / 12</span><span id="pnErr" class="pn-err"></span></div>'+
+      '<div class="pn-btns"><button class="btn gold" id="pnOk">确 定</button><button class="btn ghost" id="pnBack">返 回</button></div>'+
+    '</div>';
+  Screens.show(wrap);
+  const input=wrap.querySelector('#pnInput');
+  const count=wrap.querySelector('#pnCount');
+  const err=wrap.querySelector('#pnErr');
+  const okBtn=wrap.querySelector('#pnOk');
+  input.value=String(opt.value||'');
+  function paint(){
+    const n=Array.from(input.value||'').length;
+    count.textContent=n+' / 12';
+    count.classList.toggle('bad',n<2||n>12);
+  }
+  function fail(msg){ err.textContent=msg; input.classList.add('bad'); setTimeout(()=>input.classList.remove('bad'),600); }
+  function commit(){
+    const r=sanitizeNickname(input.value);
+    if(!r.ok){ fail(r.msg); return; }
+    err.textContent='';
+    Audio2.gate();
+    onDone&&onDone(r.name);
+  }
+  input.addEventListener('input',()=>{ err.textContent=''; paint(); });
+  input.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); commit(); } });
+  okBtn.onclick=commit;
+  wrap.querySelector('#pnBack').onclick=function(){
+    Audio2.click();
+    if(opt.onCancel) opt.onCancel(); else Screens.title();
+  };
+  paint();
+  setTimeout(()=>{ try{ input.focus(); }catch(e){} },60);
+};
+
 /* 关闭全屏层：必须同时下掉 display 与 pointer-events，避免透明残层继续拦截地图点击 */
 function hideLayer(node){
   if(!node) return;
@@ -32,11 +98,14 @@ Object.defineProperty(Screens,'modalOpen',{ get(){ return Screens.blockers>0; } 
 
 Screens.clearUI=function(){
   if(Screens.titleRaf){ cancelAnimationFrame(Screens.titleRaf); Screens.titleRaf=0; }
+  /* p72：整屏重建时清掉战斗/开箱的临时状态类，避免 HUD 被永久隐藏 */
+  document.body.classList.remove('tb-open','p63-chest-open');
   // p26：聊天面板挂在 body（固定尺寸），切界面时一并关闭，避免残层拦截点击
   if(typeof Social!=='undefined'&&Social.chat&&Social.chat.open) Social.closeChat();
   const ui=document.getElementById('ui');
   ui.innerHTML='';
   Screens.overlay=null;
+  Screens.overlayStack=[];
   Screens.blockers=0;
   // 整屏重建时清空 ESC 栈，避免已销毁面板的关闭函数残留
   if(Screens.escStack) Screens.escStack.length=0;
@@ -49,14 +118,31 @@ Screens.show=function(node,opts){
   ui.appendChild(node);
   Screens.current=node;
 };
+/* p57：覆盖层改为栈式管理。行囊 → 锻造这类嵌套面板必须逐层关闭，
+   否则 popOverlay 只能清掉最后一层，关闭后底层丢失变成黑屏 */
+Screens.overlayStack=[];
 Screens.pushOverlay=function(node){
   const ui=document.getElementById('ui');
   ui.appendChild(node);
+  Screens.overlayStack.push(node);
   Screens.overlay=node;
   lockUI();
 };
 Screens.popOverlay=function(){
-  if(Screens.overlay){ hideLayer(Screens.overlay); Screens.overlay=null; unlockUI(); }
+  const node=Screens.overlayStack.pop()||Screens.overlay;
+  if(node) hideLayer(node);
+  unlockUI();
+  Screens.overlay=Screens.overlayStack[Screens.overlayStack.length-1]||null;
+};
+/* p67：按节点关闭覆盖层。开箱等二级演出关闭时若只 unlock 不出栈，
+   后续行囊 ×/ESC 会 pop 到已销毁的演出层，表现为关不掉、遮罩残留。 */
+Screens.removeOverlay=function(node){
+  const i=Screens.overlayStack.indexOf(node);
+  if(i<0) return false;
+  Screens.overlayStack.splice(i,1);
+  Screens.overlay=Screens.overlayStack[Screens.overlayStack.length-1]||null;
+  unlockUI();
+  return true;
 };
 /* ESC 关闭栈：弹窗/面板打开时入栈，ESC 按后进先出逐个关闭
    —— 解决“打开了关不掉”：× 按钮、点遮罩、ESC 三条路都走同一个 close */
@@ -99,8 +185,10 @@ function startNewGame(heroId){
   if(heroId&&HERO_DEF[heroId]){ Screens.beginJourney(heroId); return; }
   Screens.pickHero();
 }
-Screens.beginJourney=function(heroId){
+Screens.beginJourney=function(heroId,name){
   S.hero=HERO_DEF[heroId]?heroId:'sheng';
+  /* p69：昵称写进存档后固定，联机直接沿用；未带昵称的旧调用保持原值 */
+  if(name) S.name=name;
   S.hp=playerStats().hpMax;
   S.started=true; touch(); save();
   Screens.home();
@@ -194,9 +282,149 @@ Screens.pickHero=function(){
     if(card){ sel=card.dataset.hero; Audio2.click(); mark(); return; }
     if(e.target.closest('#pkGo')){
       Audio2.gate();
-      Screens.beginJourney(sel);
+      /* p69：选完身影后先留下昵称，再进入塔中 */
+      Screens.pickName(function(n){ Screens.beginJourney(sel,n); },{
+        title:'留 下 你 的 名 字', value:S.name||'',
+        onCancel:function(){ Screens.pickHero(); }
+      });
     }
   });
+};
+
+/* ---------- p46：单人排行榜 ----------
+   数据由服务端记录与校验（层数 1–100、只增不减、3 秒限频），
+   客户端只上报本地单机进度：最高层数 / 累计用时 / 战力 / 昵称。 */
+const SoloRank = { open: false, page: 1, data: null, ack: null, retry: 0 };
+SoloRank.fmtTime = function (sec) {
+  sec = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+};
+SoloRank.local = function () {
+  if (typeof MP !== 'undefined') MP.loadIdentity();
+  const hd = heroDef(S.hero);
+  return {
+    name: (typeof MP !== 'undefined' && MP.name) || '游侠',
+    hero: S.hero || 'sheng',
+    floor: clamp(Math.round(S.maxFloor || 1), 1, 100),
+    time: Math.round(S.playSeconds || 0),
+    power: Math.round(power()),
+    heroName: hd.name + ' · ' + hd.title
+  };
+};
+SoloRank.send = function () {
+  // 还没开始单人游戏时只查榜，不上报，避免空账号占榜
+  if (S.started) {
+    const info = SoloRank.local();
+    Net.send({ t: 'soloRankReport', name: info.name, hero: info.hero, floor: info.floor, time: info.time, power: info.power });
+  }
+  Net.send({ t: 'soloRankGet', page: SoloRank.page });
+};
+/* 单人进度自动上报：回到标题页时同步一次，减少必须打开榜单才记录的依赖 */
+SoloRank.report = function () {
+  if (!S.started || typeof Net === 'undefined') return;
+  const info = SoloRank.local();
+  const send = function () {
+    Net.send({ t: 'soloRankReport', name: info.name, hero: info.hero, floor: info.floor, time: info.time, power: info.power });
+  };
+  if (Net.connected && (typeof MP === 'undefined' || MP.helloDone)) send();
+  else if (typeof MP !== 'undefined') MP.queueAction(send);
+};
+SoloRank.fetch = function (page) {
+  SoloRank.bind();
+  SoloRank.page = Math.max(1, Math.round(page) || 1);
+  SoloRank.open = true;
+  SoloRank.render();
+  if (typeof Net === 'undefined') return;
+  if (typeof MP !== 'undefined') MP.loadIdentity();
+  if (Net.connected && (!MP || MP.helloDone)) SoloRank.send();
+  else if (typeof MP !== 'undefined') MP.queueAction(function () { SoloRank.send(); });
+  clearTimeout(SoloRank.retry);
+  SoloRank.retry = setTimeout(function () {
+    if (SoloRank.open && !SoloRank.data && Net.connected) Net.send({ t: 'soloRankGet', page: SoloRank.page });
+  }, 4000);
+};
+SoloRank.close = function () {
+  SoloRank.open = false;
+  const n = document.querySelector('.solo-rank-mask');
+  if (n) n.remove();
+};
+SoloRank.row = function (r, me, total) {
+  const hd = heroDef(r.hero || 'sheng');
+  const rk = Math.min(Number(r.rank) || Number(total) || 0, Number(total) || Number(r.rank) || 0) || null;
+  const no = me ? '<span class="no">' + (rk || '-') + (r.unranked ? '<em class="rk-unranked">未上榜</em>' : '') + '<span class="mebadge">你</span></span>'
+    : '<span class="no' + (rk && rk <= 3 ? ' medal' : '') + '">' + (rk || '-') + '</span>';
+  return '<div class="rrow' + (me ? ' me' : '') + '">' + no +
+    '<span class="pn"><b>' + MP.escName(r.name || '无名旅人') + '</b><span>' + hd.name + ' · ' + hd.title + '</span></span>' +
+    '<span class="rfl">' + (r.maxFloor || 1) + '<em>层</em></span>' +
+    '<span class="ceil">' + SoloRank.fmtTime(r.time) + '</span>' +
+    '<span class="ceil pow">' + fmt(r.power || 0) + '</span></div>';
+};
+SoloRank.render = function () {
+  const old = document.querySelector('.solo-rank-mask');
+  if (old) old.remove();
+  if (!SoloRank.open) return;
+  const d = SoloRank.data;
+  const rows = d && Array.isArray(d.rows) ? d.rows : [];
+  const me = d && d.me ? d.me : null;
+  const local = SoloRank.local();
+  const shown = rows.filter(function (r) { return !(me && r.rank === me.rank); });
+  const total = d ? d.total : 0;
+  const pages = d ? d.pages : 1;
+  const page = d ? d.page : SoloRank.page;
+  const mask = el('div', 'modal-mask solo-rank-mask');
+  mask.innerHTML =
+    '<div class="panel modal rank-panel solo-rank-panel">' +
+      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
+      '<div class="phead"><span class="hicon">榜</span>' +
+        '<div class="hp"><h3>单 人 排 行 榜</h3>' +
+        '<div class="psub">按最高到达层数排名 · 同层按用时先后排序 · 仅统计单人模式</div></div>' +
+        '<button class="pclose" id="srClose">×</button></div>' +
+      '<div class="solo-bar"><span class="season">重制版 · 当前赛季</span>' +
+        '<div class="mine"><span>我的最好</span><b>' + (me ? me.maxFloor : local.floor) + ' 层</b><i></i>' +
+        '<span>用时</span><b>' + SoloRank.fmtTime(me ? me.time : local.time) + '</b><i></i>' +
+        '<span>战力</span><b>' + fmt(me ? me.power : local.power) + '</b></div>' +
+        '<span class="sp"></span><span class="sr-total">共 ' + total + ' 人上榜</span></div>' +
+      '<div class="rhead"><span>名次</span><span>玩家</span><span>最高层数</span><span>用时</span><span>战力</span></div>' +
+      (me ? '<div class="sr-mefix">' + SoloRank.row(me, true, total) + '</div>' : '') +
+      '<div class="rlist">' + (shown.length ? shown.map(function (r) { return SoloRank.row(r, false, total); }).join('')
+        : '<div class="rank-empty">' + (d ? (me ? '目前只有你上榜，继续向上攀登吧' : '暂无上榜玩家，先通关一层吧') : '正在读取榜单…') + '</div>') + '</div>' +
+      '<div class="pfoot"><span>服务端只保留每位玩家的最高成绩 · 同层按用时排序</span>' +
+        '<div class="pger"><button class="pg" id="srPrev"' + (page <= 1 ? ' disabled' : '') + '>上 一 页</button>' +
+        '<b>' + page + ' / ' + pages + '</b>' +
+        '<button class="pg on" id="srNext"' + (page >= pages ? ' disabled' : '') + '>下 一 页</button></div></div>' +
+    '</div>';
+  document.getElementById('ui').appendChild(mask);
+  mask.onclick = function (e) { if (e.target === mask) SoloRank.close(); };
+  mask.querySelector('#srClose').onclick = function () { Audio2.click(); SoloRank.close(); };
+  mask.querySelector('#srPrev').onclick = function () {
+    if (page <= 1) return;
+    Audio2.click();
+    SoloRank.page = page - 1;
+    SoloRank.data = null;
+    SoloRank.render();
+    Net.send({ t: 'soloRankGet', page: SoloRank.page });
+  };
+  mask.querySelector('#srNext').onclick = function () {
+    if (page >= pages) return;
+    Audio2.click();
+    SoloRank.page = page + 1;
+    SoloRank.data = null;
+    SoloRank.render();
+    Net.send({ t: 'soloRankGet', page: SoloRank.page });
+  };
+};
+/* screens.js 先于 net.js 加载，消息监听延迟到标题页可用时再绑定 */
+SoloRank.bind = function () {
+  if (SoloRank.bound || typeof Net === 'undefined') return;
+  SoloRank.bound = true;
+  Net.on('soloRankData', function (m) {
+    if (!SoloRank.open || !m) return;
+    SoloRank.data = m;
+    SoloRank.page = m.page || 1;
+    SoloRank.render();
+  });
+  Net.on('soloRankAck', function (m) { SoloRank.ack = m || null; });
 };
 
 /* ---------- 标题 ---------- */
@@ -216,11 +444,21 @@ Screens.title=function(){
         '<div class="logo-line"></div>'+
         '<div class="logo-sub">恶 可 封 · 不 可 杀</div>'+
       '</div>'+
-      '<div class="title-menu">'+
-        '<button class="btn gold" data-act="new"><span>新 的 征 程</span><span class="sub">从塔底第一层开始</span></button>'+
-        '<button class="btn" data-act="continue"><span>继 续 旅 程</span><span class="sub" id="contSub">尚无存档</span></button>'+
-        '<button class="btn ghost" data-act="codex">传 承 图 鉴</button>'+
-        '<button class="btn ghost" data-act="settings">设 置</button>'+
+      '<div class="title-menu title-menu-p46">'+
+        '<div class="tm-ghead"><i></i><span>单 人 征 程</span><em>SOLO</em><b>本地存档 · 离线可玩</b></div>'+
+        '<button class="btn gold title-btn main" data-act="new"><span class="tb-ico">启</span>'+
+          '<span class="tb-tx"><span class="tb-tt">新 的 征 程</span><span class="tb-ts">从塔底第一层开始 · 一百层高塔</span></span><span class="tb-arw">›</span></button>'+
+        '<button class="btn title-btn" data-act="continue"><span class="tb-ico">续</span>'+
+          '<span class="tb-tx"><span class="tb-tt">继 续 征 程</span><span class="tb-ts" id="contSub">尚无存档</span></span><span class="tb-arw">›</span></button>'+
+        '<button class="btn title-btn sub" data-act="soloRank"><span class="tb-ico sm">榜</span>'+
+          '<span class="tb-tx"><span class="tb-tt">单 人 排 行 榜</span><span class="tb-ts">按最高到达层数排名 · 查看我的最好成绩</span></span>'+
+          '<i class="newtag">NEW</i><span class="tb-arw">›</span></button>'+
+        '<div class="tm-div"><i></i><span>联 机 模 式 · ONLINE</span><i></i></div>'+
+        '<button class="btn title-btn mp" data-act="mp"><span class="tb-ico">联</span>'+
+          '<span class="tb-tx"><span class="tb-tt">进 入 联 机 大 厅</span><span class="tb-ts">全服共享楼层 · 竞技场 1v1 · 全服排行榜</span></span>'+
+          '<span class="mp-online"><b id="titleOnline">--</b><small>在线</small></span><span class="tb-arw">›</span></button>'+
+        '<div class="tm-hint"><i></i>千层大厅 · 最多 30 人同层 · 队伍共斗不拆线</div>'+
+        '<div class="tm-links"><button data-act="codex">传 承 图 鉴</button><i></i><button data-act="settings">设 置</button></div>'+
       '</div>'+
       '<div class="title-foot">一场关于恶念与善念的选择 · 十块石板 · 一百层高塔</div>'+
     '</div>';
@@ -228,6 +466,10 @@ Screens.title=function(){
   const has=!!localStorage.getItem(SAVE_KEY);
   wrap.querySelector('#contSub').textContent=has?('续上次 · 第 '+(JSON.parse(localStorage.getItem(SAVE_KEY)).floor||1)+' 层'):'尚无存档';
   wrap.querySelector('[data-act=continue]').disabled=!has;
+  // p46：标题页显示联机在线人数（只握手，不进入大厅）
+  SoloRank.bind();
+  if(typeof MP!=='undefined') MP.watchTitleOnline();
+  if(S.started) setTimeout(function(){ if(S.started && typeof SoloRank!=='undefined') SoloRank.report(); }, 1200);
   wrap.addEventListener('click',e=>{
     const b=e.target.closest('[data-act]'); if(!b) return;
     Audio2.start(); Audio2.click();
@@ -237,7 +479,17 @@ Screens.title=function(){
         Screens.confirm({title:'重新开始',sub:'旧存档将被覆盖',body:'<div style="text-align:center;font-size:27px;line-height:1.7;color:#e8d8bd">确定从第一层重新开始吗？</div>',ok:'重新开始',cancel:'取消',onOk:startNewGame});
       }else startNewGame();
     }else if(a==='continue'){
-      if(load()){ Audio2.setMuted(S.muted); Screens.home(); } else toast('存档读取失败');
+      if(load()){
+        Audio2.setMuted(S.muted);
+        /* p69：旧档没有昵称，进入时补一次并写回存档 */
+        if(!S.name){
+          Screens.pickName(function(n){ S.name=n; save(); Screens.home(); },{old:true});
+        }else Screens.home();
+      } else toast('存档读取失败');
+    }else if(a==='soloRank'){
+      SoloRank.fetch(1);
+    }else if(a==='mp'){
+      if(typeof MP!=='undefined') MP.openLobby();
     }else if(a==='codex'){
       Screens.codex('title');
     }else if(a==='settings'){ Screens.settings('title'); }
@@ -284,9 +536,9 @@ Screens.home=function(){
       '<div class="hero-row">'+
         '<div class="hero-orb"><canvas id="heroMini" width="300" height="300"></canvas></div>'+
         '<div class="hero-meta">'+
-          '<div class="hero-name">'+hd.name+' <span style="font-size:22px;color:#b69c78;letter-spacing:.2em">· '+hd.title+'</span></div>'+
+          '<div class="hero-name">'+hd.name+' <span class="hero-title-sub">· '+hd.title+'</span></div>'+
           '<div class="hero-power">战力 '+fmt(power())+(typeof Skills!=='undefined'&&Skills.powerBonus()>0?'（含战技 +'+fmt(Skills.powerBonus())+'）':'')+(set&&set.count>=2?' · 套装「'+set.name+'」'+set.count+'件':'')+'</div>'+
-          '<div style="font-size:21px;color:#8a7356;margin-top:6px;letter-spacing:.1em">"'+hd.quote+'"</div>'+
+          '<div class="hero-quote">"'+hd.quote+'"</div>'+
           '<div class="hero-passive" style="border-color:'+hexA(hd.tone,0.32)+'">被动 · '+hd.passive.name+' · '+hd.passive.desc+'</div>'+
         '</div>'+
       '</div>'+
@@ -297,12 +549,12 @@ Screens.home=function(){
       '</div>'+
     '</div>'+
     '<div class="progress-line"><span>登塔进度</span><span class="progress-bar"><i style="width:'+clamp(S.maxFloor,0,100)+'%"></i></span><span style="color:#f0c478">'+S.maxFloor+' / 100</span></div>'+
-    '<div style="position:absolute;left:60px;right:60px;top:874px;display:flex;justify-content:space-between;font-size:21px;color:#b69c78;letter-spacing:.06em;background:rgba(8,5,4,.72);border:1px solid rgba(206,154,80,.22);border-radius:11px;padding:10px 18px">'+
+    '<div class="home-info">'+
       '<span>石板 '+countTablets()+' / 10</span><span>遗物 '+countRelics()+' / 8</span><span>抉择 '+(S.votes||[]).length+'</span><span>'+(S.clearedGame?'已登顶':'未登顶')+'</span>'+
     '</div>'+
       '<div class="home-menu">'+
       '<button class="btn gold wide" data-act="map"><span>进 入 高 塔</span><span class="sub">'+(S.floor>=100?'塔顶 · 决战之地':floorName(S.floor))+'</span></button>'+
-      '<button class="btn" data-act="mp"><span>联 机 · 千 层 大 厅</span><span class="sub">同层共享 · 最多 30 人 · 队伍共斗</span></button>'+
+      '<button class="btn" data-act="mp"><span>联 机 · 千 层 大 厅</span><span class="sub">同层共享 · 组队共斗</span></button>'+
       '<button class="btn" data-act="bag">行 囊</button>'+
       '<button class="btn" data-act="shop">商 店</button>'+
       '<button class="btn" data-act="floors">楼层传送</button>'+
@@ -312,9 +564,23 @@ Screens.home=function(){
       '<button class="btn" data-act="forge">锻 造</button>'+
       '<button class="btn" data-act="codex">传承图鉴</button>'+
       '<button class="btn ghost" data-act="settings">设 置</button>'+
-      '<button class="btn ghost" data-act="title">返回标题</button>'+
+      '<button class="btn ghost" data-act="title">返回主页</button>'+
     '</div>';
   Screens.show(wrap);
+  /* p72：英雄卡高度随字号变化，进度与信息条按实际卡底排版，避免被卡片和菜单遮住 */
+  const heroCard=wrap.querySelector('.hero-card');
+  const pline=wrap.querySelector('.progress-line');
+  const hinfo=wrap.querySelector('.home-info');
+  const placeInfo=function(){
+    if(!heroCard||!pline||!hinfo||!heroCard.isConnected) return;
+    const top=heroCard.offsetTop+heroCard.offsetHeight+20;
+    pline.style.top=top+'px';
+    hinfo.style.top=(top+pline.offsetHeight+14)+'px';
+  };
+  placeInfo();
+  setTimeout(placeInfo,80);
+  setTimeout(placeInfo,360);
+  window.addEventListener('resize',placeInfo);
   const mini=wrap.querySelector('#heroMini').getContext('2d');
   Art.drawHeroPortrait(mini,Art.heroCutoutKey(S.hero),150,150,288,{ring:hexA(hd.tone,0.72),zoom:hd.id==='sheng'?1.2:1});
   document.addEventListener('art:ready',()=>{
@@ -353,9 +619,9 @@ function sheet(title,sub,bodyHTML,opts){
   wrap.innerHTML=
     '<div class="bgimg" style="background-image:url(art/home_bg.jpg);opacity:.16"></div>'+
     '<div class="bgdimmer" style="background:linear-gradient(180deg,rgba(5,3,2,.92),rgba(5,3,2,.8))"></div>'+
-    '<div style="position:absolute;inset:0;display:flex;flex-direction:column;padding:70px 44px 44px">'+
+    '<div class="sheet-inner" style="position:absolute;inset:0;display:flex;flex-direction:column;padding:70px 44px 44px">'+
       '<div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:26px">'+
-        '<div><div style="font-size:56px;letter-spacing:.2em" class="gold-text">'+title+'</div><div style="font-size:21px;color:#8a7356;letter-spacing:.24em;margin-top:8px">'+(sub||'')+'</div></div>'+
+        '<div><div style="font-size:56px;letter-spacing:.2em" class="gold-text">'+title+'</div><div class="sheet-sub">'+(sub||'')+'</div></div>'+
         '<button class="iconbtn" data-close>✕</button>'+
       '</div>'+
       (opts.top||'')+
@@ -369,6 +635,8 @@ function sheet(title,sub,bodyHTML,opts){
     wrap._closed=true;
     Screens.removeEsc(wrap._escFn);
     Screens.popOverlay();
+    /* p61.1：行囊等面板关闭后恢复聊天悬浮球 */
+    if(wrap._hideFab&&typeof Social!=='undefined'&&Social.fab) Social.fab.style.display='';
     if(opts.onClose){ try{ opts.onClose(); }catch(e){} return; }
     if(opts.parent==='home') Screens.home();
     else if(opts.parent==='title') Screens.title();
@@ -381,7 +649,7 @@ function sheet(title,sub,bodyHTML,opts){
 
 /* ---------- 行囊 ---------- */
 Screens.bag=function(fromHome){
-  const tabs=[['equip','装备'],['potion','药水'],['key','钥匙'],['chest','宝箱'],['relic','遗物'],['tablet','石板']];
+  const tabs=[['equip','装备'],['potion','药水'],['key','钥匙'],['scroll','卷轴'],['chest','宝箱'],['relic','遗物'],['tablet','石板']];
   let tab='equip';
   let bagSort='power';
   const st=playerStats();
@@ -418,6 +686,8 @@ Screens.bag=function(fromHome){
       '<div class="list bag-grid" id="bagList"></div>'+
     '</div>',
     {parent:fromHome?'home':'',top:'<div class="bag-top"><span class="bag-cur"><i class="bc-gold"></i>'+fmt(S.gold)+'</span><span class="bag-cur"><i class="bc-dia"></i>'+fmt(S.diamond)+'</span><span class="bag-cur dim">战力 '+fmt(power())+'</span></div>'});
+  /* p61.1：行囊打开时隐藏聊天悬浮球，避免压住左列装备卡 */
+  if(typeof Social!=='undefined'&&Social.fab){ Social.fab.style.display='none'; wrap._hideFab=true; }
   const slotL=wrap.querySelector('#slotsL');
   const slotR=wrap.querySelector('#slotsR');
   const list=wrap.querySelector('#bagList');
@@ -524,11 +794,13 @@ Screens.bag=function(fromHome){
       return (a.b.id||0)-(b.b.id||0);
     });
     if(!items.length){
-      list.innerHTML='<div style="text-align:center;color:#6a5a46;font-size:24px;padding:60px 0">空空如也</div>';
+      list.innerHTML='<div class="empty-tip" style="padding:60px 0">空空如也</div>';
     }
     items.forEach(({b,i})=>list.appendChild(rowFor(b,i)));
     const cnt=items.reduce((a,b)=>a+b.b.count,0);
-    wrap.querySelector('#bagCount').textContent='共 '+cnt+' 件 · 背包 '+S.bag.length+' 格';
+    wrap.querySelector('#bagCount').textContent=tab==='scroll'
+      ? ('卷轴 '+cnt+' 张 · 到达对应层数后点击囚笼石门使用')
+      : ('共 '+cnt+' 件 · 背包 '+S.bag.length+' 格');
   }
   function rowFor(b,i,keyDef){
     const d=el('div','item-card bag-cell');
@@ -552,30 +824,48 @@ Screens.bag=function(fromHome){
       d.onclick=()=>{ const r=usePotionAt(i); if(r){ toast('恢复 '+fmt(r.healed)+' 生命'); Audio2.heal(); } renderList(); renderSlots(); };
     }else if(b.kind==='key'){
       ic=iconEl('key',{id:b.id,color:b.color},64);
-      title=keyLabel(b.id); sub='洞窟钥匙'; pill='×'+b.count;
+      title=keyLabel(b.id); sub='洞窟通行凭证'; pill='×'+b.count;
       d.onclick=()=>toast('走到洞窟门口即可使用');
     }else if(b.kind==='chest'){
       ic=iconEl('chest',{level:b.id},64);
       title='宝箱 Lv'+b.id; sub='双击/点击开启'; pill='×'+b.count;
       d.onclick=()=>{
         const lv=clamp(b.id||1,1,99);
+        // p49 G2：联机时宝箱开启走服务端凭据与结算
+        if(typeof walletOnline==='function'&&walletOnline()&&typeof MP!=='undefined'&&MP.chestOpen){
+          MP.chestOpen([{level:lv,count:1}],function(){ renderList(); renderSlots(); });
+          return;
+        }
         removeOneAt(i);
         const r=openChestRaw(lv);
-        const lines=[];
-        if(r.gold) lines.push('金币 +'+fmt(r.gold));
-        if(r.diamond) lines.push('钻石 +'+r.diamond);
-        r.potions.forEach(p=>lines.push(potionDef(p.id).name+' ×'+p.count));
-        r.keys.forEach(k=>lines.push(keyLabel(k.id)+' ×'+k.count));
-        r.equips.forEach(id=>lines.push('装备「'+eqTpl(id).name+'」'));
-        toast('开启宝箱 Lv'+b.id);
         Audio2.coin();
-        Screens.modal({title:'宝箱开启',sub:'Lv'+b.id,body:'<div style="font-size:26px;line-height:1.9;text-align:center;color:#e8d8bd">'+(lines.join('<br>')||'只有灰尘…')+'</div>',buttons:[{label:'收下'}]});
+        /* p63：主题化开箱动画（光柱 + 卡片翻出），替换原来的纯文字弹窗 */
+        if(typeof P63!=='undefined'&&P63.chestReveal){
+          P63.chestReveal({
+            level:lv, title:'宝 箱 开 启',
+            sub:'Lv.'+lv+' · '+P63.chestTheme(lv).name+'宝箱',
+            cards:P63.rewardCards(r,lv),
+            onClose:()=>{ renderList(); renderSlots(); }
+          });
+        }else{
+          const lines=[];
+          if(r.gold) lines.push('金币 +'+fmt(r.gold));
+          if(r.diamond) lines.push('钻石 +'+r.diamond);
+          r.potions.forEach(p=>lines.push(potionDef(p.id).name+' ×'+p.count));
+          r.keys.forEach(k=>lines.push(keyLabel(k.id)+' ×'+k.count));
+          r.equips.forEach(id=>lines.push('装备「'+eqTpl(id).name+'」'));
+          Screens.modal({title:'宝箱开启',sub:'Lv'+b.id,body:'<div style="font-size:26px;line-height:1.9;text-align:center;color:#e8d8bd">'+(lines.join('<br>')||'只有灰尘…')+'</div>',buttons:[{label:'收下'}]});
+        }
         renderList(); renderSlots();
       };
     }else if(b.kind==='scroll'){
+      /* p63：卷轴单独归类，卡片直接给出用途与层数，点击弹出使用说明 */
+      const def=INST_DUNGEONS[(b.id||1)-1]||{};
       ic=iconEl('scroll',{id:b.id},64);
-      title=scrollName(b.id); sub='副本凭证'; pill='×'+b.count;
-      d.onclick=()=>toast('去第 '+INST_DUNGEONS[(b.id||1)-1].floor+' 层使用');
+      title=scrollName(b.id);
+      sub=def.floor?('第 '+def.floor+' 层副本 · 开启囚笼石门'):'副本凭证';
+      pill='×'+b.count;
+      d.onclick=()=>Screens.scrollInfo(b);
     }else{
       ic=iconEl('bag',{},64); title='物品'; sub='';
     }
@@ -670,8 +960,22 @@ Screens.bag=function(fromHome){
   };
   wrap.querySelector('#openAll').onclick=()=>{
     const r=openAllChests();
+    if(r&&r.pending){ renderList(); renderSlots(); return; }
     if(!r.count){ toast('没有宝箱'); return; }
     Audio2.coin();
+    /* p63：批量开箱同样走主题化开箱演出，卡片按实际掉落逐张翻出 */
+    if(typeof P63!=='undefined'&&P63.chestReveal){
+      const lv=(S.bag.find(x=>x&&x.kind==='chest')||{}).id||1;
+      P63.chestReveal({
+        level:lv, title:'开 启 ' + r.count + ' 个 宝 箱',
+        sub:'批量开启 · 掉落已入行囊',
+        cards:P63.rewardCards(r,lv),
+        emptyText:'只有灰尘…',
+        onClose:()=>{ renderList(); renderSlots(); }
+      });
+      renderList(); renderSlots();
+      return;
+    }
     Screens.modal({title:'开启 '+r.count+' 个宝箱',sub:'',body:'<div style="font-size:25px;line-height:1.9;color:#e8d8bd;text-align:center">'+
       '金币 +'+fmt(r.gold)+(r.diamond?'<br>钻石 +'+fmt(r.diamond):'')+(r.lines.length?'<br>'+r.lines.join('<br>'):'')+'</div>',buttons:[{label:'收下'}]});
     renderList(); renderSlots();
@@ -685,9 +989,30 @@ Screens.bag=function(fromHome){
   };
   wrap.querySelector('#openForge').onclick=()=>{
     Audio2.click();
-    if(typeof Forge!=='undefined') Forge.open(fromHome);
+    if(typeof Forge!=='undefined') Forge.open(fromHome, true);
   };
   renderSlots(); renderList();
+  /* p63：行囊中央立绘待机呼吸 + 武器/光效随装备变化 */
+  if(typeof P63!=='undefined'&&P63.bagHero) P63.bagHero(wrap);
+};
+
+/* p63：卷轴说明与使用入口（到达对应层数后点囚笼石门消耗 1 张） */
+Screens.scrollInfo=function(b){
+  const id=(b&&b.id)||1;
+  const def=INST_DUNGEONS[id-1]||{};
+  const have=countScroll(id);
+  Screens.modal({
+    title:scrollName(id),
+    sub:def.floor?('第 '+def.floor+' 层 · 副本凭证'):'副本凭证',
+    body:'<div style="font-size:26px;line-height:1.9;color:#e8d8bd;text-align:left">'+
+      '<div style="color:#c58cff;font-weight:700;margin-bottom:8px">'+(def.name||'囚笼')+'</div>'+
+      (def.desc?'<div style="color:#b69c78;font-size:23px;margin-bottom:10px">'+def.desc+'</div>':'')+
+      '<div>持有：<b style="color:#ffe0a0">'+have+'</b> 张</div>'+
+      '<div style="margin-top:12px">用法：到达第 <b style="color:#ffd06a">'+(def.floor||'?')+'</b> 层后，走到地图上的囚笼石门（副本入口）点击，消耗 1 张卷轴进入。</div>'+
+      '<div style="margin-top:8px;color:#8a7356;font-size:22px">卷轴可在商店「卷轴」页购买，离开副本后一切重置。</div>'+
+      '</div>',
+    buttons:[{label:'知道了'}]
+  });
 };
 
 /* ---------- 商店 ---------- */
@@ -713,9 +1038,12 @@ Screens.shop=function(fromHome){
       '<span>金币 <b style="color:#f0c070" id="shopGold">'+fmt(S.gold)+'</b></span>'+
       '<span>钻石 <b style="color:#7fe8ff" id="shopDiamond">'+S.diamond+'</b></span>'+
       '<span style="color:#6a5a46">价格随品质递增 · 彩装需钻石</span>'+
+      '<button class="btn sm ghost" id="shopLedger" style="margin-left:auto">账 单</button>'+
     '</div>',
     {parent:fromHome?'home':''});
   const tabsEl=wrap.querySelector('#shopTabs');
+  const ledgerBtn=wrap.querySelector('#shopLedger');
+  if(ledgerBtn) ledgerBtn.onclick=()=>{ Audio2.click(); if(typeof MP!=='undefined'&&MP.openLedger) MP.openLedger(); };
   const filters=wrap.querySelector('#shopFilters');
   const list=wrap.querySelector('#shopList');
   const pager=wrap.querySelector('#shopPager');
@@ -801,22 +1129,40 @@ Screens.shop=function(fromHome){
     pager.appendChild(prev); pager.appendChild(info); pager.appendChild(next);
   }
   function afford(diamond,price){ return diamond ? S.diamond>=price : S.gold>=price; }
+  /* p49 G2：联机时购买走服务端意图，客户端只发“买什么” */
+  function walletShop(){ return typeof walletOnline==='function' && walletOnline(); }
   function buyEquip(tpl){
+    if(walletShop()){
+      MP.buy('equip',tpl.id,1,function(res){ if(!res||!res.ok) return; Audio2.coin(); renderWallet(); render(); });
+      return true;
+    }
     if(tpl.useDiamond){ if(!spend(0,tpl.price)){ toast('钻石不足'); return false; } }
     else if(!spend(tpl.price,0)){ toast('金币不足'); return false; }
     addEquip(tpl.id); toast('购得 '+tpl.name); Audio2.coin(); renderWallet(); render(); return true;
   }
   function buyPotion(p){
+    if(walletShop()){
+      MP.buy('potion',p.id,1,function(res){ if(!res||!res.ok) return; Audio2.coin(); renderWallet(); render(); });
+      return true;
+    }
     if(!spend(p.price,0)){ toast('金币不足'); return false; }
     addPotion(p.id,1); toast('购得 '+p.name); Audio2.coin(); renderWallet(); render(); return true;
   }
   function buyKey(k){
     const diamond=!!KEY_DIAMOND[k.id], price=KEY_PRICES[k.id];
+    if(walletShop()){
+      MP.buy('key',k.id,1,function(res){ if(!res||!res.ok) return; Audio2.coin(); renderWallet(); render(); });
+      return true;
+    }
     if(diamond){ if(!spend(0,price)){ toast('钻石不足'); return false; } }
     else if(!spend(price,0)){ toast('金币不足'); return false; }
     addKey(k.id,1); toast('购得 '+keyLabel(k.id)); Audio2.coin(); render(); renderWallet(); return true;
   }
   function buyScroll(i,d0){
+    if(walletShop()){
+      MP.buy('scroll',i+1,1,function(res){ if(!res||!res.ok) return; Audio2.coin(); renderWallet(); render(); });
+      return true;
+    }
     if(d0.diamond){ if(!spend(0,d0.price)){ toast('钻石不足'); return false; } }
     else if(!spend(d0.price,0)){ toast('金币不足'); return false; }
     addScroll(i+1,1); toast('购得 '+d0.name+'卷轴'); Audio2.coin(); render(); renderWallet(); return true;
@@ -858,7 +1204,7 @@ Screens.shop=function(fromHome){
       iconMeta={kind:'potion',meta:{id:item.id}};
       btn={label:'购 买 · '+priceTag({price:item.price,useDiamond:false}),cls:'gold',fn:()=>buyPotion(item)};
     }else if(kind==='key'){
-      title=keyLabel(item.id); sub='洞窟钥匙 · '+item.name;
+      title=keyLabel(item.id); sub='洞窟通行凭证 · '+item.name;
       lines=['持有 '+countKey(item.id)+' 把',item.id===6?'塔顶之锁的备用钥匙':'开启 '+item.name+'之门', '价格 '+(KEY_DIAMOND[item.id]?'◆ ':'● ')+fmt(KEY_PRICES[item.id])];
       iconMeta={kind:'key',meta:{id:item.id,color:item.color}};
       btn={label:'购 买 · '+(KEY_DIAMOND[item.id]?'◆ ':'● ')+fmt(KEY_PRICES[item.id]),cls:'gold',fn:()=>buyKey(item)};
@@ -884,7 +1230,7 @@ Screens.shop=function(fromHome){
     if(page<0) page=0;
     const slice=all.slice(page*PAGE,page*PAGE+PAGE);
     if(!total){
-      list.innerHTML='<div style="text-align:center;color:#6a5a46;font-size:24px;padding:70px 0">没有符合条件的商品</div>';
+      list.innerHTML='<div class="empty-tip" style="padding:70px 0">没有符合条件的商品</div>';
     }
     if(tab==='equip'){
       slice.forEach(tpl=>{
@@ -972,6 +1318,13 @@ Screens.talents=function(fromHome){
       '<div style="margin-top:20px;font-size:21px;line-height:1.8;color:#6a5a46;text-align:center">天赋永久生效 · 装备强化在「行囊 · 装备详情」里进行（每级 +4%）</div>';
     box.querySelectorAll('[data-tal]').forEach(b=>{
       b.onclick=()=>{
+        // p49 G2：联机时天赋提升由服务端扣款并回包
+        if(typeof walletOnline==='function'&&walletOnline()){
+          MP.talentBuy(b.dataset.tal,function(res){
+            if(res&&res.ok){ Audio2.magic(); render(); updateHUD(); }
+          });
+          return;
+        }
         const r=buyTalent(b.dataset.tal);
         if(!r.ok){ toast(r.msg); return; }
         Audio2.magic();
@@ -1006,74 +1359,56 @@ Screens.floorSelect=function(fromHome){
 };
 
 /* ---------- 设置 ---------- */
+/* p56：只保留真正生效的五项（音效 / 音乐 / 画质 / 返回主页 / 退出），
+   去掉全屏、操作说明、篝火、层主试炼、立即存档、重置等冗余或无效按钮 */
 Screens.settings=function(fromHome){
+  const soundOn=!S.muted, musicOn=!S.musicOff, highQ=S.quality!=='low';
   const wrap=sheet('设 置','','<div style="display:flex;flex-direction:column;gap:18px">'+
-    '<button class="btn" id="setSound">音效：'+(S.muted?'关闭':'开启')+'</button>'+
-    '<button class="btn ghost" id="setFull">全屏模式</button>'+
-    (MapScreen.running?'<button class="btn" id="setHome">回到大厅</button>':'')+
-    '<button class="btn ghost" id="setHelp">操作说明</button>'+
-    '<button class="btn ghost" id="setRest">篝火休整（恢复 60% 生命）</button>'+
-    '<button class="btn ghost" id="setParty">层主试炼：'+(typeof Sys!=='undefined'&&Sys.party()===2?'双人':'单人')+'</button>'+
-    '<button class="btn ghost" id="setSave">立即存档</button>'+
-    '<button class="btn red" id="setReset">重置游戏</button>'+
-    '<button class="btn ghost" id="setTitle">返回标题</button>'+
+    '<button class="btn" id="setSound">音效：'+(soundOn?'开启':'关闭')+'</button>'+
+    '<button class="btn" id="setMusic">音乐：'+(musicOn?'开启':'关闭')+'</button>'+
+    '<button class="btn ghost" id="setQuality">画质：'+(highQ?'高（完整特效）':'低（省电流畅）')+'</button>'+
+    '<button class="btn ghost" id="setTitle">返回主页</button>'+
+    '<button class="btn red" id="setExit">退出游戏</button>'+
     '</div>'+
-    '<div style="margin-top:24px;font-size:21px;line-height:1.8;color:#6a5a46;text-align:center">'+'千层魔塔 · 重制版<br>关卡结构与剧情取自原作，画面、角色与特效全部重绘</div>',
+    '<div style="margin-top:24px;font-size:24px;line-height:1.8;color:#6a5a46;text-align:center">'+'千层魔塔 · 重制版<br>关卡结构与剧情取自原作，画面、角色与特效全部重绘</div>',
     {parent:fromHome==='title'?'title':(fromHome?'home':'')});
   wrap.querySelector('#setSound').onclick=()=>{
     S.muted=Audio2.toggleMute(); save();
     wrap.querySelector('#setSound').textContent='音效：'+(S.muted?'关闭':'开启');
     Audio2.click();
   };
-  wrap.querySelector('#setFull').onclick=()=>{
+  wrap.querySelector('#setMusic').onclick=()=>{
+    S.musicOff=Audio2.toggleMusic(); save();
+    wrap.querySelector('#setMusic').textContent='音乐：'+(S.musicOff?'关闭':'开启');
     Audio2.click();
-    try{
-      if(document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen();
-    }catch(e){ toast('当前环境不支持全屏'); }
   };
-  const homeBtn=wrap.querySelector('#setHome');
-  if(homeBtn) homeBtn.onclick=()=>{ Audio2.click(); save(); Screens.home(); };
-  wrap.querySelector('#setHelp').onclick=()=>{
-    Screens.modal({title:'操作说明',sub:'',body:'<div style="font-size:25px;line-height:2;color:#e8d8bd">'+
-      '· 点击地面：自动寻路前往<br>'+
-      '· 点击怪物：前往并开战（红/橙色威胁会二次确认）<br>'+
-      '· 点击物品：走过去拾取<br>'+
-      '· 楼梯：上楼 / 下楼（有故人未对话时会拦住你）<br>'+
-      '· 洞窟门：消耗对应颜色钥匙进入<br>'+
-      '· 战斗为实时制，攻速越高出手越快；怒气满自动放大招<br>'+
-      '· 战斗中可用药，也可停止战斗（保留当前生命）<br>'+
-      '· 自动探索：自动打怪、拾取、上楼；危险或剧情处会停下</div>',buttons:[{label:'知道了'}]});
+  wrap.querySelector('#setQuality').onclick=()=>{
+    S.quality=S.quality==='low'?'high':'low'; save(); Audio2.click();
+    wrap.querySelector('#setQuality').textContent='画质：'+(S.quality==='low'?'低（省电流畅）':'高（完整特效）');
+    toast(S.quality==='low'?'已切换低画质 · 雾与粒子减半':'已切换高画质 · 完整雾效与粒子','#f0c478');
   };
-  wrap.querySelector('#setRest').onclick=()=>{
-    ScreenRest();
-  };
-  wrap.querySelector('#setParty').onclick=()=>{
+  /* p57：联机楼层内返回主页必须先退出联机并停掉地图，
+     否则 0.4 秒内会被快照/重连拉回原楼层 */
+  wrap.querySelector('#setTitle').onclick=()=>{
     Audio2.click();
-    const next=Sys.party()===2?1:2;
-    Sys.setParty(next); save();
-    wrap.querySelector('#setParty').textContent='层主试炼：'+(next===2?'双人':'单人');
-    toast(next===2?'已切到双人试炼：层主更强，赏赐更厚（下次进层生效）':'已切回单人试炼（下次进层生效）');
+    save();
+    if(typeof MP!=='undefined'&&(MP.active||MP.inLobby)){
+      MP.leave(true);
+      return;
+    }
+    Screens.title();
   };
-  wrap.querySelector('#setSave').onclick=()=>{ save(); toast('已存档'); };
-  function ScreenRest(){
-    const cost=Math.floor(S.gold*0.2);
-    Screens.confirm({title:'篝火休整',sub:'代价：'+fmt(cost)+' 金币',body:'<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">在塔中残存的火堆旁坐一会儿，<br>恢复 60% 生命。'+(S.hp>=playerStats().hpMax*0.95?'<br><span style="color:#8a7356">你现在的状态很好。</span>':'')+'</div>',ok:'休整',cancel:'取消',onOk:()=>{
-      if(S.gold>=cost) S.gold-=cost;
-      const healAmt=Math.round(playerStats().hpMax*0.6);
-      S.hp=clamp(S.hp+healAmt,0,playerStats().hpMax);
-      touch(); save(); toast('恢复了 '+fmt(healAmt)+' 生命'); Audio2.heal();
-      if(MapScreen.running) updateHUD();
-    }});
-  }
-  wrap.querySelector('#setReset').onclick=()=>{
-    Screens.confirm({title:'重置游戏',sub:'所有进度将被清除',body:'<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">确定要抹去这趟旅程吗？<br>没有回头路。</div>',ok:'重置',cancel:'取消',onOk:()=>{
-      localStorage.removeItem(SAVE_KEY);
-      resetGame(); S.started=false; saveTimer=null;
-      Screens.title();
-    }});
+  wrap.querySelector('#setExit').onclick=()=>{
+    Audio2.click(); save();
+    Screens.confirm({
+      title:'退 出 游 戏',sub:'进度已保存',ok:'退 出',cancel:'再 玩 一 会',
+      body:'<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">浏览器可能不允许脚本直接关闭页面，<br>若无法关闭将返回主页。</div>',
+      onOk:function(){
+        try{ window.close(); }catch(e){}
+        setTimeout(function(){ if(!document.hidden) Screens.title(); },260);
+      }
+    });
   };
-  wrap.querySelector('#setTitle').onclick=()=>{ save(); Screens.title(); };
 };
 
 /* ---------- 图鉴 ---------- */
@@ -1307,7 +1642,7 @@ Screens.reward=function(opt){
     d.appendChild(ic); d.insertAdjacentHTML('beforeend','<span>'+label+'</span><span class="qty">'+qty+'</span>');
     list.appendChild(d);
   });
-  if(!items.length) list.innerHTML='<div style="text-align:center;color:#8a7356;font-size:24px;padding:18px">没有掉落</div>';
+  if(!items.length) list.innerHTML='<div class="empty-tip" style="padding:18px">没有掉落</div>';
   mask.querySelector('#rwLines').innerHTML=(opt.lines||[]).map(l=>'<div>'+l+'</div>').join('');
   // 点击任意处继续；若这次点击的位置正好压着地图上的怪物，关闭后直接寻路开战
   let closed=false;
@@ -1358,14 +1693,16 @@ Screens.confirm=function(opt){
   '</div>';
   document.getElementById('ui').appendChild(mask);
   lockUI();
-  const close=()=>{ hideLayer(mask); unlockUI(); };
+  const close=()=>{ hideLayer(mask); unlockUI(); Screens.removeEsc(escFn); };
+  /* p61：确认框补 ESC（只关确认框，不关闭底下的锻造/行囊） */
+  const escFn=Screens.pushEsc(()=>{ close(); return true; });
   mask.querySelector('#cfNo').onclick=()=>{ Audio2.click(); close(); if(opt.onCancel) opt.onCancel(); };
   mask.querySelector('#cfYes').onclick=()=>{ Audio2.click(); close(); if(opt.onOk) opt.onOk(); };
 };
 Screens.modal=function(opt){
   const mask=el('div','modal-mask');
   const iconHTML=opt.icon?'<div style="display:flex;justify-content:center;margin-bottom:14px" id="mdIc"></div>':'';
-  mask.innerHTML='<div class="panel modal" style="width:820px">'+
+  mask.innerHTML='<div class="panel modal" style="width:'+(opt.width||820)+'px">'+
     '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>'+
     '<button class="modal-x" id="mdX" aria-label="关闭">×</button>'+
     '<h3>'+opt.title+'</h3><div class="msub">'+(opt.sub||'')+'</div>'+

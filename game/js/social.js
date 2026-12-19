@@ -1014,6 +1014,10 @@ Social.appendMsg = function (m, listBox) {
   const hd = heroDef(m.from.hero);
   const row = document.createElement('div');
   row.className = 'sc-msg' + (mine ? ' mine' : '');
+  /* p71：消息来源标记，供右键 / 长按举报与屏蔽使用 */
+  row.dataset.pid = String((m.from && m.from.pid) || '');
+  row.dataset.name = String((m.from && m.from.name) || '玩家');
+  row.dataset.mid = String(m.id || '');
   const head = document.createElement('div');
   head.className = 'sc-msg-h';
   const nm = document.createElement('span');

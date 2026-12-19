@@ -1426,6 +1426,8 @@ class Floor {
     }
     // p47：真人击杀获得经验，服务端结算升级并回包
     if (killer) this.hall.grantExp(killer, Math.round((m.mon.level || 1) * 6 + (m.mon.tier || 0) * 40 + this.floor * 2));
+    /* p71：每日任务 · 击杀埋点（真人 / 洞窟均计入） */
+    if (killer && this.hall.daily) this.hall.daily.onKill(killer.pid);
     // p46：洞窟每次进入都是独立实例，怪物一次性掉落，不占用主塔首杀额度
     const first = this.cave ? true : (!respawned && store.markFirstKill(killerPid, this.floor, this.cycle));
     const roller = G.rollMonsterDrop(m.mon, this.floor);
@@ -1613,6 +1615,12 @@ class Floor {
     if (open && !this.stairsOpen) {
       this.stairsOpen = true;
       this.broadcast({ t: 'stairsOpen', floor: this.floor });
+      /* p71：每日任务 · 清层埋点，本层所有真人玩家计一次通关 */
+      if (this.hall.daily) {
+        for (const q of this.players.values()) {
+          if (q && !q.bot) this.hall.daily.onFloorClear(q.pid);
+        }
+      }
     }
   }
 
@@ -2580,6 +2588,8 @@ class Hall {
       team.revision = (team.revision || 0) + 1;
       to.teamId = team.id;
       this.broadcastTeam(team.id);
+      /* p71：每日任务 · 组队埋点（AI 队友入队给队长计一次） */
+      if (this.daily) this.daily.onTeam(from.pid);
       /* p63：AI 队友入队立即站到队长身后，不等下一次移动 */
       this.clusterBehind(from, to);
       if (to.floor) { to.floor.updatedAt = Date.now(); to.floor.sendLayout(to); to.floor.broadcast(to.floor.snapshot()); }
@@ -2633,6 +2643,8 @@ class Hall {
     team.revision = (team.revision || 0) + 1;
     to.teamId = team.id;
     this.broadcastTeam(team.id);
+    /* p71：每日任务 · 组队埋点（双方各计一次，加入与邀请都算） */
+    if (this.daily) { this.daily.onTeam(from.pid); this.daily.onTeam(to.pid); }
     /* p63：真人接受邀请后立即到队长身后，并立刻广播一次快照，画面不用等下一步 */
     const moved = this.clusterBehind(from, to);
     if (to.floor) { to.floor.updatedAt = Date.now(); to.floor.sendLayout(to); to.floor.broadcast(to.floor.snapshot()); }

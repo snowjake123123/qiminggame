@@ -16,6 +16,8 @@ const pillShop = require('./pill-shop');
 const inventory = require('./inventory');
 const items = require('./items');
 const { Auction } = require('./auction');
+const { Daily } = require('./daily');
+const { Moderation } = require('./moderation');
 const G = require('./gamedata');
 
 const PORT = parseInt(process.env.QM_PORT || '18082', 10);
@@ -54,6 +56,21 @@ const auction = new Auction(hall, {
   }
 });
 hall.auction = auction;
+/* p71：每日任务与活跃度 / 举报与临时限制（独立模块，server 只做注册与事件转发） */
+const daily = new Daily({
+  wallet: hall.wallet,
+  notify: function (pid, payload) {
+    for (const s of sessions) if (s.pid === pid && s.conn) s.conn.send(payload);
+  }
+});
+hall.daily = daily;
+const moderation = new Moderation({
+  hall: hall,
+  notify: function (pid, payload) {
+    for (const s of sessions) if (s.pid === pid && s.conn) s.conn.send(payload);
+  }
+});
+hall.moderation = moderation;
 /* p49 G2：钱包变动实时推送在线玩家；离线玩家上线时由 hello 拉取快照 */
 hall.wallet.attachNotifier(function (pid, payload) {
   for (const s of sessions) {
@@ -119,6 +136,8 @@ const server = http.createServer((req, res) => {
         : hall.stats().players,
       hall: LEGACY_ROOMS ? null : hall.stats(),
       auction: LEGACY_ROOMS ? null : auction.stats(),
+      daily: LEGACY_ROOMS ? null : daily.stats(),
+      moderation: LEGACY_ROOMS ? null : moderation.stats(),
       store: store.stats(),
       wallet: store.walletTotals(),
       ai: aiProfiles.stats(),
@@ -129,6 +148,8 @@ const server = http.createServer((req, res) => {
   }
   // p49 G2：钱包查询 / 补偿（管理入口）
   if (url === '/admin/wallet') return handleAdminWallet(req, res);
+  /* p71：举报单查询与处理（仅 127.0.0.1 + QM_ADMIN_TOKEN，逻辑在 moderation 模块） */
+  if (url === '/admin/reports') return moderation.admin(req, res);
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('404');
 });
@@ -499,6 +520,31 @@ function handleMessage(session, msg) {
       case 'shopBuy':
         handleShopBuy(session, msg);
         return;
+      /* ---- p71：每日任务与活跃度（服务端记账，客户端只发领取意图） ---- */
+      case 'dailyState':
+        if (!session.pid) return;
+        conn.send(daily.state(session.pid));
+        return;
+      case 'dailyClaimTask': {
+        if (!session.pid) return;
+        const id = String(msg.id || '');
+        const r = daily.claimTask(session.pid, id);
+        conn.send({
+          t: 'dailyAck', op: 'task', ok: r.ok, code: r.code || '', taskId: id,
+          gold: r.gold || 0, diamond: r.diamond || 0, state: r.state
+        });
+        return;
+      }
+      case 'dailyClaimTier': {
+        if (!session.pid) return;
+        const tier = Math.round(Number(msg.tier) || 0);
+        const r = daily.claimTier(session.pid, tier);
+        conn.send({
+          t: 'dailyAck', op: 'tier', ok: r.ok, code: r.code || '', tier: tier,
+          gold: r.gold || 0, diamond: r.diamond || 0, state: r.state
+        });
+        return;
+      }
       /* p72b：还魂丹库存查询（商店/背包展示用） */
       case 'reviveState':
         if (!session.pid) return;
@@ -660,10 +706,12 @@ function handleMessage(session, msg) {
         hall.social.card(session, msg.pid);
         return;
       case 'tradeAsk':
+        if (moderation.checkTrade(session)) return;
         if (msg.card) hall.social.syncInv(session.pid, msg.card);
         hall.social.ask(session, msg.pid);
         return;
       case 'tradeAnswer':
+        if (moderation.checkTrade(session)) return;
         if (msg.card) hall.social.syncInv(session.pid, msg.card);
         hall.social.answer(session, msg.fromPid, !!msg.ok);
         return;
@@ -680,6 +728,7 @@ function handleMessage(session, msg) {
         hall.social.notice(session, '交易已取消');
         return;
       case 'chatSend':
+        if (moderation.checkChat(session, msg)) return;
         hall.social.chatSend(session, msg);
         return;
       case 'chatHistory':
@@ -710,7 +759,7 @@ function handleMessage(session, msg) {
         hall.social.blockList(session);
         return;
       case 'reportSend':
-        hall.social.report(session, msg);
+        moderation.report(session, msg);
         return;
       case 'cardSync': {
         const p = hall.players.get(session.pid);
@@ -858,6 +907,9 @@ function handleMessage(session, msg) {
         conn.send({ t: 'shopPrices', keys: shop.KEY_PRICES, keyDiamond: shop.KEY_DIAMOND });
         /* p54 G4：登录即下发签到状态，大厅可直接显示「今日可签」 */
         conn.send(hall.signin.state(pid));
+        /* p71：每日任务 / 活跃度 / 临时限制状态 */
+        conn.send(daily.state(pid));
+        conn.send(moderation.muteState(pid));
         /* p72b：还魂丹库存随登录下发，商店/战斗前可直接显示 */
         conn.send(pillShop.stateOf(pid));
       }
@@ -1090,6 +1142,9 @@ if (!LEGACY_ROOMS) {
   /* p66：拍卖到期扫描每 5 秒一次；返回邮件满时每分钟重试 */
   const at = setInterval(() => auction.tick(), 5000);
   if (at.unref) at.unref();
+  /* p71：举报临时限制到期清理（惰性判定之外的兜底） */
+  const mt = setInterval(() => moderation.tick(), 30000);
+  if (mt.unref) mt.unref();
 }
 
 process.on('SIGTERM', () => { log('SIGTERM, flush & exit'); store.flush(); aiProfiles.flush(); process.exit(0); });

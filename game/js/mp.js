@@ -149,7 +149,8 @@ MP.applyLevelState = function (m) {
 /* ---------- p49 G2：服务端钱包 ---------- */
 MP.WALLET_LABEL = {
   import: '资产迁移', kill: '击杀', chest: '宝箱', arena: '竞技', trade: '交易',
-  shop: '商店', talent: '天赋', cave: '洞窟', admin: '管理', compensate: '补偿', mail: '邮件附件', signin: '七日签到'
+  shop: '商店', talent: '天赋', cave: '洞窟', admin: '管理', compensate: '补偿', mail: '邮件附件', signin: '七日签到',
+  auction_fee: '拍卖上架费', auction_buy: '拍卖购买', auction_sale: '拍卖成交', auction_refund: '拍卖退款'
 };
 MP.walletActive = function () {
   return !!(MP.wallet && MP.wallet.ready && typeof Net !== 'undefined' && Net.connected);
@@ -533,7 +534,10 @@ MP.applyMailAck = function (m) {
   if (m.state) MP.applyMailState(m.state);
   if (m.op === 'claim') {
     if (!m.ok) {
-      toast(m.code === 'ALREADY' ? '附件已领取过' : (m.code === 'NO_ATTACH' ? '这封邮件没有附件' : '领取失败，请稍后再试'), '#ffb08a');
+      toast(m.code === 'ALREADY' ? '附件已领取过'
+        : m.code === 'NO_ATTACH' ? '这封邮件没有附件'
+        : m.code === 'BAG_FULL' ? '背包已满，请先清理装备'
+        : '领取失败，请稍后再试', '#ffb08a');
     } else {
       const parts = [];
       if (m.gold) parts.push('金币 +' + fmt(m.gold));
@@ -1255,6 +1259,7 @@ MP.renderHall = function () {
         '<div class="mp-tb-title"><span class="k">CO-OP · SHARED FLOORS</span><b>联 机 · 千 层 大 厅</b></div>' +
         /* p56：邮箱/签到移到右侧功能组，标题改为弹性居中，任何宽度下都不再压住标题 */
         '<div class="mp-tb-right">' +
+          '<button class="mp-tb-mail" id="mpAuctionBtn">交 易 所</button>' +
           '<button class="mp-tb-mail" id="mpMailBtn">✉ 邮 箱<i class="fnum" id="mpMailBadge" style="display:none">0</i></button>' +
           '<button class="mp-tb-mail" id="mpSignBtn">签 到<i class="fnum" id="mpSignBadge" style="display:none">!</i></button>' +
           '<div class="mp-tb-status"><i></i><span>在线</span><b id="mpTotal">--</b></div>' +
@@ -1358,6 +1363,13 @@ MP.renderHall = function () {
     e.stopPropagation();
     Audio2.click();
     if (typeof Social !== 'undefined') Social.openFriends();
+  };
+  /* p66：交易所入口（拍卖行） */
+  const auctionBtn = wrap.querySelector('#mpAuctionBtn');
+  if (auctionBtn) auctionBtn.onclick = function (e) {
+    e.stopPropagation();
+    Audio2.click();
+    if (typeof Auction !== 'undefined') Auction.open();
   };
   /* p51 G3：邮箱入口（系统邮件 / 离线私聊 / 好友申请） */
   const mailBtn = wrap.querySelector('#mpMailBtn');
@@ -3168,7 +3180,15 @@ MP.applyLoot = function (items, from) {
     if (it.kind === 'diamond') { if (!MP.walletActive()) { addDiamond(it.count || 0); names.push('钻石 +' + (it.count || 0)); } continue; }
     else if (it.kind === 'potion') { addPotion(it.id || 0, it.count || 1); names.push(potionDef(it.id || 0).name + ' ×' + (it.count || 1)); }
     else if (it.kind === 'key') { addKey(it.id || 1, it.count || 1); names.push(keyLabel(it.id || 1) + ' ×' + (it.count || 1)); }
-    else if (it.kind === 'equip') { addEquip(it.tplId, it.stats || undefined, it.uid != null ? { uid: it.uid } : undefined); names.push('装备「' + eqTpl(it.tplId).name + '」'); }
+    else if (it.kind === 'equip') {
+      /* p66：拍卖 / 邮件退回的装备必须保留强化与词条，不能重新随机 */
+      const ex = {};
+      if (it.uid != null) ex.uid = it.uid;
+      if (it.enh != null) ex.enh = Math.max(0, Math.min(10, Math.round(Number(it.enh) || 0)));
+      if (Array.isArray(it.affixes)) ex.affixes = it.affixes;
+      addEquip(it.tplId, it.stats || undefined, ex);
+      names.push('装备「' + eqTpl(it.tplId).name + '」');
+    }
     else if (it.kind === 'exp') { S.exp = (S.exp || 0) + (it.count || 0); names.push('经验 +' + fmt(it.count || 0)); }
     else if (it.kind === 'chest') { addChest(it.level || 1, 1); names.push('宝箱 Lv' + (it.level || 1)); }
     else if (it.kind === 'tablet') { addTablet(it.idx || 0); names.push('石板'); }

@@ -12,7 +12,11 @@ const FILES = {
   reports: path.join(DATA_DIR, 'reports.json'),
   chat: path.join(DATA_DIR, 'chat-history.json'),
   walletTx: path.join(DATA_DIR, 'wallet-tx.json'),
-  mail: path.join(DATA_DIR, 'mail.json')
+  mail: path.join(DATA_DIR, 'mail.json'),
+  /* p66：拍卖行挂单 / 托管物品 / 审计流水 */
+  auctions: path.join(DATA_DIR, 'auction-listings.json'),
+  escrow: path.join(DATA_DIR, 'auction-escrow.json'),
+  auctionJournal: path.join(DATA_DIR, 'auction-journal.json')
 };
 
 let profiles = {};
@@ -23,6 +27,9 @@ let reports = [];
 let chatHistory = null;
 let walletTxs = [];
 let mails = {};            // pid -> { seq, list: [] }（p51 G3 邮箱）
+let auctions = { seq: 0, listings: {} };   // p66：拍卖挂单
+let escrow = { seq: 0, items: {} };        // p66：服务端托管物品
+let auctionJournal = { entries: [] };      // p66：拍卖审计流水
 let ledgerDirty = false;
 let roomsDirty = false;
 let tradesDirty = false;
@@ -30,6 +37,9 @@ let reportsDirty = false;
 let chatDirty = false;
 let walletDirty = false;
 let mailDirty = false;
+let auctionDirty = false;
+let escrowDirty = false;
+let auctionJournalDirty = false;
 let saveTimer = null;
 
 function ensureDir() {
@@ -63,6 +73,18 @@ function load() {
   if (!Array.isArray(walletTxs)) walletTxs = [];
   mails = readJSON(FILES.mail, {}) || {};
   if (typeof mails !== 'object' || Array.isArray(mails)) mails = {};
+  auctions = readJSON(FILES.auctions, { seq: 0, listings: {} }) || { seq: 0, listings: {} };
+  if (!auctions || typeof auctions !== 'object' || typeof auctions.listings !== 'object' || Array.isArray(auctions.listings)) {
+    auctions = { seq: 0, listings: {} };
+  }
+  if (!Number.isFinite(Number(auctions.seq))) auctions.seq = 0;
+  escrow = readJSON(FILES.escrow, { seq: 0, items: {} }) || { seq: 0, items: {} };
+  if (!escrow || typeof escrow !== 'object' || typeof escrow.items !== 'object' || Array.isArray(escrow.items)) {
+    escrow = { seq: 0, items: {} };
+  }
+  if (!Number.isFinite(Number(escrow.seq))) escrow.seq = 0;
+  auctionJournal = readJSON(FILES.auctionJournal, { entries: [] }) || { entries: [] };
+  if (!auctionJournal || !Array.isArray(auctionJournal.entries)) auctionJournal = { entries: [] };
 }
 
 function profile(pid) {
@@ -247,6 +269,103 @@ function mailCount() {
   for (const k of Object.keys(mails)) n += (mails[k] && mails[k].list ? mails[k].list.length : 0);
   return n;
 }
+/* ---------- p66：拍卖行持久化 ----------
+   挂单 / 托管 / 审计三张表分开落盘：
+   - auction-listings.json：全量挂单，已结算只保留最近 5000 条
+   - auction-escrow.json：托管物品，sold/returned 保留 30 天用于审计
+   - auction-journal.json：上架/成交/下架/过期/恢复，保留 10000 条 */
+function auctionSeqNext() {
+  auctions.seq = Math.max(0, Number(auctions.seq) || 0) + 1;
+  auctionDirty = true;
+  scheduleSave();
+  return 'au_' + String(auctions.seq).padStart(6, '0');
+}
+function auctionsAll() {
+  return Object.keys(auctions.listings).map(function (k) { return auctions.listings[k]; }).filter(Boolean);
+}
+function auctionOf(id) { return auctions.listings[String(id || '')] || null; }
+function auctionSave(listing) {
+  if (!listing || !listing.id) return null;
+  auctions.listings[listing.id] = listing;
+  auctions.seq = Math.max(Number(auctions.seq) || 0, parseInt(String(listing.id).replace(/\D/g, ''), 10) || 0);
+  auctionDirty = true;
+  scheduleSave();
+  return listing;
+}
+function escrowSeqNext() {
+  escrow.seq = Math.max(0, Number(escrow.seq) || 0) + 1;
+  escrowDirty = true;
+  scheduleSave();
+  return 'ai_' + String(escrow.seq).padStart(6, '0');
+}
+function escrowAll() {
+  return Object.keys(escrow.items).map(function (k) { return escrow.items[k]; }).filter(Boolean);
+}
+function escrowOf(id) { return escrow.items[String(id || '')] || null; }
+function escrowAdd(item) {
+  if (!item || !item.itemId) return null;
+  escrow.items[item.itemId] = item;
+  escrow.seq = Math.max(Number(escrow.seq) || 0, parseInt(String(item.itemId).replace(/\D/g, ''), 10) || 0);
+  escrowDirty = true;
+  scheduleSave();
+  return item;
+}
+function escrowUpdate(id, patch) {
+  const it = escrowOf(id);
+  if (!it) return null;
+  Object.assign(it, patch || {});
+  it.updatedAt = Date.now();
+  escrowDirty = true;
+  scheduleSave();
+  return it;
+}
+function auctionJournalAdd(entry) {
+  const e = Object.assign({ at: Date.now() }, entry || {});
+  auctionJournal.entries.push(e);
+  if (auctionJournal.entries.length > 10000) auctionJournal.entries = auctionJournal.entries.slice(-9000);
+  auctionJournalDirty = true;
+  scheduleSave();
+  return e;
+}
+function auctionJournalAll() { return auctionJournal.entries; }
+/* 按流水 id 查找：重启对账用，避免把半成交写回 active */
+function walletTxFind(id) {
+  const key = String(id || '');
+  if (!key) return null;
+  for (let i = walletTxs.length - 1; i >= 0; i--) {
+    if (walletTxs[i] && walletTxs[i].id === key) return walletTxs[i];
+  }
+  return null;
+}
+/* 归档裁剪：保留在售 + 最近结算，防止文件无限增长 */
+function auctionPrune(now) {
+  const ts = Number(now) || Date.now();
+  const list = auctionsAll();
+  if (list.length <= 5000) return;
+  const remain = list.filter(function (l) {
+    if (l.status === 'active') return true;
+    return ts - (l.soldAt || l.createdAt || 0) < 30 * 86400000;
+  });
+  const sorted = remain.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+  const keep = sorted.slice(-4500);
+  const map = {};
+  for (const l of keep) map[l.id] = l;
+  auctions.listings = map;
+  auctionDirty = true;
+}
+function escrowPrune(now) {
+  const ts = Number(now) || Date.now();
+  const list = escrowAll();
+  if (list.length <= 6000) return;
+  const keep = list.filter(function (it) {
+    if (it.status === 'escrow') return true;
+    return ts - (it.updatedAt || it.createdAt || 0) < 30 * 86400000;
+  }).sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).slice(-4500);
+  const map = {};
+  for (const it of keep) map[it.itemId] = it;
+  escrow.items = map;
+  escrowDirty = true;
+}
 /* p34：排行榜需要遍历账号档案（只读） */
 function allProfiles() { return profiles; }
 function scheduleSave() {
@@ -261,13 +380,19 @@ function flush() {
   if (chatDirty) { writeJSON(FILES.chat, chatHistory || {}); chatDirty = false; }
   if (walletDirty) { writeJSON(FILES.walletTx, walletTxs); walletDirty = false; }
   if (mailDirty) { writeJSON(FILES.mail, mails); mailDirty = false; }
+  if (auctionDirty) { writeJSON(FILES.auctions, auctions); auctionDirty = false; }
+  if (escrowDirty) { writeJSON(FILES.escrow, escrow); escrowDirty = false; }
+  if (auctionJournalDirty) { writeJSON(FILES.auctionJournal, auctionJournal); auctionJournalDirty = false; }
   writeJSON(FILES.profiles, profiles);
 }
 function stats() {
   return {
     dataDir: DATA_DIR, profiles: Object.keys(profiles).length, rooms: Object.keys(rooms).length,
     ledger: ledger.length, trades: tradeJournal.length, reports: reports.length,
-    walletTx: walletTxs.length, mail: mailCount()
+    walletTx: walletTxs.length, mail: mailCount(),
+    auctions: Object.keys(auctions.listings).length,
+    escrow: Object.keys(escrow.items).length,
+    auctionJournal: auctionJournal.entries.length
   };
 }
 
@@ -275,5 +400,8 @@ module.exports = {
   load, profile, updateProfile, raiseMaxFloor, saveRoom, removeRoom, addLedger, flush, stats,
   DATA_DIR, markFirstKill, takeEquipQuota, gearUsed, addTradeJournal, addReport, saveChat, readChat,
   setBlocks, blocksOf, allProfiles, addWalletTx, walletTxOf, walletTotals,
-  mailbox, mailAdd, mailList, mailOf, mailUpdate, mailDelete, mailCount
+  mailbox, mailAdd, mailList, mailOf, mailUpdate, mailDelete, mailCount,
+  auctionSeqNext, auctionsAll, auctionOf, auctionSave, auctionPrune,
+  escrowSeqNext, escrowAll, escrowOf, escrowAdd, escrowUpdate, escrowPrune,
+  auctionJournalAdd, auctionJournalAll, walletTxFind
 };

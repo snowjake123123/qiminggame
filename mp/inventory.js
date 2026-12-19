@@ -85,10 +85,15 @@ function persist(pid, inv) {
 }
 function count(inv) { return Object.keys(inv.items || {}).length; }
 function hasRoom(pid) { return count(ensure(pid)) < MAX_ITEMS; }
+/* p66：托管中的 originUid 不再属于背包，客户端重新上报也不能复活 */
+function escrowed(pid, uid) {
+  try { return require('./items').isEscrowedOrigin(pid, uid); } catch (e) { return false; }
+}
 function snapshot(pid) {
   const inv = ensure(pid);
   const items = Object.keys(inv.items).map(function (k) { return inv.items[k]; })
-    .filter(Boolean).sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
+    .filter(function (it) { return it && !escrowed(pid, it.uid); })
+    .sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
   return { items: items, count: items.length, max: MAX_ITEMS };
 }
 /* 商店购买：服务端生成唯一 uid，先落盘再发给客户端 */
@@ -125,6 +130,8 @@ function merge(pid, items, removed) {
   for (const raw of list) {
     const it = normItem(raw);
     if (!it) continue;
+    /* p66：已托管给拍卖行的 originUid 一律忽略，防止客户端快照把装备复活 */
+    if (escrowed(pid, it.uid)) continue;
     const cur = inv.items[it.uid];
     if (!cur) {
       if (count(inv) >= MAX_ITEMS) continue;
@@ -134,7 +141,8 @@ function merge(pid, items, removed) {
     }
     // 已存在：补齐属性 / 词条 / 强化 / 穿戴槽位，不重复计数
     const before = JSON.stringify(cur);
-    cur.tplId = it.tplId;
+    /* p66：同一 uid 的模板不可变，防止客户端把普通装备改报成高品质模板后上架 */
+    if (cur.tplId == null) cur.tplId = it.tplId;
     cur.enh = Math.max(cur.enh || 0, it.enh || 0);
     if (it.stats) cur.stats = it.stats;
     if (it.affixes && it.affixes.length) cur.affixes = it.affixes;

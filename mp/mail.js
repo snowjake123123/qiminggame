@@ -83,6 +83,13 @@ class Mail {
     if (!m.attach) return { ok: false, code: 'NO_ATTACH' };
     if (m.claimed) return { ok: false, code: 'ALREADY', mail: m };
     const a = m.attach;
+    /* p66：装备附件领取前先检查装备账本容量，避免领了却写不进去导致强化/词条丢失 */
+    const equips = (Array.isArray(a.items) ? a.items : []).filter(function (it) { return it && it.kind === 'equip'; });
+    if (equips.length) {
+      try {
+        if (!require('./inventory').hasRoom(pid)) return { ok: false, code: 'BAG_FULL', mail: m };
+      } catch (e) {}
+    }
     const gold = Math.max(0, Math.round(Number(a.gold) || 0));
     const diamond = Math.max(0, Math.round(Number(a.diamond) || 0));
     // 先标记已领，再入账；钱包异常时回滚标记，保证下次还能领
@@ -96,9 +103,21 @@ class Mail {
     }
     const items = Array.isArray(a.items) ? a.items.slice(0, 20) : [];
     const lootItems = [];
-    /* p52：钥匙附件不进掉落包，直接进服务端钥匙账本 */
+    /* p52：钥匙附件不进掉落包，直接进服务端钥匙账本
+       p66：装备附件保留拍卖快照，领取时由服务端发新 uid 并写入装备账本 */
     for (const it of items) {
-      if (it && it.kind === 'key') { this.hall.keys.add(pid, it.id, it.count || 1); continue; }
+      if (!it) continue;
+      if (it.kind === 'key') { this.hall.keys.add(pid, it.id, it.count || 1); continue; }
+      if (it.kind === 'equip' && this.hall.items && this.hall.items.materializeFromAttachment) {
+        const got = this.hall.items.materializeFromAttachment(pid, it);
+        if (got) {
+          lootItems.push({
+            kind: 'equip', tplId: got.tplId, uid: got.uid,
+            stats: got.stats, enh: got.enh || 0, affixes: got.affixes || []
+          });
+          continue;
+        }
+      }
       lootItems.push(it);
     }
     if (Array.isArray(a.chests)) {

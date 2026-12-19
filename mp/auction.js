@@ -20,7 +20,12 @@ const SELL_PER_MIN = 3;
 const SELL_PER_DAY = 10;
 const CANCEL_PER_DAY = 10;
 const BUY_PER_MIN = 30;
-const LEVEL_MIN = 15;
+const DEFAULT_LEVEL_MIN = 1;
+const CONFIG_LEVEL_MIN = (function () {
+  const v = Math.round(Number(process.env.QM_AUCTION_MIN_LEVEL));
+  return Number.isFinite(v) ? Math.max(1, Math.min(99, v)) : DEFAULT_LEVEL_MIN;
+})();
+const LEVEL_MIN = CONFIG_LEVEL_MIN;
 const REQ_KEEP_MS = 10 * 60 * 1000;
 const RETURN_RETRY_MS = 60000;
 const PER_PAGE = 15;
@@ -70,6 +75,9 @@ class Auction {
     opts = opts || {};
     this.hall = hall;
     this.notifier = opts.notify || null;
+    /* p67：交易所开放等级可配置，默认 1 级；线上可按 QM_AUCTION_MIN_LEVEL 调整 */
+    const cfgMin = opts.minLevel != null ? Math.round(Number(opts.minLevel)) : CONFIG_LEVEL_MIN;
+    this.levelMin = Math.max(1, Math.min(99, Number.isFinite(cfgMin) ? cfgMin : DEFAULT_LEVEL_MIN));
     this.reqs = new Map();      // pid|reqId -> ts
     this.sellTimes = new Map(); // pid -> [ts]
     this.buyTimes = new Map();  // pid -> [ts]
@@ -139,8 +147,8 @@ class Auction {
       this.err(session, reqId, 'E_NO_WALLET');
       return false;
     }
-    if ((p.level || 1) < LEVEL_MIN) {
-      this.err(session, reqId, 'E_LEVEL');
+    if ((p.level || 1) < this.levelMin) {
+      this.err(session, reqId, 'E_LEVEL', { msg: this.levelMin + ' 级开放交易所' });
       return false;
     }
     return true;
@@ -196,6 +204,7 @@ class Auction {
       cancelMax: CANCEL_PER_DAY,
       wallet: { gold: w.gold, diamond: w.diamond, imported: w.imported },
       level: Math.max(1, int(p.level) || 1),
+      minLevel: this.levelMin,
       serverTs: now
     };
   }

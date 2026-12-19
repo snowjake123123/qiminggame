@@ -340,7 +340,11 @@ TBB.render = function (b) {
     return '<div class="tbx-logline' + (i === lines.length - 1 ? ' new' : '') + '">' + TBB.esc(l.text) + '</div>';
   }).join('');
 
-  const meSkills = (me && me.skills && me.skills.length) ? me.skills : ((b.me && b.me.skills) || []);
+  let meSkills = (me && me.skills && me.skills.length) ? me.skills : ((b.me && b.me.skills) || []);
+  /* p67：服务端/旧档异常导致三槽全空时，客户端兜底显示并允许释放「全力一击」 */
+  if (!meSkills.some(Boolean)) {
+    meSkills = [{ id: 'basic', name: '全力一击', cat: 'dmg', ready: true, cd: 0, cdMax: 2, mult: 1.8 }];
+  }
   root.querySelectorAll('.tbx-act').forEach(function (btn) {
     const act = btn.dataset.a;
     /* p51：结算面板出现后底部技能键一律禁用，避免面板下方仍可点技能 */
@@ -504,7 +508,8 @@ TBB.act = function (action, skillIdx) {
   if (action === 'skill') {
     // p43：PvE 快照的 members[].skills 才是权威来源；b.me.skills 仅作兜底
     const me = (b.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
-    const list = (me && me.skills && me.skills.length) ? me.skills : ((b.me && b.me.skills) || []);
+    let list = (me && me.skills && me.skills.length) ? me.skills : ((b.me && b.me.skills) || []);
+    if (!list.some(Boolean)) list = [{ id: 'basic', name: '全力一击', cat: 'dmg', ready: true, cd: 0 }];
     const sk = list[skillIdx || 0];
     if (sk && !sk.ready) { toast('战技冷却中 · 还需 ' + Math.max(1, sk.cd || 1) + ' 回合', '#ff8a6a'); return; }
     // id 缺失时交给服务端回退到第一个可释放战技，不再本地拦截

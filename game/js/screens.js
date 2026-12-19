@@ -66,6 +66,16 @@ Screens.popOverlay=function(){
   unlockUI();
   Screens.overlay=Screens.overlayStack[Screens.overlayStack.length-1]||null;
 };
+/* p67：按节点关闭覆盖层。开箱等二级演出关闭时若只 unlock 不出栈，
+   后续行囊 ×/ESC 会 pop 到已销毁的演出层，表现为关不掉、遮罩残留。 */
+Screens.removeOverlay=function(node){
+  const i=Screens.overlayStack.indexOf(node);
+  if(i<0) return false;
+  Screens.overlayStack.splice(i,1);
+  Screens.overlay=Screens.overlayStack[Screens.overlayStack.length-1]||null;
+  unlockUI();
+  return true;
+};
 /* ESC 关闭栈：弹窗/面板打开时入栈，ESC 按后进先出逐个关闭
    —— 解决“打开了关不掉”：× 按钮、点遮罩、ESC 三条路都走同一个 close */
 Screens.escStack=[];

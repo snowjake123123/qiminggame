@@ -2739,6 +2739,8 @@ body{background:#0a0705 url(../art/title.jpg) center/cover no-repeat}
    p66：拍卖行（960 宽大弹窗 / 1080 画布左右各留 60）
    ============================================================ */
 #ui>.auction-mask{pointer-events:auto}
+/* p67：上架寄卖是主面板之上的二级弹窗，必须高于 .auction-mask（含主面板重绘后） */
+#ui>.auction-sell-mask{z-index:62;pointer-events:auto}
 .auction-mask .auction-panel{
   width:960px;max-width:none;height:min(1500px,calc(100% - 120px));max-height:1500px;
   padding:0;display:flex;flex-direction:column;overflow:hidden;border-radius:18px;

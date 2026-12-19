@@ -58,7 +58,8 @@ Auction.icon = function (item, size) {
 /* ---------- 面板生命周期 ---------- */
 Auction.open = function () {
   if (!Net.connected) { toast('请先连接联机服务', '#ffb08a'); return false; }
-  if ((MP.level || 1) < 15) { toast('15 级开放交易所', '#ffb08a'); return false; }
+  const need = (Auction.s.me && Auction.s.me.minLevel) || 1;
+  if ((MP.level || 1) < need) { toast(need + ' 级开放交易所', '#ffb08a'); return false; }
   Auction.s.open = true;
   Auction.s.loading = true;
   Auction.s.error = '';

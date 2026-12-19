@@ -115,7 +115,8 @@ P63.chestReveal = function (opt) {
     if (escFn) Screens.removeEsc(escFn);
     if (P63.chestmask === mask) P63.chestmask = null;
     hideLayer(mask);
-    unlockUI();
+    /* p67：从覆盖层栈移除本层，避免行囊随后 pop 到已销毁的开箱层 */
+    if (!Screens.removeOverlay(mask)) unlockUI();
     if (opt.onClose) { try { opt.onClose(); } catch (e) {} }
   };
   okBtn.onclick = function (e) { e.stopPropagation(); P63.sfx('click'); close(); };

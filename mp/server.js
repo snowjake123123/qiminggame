@@ -194,6 +194,8 @@ function updateStats(player, msg) {
   }
   // p49 G1：build 是升级/竞技重算的属性来源，随属性同步落盘
   if (msg.build && player.pid) store.updateProfile(player.pid, { build: msg.build, hero: calc.hero });
+  /* p65：战技槽位随属性同步实时重算，联机战斗不再使用进层时的旧槽位 */
+  if (msg.build && msg.build.skills) player.skill = G.skillBuild(msg.build.skills);
   player.hero = calc.hero;
   player.stats = calc.stats;
   player.hpMax = calc.stats.hpMax;
@@ -650,6 +652,10 @@ function handleMessage(session, msg) {
       /* p46：队伍洞窟（队长消耗钥匙开启，全队进入队伍私有实例） */
       case 'caveOpen':
         hall.openCave(session, msg);
+        return;
+      /* p65：联机囚笼石门（队长消耗卷轴，全队进入副本） */
+      case 'instOpen':
+        hall.openInst(session, msg);
         return;
       case 'caveExit':
         hall.exitCave(session);

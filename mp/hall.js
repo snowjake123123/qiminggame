@@ -179,10 +179,14 @@ class Floor {
     this.caveGate = null;
     // p46：洞窟按队伍与本次开启序号取种子，同一队伍每次进入都是新实例
     this.seed = this.cave
-      ? G.hashSeed('cave:' + this.cave.keyLevel + ':' + this.floor + ':' + this.cave.seed)
+      ? (this.cave.instIdx != null
+        ? G.hashSeed('inst:' + this.cave.instIdx + ':' + this.floor + ':' + this.cave.seed)
+        : G.hashSeed('cave:' + this.cave.keyLevel + ':' + this.floor + ':' + this.cave.seed))
       : G.hashSeed('hall:' + this.mode + ':floor:' + this.floor + ':cycle:' + this.cycle);
     this.layout = this.cave
-      ? G.buildCave(this.floor, this.seed, this.cave.keyLevel)
+      ? (this.cave.instIdx != null
+        ? G.buildInst(this.floor, this.seed, this.cave.instIdx)
+        : G.buildCave(this.floor, this.seed, this.cave.keyLevel))
       : G.buildFloor(this.floor, this.seed);
     this.mons = new Map();
     this.items = new Map();
@@ -1938,6 +1942,73 @@ class Hall {
       name: cave.layout.name, by: p.pid, byName: p.name
     }, p.pid);
     console.log('[cave] open', cave.key, 'leader', p.pid, 'key', keyLevel, 'members', members.length);
+    this.broadcastTeam(p.teamId);
+    this.notify();
+  }
+  /* p65：联机囚笼石门。队长在石门 2 格内发起，消耗 1 张对应卷轴，全队进入副本。
+     规则与单机一致：固定副本模板、6 小怪 + 副本 BOSS、3–5 物资堆，离开即重置。 */
+  openInst(session, msg) {
+    if (!session || !session.pid || !session.conn) return;
+    const fail = (code, text) => session.conn.send({ t: 'instResult', ok: false, code: code, msg: text });
+    const p = this.players.get(session.pid);
+    if (!p || !p.floor) return fail('NOT_READY', '请先进入楼层再进入囚笼');
+    if (p.floor.cave) return fail('IN_CAVE', '你已经在副本或洞窟中');
+    const idx = clamp(Math.round(Number(msg && msg.instIdx) || 0), 0, 9);
+    const gate = (p.floor.layout.entities || []).find(e => e.kind === 'instDoor' && (e.instIdx || 0) === idx);
+    if (!gate) return fail('NO_DOOR', '本层没有这座囚笼石门');
+    if (Math.max(Math.abs(p.x - gate.x), Math.abs(p.y - gate.y)) > 2) {
+      return fail('TOO_FAR', '请走到囚笼石门再进入');
+    }
+    if (p.battleId) return fail('BATTLE_ACTIVE', '战斗中无法进入囚笼');
+    if (this.arena && this.arena.inBattle(p.pid)) return fail('BATTLE_ACTIVE', '竞技场中无法进入囚笼');
+    const team = p.teamId ? this.teams.get(p.teamId) : null;
+    if (team && team.leader !== p.pid) return fail('NOT_LEADER', '只有队长可以开启囚笼石门');
+    if (team) {
+      for (const pid of team.members) {
+        if (this.battles.byPid.get(pid)) return fail('BATTLE_ACTIVE', '队友正在战斗中，暂时无法进入囚笼');
+      }
+    }
+    const now = Date.now();
+    if (p.lastInstAt && now - p.lastInstAt < 4000) {
+      return fail('RATE_LIMIT', '操作过于频繁，请稍后再试');
+    }
+    // 卷轴数量由客户端背包快照上报（与钥匙迁移同思路），服务端按副本编号扣减
+    if (msg && msg.scrolls && typeof msg.scrolls === 'object') {
+      const sc = {};
+      for (let i = 1; i <= 10; i++) sc[i] = clamp(Math.round(Number(msg.scrolls[i]) || 0), 0, 999);
+      p.scrolls = sc;
+    }
+    if (!p.scrolls) p.scrolls = {};
+    const scrollId = idx + 1;
+    if ((p.scrolls[scrollId] || 0) < 1) {
+      return fail('NO_SCROLL', '缺少「' + (G.INST_NAMES[idx] || '囚笼') + '卷轴');
+    }
+    p.scrolls[scrollId] -= 1;
+    p.lastInstAt = now;
+    const srcFloor = p.floor.floor;
+    const mode = p.floor.mode;
+    const teamKey = this.teamKey(p);
+    this.caveSeq++;
+    const inst = new Floor(this, srcFloor, this.cycleNow(), mode, {
+      cave: { instIdx: idx, keyLevel: 1, teamKey: teamKey, leaderPid: p.pid, srcFloor: srcFloor, srcMode: mode, seed: this.caveSeq }
+    });
+    inst.key = 'inst:' + teamKey + ':' + mode + ':' + srcFloor + ':' + idx + ':' + this.caveSeq;
+    this.caves.set(inst.key, inst);
+    const members = team ? Array.from(team.members) : [p.pid];
+    for (const pid of members) {
+      const q = this.players.get(pid);
+      if (q) this.moveInto(q, inst);
+    }
+    session.conn.send({
+      t: 'instResult', ok: true, instIdx: idx, scrolls: p.scrolls,
+      name: inst.layout.name, floor: srcFloor,
+      inst: { instIdx: idx, floor: srcFloor, name: inst.layout.name, teamKey: teamKey }
+    });
+    inst.broadcast({
+      t: 'instEntered', instIdx: idx, floor: srcFloor,
+      name: inst.layout.name, by: p.pid, byName: p.name
+    }, p.pid);
+    console.log('[inst] open', inst.key, 'leader', p.pid, 'idx', idx, 'members', members.length);
     this.broadcastTeam(p.teamId);
     this.notify();
   }

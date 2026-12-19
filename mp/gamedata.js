@@ -29,26 +29,50 @@ function skillBuild(input) {
     const lv = clamp(Math.round(Number(levels[sk.id]) || 0), 0, maxLv);
     if (lv > 0) power += (Number(sk.power) || 0) + (lv - 1) * (Number(sk.powerPer) || 0);
   }
-  /* p30：回合制多战技按装配槽顺序取用（槽 1 优先）；槽 1 冷却中才轮到槽 2。
-     倍率与 CD 均取该战技在单人存档中的等级，不再按倍率高低挑“最强的那个”。 */
-  const list = [];
-  for (const id of slots) {
-    if (!id) continue;
-    const sk = (cfg.skills || []).find(s => s.id === id);
-    if (!sk || sk.cat !== 'dmg') continue;
-    const lv = clamp(Math.round(Number(levels[sk.id]) || 0), 0, maxLv);
-    if (lv <= 0) continue;
-    const pct = (Number(sk.dmgPct) || 1) + (lv - 1) * (Number(sk.dmgPctPer) || 0);
-    list.push({ id: sk.id, name: String(sk.name || '战技').slice(0, 12), mult: pct, cd: Math.max(1, Number(sk.cd) || 12) });
+  /* p65：战技槽与服务端逐槽对齐（修复非伤害战技被过滤导致槽位错位）。
+     每个槽位保留自己的战技与类型，联机战斗按同一槽位显示和释放。 */
+  const entries = [];
+  for (let i = 0; i < 3; i++) {
+    const id = slots[i];
+    let e = null;
+    if (id) {
+      const sk = (cfg.skills || []).find(s => s.id === id);
+      if (sk) {
+        const lv = clamp(Math.round(Number(levels[sk.id]) || 0), 0, maxLv);
+        if (lv > 0) {
+          const base = { id: sk.id, name: String(sk.name || '战技').slice(0, 12), cat: sk.cat || 'dmg', cd: Math.max(1, Number(sk.cd) || 12) };
+          if (sk.cat === 'dmg') {
+            e = Object.assign(base, { mult: (Number(sk.dmgPct) || 1) + (lv - 1) * (Number(sk.dmgPctPer) || 0) });
+          } else if (sk.cat === 'heal') {
+            e = Object.assign(base, { healPct: (Number(sk.healPct) || 0.2) + (lv - 1) * (Number(sk.healPctPer) || 0) });
+          } else if (sk.cat === 'buff') {
+            e = Object.assign(base, { buffId: sk.buffId || '', buffPct: (Number(sk.buffPct) || 0.2) + (lv - 1) * (Number(sk.buffPctPer) || 0) });
+          } else if (sk.cat === 'clean') {
+            e = Object.assign(base, {
+              healPct: (Number(sk.healPct) || 0.08) + (lv - 1) * (Number(sk.healPctPer) || 0),
+              buffId: sk.buffId || '', buffPct: (Number(sk.buffPct) || 0) + (lv - 1) * (Number(sk.buffPctPer) || 0)
+            });
+          }
+        }
+      }
+    }
+    entries.push(e);
   }
-  const best = list[0] || null;
+  /* 空槽补「全力一击」：配置不满 3 槽或只装了非伤害战技时，
+     仍有一个可显示、可释放的基础战技，不再整体回落默认槽。 */
+  const basic = { id: 'basic', name: '全力一击', cat: 'dmg', mult: 1.8, cd: 12, basic: true };
+  let placed = false;
+  for (let i = 0; i < 3; i++) {
+    if (!entries[i] && !placed) { entries[i] = Object.assign({}, basic); placed = true; }
+  }
+  const first = entries.find(e => e && e.cat === 'dmg' && !e.basic) || entries.find(e => e && e.cat === 'dmg') || null;
   return {
     power: Math.round(clamp(power, 0, 999999)),
-    mult: Math.round(clamp(best ? best.mult : 1.8, 1, 4) * 100) / 100,
-    name: best ? best.name : '全力一击',
-    cd: best ? best.cd : 12,
-    equipped: !!best,
-    list: list
+    mult: Math.round(clamp(first ? first.mult : 1.8, 1, 4) * 100) / 100,
+    name: first ? first.name : '全力一击',
+    cd: first ? first.cd : 12,
+    equipped: !!first,
+    list: entries
   };
 }
 
@@ -319,6 +343,140 @@ function buildCave(floor, seed, keyLevel) {
   return layout;
 }
 
+/* p65：联机囚笼副本布局。规则与单机 makeCave 的 isInst 分支一致：
+   固定副本模板、6 只小怪 + 1 只副本 BOSS、3–5 处物资堆、入口与传送门固定。 */
+const INST_NAMES = ['懒念囚笼', '贪念囚笼', '馋念囚笼', '怯念囚笼', '藏念囚笼',
+  '妒念囚笼', '吝念囚笼', '怨念囚笼', '奢念囚笼', '狂念囚笼'];
+const INST_DROPS = ['drop:inst_equip0', 'drop:inst_gold', 'drop:inst_potion', 'drop:inst_equip1', 'drop:inst_chest',
+  'drop:inst_equip2', 'drop:inst_gold', 'drop:inst_equip3', 'drop:inst_diamond', 'drop:inst_color'];
+function buildInst(srcFloor, seed, instIdx) {
+  const f = clamp(Math.round(srcFloor) || 1, 1, 99);
+  const idx = clamp(Math.round(instIdx) || 0, 0, 9);
+  const list = Array.isArray(floors.instances) ? floors.instances : [];
+  const tpl = list[idx] || list[0] || null;
+  const cols = (tpl && (tpl.w || tpl.cols)) || 9;
+  const rows = (tpl && (tpl.h || tpl.rows)) || 16;
+  const tiles = [];
+  for (let y = 0; y < rows; y++) {
+    const row = String((tpl && tpl.tiles && tpl.tiles[y]) || '#########').padEnd(cols, '#');
+    tiles.push(row);
+  }
+  const rnd = mulberry32((seed ^ 0x7a3f91c5) >>> 0);
+  const spawn = { x: Math.floor(cols / 2), y: rows - 3 };
+  const portal = { x: spawn.x, y: rows - 2 };
+  const setTile = (x, y, ch) => {
+    if (y < 0 || y >= rows || x < 0 || x >= cols) return;
+    tiles[y] = tiles[y].slice(0, x) + ch + tiles[y].slice(x + 1);
+  };
+  setTile(spawn.x, spawn.y, '.');
+  setTile(portal.x, portal.y, '.');
+  const free = [];
+  for (let y = 1; y < rows - 1; y++) {
+    for (let x = 1; x < cols - 1; x++) {
+      if (tiles[y][x] !== '.') continue;
+      if (x === spawn.x && y === spawn.y) continue;
+      if (x === portal.x && y === portal.y) continue;
+      free.push({ x, y });
+    }
+  }
+  for (let i = free.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const tmp = free[i]; free[i] = free[j]; free[j] = tmp;
+  }
+  let fi = 0;
+  const nextCell = () => free[fi++] || { x: spawn.x, y: Math.max(1, spawn.y - 1) };
+  const theme = clamp(Math.floor((f - 1) / 10), 0, 9);
+  const pool = (monsters.skins.normal || []).slice(theme * 20, theme * 20 + 20);
+  const fd = floors.floors[String(f)] || { entities: [] };
+  const floorMon = (fd.entities || []).filter(e => e.kind === 'monster' && (e.tier || 0) === 0);
+  const base = floorMon.length ? monsterStats(floorMon[0])
+    : { hp: 400, atkMin: 20, atkMax: 26, defMin: 4, defMax: 7, spd: 6, crit: 0, luk: 0 };
+  const entities = [];
+  let nid = 0;
+  const nil = () => 'i' + (nid++);
+  const drop = INST_DROPS[idx] || 'drop:inst_equip0';
+  for (let i = 0; i < 6; i++) {
+    const skin = pool.length ? pool[Math.floor(rnd() * pool.length)] : (monsters.skins.normal[0] || {});
+    const k = 0.9 + rnd() * 0.25;
+    const stats = {
+      hp: Math.max(1, Math.round(base.hp * k * 1.25)),
+      atkMin: Math.max(1, Math.round(base.atkMin * k * 1.25)),
+      atkMax: Math.max(2, Math.round(base.atkMax * k * 1.25)),
+      defMin: Math.max(0, Math.round(base.defMin * k)),
+      defMax: Math.max(1, Math.round(base.defMax * k)),
+      spd: base.spd, crit: base.crit, luk: base.luk
+    };
+    const cell = nextCell();
+    const mid = 'm' + (nid++);
+    entities.push({
+      id: mid, kind: 'monster', x: cell.x, y: cell.y,
+      mon: {
+        id: mid, name: skin.name || '囚笼魔物', sprite: skin.sprite, tier: 0,
+        level: Math.max(1, Math.round(f * 0.9)), stats, hp: stats.hp, maxHp: stats.hp,
+        gold: Math.round((10 + f * 3.4) * 1.2), drop,
+        diamondChance: 0, equipChance: 0, theme
+      }
+    });
+  }
+  const bossEnt = (fd.entities || []).find(e => e.kind === 'monster' && (e.tier || 0) >= 2);
+  const bossBase = bossEnt ? monsterStats(bossEnt) : {
+    hp: Math.round(base.hp * 3.2), atkMin: Math.round(base.atkMin * 1.35),
+    atkMax: Math.round(base.atkMax * 1.35), defMin: Math.round(base.defMin * 1.3),
+    defMax: Math.round(base.defMax * 1.3), spd: base.spd, crit: base.crit, luk: base.luk
+  };
+  const big = monsters.skins.big || [];
+  const bigSkin = big.length ? big[Math.floor(rnd() * big.length)] : { name: '副本 BOSS', sprite: 'big0' };
+  const bstats = {
+    hp: Math.max(1, Math.round(bossBase.hp * 1.5)),
+    atkMin: Math.max(1, Math.round(bossBase.atkMin * 1.12)),
+    atkMax: Math.max(2, Math.round(bossBase.atkMax * 1.12)),
+    defMin: Math.round(bossBase.defMin * 1.1), defMax: Math.round(bossBase.defMax * 1.1),
+    spd: bossBase.spd, crit: bossBase.crit, luk: bossBase.luk
+  };
+  const bc = nextCell();
+  const bid = 'm' + (nid++);
+  entities.push({
+    id: bid, kind: 'monster', x: bc.x, y: bc.y, boss: true,
+    mon: {
+      id: bid, name: bigSkin.name || '副本 BOSS', sprite: bigSkin.sprite, tier: 2,
+      bossLabel: '副本 BOSS', level: Math.round(f * 1.2), stats: bstats,
+      hp: bstats.hp, maxHp: bstats.hp, gold: Math.round((10 + f * 3.4) * 3.2),
+      drop, diamondChance: 100, equipChance: 100, theme
+    }
+  });
+  const piles = 3 + Math.floor(rnd() * 3);
+  for (let i = 0; i < piles; i++) {
+    const cell = nextCell();
+    if (idx === 1 || idx === 6) {
+      const lo = idx === 1 ? [135, 315] : [2900, 4560];
+      const amount = lo[0] + Math.floor(rnd() * (lo[1] - lo[0] + 1));
+      entities.push({ id: nil(), kind: 'gold', x: cell.x, y: cell.y, count: 5 * Math.round(amount / 5) });
+    } else if (idx === 2) {
+      entities.push({ id: nil(), kind: 'potion', x: cell.x, y: cell.y, itemId: 1 + Math.floor(rnd() * 2), count: 1 });
+    } else if (idx === 4) {
+      entities.push({ id: nil(), kind: 'chest', x: cell.x, y: cell.y, level: clamp(f, 1, 99) });
+    } else if (idx === 8) {
+      entities.push({ id: nil(), kind: 'diamond', x: cell.x, y: cell.y, count: 1 + Math.floor(rnd() * 2) });
+    } else {
+      const rar = [0, 0, 1, 1, 2, 2, 3, 3, 4, 5][idx] || 0;
+      entities.push({ id: nil(), kind: 'equip', x: cell.x, y: cell.y, tplId: randomEquipOfRarity(rar) });
+    }
+  }
+  const layout = {
+    floor: f, cols, rows, tiles, entities, stairUp: null, stairDown: null,
+    spawn, portal, cave: true, instIdx: idx, name: INST_NAMES[idx] || ('囚笼 ' + (idx + 1)),
+    seed, theme,
+    wallMat: (tpl && tpl.wallMat) || 'graystone',
+    groundMat: (tpl && tpl.groundMat != null) ? tpl.groundMat : 2,
+    groundVar: (tpl && tpl.groundVar) || 1
+  };
+  layout.layoutHash = crypto.createHash('sha1').update(JSON.stringify({
+    floor: f, inst: idx, cols, rows, tiles,
+    entities: entities.map(e => [e.id, e.kind, e.x, e.y, e.level != null ? e.level : e.count])
+  })).digest('hex').slice(0, 16);
+  return layout;
+}
+
 /* 生成楼层布局：几何来自楼层模板，种子决定怪物血量/金币抖动与掉落变体 */
 function buildFloor(n, seed) {
   const fd = floors.floors[String(n)];
@@ -344,7 +502,12 @@ function buildFloor(n, seed) {
   for (const e of (fd.entities || [])) {
     if (e.kind === 'stair_up') { stairUp = { x: e.x, y: e.y }; continue; }
     if (e.kind === 'stair_down') { stairDown = { x: e.x, y: e.y }; continue; }
-    if (e.kind === 'spawn' || e.kind === 'door' || e.kind === 'npc' || e.kind === 'storyNpc' || e.kind === 'instDoor') continue;
+    if (e.kind === 'instDoor') {
+      // p65：联机层保留囚笼石门，队长靠近后可带全队进入副本
+      entities.push({ id: 'inst' + (e.instIdx || 0), kind: 'instDoor', instIdx: clamp(Math.round(e.instIdx) || 0, 0, 9), x: e.x, y: e.y });
+      continue;
+    }
+    if (e.kind === 'spawn' || e.kind === 'door' || e.kind === 'npc' || e.kind === 'storyNpc') continue;
     if (e.kind === 'monster') {
       const stats = monsterStats(e);
       // 种子抖动：同一房间内两端看到的数值完全一致
@@ -411,6 +574,6 @@ function walkableChar(ch) { return !WALK_BLOCK.has(ch); }
 
 module.exports = {
   floors, monBySprite, equips, potions, chestsCfg, drops, skillsCfg, skillBuild,
-  buildFloor, buildCave, monsterStats, rollChest, rollMonsterDrop, rollMonsterLoot: rollMonsterDrop,
+  buildFloor, buildCave, buildInst, INST_NAMES, monsterStats, rollChest, rollMonsterDrop, rollMonsterLoot: rollMonsterDrop,
   clamp, rndInt, pick, hashSeed, walkableChar
 };

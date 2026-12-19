@@ -59,6 +59,18 @@ for (const it of DATA.items) {
   }, it);
 }
 const AFFIXES = Array.isArray(DATA.affixes) ? DATA.affixes : [];
+/* p65：把战技自带 Buff（战意/铁壁/生生不息/明镜）并入服务端定义，
+   联机战斗可以正常施放、显示与结算。 */
+try {
+  const sk = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'game', 'data', 'skills.json'), 'utf8'));
+  for (const it of (sk.buffs || [])) {
+    if (!it || !it.id || DEFS[it.id]) continue;
+    DEFS[it.id] = Object.assign({
+      baseChance: 2, luckCoef: 0.4, capChance: 18, icd: 5, duration: 8, maxStacks: 1,
+      stackMode: 'refresh', kind: 'buff', dotPct: 0, dodge: 0, absorbPct: 0, onAttackRemove: false, target: 'self'
+    }, it);
+  }
+} catch (e) { /* 缺少 skills.json 时忽略，战技伤害仍可用 */ }
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 

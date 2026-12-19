@@ -57,6 +57,29 @@ function powerOf(st) {
   );
 }
 function cheb(a, b) { return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)); }
+/* p65：战技 Buff 的攻/防提升；BuffEngine 只处理减益乘区，这里补正向乘区 */
+function skillUp(st, key) {
+  let m = 1;
+  for (const id of Object.keys((st && st.list) || {})) {
+    const d = BuffEngine.defs[id];
+    const b = st.list[id];
+    if (d && d[key] && b) m *= 1 + d[key] * (b.stacks || 1);
+  }
+  return m;
+}
+function clearDebuffs(st) {
+  if (!st || !st.list) return 0;
+  let n = 0;
+  for (const id of Object.keys(st.list)) {
+    const d = BuffEngine.defs[id];
+    if (!d) continue;
+    if (d.kind === 'dot' || d.kind === 'debuff' || d.kind === 'control' || d.dotPct > 0 || d.atkDown > 0 || d.defDown > 0) {
+      delete st.list[id];
+      n++;
+    }
+  }
+  return n;
+}
 /* p45：战斗站位距离 = |前排/后排差|*2 + |列差| */
 function slotDistance(a, b) {
   if (!a || !b) return 9;
@@ -106,15 +129,26 @@ class TeamBattle {
     this.monBuffs = BuffEngine.newState();
     this.members = players.map(p => {
       const st = p.stats || computeStats({ hero: p.hero }, p.hero, p.level).stats;
-      const skill = p.skill || { power: 0, mult: SKILL_MULT, name: '五雷轰顶', cd: 12, equipped: false };
-      const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list : [skill];
-      // p43：战技必须带非空 id，否则客户端 tbAct.skillId 为空会被判定为冷却中
-      const skills = srcList.map((s, i) => ({
-        id: s.id || ('sk' + i), name: String(s.name || '五雷轰顶').slice(0, 12),
-        mult: clamp(Number(s.mult) || SKILL_MULT, 1, 4),
-        cdMax: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
-      }));
-      const first = skills[0] || { id: 'sk0', name: '五雷轰顶', mult: SKILL_MULT, cdMax: 2, cd: 0 };
+      const skill = p.skill || { power: 0, mult: SKILL_MULT, name: '全力一击', cd: 12, equipped: false };
+      const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list.slice(0, 3) : [skill];
+      /* p65：三个战技槽与玩家装配逐槽对齐；非伤害战技也下发，
+         槽位不再因过滤而前移，「全力一击」作为空槽补位保留。 */
+      const skills = srcList.map((s, i) => {
+        if (!s) return null;
+        return {
+          id: s.id || ('sk' + i), name: String(s.name || '全力一击').slice(0, 12),
+          cat: s.cat || 'dmg',
+          mult: clamp(Number(s.mult) || SKILL_MULT, 1, 4),
+          healPct: clamp(Number(s.healPct) || 0, 0, 1),
+          buffId: s.buffId || '',
+          buffPct: clamp(Number(s.buffPct) || 0, 0, 1),
+          cdMax: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
+        };
+      });
+      if (!skills.some(Boolean)) {
+        skills[0] = { id: 'basic', name: '全力一击', cat: 'dmg', mult: SKILL_MULT, healPct: 0, buffId: '', buffPct: 0, cdMax: 2, cd: 0 };
+      }
+      const first = skills.find(Boolean);
       return {
         pid: p.pid, name: p.name, hero: p.hero, stats: st,
         hp: Math.max(1, Math.round(p.hp || st.hpMax)),
@@ -210,7 +244,7 @@ class TeamBattle {
           if (ward && ward.protectedBy === mm.pid) ward.protectedBy = null;
           mm.protectPid = null;
         }
-        for (const s of (mm.skills || [])) if (s.cd > 0) s.cd--;
+        for (const s of (mm.skills || [])) if (s && s.cd > 0) s.cd--;
         if (mm.rescueCd > 0) mm.rescueCd--;
         if (mm.offline) mm.ai = true;
         this.cur = a;
@@ -515,7 +549,7 @@ class TeamBattle {
     let mult = 1, label = '挥出一击';
     if (action === 'skill') {
       // p43：id 命中但冷却中 -> 明确提示冷却；id 缺失/未知 -> 回退到第一个可释放战技
-      const list = mm.skills || [];
+      const list = (mm.skills || []).filter(Boolean);
       const wanted = opt.skillId ? list.find(s => s.id === opt.skillId) : null;
       let ready = wanted ? (wanted.cd <= 0 ? wanted : null) : (list.find(s => s.cd <= 0) || null);
       if (!ready) {
@@ -526,6 +560,37 @@ class TeamBattle {
       mm.skillCd = ready.cd;
       mm.skillMult = ready.mult;
       mm.skillName = ready.name;
+      /* p65：回复 / 净化 / 增益类战技按自身效果结算，不再被当作普通伤害 */
+      if (ready.cat === 'heal' || ready.cat === 'clean') {
+        let cleared = 0;
+        if (ready.cat === 'clean') cleared = clearDebuffs(mm.buffs);
+        const heal = Math.max(0, Math.round(mm.hpMax * (ready.healPct || 0)));
+        if (heal > 0) {
+          mm.hp = Math.min(mm.hpMax, mm.hp + heal);
+          mm.stat.heal += heal;
+        }
+        if (ready.buffId) BuffEngine.apply(mm.buffs, ready.buffId, now, { hpMax: mm.hpMax });
+        mm.acted = true;
+        this.lastProgressAt = now;
+        this.logLine(mm, '引动「' + ready.name + '」' + (cleared ? '，净化 ' + cleared + ' 个减益' : '') + (heal ? '，回复 ' + heal + ' 生命' : ''));
+        this.setFx({ kind: 'heal', pid: mm.pid, dmg: heal });
+        this.procBuffs(mm);
+        this.broadcastState();
+        this.nextTurn(now);
+        return;
+      }
+      if (ready.cat === 'buff') {
+        let ok = false;
+        if (ready.buffId) ok = BuffEngine.apply(mm.buffs, ready.buffId, now, { hpMax: mm.hpMax });
+        mm.acted = true;
+        this.lastProgressAt = now;
+        this.logLine(mm, '引动「' + ready.name + '」' + (ok ? '，获得增益' : ''));
+        this.setFx({ kind: 'buff', pid: mm.pid, name: ready.name });
+        this.procBuffs(mm);
+        this.broadcastState();
+        this.nextTurn(now);
+        return;
+      }
       mult = ready.mult;
       label = '引动「' + ready.name + '」';
     }
@@ -533,7 +598,7 @@ class TeamBattle {
     let atkMul = 1;
     if (passive.lowHpAtk && mm.hp / Math.max(1, mm.hpMax) < 0.4) atkMul *= passive.lowHpAtk;
     BuffEngine.onAttack(mm.buffs);
-    const buffAtkMul = BuffEngine.atkMul(mm.buffs);
+    const buffAtkMul = BuffEngine.atkMul(mm.buffs) * skillUp(mm.buffs, 'atkUp');
     const buffDefMul = BuffEngine.defMul(this.monBuffs);
     let dmg = rndInt(st.atkMin * atkMul * buffAtkMul * mult, st.atkMax * atkMul * buffAtkMul * mult) - rndInt(this.mon.stats.defMin * buffDefMul, this.mon.stats.defMax * buffDefMul);
     dmg = Math.max(1, dmg);
@@ -582,7 +647,7 @@ class TeamBattle {
         if (t) return this.autoStep(mm, () => this.doAction(mm, 'rescue', { auto: true, method: 'item', targetPid: t.pid }));
       }
     }
-    const ready = (mm.skills || []).find(s => s.cd <= 0);
+    const ready = (mm.skills || []).filter(Boolean).find(s => s.cd <= 0);
     if (ready) return this.autoStep(mm, () => this.doAction(mm, 'skill', { auto: true, skillId: ready.id }));
     return this.doAction(mm, 'attack', { auto: true });
   }
@@ -596,7 +661,7 @@ class TeamBattle {
       const t = this.members.find(x => x.down && !x.left && slotDistance(mm, x) <= HEAL_RANGE);
       if (t) return this.autoStep(mm, () => this.doAction(mm, 'rescue', { auto: true, method: 'skill', targetPid: t.pid }));
     }
-    const ready = (mm.skills || []).find(s => s.cd <= 0);
+    const ready = (mm.skills || []).filter(Boolean).find(s => s.cd <= 0);
     if (ready) return this.autoStep(mm, () => this.doAction(mm, 'skill', { auto: true, skillId: ready.id }));
     return this.doAction(mm, 'attack', { auto: true });
   }
@@ -653,7 +718,7 @@ class TeamBattle {
     }
     const st = target.stats;
     const buffAtkMul = BuffEngine.atkMul(this.monBuffs);
-    const buffDefMul = BuffEngine.defMul(target.buffs);
+    const buffDefMul = BuffEngine.defMul(target.buffs) * skillUp(target.buffs, 'defUp');
     let dmg = rndInt(this.mon.stats.atkMin * buffAtkMul, this.mon.stats.atkMax * buffAtkMul) - rndInt(st.defMin * buffDefMul, st.defMax * buffDefMul);
     dmg = Math.max(1, dmg);
     let crit = false;
@@ -975,7 +1040,7 @@ class TeamBattle {
   }
   publicMembers() {
     return this.members.map(mm => {
-      const skills = mm.skills || [];
+      const skills = (mm.skills || []).filter(Boolean);
       const ready = skills.find(s => s.cd <= 0);
       const cd = ready ? 0 : Math.min.apply(null, skills.map(s => s.cd));
       const rescuers = this.members.filter(x => x.pid !== mm.pid && !x.down && !x.left && x.hp > 0).map(x => x.pid);
@@ -995,7 +1060,7 @@ class TeamBattle {
         afk: !!mm.afk, autoRounds: mm.autoRounds || 0,
         skillCd: cd, skillName: (ready || skills[0] || {}).name || mm.skillName,
         skillReady: !!ready,
-        skills: skills.map(s => ({ id: s.id, name: s.name, cd: s.cd, cdMax: s.cdMax, mult: s.mult, ready: s.cd <= 0 })),
+        skills: (mm.skills || []).map(s => s ? ({ id: s.id, name: s.name, cat: s.cat, cd: s.cd, cdMax: s.cdMax, mult: s.mult, ready: s.cd <= 0 }) : null),
         potions: mm.potions, offline: !!mm.offline, ai: !!mm.ai, left: !!mm.left,
         buffs: BuffEngine.snapshot(mm.buffs, this.tSec)
       };
@@ -1041,10 +1106,10 @@ class TeamBattle {
           rescueImmuneUntil: mm ? (mm.rescueImmuneUntil || 0) : 0,
           autoRounds: mm ? (mm.autoRounds || 0) : 0,
           guard: !!(mm && mm.guard),
-          skillReady: !!(mm && (mm.skills || []).some(s => s.cd <= 0)),
-          skills: mm ? (mm.skills || []).map(s => ({
-            id: s.id, name: s.name, cd: s.cd, cdMax: s.cdMax, mult: s.mult, ready: s.cd <= 0
-          })) : []
+          skillReady: !!(mm && (mm.skills || []).filter(Boolean).some(s => s.cd <= 0)),
+          skills: mm ? (mm.skills || []).map(s => s ? ({
+            id: s.id, name: s.name, cat: s.cat, cd: s.cd, cdMax: s.cdMax, mult: s.mult, ready: s.cd <= 0
+          }) : null) : []
         }
       }
     };

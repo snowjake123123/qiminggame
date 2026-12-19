@@ -10,6 +10,43 @@ const G = require('./gamedata');
 const Rng = require('./rng');
 const { computeStats } = require('./heroes');
 const aiProfiles = require('./aiprofiles');
+const BuffEngine = require('./buff');
+
+/* p65：竞技场战技槽与服务端逐槽对齐，空槽保留 null，至少补一个「全力一击」 */
+function arenaSkills(skill) {
+  const src = (Array.isArray(skill && skill.list) && skill.list.length) ? skill.list.slice(0, 3) : [skill || {}];
+  const out = src.map((s, i) => {
+    if (!s) return null;
+    return {
+      id: s.id || ('sk' + i), name: String(s.name || '全力一击').slice(0, 12), cat: s.cat || 'dmg',
+      mult: clamp(Number(s.mult) || 2.4, 1, 4),
+      healPct: clamp(Number(s.healPct) || 0, 0, 1),
+      buffId: s.buffId || '', buffPct: clamp(Number(s.buffPct) || 0, 0, 1),
+      cdRounds: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
+    };
+  });
+  if (!out.some(Boolean)) out[0] = { id: 'basic', name: '全力一击', cat: 'dmg', mult: 2.4, healPct: 0, buffId: '', buffPct: 0, cdRounds: 2, cd: 0 };
+  return out;
+}
+function arenaSkillUp(st, key) {
+  let m = 1;
+  for (const id of Object.keys((st && st.list) || {})) {
+    const d = BuffEngine.defs[id];
+    const b = st.list[id];
+    if (d && d[key] && b) m *= 1 + d[key] * (b.stacks || 1);
+  }
+  return m;
+}
+function arenaClearDebuffs(st) {
+  if (!st || !st.list) return 0;
+  let n = 0;
+  for (const id of Object.keys(st.list)) {
+    const d = BuffEngine.defs[id];
+    if (!d) continue;
+    if (d.kind === 'dot' || d.kind === 'debuff' || d.kind === 'control' || d.dotPct > 0 || d.atkDown > 0 || d.defDown > 0) { delete st.list[id]; n++; }
+  }
+  return n;
+}
 
 /* p44：AI 对手昵称统一去掉 AI 前缀 */
 function aiName(v, fallback) {
@@ -293,19 +330,14 @@ class Arena {
     if (p.bot) {
       const st = p.stats || aiProfiles.levelStats(p.level || 1);
       const sk = G.skillBuild({});
-      const src = (sk.list && sk.list.length) ? sk.list : [sk];
-      const skills = src.map((s, i) => ({
-        id: s.id || ('sk' + i), name: String(s.name || '五雷轰顶').slice(0, 12),
-        mult: clamp(Number(s.mult) || 2.4, 1, 4),
-        cdRounds: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
-      }));
+      const skills = arenaSkills(sk);
       return {
         pid: p.pid, name: aiName(p.name, '无名旅人'), hero: p.hero || 'sheng',
         stats: st, hp: Math.max(1, Math.round(st.hpMax)), hpMax: Math.max(1, Math.round(st.hpMax)),
         power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.level || p.maxFloor || 1)),
-        skills: skills, skillCd: 0, skillName: skills[0] ? skills[0].name : '五雷轰顶',
+        skills: skills, skillCd: 0, skillName: (skills.filter(Boolean)[0] || {}).name || '全力一击',
         potions: POTION_LIMIT, down: false, guard: false, guardUsed: false,
-        row: 'front', ai: true, left: false
+        row: 'front', ai: true, left: false, buffs: BuffEngine.newState()
       };
     }
     const prof = arenaProfile(p.pid);
@@ -316,20 +348,14 @@ class Arena {
     const calc = computeStats(srcBuild, p.hero || prof.hero, p.level);
     const st = calc.stats;
     const skill = G.skillBuild((prof.build && prof.build.skills) || {});
-    const srcList = (Array.isArray(skill.list) && skill.list.length) ? skill.list : [skill];
-    // p43：同 PvE，战技 id 不能为空，避免客户端 skillId 判定失败
-    const skills = srcList.map((s, i) => ({
-      id: s.id || ('sk' + i), name: String(s.name || '五雷轰顶').slice(0, 12),
-      mult: clamp(Number(s.mult) || 2.4, 1, 4),
-      cdRounds: clamp(Math.round((Number(s.cd) || 12) / 6), 2, 5), cd: 0
-    }));
+    const skills = arenaSkills(skill);
     return {
       pid: p.pid, name: p.name, hero: calc.hero,
       stats: st, hp: Math.max(1, Math.round(st.hpMax)), hpMax: Math.max(1, Math.round(st.hpMax)),
       power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.level || 1)),
-      skills: skills, skillCd: 0, skillName: skills[0] ? skills[0].name : '五雷轰顶',
+      skills: skills, skillCd: 0, skillName: (skills.filter(Boolean)[0] || {}).name || '全力一击',
       potions: POTION_LIMIT, down: false, guard: false, guardUsed: false,
-      row: 'front', ai: !!p.bot, left: false
+      row: 'front', ai: !!p.bot, left: false, buffs: BuffEngine.newState()
     };
   }
   begin(battle, now) {
@@ -358,7 +384,7 @@ class Arena {
       const mm = this.member(battle, a.pid);
       if (!mm || mm.down || mm.left) continue;
       mm.guard = false;
-      for (const s of mm.skills) if (s.cd > 0) s.cd--;
+      for (const s of mm.skills) if (s && s.cd > 0) s.cd--;
       if (mm.skillCd > 0) mm.skillCd--;
       battle.cur = a;
       battle.turnSeq = (battle.turnSeq || 0) + 1;
@@ -462,23 +488,38 @@ class Arena {
 
     let mult = 1, label = '挥出一击';
     if (action === 'skill') {
-      const ready = (opt.skillId ? (mm.skills || []).find(s => s.id === opt.skillId && s.cd <= 0) : null) ||
-        (mm.skills || []).find(s => s.cd <= 0);
+      const list = (mm.skills || []).filter(Boolean);
+      const ready = (opt.skillId ? list.find(s => s.id === opt.skillId && s.cd <= 0) : null) ||
+        list.find(s => s.cd <= 0);
       if (!ready) {
-        const cd = Math.min.apply(null, (mm.skills || [{ cd: 2 }]).map(s => s.cd));
+        const cd = Math.min.apply(null, list.map(s => s.cd));
         return this.notice(mm.pid, '技能冷却中（' + Math.max(1, cd) + ' 回合）');
       }
       ready.cd = ready.cdRounds + 1;
       mm.skillCd = ready.cd;
       mm.skillName = ready.name;
+      /* p65：回复 / 净化 / 增益战技按自身效果结算 */
+      if (ready.cat === 'heal' || ready.cat === 'clean' || ready.cat === 'buff') {
+        let cleared = 0, heal = 0;
+        if (ready.cat === 'clean') cleared = arenaClearDebuffs(mm.buffs);
+        if (ready.cat !== 'buff') {
+          heal = Math.max(0, Math.round(mm.hpMax * (ready.healPct || 0)));
+          mm.hp = Math.min(mm.hpMax, mm.hp + heal);
+        }
+        if (ready.buffId) BuffEngine.apply(mm.buffs, ready.buffId, Date.now() / 1000, { hpMax: mm.hpMax });
+        this.logLine(battle, mm, '引动「' + ready.name + '」' + (cleared ? '，净化 ' + cleared + ' 个减益' : '') + (heal ? '，回复 ' + heal + ' 生命' : '') + (ready.cat === 'buff' ? '，获得增益' : ''));
+        this.setFx(battle, { kind: ready.cat === 'buff' ? 'buff' : 'heal', pid: mm.pid, dmg: heal, name: ready.name });
+        this.broadcast(battle);
+        return this.nextTurn(battle, Date.now());
+      }
       mult = ready.mult;
       label = '引动「' + ready.name + '」';
     }
     const passive = PASSIVES[mm.hero] || PASSIVES.sheng || {};
     let atkMul = 1;
     if (passive.lowHpAtk && mm.hp / Math.max(1, mm.hpMax) < 0.4) atkMul *= passive.lowHpAtk;
-    let dmg = rndInt(st.atkMin * atkMul * mult, st.atkMax * atkMul * mult) -
-      rndInt(dd.stats.defMin, dd.stats.defMax);
+    let dmg = rndInt(st.atkMin * atkMul * mult * arenaSkillUp(mm.buffs, 'atkUp'), st.atkMax * atkMul * mult * arenaSkillUp(mm.buffs, 'atkUp')) -
+      rndInt(dd.stats.defMin * arenaSkillUp(dd.buffs, 'defUp'), dd.stats.defMax * arenaSkillUp(dd.buffs, 'defUp'));
     dmg = Math.max(1, dmg);
     let crit = false;
     if (Rng.chance(st.crit || 0)) { crit = true; dmg *= passive.critMul || 2; }
@@ -674,8 +715,8 @@ class Arena {
           pid: mm.pid, name: mm.name, hero: mm.hero, power: mm.power, spd: mm.spd,
           hp: mm.hp, hpMax: mm.hpMax, down: mm.down, guard: mm.guard,
           potions: mm.potions, skillCd: mm.skillCd, skillName: mm.skillName,
-          skillReady: (mm.skills || []).some(s => s.cd <= 0),
-          skills: (mm.skills || []).map(s => ({ id: s.id, name: s.name, cd: s.cd, cdMax: s.cdRounds || 2, mult: s.mult, ready: s.cd <= 0 })),
+          skillReady: (mm.skills || []).filter(Boolean).some(s => s.cd <= 0),
+          skills: (mm.skills || []).map(s => s ? ({ id: s.id, name: s.name, cat: s.cat, cd: s.cd, cdMax: s.cdRounds || 2, mult: s.mult, ready: s.cd <= 0 }) : null),
           ai: false, offline: !!battle.offlineSince[mm.pid], row: 'front', level: mm.level
         })),
         monster: op ? {
@@ -686,7 +727,7 @@ class Arena {
         fx: battle.fx,
         remain: battle.deadline ? Math.max(0, battle.deadline - now) : 0,
         turnMs: TURN_MS,
-        me: me ? { potions: me.potions, guard: me.guard, canAct: !!(battle.cur && battle.cur.pid === pid && !me.down && !me.left), skills: (me.skills || []).map(s => ({ id: s.id, name: s.name, cd: s.cd, ready: s.cd <= 0 })) } : null,
+        me: me ? { potions: me.potions, guard: me.guard, canAct: !!(battle.cur && battle.cur.pid === pid && !me.down && !me.left), skills: (me.skills || []).map(s => s ? ({ id: s.id, name: s.name, cat: s.cat, cd: s.cd, ready: s.cd <= 0 }) : null) } : null,
         offlineLeft: battle.offlineSince[pid] ? Math.max(0, RECONNECT_MS - (now - battle.offlineSince[pid])) : 0
       }
     };

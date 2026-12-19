@@ -1147,6 +1147,19 @@ Net.on('caveLeft', function (m) {
   MP.cave = false;
   toast('已离开洞窟 · 洞窟内的一切已重置', '#c8b89a');
 });
+/* p65：联机囚笼石门回执与全队进入提示 */
+Net.on('instResult', function (m) {
+  if (!m) return;
+  if (!m.ok) { toast(m.msg || '无法进入囚笼', '#f0463a'); return; }
+  const idx = clamp(Math.round(m.instIdx) || 0, 0, 9);
+  consumeScroll(idx + 1);
+  updateHUD();
+  toast('进入「' + (m.name || '囚笼') + '」· 消耗 ' + scrollName(idx + 1) + ' ×1', '#c58cff');
+});
+Net.on('instEntered', function (m) {
+  if (!m) return;
+  toast((m.byName ? m.byName + ' 开启了囚笼 · ' : '') + (m.name || '副本') + ' · 全队已进入', '#c58cff');
+});
 Net.on('peerLeft', function (m) {
   if (!m || !m.pid) return;
   delete MP.peers[m.pid];
@@ -1886,9 +1899,9 @@ MP.gone = function (e) {
   if (e.kind === 'monster') return MP.dead.has(e.id);
   if (e.kind === 'mpdrop') return MP.taken.has(e.id) || !MP.dropEnts.has(e.id);
   if (e.kind === 'spawn' || e.kind === 'stair_up' || e.kind === 'stair_down') return false;
-  // p48：洞窟入口始终显示，靠近后点击进入
-  if (e.kind === 'caveGate') return false;
-  if (e.kind === 'door' || e.kind === 'warden' || e.kind === 'npc' || e.kind === 'storyNpc' || e.kind === 'instDoor') return true;
+  // p65：囚笼石门在联机层同样始终显示，队长靠近后带全队进入
+  if (e.kind === 'caveGate' || e.kind === 'instDoor') return false;
+  if (e.kind === 'door' || e.kind === 'warden' || e.kind === 'npc' || e.kind === 'storyNpc') return true;
   return MP.taken.has(e.id);
 };
 MP.buildFD = function (layout) {
@@ -1925,7 +1938,9 @@ MP.buildFD = function (layout) {
     // p46：联机洞窟沿用单机洞窟的传送门/出口表现
     cave: !!layout.cave, caveKey: layout.caveKey || 0, caveLevel: layout.floor,
     portal: layout.portal || null, spawn: layout.spawn || null,
-    isDungeon: !!layout.cave, mp: true, layoutHash: layout.layoutHash
+    isDungeon: !!layout.cave, mp: true, layoutHash: layout.layoutHash,
+    // p65：联机囚笼副本沿用单机标题与石门表现
+    instIdx: layout.instIdx != null ? layout.instIdx : null
   };
 };
 
@@ -2865,6 +2880,67 @@ MP.walkToCaveGate = function (ent) {
   if (alt) { walkTo(alt.x, alt.y, function () { MP.openCaveDialog(); }); return; }
   if (Math.max(Math.abs(me.x - ent.x), Math.abs(me.y - ent.y)) <= 2) { MP.openCaveDialog(); return; }
   toast('洞窟入口被挡住了', '#e0aa3c');
+};
+MP.walkToInstDoor = function (ent) {
+  if (!ent) return;
+  if (MP.cave) { toast('你已经在副本中', '#c8b89a'); return; }
+  if (MP.team && MP.team.leader !== MP.pid) { toast('只有队长可以开启囚笼石门', '#e0aa3c'); return; }
+  if (MapScreen.mpDown) { toast('倒地中无法进入囚笼', '#f0463a'); return; }
+  const me = MP.selfCell();
+  if (Math.abs(me.x - ent.x) + Math.abs(me.y - ent.y) <= 1) { MP.openInstDialog(ent); return; }
+  const spot = MP.adjacentSpot(ent);
+  if (spot) { walkTo(spot.x, spot.y, function () { MP.openInstDialog(ent); }); return; }
+  let alt = null, bestLen = 1e9;
+  [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+    const x = ent.x + d[0], y = ent.y + d[1];
+    if (!walkable(x, y)) return;
+    const path = findPath(me.x, me.y, x, y);
+    if (path && path.length < bestLen) { bestLen = path.length; alt = { x: x, y: y }; }
+  });
+  if (alt) { walkTo(alt.x, alt.y, function () { MP.openInstDialog(ent); }); return; }
+  if (Math.max(Math.abs(me.x - ent.x), Math.abs(me.y - ent.y)) <= 2) { MP.openInstDialog(ent); return; }
+  toast('囚笼石门被挡住了', '#e0aa3c');
+};
+MP.openInstDialog = function (ent) {
+  const idx = clamp(Math.round(ent && ent.instIdx) || 0, 0, 9);
+  const def = (typeof INST_DUNGEONS !== 'undefined' && INST_DUNGEONS[idx]) || { name: '囚笼', floor: 8, desc: '' };
+  const scrollId = idx + 1;
+  const have = countScroll(scrollId);
+  if (have <= 0) { toast('缺少「' + scrollName(scrollId) + '」，无法进入' + def.name); return; }
+  if (MapScreen.mpDown) { toast('倒地中无法进入囚笼', '#f0463a'); return; }
+  /* p65：面板与单机囚笼石门一致，紫色囚笼色调 */
+  if (typeof P63 !== 'undefined' && P63.cavePanel) {
+    P63.cavePanel({
+      title: def.name,
+      sub: '副本 · 第 ' + def.floor + ' 层 · 全队同行',
+      color: '#c58cff',
+      body: def.desc + '。<br>队长消耗 1 张卷轴，全队进入同一个副本；<br>杀光所有怪物后整场刷新，可反复刷资源。',
+      cost: { kind: 'scroll', id: scrollId, color: '#c58cff', label: scrollName(scrollId) + ' ×1 · 持有 ' + have },
+      hint: '进入消耗 1 张卷轴',
+      ok: '进 入 副 本', cancel: '再准备一下',
+      onOk: function () { MP.doOpenInst(idx); }
+    });
+    return;
+  }
+  Screens.confirm({
+    title: def.name,
+    sub: scrollName(scrollId) + ' ×1 · 第 ' + def.floor + ' 层副本',
+    body: '<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">队长消耗 1 张' + scrollName(scrollId) + '，<br>全队进入同一个副本。<br><span style="color:#b69c78">离开后副本内的一切都会重置。</span></div>',
+    ok: '进入副本', cancel: '再准备一下',
+    onOk: function () { MP.doOpenInst(idx); }
+  });
+};
+MP.scrollBag = function () {
+  const o = {};
+  for (let i = 1; i <= 10; i++) o[i] = countScroll(i);
+  return o;
+};
+MP.doOpenInst = function (idx) {
+  idx = clamp(Math.round(idx) || 0, 0, 9);
+  const def = (typeof INST_DUNGEONS !== 'undefined' && INST_DUNGEONS[idx]) || { name: '囚笼' };
+  if (MP.team && MP.team.leader !== MP.pid) { toast('只有队长可以开启囚笼石门', '#e0aa3c'); return; }
+  if (countScroll(idx + 1) <= 0) { toast('缺少卷轴，无法进入' + def.name, '#e0aa3c'); return; }
+  Net.send({ t: 'instOpen', instIdx: idx, scrolls: MP.scrollBag() });
 };
 MP.walkToDrop = function (ent) {
   if (!ent) return;

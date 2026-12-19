@@ -1795,6 +1795,7 @@ function onWorldTap(e){
   if(ent){
     if(typeof MP!=='undefined'&&MP.active){
       if(ent.kind==='caveGate'){ MP.walkToCaveGate(ent); return; }
+      if(ent.kind==='instDoor'){ MP.walkToInstDoor(ent); return; }
       if(ent.kind==='monster'||ent.kind==='warden'){ MP.walkAndEngage(ent); return; }
       if(ent.kind==='mpdrop'){ MP.walkToDrop(ent); return; }
       if(['gold','diamond','potion','key','equip','chest','tablet','scroll'].includes(ent.kind)){ walkTo(tx,ty,()=>arriveAt(tx,ty)); return; }
@@ -1802,7 +1803,7 @@ function onWorldTap(e){
     }
     if(ent.kind==='trialGate'){ enterTrialDialog(ent); return; }
     if(ent.kind==='door'){ enterCaveDialog(ent); return; }
-    if(ent.kind==='instDoor'){ enterInstDialog(ent); return; }
+    if(ent.kind==='instDoor'){ approachInstDoor(ent); return; }
     if(ent.kind==='monster'){
       const st=playerStats();
       const threat=threatOf(st,ent.mon,hpNow());
@@ -1858,7 +1859,7 @@ function arriveAt(x,y){
     if(ent.kind==='warden'){ wardenDialog(ent); return; }
     if(ent.kind==='npc'){ openNpc(ent); return; }
     if(ent.kind==='storyNpc'){ talkStoryNpc(ent); return; }
-    if(ent.kind==='instDoor'){ enterInstDialog(ent); return; }
+    if(ent.kind==='instDoor'){ approachInstDoor(ent); return; }
     if(ent.kind==='door') return;
     if(ent.kind==='spawn') return;
     pickup(ent); return;
@@ -1922,6 +1923,17 @@ function openChestNow(level){
   r.potions.forEach(p=>lines.push(potionDef(p.id).name+' ×'+p.count));
   r.keys.forEach(k=>lines.push(keyLabel(k.id)+' ×'+k.count));
   r.equips.forEach(id=>lines.push('装备「'+eqTpl(id).name+'」'));
+  /* p65：真实踩箱路径与行囊开箱统一走 P63 开箱演出 */
+  if(typeof P63!=='undefined'&&P63.chestReveal){
+    P63.chestReveal({
+      level:level, title:'宝 箱 开 启',
+      sub:'Lv.'+level+' · '+P63.chestTheme(level).name+'宝箱',
+      cards:P63.rewardCards(r,level),
+      onClose:updateHUD
+    });
+    updateHUD();
+    return;
+  }
   toast('开启宝箱 Lv'+level);
   Screens.modal({
     title:'宝箱开启',sub:'Lv'+level,
@@ -2179,6 +2191,26 @@ function enterCaveDialog(ent){
       enterDungeon({level:lv,instIdx:null,caveKey:'cave'+ent.x+'_'+ent.y});
     }
   });
+}
+/* p65：囚笼石门交互距离。贴身直接开面板；有距离时先走到最近的相邻格，
+   到不了相邻格再尝试走到石门格；彻底不可达给出明确提示，避免“点了没反应”。 */
+function approachInstDoor(ent){
+  if(!ent) return;
+  const me={x:MapScreen.px,y:MapScreen.py};
+  if(me.x<0||me.y<0){ enterInstDialog(ent); return; }
+  if(Math.max(Math.abs(me.x-ent.x),Math.abs(me.y-ent.y))<=1){ enterInstDialog(ent); return; }
+  let best=null,bestLen=1e9;
+  [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+    const x=ent.x+d[0], y=ent.y+d[1];
+    if(!walkable(x,y)) return;
+    const path=findPath(me.x,me.y,x,y);
+    if(path&&path.length<bestLen){ bestLen=path.length; best={x:x,y:y}; }
+  });
+  if(best){ walkTo(best.x,best.y,function(){ enterInstDialog(liveEntityAt(ent.x,ent.y)||ent); }); return; }
+  const path=findPath(me.x,me.y,ent.x,ent.y);
+  if(path){ walkTo(ent.x,ent.y,function(){ enterInstDialog(liveEntityAt(ent.x,ent.y)||ent); }); return; }
+  toast('无法到达囚笼石门');
+  flashCell(ent.x,ent.y,'#e04a30');
 }
 function enterInstDialog(ent){
   const idx=ent.instIdx||0, def=INST_DUNGEONS[idx];

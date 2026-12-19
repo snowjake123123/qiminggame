@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>云栖小筑 · 家园迷宫视觉设计稿（1080×1920）</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{
+  --bg:#080605; --ink:#e8ddca; --ink2:#bda98a; --dim:#8c7a60;
+  --gold:#e8c17a; --gold2:#f7dfae; --jade:#5fc9a8; --purple:#b98cff; --danger:#ff6a52;
+  --line:rgba(232,193,122,.22); --panel:#15100b; --panel2:#1d1610;
+  --s:.42;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:radial-gradient(1200px 900px at 50% -10%,#1b120b 0%,#080605 62%);color:var(--ink);font-family:"Noto Serif CJK SC","Songti SC","Source Han Serif SC",Georgia,serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1720px;margin:0 auto;padding:48px 36px 120px}
+header.top{border-bottom:1px solid var(--line);padding-bottom:26px;margin-bottom:26px}
+.kicker{font-size:13px;letter-spacing:.4em;color:#8a7457}
+h1{font-size:40px;margin:12px 0 8px;color:#f4dcae;letter-spacing:.06em}
+.sub{font-size:15px;line-height:1.9;color:#b9a488;max-width:1150px}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.chip{border:1px solid var(--line);border-radius:99px;padding:7px 15px;font-size:12.5px;color:#cbb691}
+.chip b{color:var(--gold)}
+.boardhead{display:flex;justify-content:space-between;align-items:flex-end;margin:34px 0 16px;gap:20px;flex-wrap:wrap}
+.boardhead h2{font-size:24px;letter-spacing:.1em;color:#efd9ac;margin:0}
+.boardhead p{margin:6px 0 0;font-size:13px;color:#9c8a76;line-height:1.8}
+.tools{display:flex;gap:10px;align-items:center}
+.tgl{cursor:pointer;font-family:inherit;font-size:13px;color:#c9b28c;background:#17110c;border:1px solid var(--line);border-radius:99px;padding:9px 16px}
+.tgl.on{background:linear-gradient(180deg,#f0d29a,#c99b55);color:#2a1c10;border-color:transparent}
+.boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:30px}
+.board{border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,rgba(26,19,13,.9),rgba(11,8,6,.95));padding:16px;position:relative}
+.board h3{margin:2px 0 4px;font-size:17px;color:#f0e2c8;font-weight:600}
+.board .cap{font-size:12px;color:#8d7a60;margin-bottom:12px;line-height:1.7}
+.stagebox{position:relative;width:calc(1080px * var(--s));height:calc(1920px * var(--s));overflow:hidden;border-radius:12px;border:1px solid rgba(232,193,122,.16);background:#000;margin:0 auto}
+.stage{position:absolute;top:0;left:0;width:1080px;height:1920px;transform:scale(var(--s));transform-origin:top left;overflow:hidden;color:var(--ink)}
+.stage *{box-sizing:border-box}
+.legend{margin:12px 0 0;padding:0;list-style:none}
+.legend li{font-size:11.5px;color:#a89170;line-height:1.6;display:flex;gap:7px;margin-top:4px}
+.legend s{flex:0 0 auto;width:16px;height:16px;border-radius:50%;background:#ff6a52;color:#2a0d06;font-size:10px;font-weight:700;line-height:16px;text-align:center;text-decoration:none;margin-top:1px}
+.call{position:absolute;left:calc(var(--x)*1px);top:calc(var(--y)*1px);width:calc(var(--w)*1px);height:calc(var(--h)*1px);border:2px solid #ff6a52;border-radius:6px;opacity:0;pointer-events:none;transition:.2s;z-index:40}
+.call s{position:absolute;left:-2px;top:-2px;width:30px;height:30px;border-radius:50%;background:#ff6a52;color:#2a0d06;font-family:system-ui,sans-serif;font-size:19px;font-weight:700;line-height:30px;text-align:center;text-decoration:none}
+.showcalls .call{opacity:1}
+.specs{margin-top:64px}
+.specs h2{font-size:25px;letter-spacing:.1em;color:#efd9ac;margin:56px 0 8px}
+.specs p.note{font-size:13.5px;line-height:1.9;color:#a08a6c;margin:0 0 18px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:11px 13px;border-bottom:1px solid rgba(232,193,122,.13);color:#c6b394;vertical-align:top;line-height:1.65}
+th{color:#8d7a60;font-weight:400;font-size:11px;letter-spacing:.16em}
+td b{color:#f0c478}
+code{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#d9bd8a;background:rgba(255,220,160,.06);padding:1px 5px;border-radius:4px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px;border:1px solid rgba(255,255,255,.15)}
+.lb{position:fixed;inset:0;background:rgba(4,2,1,.95);display:none;z-index:200;overflow:auto;padding:24px}
+.lb.on{display:block}
+.lb .stagebox{margin:0 auto}
+.lb .close{position:fixed;right:28px;top:20px;color:#c9b28c;font-size:14px;letter-spacing:.1em;cursor:pointer}
+footer.foot{margin-top:70px;border-top:1px solid var(--line);padding-top:20px;font-size:12.5px;color:#7d6a52;line-height:2}
+
+/* ============ 舞台通用 ============ */
+.stage{background:#0a0705}
+.sky{position:absolute;inset:0;background:
+  radial-gradient(900px 620px at 50% 12%,rgba(255,196,110,.20),transparent 66%),
+  radial-gradient(1200px 900px at 50% 110%,rgba(70,120,110,.16),transparent 60%),
+  linear-gradient(180deg,#120c08 0%,#0a0705 46%,#070505 100%)}
+.mount{position:absolute;left:-40px;right:-40px;bottom:420px;height:520px;background:
+  radial-gradient(380px 300px at 20% 80%,rgba(90,80,60,.5),transparent 70%),
+  radial-gradient(420px 320px at 78% 82%,rgba(70,64,52,.45),transparent 70%),
+  radial-gradient(300px 240px at 50% 92%,rgba(110,96,70,.35),transparent 70%);
+  filter:blur(6px)}
+.fog{position:absolute;left:-20%;width:140%;height:520px;pointer-events:none;
+  background:radial-gradient(60% 50% at 50% 50%,rgba(214,226,232,.16),transparent 70%);
+  filter:blur(18px);mix-blend-mode:screen}
+.fog.f1{bottom:280px;animation:fogm 64s linear infinite}
+.fog.f2{bottom:520px;height:360px;opacity:.7;animation:fogm 46s linear infinite reverse}
+@keyframes fogm{0%{transform:translateX(-6%)}50%{transform:translateX(6%)}100%{transform:translateX(-6%)}}
+.dust{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.dust i{position:absolute;width:5px;height:5px;border-radius:50%;background:#ffd79a;box-shadow:0 0 10px 3px rgba(255,205,130,.55);opacity:.0;animation:float linear infinite}
+@keyframes float{0%{opacity:0;transform:translate3d(0,20px,0) scale(.6)}18%{opacity:.85}70%{opacity:.55}100%{opacity:0;transform:translate3d(14px,-150px,0) scale(1)}}
+
+.topbar{position:absolute;left:0;right:0;top:0;height:196px;padding:44px 48px 0;display:flex;align-items:flex-start;gap:22px;z-index:12}
+.iconbtn{width:84px;height:84px;border-radius:22px;border:1px solid var(--line);background:rgba(20,14,10,.72);color:#e6cf9f;font-size:42px;font-family:inherit;display:flex;align-items:center;justify-content:center}
+.ttl h1{margin:0;font-size:56px;letter-spacing:.14em;color:#f7e3b7;text-shadow:0 4px 24px rgba(255,190,110,.28)}
+.ttl p{margin:6px 0 0;font-size:26px;color:#b39c7c;letter-spacing:.08em}
+.wallet{margin-left:auto;display:flex;gap:12px;align-items:center}
+.w{display:flex;align-items:center;gap:10px;height:72px;padding:0 20px;border:1px solid var(--line);border-radius:36px;background:rgba(16,11,8,.7);font-size:28px;color:#f0d9ac}
+.w i{width:34px;height:34px;border-radius:50%;display:block;font-style:normal;font-size:20px;line-height:34px;text-align:center;color:#2a1c10;background:linear-gradient(180deg,#f7dfae,#c79a55)}
+.w.dia i{background:linear-gradient(180deg,#d9c6ff,#8f6ad0);color:#1b1024}
+
+.panel{position:absolute;border:1px solid var(--line);border-radius:26px;background:linear-gradient(180deg,rgba(30,22,15,.94),rgba(14,10,7,.94));box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,225,170,.08)}
+.panel .ph{display:flex;align-items:center;gap:12px;padding:22px 26px 0}
+.panel .ph h4{margin:0;font-size:32px;letter-spacing:.1em;color:#f2ddb4;font-weight:600}
+.panel .ph em{margin-left:auto;font-style:normal;font-size:24px;color:#9c8a70}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:112px;padding:0 40px;border-radius:22px;font-family:inherit;font-size:34px;letter-spacing:.1em;color:#f4e3c2;border:1px solid rgba(232,193,122,.45);background:linear-gradient(180deg,rgba(56,40,24,.9),rgba(26,18,12,.9))}
+.btn.gold{color:#2b1c0e;border-color:transparent;background:linear-gradient(180deg,#f9e2b4,#d3a55f);box-shadow:0 14px 34px rgba(211,165,95,.28),inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.ghost{background:transparent;border-color:rgba(232,193,122,.32);color:#d8c3a1}
+.btn.sm{height:88px;font-size:28px;padding:0 28px;border-radius:18px}
+.tag{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 18px;border-radius:26px;font-size:24px;border:1px solid rgba(232,193,122,.3);color:#d6c09b;background:rgba(30,22,15,.8)}
+.tag.ok{color:#9fe3c5;border-color:rgba(95,201,168,.45);background:rgba(24,48,40,.55)}
+.tag.warn{color:#ffc38a;border-color:rgba(255,170,90,.45);background:rgba(52,32,14,.55)}
+
+/* ============ A 总览 ============ */
+.ab-a .hero{position:absolute;left:48px;right:48px;top:206px;height:600px;border-radius:28px;overflow:hidden;border:1px solid rgba(232,193,122,.18);background:linear-gradient(180deg,#1c140d,#0d0906)}
+.gate{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:760px;height:500px}
+.pillar{position:absolute;bottom:72px;width:96px;height:352px;border-radius:10px 10px 4px 4px;background:linear-gradient(90deg,#3a2a1a,#6d5030 40%,#2e2113 100%);box-shadow:inset 0 0 0 1px rgba(255,215,150,.25),0 16px 40px rgba(0,0,0,.5)}
+.pillar.l{left:36px}.pillar.r{right:36px}
+.pillar:after{content:"";position:absolute;inset:14px 10px;border:1px solid rgba(255,205,140,.18);border-radius:6px}
+.lintel{position:absolute;left:0;right:0;top:52px;height:96px;border-radius:8px;background:linear-gradient(180deg,#8a6438,#4a331e 60%,#2b1d11);box-shadow:inset 0 2px 0 rgba(255,225,170,.45),0 18px 40px rgba(0,0,0,.55)}
+.plaque{position:absolute;left:50%;top:60px;transform:translateX(-50%);width:300px;height:80px;border-radius:8px;border:2px solid #c9a061;background:linear-gradient(180deg,#241811,#170f09);display:flex;align-items:center;justify-content:center;font-size:40px;letter-spacing:.24em;color:#f6e0b2;text-shadow:0 0 22px rgba(255,200,120,.45)}
+.lantern{position:absolute;top:158px;width:66px;height:86px;border-radius:50% 50% 46% 46%;background:radial-gradient(circle at 50% 35%,#ffd9a0,#e0632f 70%,#7c2a12);box-shadow:0 0 40px 14px rgba(255,140,60,.35);animation:sway 3.4s ease-in-out infinite alternate}
+.lantern.l{left:104px}.lantern.r{right:104px;animation-delay:-1.7s}
+.lantern:before{content:"";position:absolute;left:50%;top:-46px;width:2px;height:46px;background:rgba(255,215,150,.45);transform:translateX(-50%)}
+@keyframes sway{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
+.steps{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);width:560px;height:80px;background:repeating-linear-gradient(180deg,#3a2b1c 0 16px,#2a1e13 16px 24px);clip-path:polygon(10% 0,90% 0,100% 100%,0 100%)}
+.door{position:absolute;left:132px;right:132px;top:148px;bottom:96px;border-radius:140px 140px 0 0;background:radial-gradient(circle at 50% 40%,rgba(255,205,140,.24),rgba(8,5,4,.92) 62%);box-shadow:inset 0 0 60px rgba(0,0,0,.9),0 0 60px rgba(255,190,110,.12);border:1px solid rgba(255,215,150,.22)}
+.heroinfo{position:absolute;left:0;right:0;bottom:0;padding:20px 30px 22px;background:linear-gradient(0deg,rgba(6,4,3,.94),rgba(6,4,3,.55) 60%,transparent)}
+.heroinfo .nm{font-size:44px;letter-spacing:.16em;color:#f8e5bb}
+.heroinfo .ow{font-size:30px;color:#d3bb98}
+.heroinfo .row{display:flex;gap:12px;margin-top:14px;align-items:center}
+.heroinfo .stat{margin-left:auto;text-align:right;flex:0 0 auto}
+.heroinfo .stat b{display:block;font-size:38px;line-height:1.1;color:#f4d79a}
+.heroinfo .stat span{font-size:22px;color:#9c8a70;white-space:nowrap}
+
+.ab-a .lvl{left:48px;right:48px;top:832px;height:300px}
+.lvl .big{display:flex;align-items:baseline;gap:16px;padding:14px 26px 0}
+.lvl .big b{font-size:72px;color:#f7dfae;line-height:1}
+.lvl .big span{font-size:24px;color:#a58f70;max-width:560px;line-height:1.4}
+.bar{position:relative;margin:18px 26px 0;height:20px;border-radius:10px;background:rgba(255,220,160,.12);overflow:hidden}
+.bar i{position:absolute;inset:0 34% 0 0;background:linear-gradient(90deg,#c99b55,#f7dfae);box-shadow:0 0 18px rgba(247,223,174,.5)}
+.lvl .esc{display:flex;gap:12px;padding:20px 26px 0}
+.esc .it{flex:1;min-width:0;border:1px solid rgba(232,193,122,.18);border-radius:16px;padding:14px 16px;background:rgba(255,220,160,.04)}
+.esc .it span{font-size:24px;color:#9c8a70}
+.esc .it b{display:block;font-size:30px;letter-spacing:0;white-space:nowrap;color:#f3dcae;margin-top:4px}
+.esc .it b small{font-size:20px;color:#a58f70;margin-left:6px}
+
+.ab-a .vis{left:48px;right:48px;top:1150px;height:330px}
+.vrow{display:flex;align-items:center;gap:16px;padding:9px 26px;border-top:1px solid rgba(232,193,122,.1)}
+.vrow .av{width:64px;height:64px;border-radius:50%;background:linear-gradient(160deg,#6d5030,#2b1d11);border:1px solid rgba(255,215,150,.35);font-size:26px;line-height:62px;text-align:center;color:#f2d9a8}
+.vrow .nm{font-size:28px;color:#e7d3ad}
+.vrow .tm{font-size:22px;color:#8d7a60;margin-top:2px}
+.vrow .res{margin-left:auto;font-size:24px}
+.vrow .res.ok{color:#8ee0bd}.vrow .res.mid{color:#ffc38a}.vrow .res.bad{color:#ff8a77}
+.vrow .rw{width:170px;text-align:right;font-size:26px;color:#f0d9ac}
+
+.ab-a .tplrow{position:absolute;left:48px;right:48px;top:1508px;height:232px}
+.tplrow .h{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.tplrow .h h4{margin:0;font-size:32px;color:#f2ddb4;letter-spacing:.1em}
+.tplrow .h em{margin-left:auto;font-style:normal;font-size:24px;color:#9c8a70}
+.tpls{display:flex;gap:16px}
+.tplmini{flex:1;height:174px;border-radius:18px;border:1px solid rgba(232,193,122,.2);background:linear-gradient(180deg,#1a130d,#0d0906);padding:14px;position:relative;overflow:hidden}
+.tplmini .mini{height:92px;border-radius:10px;background:#0a0806;margin-bottom:10px;position:relative;overflow:hidden}
+.bigtpl .thumb i,.tplmini .mini i{display:block}
+.tplmini .nm{font-size:24px;color:#e9d5ae}
+.tplmini .mt{font-size:20px;color:#8d7a60;margin-top:2px}
+.tplmini:after{content:"";position:absolute;inset:0;background:radial-gradient(120px 80px at 80% 0%,rgba(255,205,140,.16),transparent 70%)}
+.ab-a .cta{position:absolute;left:48px;right:48px;bottom:56px;display:flex;gap:20px}
+.ab-a .cta .btn.gold{flex:1.4}
+.ab-a .cta .btn{flex:1}
+
+/* ============ B 编辑器 ============ */
+.ab-b .hd{position:absolute;left:0;right:0;top:0;height:236px;padding:44px 44px 0;display:flex;gap:18px;align-items:flex-start}
+.ab-b .hd .ttl h1{font-size:48px}
+.seg{display:flex;border:1px solid var(--line);border-radius:16px;overflow:hidden;height:76px}
+.seg b{display:flex;align-items:center;padding:0 22px;font-size:26px;color:#9c8a70;font-weight:400}
+.seg b.on{background:linear-gradient(180deg,#f0d29a,#c99b55);color:#2b1c0e}
+.budgetchip{margin-left:auto;display:flex;align-items:center;gap:12px;height:76px;padding:0 22px;border-radius:38px;border:1px solid rgba(232,193,122,.35);background:rgba(30,22,15,.8);font-size:26px;color:#e6cfa2}
+.budgetchip b{color:#f7dfae}
+.gatebar{position:absolute;left:44px;right:44px;top:246px;height:64px;border-radius:14px;display:flex;align-items:center;padding:0 20px;font-size:24px;color:#9fe3c5;background:rgba(24,48,40,.5);border:1px solid rgba(95,201,168,.35)}
+.gridwrap{position:absolute;left:44px;top:334px;width:992px;height:992px;border-radius:22px;border:1px solid rgba(232,193,122,.22);background:linear-gradient(180deg,#120d09,#0a0806);padding:12px;box-shadow:inset 0 0 80px rgba(0,0,0,.6)}
+.grid9{display:grid;grid-template-columns:repeat(9,104px);grid-template-rows:repeat(9,104px);gap:4px}
+.tile{position:relative;width:104px;height:104px;border-radius:8px;background:#14100c;box-shadow:inset 0 0 0 1px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,225,170,.05);font-size:0;overflow:hidden}
+.tile.floor{background:linear-gradient(145deg,#1e1913,#131009);box-shadow:inset 0 0 0 1px rgba(255,215,150,.07),inset 0 2px 0 rgba(255,225,170,.05)}
+.tile.wall{background:repeating-linear-gradient(0deg,#4a3a29 0 25px,#33281a 25px 29px),repeating-linear-gradient(90deg,#4a3a29 0 50px,#2c2216 50px 54px);box-shadow:inset 0 3px 0 rgba(255,222,164,.28),inset 0 -10px 18px rgba(0,0,0,.55),inset 0 0 0 1px rgba(0,0,0,.75)}
+.tile.hidden{background:repeating-linear-gradient(45deg,rgba(95,201,168,.16) 0 12px,rgba(95,201,168,.03) 12px 24px),#12100c;box-shadow:inset 0 0 0 2px rgba(95,201,168,.55);border-radius:8px}
+.tile.hidden:after{content:"◌";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:40px;color:rgba(150,240,210,.9)}
+.tile.grass{background:radial-gradient(circle at 30% 70%,#20402e,transparent 60%),radial-gradient(circle at 70% 40%,#2a5238,transparent 62%),linear-gradient(180deg,#1b2a20,#111a15)}
+.tile.grass:after{content:"≋";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;color:#6fbf8f;opacity:.85}
+.tile.trap{background:linear-gradient(180deg,#2a1a16,#150e0b)}
+.tile.trap:after{content:"▲▲";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;letter-spacing:2px;color:#c98d7a}
+.tile.mon{background:linear-gradient(180deg,#2a1c18,#150f0c)}
+.tile.mon:after{content:"✦";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:46px;color:#d8b46a;text-shadow:0 0 16px rgba(216,180,106,.7)}
+.tile.chest{background:linear-gradient(180deg,#2a2114,#160f08)}
+.tile.chest:after{content:"▣";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:42px;color:#f7d79a;text-shadow:0 0 18px rgba(247,215,154,.75)}
+.tile.start{background:linear-gradient(180deg,#1d2620,#121814)}
+.tile.start:after{content:"⚑";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:42px;color:#8ee0bd}
+.tile.exit{background:linear-gradient(180deg,#2b2114,#181008)}
+.tile.exit:after{content:"⛩";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;color:#ffd79a;text-shadow:0 0 22px rgba(255,190,110,.7)}
+.tile.sel{box-shadow:inset 0 0 0 2px #f7dfae,0 0 26px rgba(247,223,174,.35);z-index:2;background:#3a2f1f}
+.tile.sel:before{content:"";position:absolute;inset:6px;border:2px dashed rgba(255,240,200,.5);border-radius:4px}
+.tile.ghost{outline:2px dashed rgba(255,140,90,.85);outline-offset:-8px;background:rgba(255,120,80,.16)}
+.tile .badge{position:absolute;right:4px;top:4px;min-width:26px;height:26px;border-radius:13px;background:rgba(0,0,0,.65);border:1px solid rgba(255,215,150,.3);font-size:18px;line-height:24px;text-align:center;color:#f0d9ac}
+
+.statusbar{position:absolute;left:44px;right:44px;top:1340px;height:60px;display:flex;align-items:center;gap:14px;font-size:26px;color:#b7a284}
+.statusbar b{color:#f7dfae}
+.palette{position:absolute;left:44px;right:44px;top:1412px;height:260px;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(2,124px);gap:12px}
+.tool{position:relative;border-radius:16px;border:1px solid rgba(232,193,122,.2);background:linear-gradient(180deg,rgba(32,24,17,.95),rgba(14,10,7,.95));padding:10px 8px;display:flex;flex-direction:row;align-items:center;gap:12px}
+.tool .sw2{width:54px;height:54px;flex:0 0 auto;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:30px;background:rgba(255,220,160,.05);border:1px solid rgba(232,193,122,.18)}
+.tinfo{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tool .tl{font-size:23px;color:#e2cca6;white-space:nowrap}
+.tool .ct{font-size:18px;color:#8d7a60;white-space:nowrap}
+.tool.on{border-color:#f0d29a;box-shadow:0 0 0 2px rgba(240,210,154,.35),0 12px 30px rgba(0,0,0,.5)}
+.tool.on .tl{color:#f7dfae}
+.tool .ct.bad{color:#ff8a77}
+.ab-b .budget{position:absolute;left:44px;right:44px;top:1690px;height:66px;display:flex;gap:8px;flex-wrap:nowrap}
+.bd{height:64px;display:flex;align-items:center;gap:7px;padding:0 12px;white-space:nowrap;border-radius:12px;border:1px solid rgba(232,193,122,.16);background:rgba(255,220,160,.04);font-size:22px;color:#a89170}
+.bd b{font-size:22px;color:#efd8ac}
+.bd.bad{border-color:rgba(255,106,82,.5);background:rgba(60,20,14,.5)}.bd.bad b{color:#ff9a86}
+.ab-b .foot{position:absolute;left:44px;right:44px;bottom:62px;display:flex;gap:16px;align-items:center}
+.ab-b .foot .btn.gold{flex:1.2}
+.ab-b .foot .btn{flex:1}
+.ab-b .foot .iconbtn{width:96px;height:96px;border-radius:18px;font-size:34px;flex:0 0 auto}
+
+/* ============ C 模板 ============ */
+.ab-c .hd{position:absolute;left:0;right:0;top:0;height:230px;padding:44px 48px 0;display:flex;gap:20px}
+.ab-c .hd h1{font-size:48px}
+.tpllist{position:absolute;left:48px;right:48px;top:240px;display:flex;flex-direction:column;gap:18px}
+.bigtpl{position:relative;height:344px;border-radius:22px;border:1px solid rgba(232,193,122,.2);background:linear-gradient(180deg,rgba(32,24,17,.95),rgba(13,9,7,.95));display:flex;gap:22px;padding:20px}
+.bigtpl.on{border-color:#f0d29a;box-shadow:0 0 0 2px rgba(240,210,154,.3),0 18px 40px rgba(0,0,0,.5)}
+.bigtpl .thumb{width:304px;height:304px;border-radius:16px;overflow:hidden;position:relative;flex:0 0 auto;background:#0a0806;box-shadow:inset 0 0 0 1px rgba(255,215,150,.12)}
+.bigtpl .info{flex:1;display:flex;flex-direction:column}
+.bigtpl .info h5{margin:6px 0 4px;font-size:40px;color:#f4dfb4;letter-spacing:.1em;font-weight:600}
+.bigtpl .info .ds{font-size:24px;color:#a58f70;line-height:1.6}
+.bigtpl .meta{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.bigtpl .acts{margin-top:auto;display:flex;gap:12px}
+.bigtpl .acts .btn{flex:1}
+.bigtpl .chk{position:absolute;right:20px;top:20px;width:64px;height:64px;border-radius:50%;background:linear-gradient(180deg,#f7dfae,#c99b55);color:#2b1c0e;font-size:34px;line-height:64px;text-align:center}
+.ab-c .foot{position:absolute;left:48px;right:48px;bottom:56px}
+.ab-c .hint{font-size:24px;color:#a58f70;margin-bottom:14px;display:flex;gap:10px;align-items:center}
+.ab-c .fbtns{display:flex;gap:16px}
+.ab-c .fbtns .btn{flex:1}
+
+/* ============ D 访客 ============ */
+.ab-d .sky{background:
+  radial-gradient(760px 520px at 52% 44%,rgba(120,190,190,.18),transparent 64%),
+  radial-gradient(1200px 900px at 50% 110%,rgba(40,90,90,.22),transparent 60%),
+  linear-gradient(180deg,#07090a 0%,#080706 52%,#050404 100%)}
+.ab-d .vtop{position:absolute;left:0;right:0;top:0;height:210px;padding:42px 44px 0;z-index:20}
+.ab-d .vtop .row1{display:flex;align-items:center;gap:14px}
+.ab-d .vtop .nm{font-size:32px;color:#f2ddb4;letter-spacing:.08em}
+.ab-d .vtop .sub{font-size:24px;color:#9c8a70;margin-top:4px}
+.ab-d .vtop .right{margin-left:auto;text-align:right}
+.ab-d .vtop .right b{display:block;font-size:44px;color:#f7dfae;font-variant-numeric:tabular-nums}
+.ab-d .vtop .right span{font-size:22px;color:#8d7a60}
+.ab-d .rewards{position:absolute;left:44px;top:150px;display:flex;gap:10px}
+.ab-d .mapwrap{position:absolute;left:108px;top:400px;width:864px;height:864px;border-radius:26px;overflow:hidden;border:1px solid rgba(120,220,200,.18);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.vmap{position:absolute;inset:0;display:grid;grid-template-columns:repeat(9,96px);grid-template-rows:repeat(9,96px)}
+.vt{position:relative;width:96px;height:96px;background:linear-gradient(145deg,#333f36,#202a24);box-shadow:inset 0 0 0 1px rgba(150,220,200,.06)}
+.vt.wall{background:linear-gradient(145deg,#5d5540,#332f24);box-shadow:inset 0 2px 0 rgba(255,225,170,.1),inset 0 -10px 18px rgba(0,0,0,.6)}
+.vt.grass{background:radial-gradient(circle at 40% 60%,#1f3a2c,transparent 62%),linear-gradient(180deg,#16241c,#0d1511)}
+.vt.grass:after{content:"≋";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:38px;color:#4f9a72;opacity:.7}
+.vt.exit{background:radial-gradient(circle at 50% 50%,rgba(255,200,120,.35),transparent 65%),#141a16}
+.vt.exit:after{content:"⛩";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;color:#ffd79a}
+.vt .thing{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:40px}
+.vhero{position:absolute;left:384px;top:384px;width:96px;height:96px;z-index:6}
+.vhero .body{position:absolute;left:50%;top:6px;transform:translateX(-50%);width:46px;height:56px;border-radius:18px 18px 10px 10px;background:linear-gradient(180deg,#f2d9a8,#8c6a3c);box-shadow:0 0 26px rgba(255,205,130,.45)}
+.vhero .halo{position:absolute;inset:-22px;border-radius:50%;background:radial-gradient(circle,rgba(255,215,150,.28),transparent 66%)}
+.vhero .ring{position:absolute;inset:6px;border-radius:50%;border:1px solid rgba(255,225,170,.5);animation:pulse 2.4s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.5);opacity:0}}
+.fow{position:absolute;inset:0;z-index:8;pointer-events:none;background:radial-gradient(circle 340px at 432px 432px,rgba(0,0,0,0) 0 52%,rgba(4,6,6,.45) 76%,rgba(3,4,4,.93) 100%)}
+.ripple{position:absolute;left:576px;top:384px;width:96px;height:96px;z-index:9}
+.ripple i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:4px solid rgba(150,240,210,.9);box-shadow:0 0 18px rgba(95,201,168,.55);animation:rip 1.8s ease-out infinite}
+.ripple i:nth-child(2){animation-delay:.6s}.ripple i:nth-child(3){animation-delay:1.2s}
+@keyframes rip{0%{transform:scale(.4);opacity:.9}100%{transform:scale(4.2);opacity:0}}
+.beam{position:absolute;left:384px;top:468px;width:96px;height:300px;z-index:7;background:linear-gradient(180deg,rgba(255,215,150,0),rgba(255,215,150,.42) 45%,rgba(255,215,150,.5) 100%);filter:blur(9px);animation:beam 4s ease-in-out infinite}
+.beam:after{content:"";position:absolute;left:50%;bottom:-26px;width:150px;height:150px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,196,110,.55),transparent 66%)}
+@keyframes beam{0%,100%{opacity:.55;transform:scaleY(.94)}50%{opacity:1;transform:scaleY(1.04)}}
+.vhint{position:absolute;left:0;right:0;bottom:452px;text-align:center;font-size:26px;color:#cdb79a;z-index:20;text-shadow:0 2px 12px #000}
+.vhint b{color:#f7dfae}
+.dpad{position:absolute;left:372px;bottom:56px;width:336px;height:336px;z-index:20;display:grid;grid-template-columns:repeat(3,112px);grid-template-rows:repeat(3,112px)}
+.dpad b{display:flex;align-items:center;justify-content:center;border-radius:24px;background:rgba(20,16,12,.78);border:1px solid rgba(232,193,122,.28);color:#e8c98f;font-size:40px;font-weight:400}
+.dpad b.k{background:rgba(30,22,15,.92)}
+.ab-d .item{position:absolute;right:56px;bottom:96px;width:132px;height:132px;border-radius:28px;border:1px solid rgba(232,193,122,.3);background:rgba(20,16,12,.8);display:flex;align-items:center;justify-content:center;font-size:44px;color:#ffd79a;z-index:20}
+.ab-d .item em{position:absolute;right:10px;bottom:6px;font-style:normal;font-size:22px;color:#f7dfae}
+
+/* ============ E 通关 ============ */
+.ab-e .sky{background:radial-gradient(700px 560px at 50% 40%,rgba(255,196,110,.26),transparent 66%),linear-gradient(180deg,#0d0906,#070505)}
+.ab-e .gate2{position:absolute;left:50%;top:250px;transform:translateX(-50%) scale(1.08);width:760px;height:470px;opacity:.85}
+.ab-e .veil{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,rgba(255,200,120,.16),rgba(4,3,2,.86) 62%)}
+.result{position:absolute;left:64px;right:64px;top:640px;border-radius:30px;border:1px solid rgba(232,193,122,.35);background:linear-gradient(180deg,rgba(38,28,18,.96),rgba(14,10,7,.98));padding:44px;text-align:center;box-shadow:0 40px 100px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,225,170,.14)}
+.result .kk{font-size:24px;letter-spacing:.4em;color:#c9a061}
+.result h2{margin:10px 0 4px;font-size:76px;letter-spacing:.16em;color:#f9e6bd;text-shadow:0 0 40px rgba(255,190,110,.4)}
+.result .tm{font-size:28px;color:#b7a284}
+.result .div{height:1px;background:linear-gradient(90deg,transparent,rgba(232,193,122,.45),transparent);margin:28px 0}
+.result .rws{display:flex;gap:16px;justify-content:center}
+.result .rw{flex:1;border:1px solid rgba(232,193,122,.22);border-radius:18px;padding:18px;background:rgba(255,220,160,.05)}
+.result .rw span{font-size:22px;color:#9c8a70}
+.result .rw b{display:block;font-size:46px;color:#f9e6bd;margin-top:6px}
+.result .msg{margin-top:24px;font-size:26px;color:#c1ab8c;line-height:1.7}
+.recap{position:absolute;left:64px;right:64px;top:1300px;height:300px;border-radius:24px;border:1px solid rgba(232,193,122,.22);background:linear-gradient(180deg,rgba(30,22,15,.9),rgba(12,9,7,.94));display:flex;gap:26px;padding:24px;align-items:center}
+.recap .mapmini{width:252px;height:252px;border-radius:16px;background:#0a0806;position:relative;overflow:hidden;flex:0 0 auto;box-shadow:inset 0 0 0 1px rgba(255,215,150,.12)}
+.recap .kt{font-size:24px;letter-spacing:.2em;color:#c9a061}
+.recap .row3{display:flex;gap:14px;margin-top:14px}
+.recap .row3 div{flex:1;border:1px solid rgba(232,193,122,.16);border-radius:14px;padding:12px 14px;background:rgba(255,220,160,.03)}
+.recap .row3 span{font-size:21px;color:#9c8a70}
+.recap .row3 b{display:block;font-size:34px;color:#f2dcae;margin-top:4px}
+.recap .line{font-size:24px;color:#b7a284;margin-top:16px;line-height:1.6}
+.ab-e .acts{position:absolute;left:64px;right:64px;bottom:120px;display:flex;gap:20px}
+.ab-e .acts .btn{flex:1}
+.confetti{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.confetti i{position:absolute;width:8px;height:14px;border-radius:2px;opacity:0;animation:conf 4.4s linear infinite}
+@keyframes conf{0%{opacity:0;transform:translate3d(0,-40px,0) rotate(0)}12%{opacity:1}100%{opacity:0;transform:translate3d(60px,1500px,0) rotate(540deg)}}
+</style></head>
+<body>
+<div class="wrap" id="root">
+<header class="top">
+  <div class="kicker">HOMESTEAD · MAZE VISUAL SPEC</div>
+  <h1>云栖小筑 · 家园迷宫视觉设计稿</h1>
+  <div class="sub">1080×1920 竖屏设计稿，覆盖「总览 / 建造编辑器 / 模板 / 访客探索 / 通关演出」五个界面。外观与动效由本稿定义，机制与数值由架构师的迷宫规格定义；两者按第 5 节的字段与类名映射对接。正文最小 30 设计像素（390 宽手机约 11 CSS px），所有可点区域 ≥120×120。</div>
+  <div class="chips">
+    <span class="chip">基准 <b>1080×1920</b></span>
+    <span class="chip">正文 <b>≥30px</b></span>
+    <span class="chip">网格 <b>9×9 / 11×11</b></span>
+    <span class="chip">落地 <b>homestead.js / style.css</b></span>
+    <span class="chip">5 个界面 · 22 条标注</span>
+  </div>
+</header>
+
+<div class="boardhead">
+  <div>
+    <h2>一、设计稿</h2>
+    <p>每块画板按 1:1 绘制（1080×1920），显示为 42%。点任意画板可放大到可视区；打开「显示标注」查看红框与编号说明。</p>
+  </div>
+  <div class="tools">
+    <button class="tgl" id="callBtn">显示标注</button>
+    <button class="tgl" id="zoomBtn">放大画板</button>
+  </div>
+</div>
+
+<div class="boards" id="boards">
+
+<!-- ================= A 总览 ================= -->
+<section class="board" data-name="A · 家园总览">
+  <h3>A · 家园总览（园主视角）</h3>
+  <div class="cap">牌坊 + 等级/托管奖励 + 访客记录 + 模板入口 + 双主按钮</div>
+  <div class="stagebox"><div class="stage ab-a" data-stage>
+    <div class="sky"></div><div class="mount"></div><div class="fog f1"></div><div class="fog f2"></div>
+    <div class="dust" data-dust="26"></div>
+    <header class="topbar">
+      <div class="iconbtn">‹</div>
+      <div class="ttl"><h1>家 园</h1><p>云栖小筑 · 第 7 级</p></div>
+      <div class="wallet">
+        <span class="w"><i>金</i>28,600</span>
+        <span class="w dia"><i>钻</i>420</span>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="gate">
+        <div class="pillar l"></div><div class="pillar r"></div>
+        <div class="lintel"></div><div class="door"></div>
+        <div class="plaque">云栖小筑</div>
+        <div class="lantern l"></div><div class="lantern r"></div>
+        <div class="steps"></div>
+      </div>
+      <div class="heroinfo">
+        <div class="ow">园主 · 审查员阿青　战力 383</div>
+        <div class="row">
+          <span class="tag ok">已发布 · v3</span>
+          <span class="tag">主题 竹林迷径</span>
+          <span class="tag warn">今日 12 位访客</span>
+        </div>
+        <div class="stat"><b>12</b><span>今日访客</span></div>
+      </div>
+    </section>
+
+    <section class="panel lvl">
+      <div class="ph"><h4>等级与托管</h4><em>Lv.7 · 距 8 级 760</em></div>
+      <div class="big"><b>Lv.7</b><span>解锁：怪物 3 · 机关 1 · 网格 9×9</span></div>
+      <div class="bar"><i></i></div>
+      <div class="esc">
+        <div class="it"><span>托管金币</span><b>12,800<small>/ 50,000</small></b></div>
+        <div class="it"><span>托管钻石</span><b>84<small>/ 200</small></b></div>
+        <div class="it"><span>下架可退</span><b>13,040<small>约 96%</small></b></div>
+      </div>
+    </section>
+
+    <section class="panel vis">
+      <div class="ph"><h4>访客记录</h4><em>近 24 小时 · 共 12 人</em></div>
+      <div class="vrow"><div class="av">墨</div><div><div class="nm">墨行舟</div><div class="tm">02:14 前 · 用时 03:42</div></div><div class="res ok">通关</div><div class="rw">+2 钻石</div></div>
+      <div class="vrow"><div class="av">拾</div><div><div class="nm">拾灯者</div><div class="tm">21 分钟前 · 触发 2 次陷阱</div></div><div class="res mid">到达终点前倒下</div><div class="rw">—</div></div>
+      <div class="vrow"><div class="av">灰</div><div><div class="nm">灰烬苔衣</div><div class="tm">48 分钟前 · 开箱 3 个</div></div><div class="res bad">中途离开</div><div class="rw">—</div></div>
+    </section>
+
+    <section class="tplrow">
+      <div class="h"><h4>主题模板</h4><em>套用后可在编辑器微调 →</em></div>
+      <div class="tpls">
+        <div class="tplmini"><div class="mini" data-mini="bamboo"></div><div class="nm">竹林迷径</div><div class="mt">9×9 · 机关 2 · ★★</div></div>
+        <div class="tplmini"><div class="mini" data-mini="ruin"></div><div class="nm">残垣回廊</div><div class="mt">9×9 · 机关 3 · ★★★</div></div>
+        <div class="tplmini"><div class="mini" data-mini="mist"></div><div class="nm">雾隐花园</div><div class="mt">11×11 · 机关 4 · ★★★</div></div>
+      </div>
+    </section>
+
+    <div class="cta">
+      <button class="btn gold">进入编辑</button>
+      <button class="btn ghost">访客视角</button>
+    </div>
+
+    <i class="call" style="--x:48;--y:206;--w:984;--h:600" data-n="1"></i>
+    <i class="call" style="--x:48;--y:832;--w:984;--h:286" data-n="2"></i>
+    <i class="call" style="--x:48;--y:1148;--w:984;--h:322" data-n="3"></i>
+    <i class="call" style="--x:48;--y:1494;--w:984;--h:270" data-n="4"></i>
+    <i class="call" style="--x:48;--y:1740;--w:984;--h:132" data-n="5"></i>
+  </div></div>
+  <ol class="legend">
+    <li><s>1</s>牌坊区 984×600：匾额 42px 字距 .24em，灯笼 3.4s 摆动，底部信息条压 60% 暗角，保证名字可读。</li>
+    <li><s>2</s>等级与托管：Lv 数字 72px，进度条 20px 高；三项托管金额等分，数字 34px。</li>
+    <li><s>3</s>访客记录：行高 84，结果三色（通关/倒下/离开），右侧奖励列固定 170px。</li>
+    <li><s>4</s>模板入口：三张 196px 高缩略卡，缩略图为 9×9 微缩迷宫，色板随主题变。</li>
+    <li><s>5</s>双主按钮：编辑金色实底（主），访客视角描边（次）；高 112，热区 ≥120。</li>
+  </ol>
+</section>
+
+<!-- ================= B 编辑器 ================= -->
+<section class="board" data-name="B · 建造编辑器">
+  <h3>B · 迷宫建造编辑器</h3>
+  <div class="cap">9×9 网格 / 9 种瓦片调色板 / 拖拽放置 / 预算与试玩发布</div>
+  <div class="stagebox"><div class="stage ab-b" data-stage>
+    <div class="sky"></div>
+    <div class="hd">
+      <div class="iconbtn">‹</div>
+      <div class="ttl"><h1>建造 · 云栖小筑</h1><p>草稿 v4 · 自动保存于 18:42</p></div>
+      <div class="seg"><b class="on">9 × 9</b><b>11 × 11</b></div>
+      <div class="budgetchip">点数 <b>18</b> / 24</div>
+    </div>
+    <div class="gatebar">已解锁布置 · 发布需 Lv.3（当前 Lv.7）· 发布后布局锁定</div>
+
+    <div class="gridwrap"><div class="grid9" id="editGrid"></div></div>
+
+    <div class="statusbar">已选 <b>隐形墙</b> · 拖动可连续放置，点击已放置格可拆除 · 访客看不到它</div>
+
+    <div class="palette" id="palette"></div>
+
+    <div class="budget">
+      <span class="bd">怪物点数 <b>18 / 24</b></span>
+      <span class="bd">怪物 <b>3 / 3</b></span>
+      <span class="bd bad">机关 <b>2 / 1</b></span>
+      <span class="bd">宝箱 <b>4 / 6</b></span>
+      <span class="bd">金币池 <b>12.8k / 50k</b></span>
+      <span class="bd">钻石池 <b>84 / 200</b></span>
+    </div>
+
+    <div class="foot">
+      <div class="iconbtn">↶</div>
+      <div class="iconbtn">✕</div>
+      <button class="btn ghost">试 玩</button>
+      <button class="btn gold">发 布</button>
+    </div>
+
+    <i class="call" style="--x:44;--y:334;--w:992;--h:992" data-n="1"></i>
+    <i class="call" style="--x:56;--y:720;--w:232;--h:232" data-n="2"></i>
+    <i class="call" style="--x:44;--y:1430;--w:992;--h:236" data-n="3"></i>
+    <i class="call" style="--x:44;--y:1682;--w:600;--h:78" data-n="4"></i>
+    <i class="call" style="--x:44;--y:1790;--w:992;--h:84" data-n="5"></i>
+  </div></div>
+  <ol class="legend">
+    <li><s>1</s>网格 992×992：9×9 时格 104 + 间距 4；11×11 时格 84 + 间距 4。选中格金色描边 + 内虚线。</li>
+    <li><s>2</s>隐形墙编辑态：青色斜纹 + 虚线框 + 空心圆；访客态与普通地面完全一致，仅碰撞时出涟漪。</li>
+    <li><s>3</s>调色板：9 格（5+4），瓦片 96px 预览 + 24px 名称 + 20px 计数；选中描边金色。</li>
+    <li><s>4</s>预算条：6 项，超限转红（此处机关 2/1 演示超限态）。</li>
+    <li><s>5</s>底部操作：撤销/清空图标 112 + 试玩描边 + 发布金色（发布前弹校验清单）。</li>
+  </ol>
+</section>
+
+<!-- ================= C 模板 ================= -->
+<section class="board" data-name="C · 模板选择">
+  <h3>C · 模板选择</h3>
+  <div class="cap">4 套主题模板卡：缩略图 / 主题色 / 机关数 / 难度 / 预览与套用</div>
+  <div class="stagebox"><div class="stage ab-c" data-stage>
+    <div class="sky"></div><div class="fog f2"></div>
+    <div class="hd">
+      <div class="iconbtn">‹</div>
+      <div class="ttl"><h1>主题模板</h1><p>套用会覆盖当前草稿，可随时撤销</p></div>
+    </div>
+    <div class="tpllist" id="tplList"></div>
+    <div class="foot">
+      <div class="hint">套用后：网格尺寸与出入口位置随模板变化，怪物与奖励保留你的名额上限</div>
+      <div class="fbtns">
+        <button class="btn ghost">取 消</button>
+        <button class="btn gold">套 用 · 竹林迷径</button>
+      </div>
+    </div>
+    <i class="call" style="--x:48;--y:240;--w:984;--h:344" data-n="1"></i>
+    <i class="call" style="--x:68;--y:260;--w:304;--h:304" data-n="2"></i>
+    <i class="call" style="--x:410;--y:470;--w:600;--h:120" data-n="3"></i>
+    <i class="call" style="--x:48;--y:1690;--w:984;--h:200" data-n="4"></i>
+  </div></div>
+  <ol class="legend">
+    <li><s>1</s>模板卡 984×344：选中态金色 2px 描边 + 右上对勾徽章 64px。</li>
+    <li><s>2</s>缩略图 304×304：真实迷宫微缩渲染（同编辑器瓦片），让玩家一眼看出疏密。</li>
+    <li><s>3</s>元信息 chips：主题色三圆点、网格、机关数、难度星级；字号 24。</li>
+    <li><s>4</s>底部：覆盖提示 24px + 取消 / 套用；套用按钮文案带模板名，避免误触。</li>
+  </ol>
+</section>
+
+<!-- ================= D 访客 ================= -->
+<section class="board" data-name="D · 访客探索">
+  <h3>D · 访客视角（迷雾 · 草丛 · 涟漪 · 光柱）</h3>
+  <div class="cap">视野半径 3 格，草丛靠近显形，隐形墙碰撞涟漪，宝箱光柱</div>
+  <div class="stagebox"><div class="stage ab-d" data-stage>
+    <div class="sky"></div><div class="fog f1"></div>
+    <div class="vtop">
+      <div class="row1">
+        <div class="iconbtn">‹</div>
+        <div><div class="nm">云栖小筑</div><div class="sub">园主 审查员阿青 · 竹林迷径</div></div>
+        <div class="right"><b>02:14</b><span>已用时间</span></div>
+      </div>
+      <div class="rewards">
+        <span class="tag">首通 2 钻石</span>
+        <span class="tag">宝箱 3 / 4</span>
+      </div>
+    </div>
+
+    <div class="mapwrap">
+      <div class="vmap" id="visitMap"></div>
+      <div class="beam"></div>
+      <div class="ripple"><i></i><i></i><i></i></div>
+      <div class="fow"></div>
+      <div class="vhero"><div class="halo"></div><div class="ring"></div><div class="body"></div></div>
+    </div>
+
+    <div class="vhint">靠近草丛 1 格 → <b>显形</b>　·　撞到隐形墙 → <b>涟漪</b>　·　宝箱有<b>光柱</b></div>
+
+    <div class="dpad"><b></b><b class="k">▲</b><b></b><b class="k">◀</b><b></b><b class="k">▶</b><b></b><b class="k">▼</b><b></b></div>
+    <div class="item">✚<em>×2</em></div>
+
+    <i class="call" style="--x:108;--y:420;--w:864;--h:864" data-n="1"></i>
+    <i class="call" style="--x:480;--y:566;--w:130;--h:130" data-n="2"></i>
+    <i class="call" style="--x:556;--y:268;--w:136;--h:136" data-n="3"></i>
+    <i class="call" style="--x:336;--y:700;--w:240;--h:190" data-n="4"></i>
+    <i class="call" style="--x:436;--y:1010;--w:210;--h:120" data-n="5"></i>
+  </div></div>
+  <ol class="legend">
+    <li><s>1</s>地图 864×864（9×9，格 96）：外圈 1px 青光描边 + 内阴影，强调「这是别人的家」。</li>
+    <li><s>2</s>草丛：访客可见草纹；相邻 1 格时草丛 400ms 缩放到 1、透明度 0→1 露出怪物剪影。</li>
+    <li><s>3</s>宝箱光柱：96 宽、400 高渐变，4s 呼吸；开箱时粒子上升 12 粒。</li>
+    <li><s>4</s>隐形墙碰撞：青色同心涟漪 3 环、620ms 扩散到 4.2 倍；墙体本身不显形。</li>
+    <li><s>5</s>迷雾：以玩家为圆心 300px 径向渐变，内 42% 全透、72% 半黑、100% 近全黑。</li>
+  </ol>
+</section>
+
+<!-- ================= E 通关 ================= -->
+<section class="board" data-name="E · 通关演出">
+  <h3>E · 通关演出</h3>
+  <div class="cap">镜头推近 1.08×、光束、金币数字滚动、彩带粒子</div>
+  <div class="stagebox"><div class="stage ab-e" data-stage>
+    <div class="sky"></div>
+    <div class="gate2"><div class="pillar l"></div><div class="pillar r"></div><div class="lintel"></div><div class="door"></div><div class="plaque">云栖小筑</div><div class="lantern l"></div><div class="lantern r"></div></div>
+    <div class="veil"></div>
+    <div class="confetti" data-conf="30"></div>
+    <section class="result">
+      <div class="kk">MAZE CLEARED</div>
+      <h2>通 关</h2>
+      <div class="tm">用时 02:14 · 开箱 3 个 · 触发陷阱 1 次</div>
+      <div class="div"></div>
+      <div class="rws">
+        <div class="rw"><span>金币</span><b>+12,800</b></div>
+        <div class="rw"><span>钻石</span><b>+84</b></div>
+        <div class="rw"><span>首通</span><b>+2</b></div>
+      </div>
+      <div class="msg">「竹林深处有灯，替我把它们一一点亮。」<br>—— 园主 审查员阿青</div>
+    </section>
+    <section class="recap">
+      <div class="mapmini" data-mini="bamboo" data-path="1"></div>
+      <div style="flex:1">
+        <div class="kt">本 次 路 线</div>
+        <div class="row3">
+          <div><span>用时</span><b>02:14</b></div>
+          <div><span>开箱</span><b>3 / 4</b></div>
+          <div><span>超越访客</span><b>82%</b></div>
+        </div>
+        <div class="line">最短路线 01:52 · 你多走了 2 个岔路 · 下次可挑战「不触发陷阱」徽章</div>
+      </div>
+    </section>
+    <div class="acts">
+      <button class="btn ghost">回大厅</button>
+      <button class="btn gold">看看他的家</button>
+    </div>
+    <i class="call" style="--x:64;--y:640;--w:952;--h:640" data-n="1"></i>
+    <i class="call" style="--x:64;--y:960;--w:952;--h:200" data-n="2"></i>
+    <i class="call" style="--x:64;--y:1700;--w:952;--h:120" data-n="3"></i>
+  </div></div>
+  <ol class="legend">
+    <li><s>1</s>结果面板 952 宽、上移 40%：标题 76px，用时 28px，三格奖励数字 46px（滚动 900ms 计数）。</li>
+    <li><s>2</s>园主留言：26px、行高 1.7，最多两行，超出省略；由园主在设置里填写。</li>
+    <li><s>3</s>双按钮：主「看看他的家」（引导社交）、次「回大厅」；高度 112。</li>
+  </ol>
+</section>
+
+</div>
+
+<!-- ================= 规格 ================= -->
+<div class="specs">
+  <h2>二、设计令牌（与 style.css 变量对齐）</h2>
+  <p class="note">沿用现网金色/深棕体系，新增「青瓷」色专用于家园迷宫（隐形墙、视野、涟漪），避免与战斗红/金混淆。</p>
+  <table>
+    <tr><th>用途</th><th>色值</th><th>说明</th></tr>
+    <tr><td>底色</td><td><span class="sw" style="background:#080605"></span><b>#080605</b></td><td>与现网 body 一致</td></tr>
+    <tr><td>面板</td><td><span class="sw" style="background:#1d1610"></span>#1D1610</td><td>叠加 0.94 透明度 + 1px 金边</td></tr>
+    <tr><td>主金</td><td><span class="sw" style="background:#e8c17a"></span><b>#E8C17A</b></td><td>描边、图标、次要文字</td></tr>
+    <tr><td>亮金</td><td><span class="sw" style="background:#f7dfae"></span>#F7DFAE</td><td>标题、数值、主按钮渐变上端</td></tr>
+    <tr><td>青瓷</td><td><span class="sw" style="background:#5fc9a8"></span><b>#5FC9A8</b></td><td>家园专属：隐形墙编辑态、视野、涟漪</td></tr>
+    <tr><td>雾紫</td><td><span class="sw" style="background:#b98cff"></span>#B98CFF</td><td>精英怪物 / 稀有宝箱</td></tr>
+    <tr><td>警示</td><td><span class="sw" style="background:#ff6a52"></span>#FF6A52</td><td>超预算、陷阱、危险操作</td></tr>
+  </table>
+
+  <h2>三、字号与尺寸基线</h2>
+  <table>
+    <tr><th>层级</th><th>设计 px</th><th>390 手机</th><th>用在哪</th></tr>
+    <tr><td>页面主标题</td><td><b>56</b></td><td>20.2 css</td><td>家 园 / 建造 · 名称</td></tr>
+    <tr><td>区块标题</td><td><b>40–44</b></td><td>14.4–15.9</td><td>牌坊名、模板名、结果标题</td></tr>
+    <tr><td>关键数值</td><td><b>34–46</b></td><td>12.3–16.6</td><td>托管金额、战力、奖励</td></tr>
+    <tr><td>正文 / 按钮</td><td><b>30–34</b></td><td>10.8–12.3</td><td>说明、按钮文案</td></tr>
+    <tr><td>次要信息</td><td><b>26–28</b></td><td>9.4–10.1</td><td>时间、访客状态</td></tr>
+    <tr><td>标签 / 注释</td><td><b>24</b></td><td>8.7</td><td>下限，仅用于 chip / 计数</td></tr>
+    <tr><td>可点热区</td><td><b>≥120×120</b></td><td>43×43</td><td>全部按钮、瓦片、页签</td></tr>
+  </table>
+
+  <h2>四、瓦片规范（9 种）</h2>
+  <p class="note">编辑器里 9 种瓦片都必须可辨识；访客态只显示其中 6 种，隐形墙与地面完全一致，靠碰撞反馈提示。</p>
+  <table>
+    <tr><th>瓦片</th><th>编辑器视觉</th><th>访客视觉</th><th>数量 / 预算</th></tr>
+    <tr><td>地面</td><td>深石纹 104×104，内阴影</td><td>同左，亮度 +8%</td><td>不限（铺满非墙格）</td></tr>
+    <tr><td>墙</td><td>砖纹 + 顶部高光</td><td>同左，加 12% 暗角</td><td>不限（外圈自动生成）</td></tr>
+    <tr><td><b>隐形墙</b></td><td>青色斜纹 + 虚线框 + ◌ 标记</td><td><b>与地面完全一致</b>，碰撞出涟漪</td><td>≤4（每格 1 点）</td></tr>
+    <tr><td>草丛</td><td>绿纹 + ≋ 符号，半透明底</td><td>草纹常显，怪物隐藏；相邻 1 格显形</td><td>≤8</td></tr>
+    <tr><td>陷阱</td><td>双尖刺 + 暗红底</td><td>踩中才显形，出红色扩散环</td><td>≤1（Lv7）/ 2（Lv10）</td></tr>
+    <tr><td>怪物</td><td>✦ 金/紫（精英）+ 右上等级徽章</td><td>可见（草丛内除外），进场触发回合战斗</td><td>≤3，按点数计费</td></tr>
+    <tr><td>宝箱</td><td>▣ 金色 + 金额角标</td><td>光柱 + 呼吸发光，靠近开箱</td><td>≤6</td></tr>
+    <tr><td>起点</td><td>⚑ 青色，固定左上外圈</td><td>玩家出生，地面光圈</td><td>固定 1，不可编辑</td></tr>
+    <tr><td>终点</td><td>⛩ 金色门，固定右下外圈</td><td>光束 + 靠近触发通关</td><td>固定 1，不可编辑</td></tr>
+  </table>
+
+  <h2>五、动效规格</h2>
+  <table>
+    <tr><th>动效</th><th>时长 / 曲线</th><th>参数</th><th>触发</th></tr>
+    <tr><td>界面进入</td><td>360ms · cubic-bezier(.22,.61,.36,1)</td><td>Y +24px → 0，透明度 0→1，面板 1.02→1</td><td>打开家园 / 切页签</td></tr>
+    <tr><td>页签切换</td><td>220ms · ease-out</td><td>底部 4px 金条位移，内容淡入 160ms</td><td>概览/布置/访客/奖励</td></tr>
+    <tr><td>按钮</td><td>90ms · ease-out</td><td>按下 scale .97；主按钮每 6s 扫光 1.2s</td><td>点击</td></tr>
+    <tr><td>雾气</td><td>64s / 46s · linear 无限</td><td>两层反向平移 ±6%，opacity .18 / .12</td><td>常驻</td></tr>
+    <tr><td>灯笼</td><td>3.4s · ease-in-out alternate</td><td>旋转 ±4°，两盏相位差 -1.7s</td><td>常驻</td></tr>
+    <tr><td>萤火粒子</td><td>6–12s · linear 无限</td><td>24 粒，5px，blur 2，上浮 150px</td><td>常驻（性能档可降为 12）</td></tr>
+    <tr><td>拖拽放置</td><td>跟手 0ms + 落位 140ms</td><td>幽灵格 0.6 透明，落位 scale 1.08→1</td><td>拖动瓦片</td></tr>
+    <tr><td>拆除</td><td>180ms</td><td>碎片 6 片散开 + 淡出</td><td>点击已放置格</td></tr>
+    <tr><td>草丛显形</td><td>400ms · ease-out</td><td>草叶 scale .8→1，怪物 opacity 0→1</td><td>玩家进入相邻 1 格</td></tr>
+    <tr><td>隐形墙涟漪</td><td>620ms · ease-out</td><td>3 环，半径 40→168px，opacity .9→0</td><td>碰撞时</td></tr>
+    <tr><td>陷阱触发</td><td>520ms</td><td>红色环 96→240px + 屏幕抖动 6px/180ms</td><td>踩中</td></tr>
+    <tr><td>宝箱光柱</td><td>4s 呼吸</td><td>opacity .55→1，scaleY .94→1.04</td><td>常驻可见</td></tr>
+    <tr><td>开箱</td><td>900ms</td><td>盖子 0→-64px/-24°，12 粒金粒上升</td><td>靠近点击</td></tr>
+    <tr><td>通关镜头</td><td>900ms · cubic-bezier(.16,1,.3,1)</td><td>舞台 scale 1→1.08，暗角 0.86</td><td>到达终点</td></tr>
+    <tr><td>奖励计数</td><td>900ms · easeOutCubic</td><td>0 → 目标值，等宽数字</td><td>结果面板出现</td></tr>
+    <tr><td>彩带</td><td>4.4s · linear 无限</td><td>30 片，8×14，旋转 540°</td><td>通关</td></tr>
+  </table>
+
+  <h2>六、切图与实现标注</h2>
+  <table>
+    <tr><th>资产</th><th>尺寸</th><th>格式 / 说明</th></tr>
+    <tr><td>牌坊（含匾额、灯笼、台阶）</td><td>760×470</td><td>PNG-24 透明；灯笼单独切 66×86，CSS 摆动</td></tr>
+    <tr><td>雾层</td><td>1400×520</td><td>PNG-8 半透明，可平铺；两张反向滚动</td></tr>
+    <tr><td>萤火 / 彩带</td><td>6×6 / 8×14</td><td>纯 CSS 绘制，不出图</td></tr>
+    <tr><td>瓦片 9 种</td><td>208×208（@2x）</td><td>WebP，编辑器/访客共用；隐形墙仅编辑器态叠加青色蒙版</td></tr>
+    <tr><td>模板缩略图</td><td>304×304（@1x）</td><td>运行时用同一套瓦片渲染（DOM），不切图</td></tr>
+    <tr><td>视野/暗角遮罩</td><td>864×864</td><td>CSS radial-gradient，不出图</td></tr>
+    <tr><td>图标（工具/预算/页签）</td><td>48×48</td><td>SVG 单色金，currentColor</td></tr>
+  </table>
+
+  <h2>七、与 homestead.js / style.css 的落地映射</h2>
+  <p class="note">现有实现是 960 宽弹窗 + 四页签，机制可复用；本稿把「视觉层」拆成独立类名前缀 <code>hs-</code> 扩展，不改变协议字段。</p>
+  <table>
+    <tr><th>设计区块</th><th>现有代码</th><th>改造</th></tr>
+    <tr><td>总览 · 牌坊</td><td><code>Homestead.overviewHTML()</code> 的 hs-kv 列表</td><td>新增 <code>.hs-hero</code> / <code>.hs-gate</code> / <code>.hs-plaque</code>；把 home.name / ownerName / status 渲染到匾额与信息条</td></tr>
+    <tr><td>总览 · 等级与托管</td><td><code>hs-escrow</code>、「托管奖励」文案</td><td>保留字段；包成 <code>.hs-lvl</code>，加 20px 进度条与三宫格</td></tr>
+    <tr><td>总览 · 访客</td><td><code>Homestead.visitHTML()</code> 的 <code>.hs-vrow</code></td><td>行高 84、三色结果徽标、右侧奖励列；点击行展开详情</td></tr>
+    <tr><td>总览 · 模板入口</td><td>无</td><td>新增 <code>.hs-tplmini</code>，点击切到模板页并高亮</td></tr>
+    <tr><td>编辑器 · 网格</td><td><code>.hs-grid</code> + <code>previewHTML()</code>（仅怪物/陷阱/宝箱）</td><td>扩展为 <code>.hs-grid9</code>，瓦片 <code>.tile.floor/wall/hidden/grass/trap/mon/chest/start/exit</code>；新增 <code>Homestead.TILES</code> 映射表</td></tr>
+    <tr><td>编辑器 · 调色板</td><td><code>.hs-toolbar</code> 5 个按钮（怪物/陷阱/宝箱/橡皮/清空）</td><td>改 9 格 <code>.hs-palette .tool</code>；工具 id 与 TILES 一一对应；橡皮/清空移到左下图标位</td></tr>
+    <tr><td>编辑器 · 预算</td><td><code>.hs-budget</code> 6 项</td><td>保留 6 项，字号 22/24，超限 <code>.bd.bad</code></td></tr>
+    <tr><td>编辑器 · 试玩/发布</td><td><code>hs-foot-btns</code>（保存/校验/发布）</td><td>统一为 撤销 / 清空 / 试玩 / 发布 四键，发布前走 <code>Homestead.validate()</code> 清单</td></tr>
+    <tr><td>模板页</td><td>无（当前无模板系统）</td><td>新增 <code>.hs-tpl</code> 列表 + <code>Homestead.applyTemplate(id)</code>；模板数据建议放 <code>data.js</code> 的 HOMESTEAD_TPL</td></tr>
+    <tr><td>访客视野</td><td><code>Homestead.visitHTML()</code> 仅复用联机地图</td><td>新增 <code>.hs-fow</code>（radial-gradient 遮罩）+ 草丛显形；需服务端下发 layout 的 tiles 二维数组</td></tr>
+    <tr><td>隐形墙</td><td>无</td><td>新瓦片 kind: <code>hidden</code>；编辑器 <code>.tile.hidden</code>，访客渲染成 floor + 碰撞消息 <code>homeBump</code> → 涟漪</td></tr>
+    <tr><td>通关演出</td><td>结算 <code>Screens.reward</code> / hs 结算</td><td>复用 <code>.result</code> 结构，加镜头 scale 与彩带层 <code>.confetti</code></td></tr>
+  </table>
+
+  <h2>八、与迷宫规格（架构师）对接的字段建议</h2>
+  <table>
+    <tr><th>字段</th><th>类型</th><th>用途</th><th>归属</th></tr>
+    <tr><td><code>cols / rows</code></td><td>9 | 11</td><td>网格尺寸，编辑器与访客共用</td><td>机制</td></tr>
+    <tr><td><code>tiles[][]</code></td><td>0 地面 / 1 墙 / 2 隐形墙 / 3 草丛</td><td>地形层；访客渲染时 2 视作 0</td><td>机制</td></tr>
+    <tr><td><code>monsters[]</code></td><td>{x,y,tplId,level,elite}</td><td>怪物层，编辑器 ✦ 与等级徽章</td><td>沿用现有</td></tr>
+    <tr><td><code>traps[]</code></td><td>{x,y,kind,once}</td><td>陷阱层，视觉只有踩中才显形</td><td>沿用现有</td></tr>
+    <tr><td><code>rewards[]</code></td><td>{x,y,kind,amount}</td><td>宝箱层，光柱颜色随 kind</td><td>沿用现有</td></tr>
+    <tr><td><code>start / exit</code></td><td>{x,y}</td><td>固定外圈，编辑器不可编辑</td><td>机制</td></tr>
+    <tr><td><code>themeId</code></td><td>string</td><td>竹林/残垣/雾隐/血月，决定瓦片色板与雾色</td><td>本稿提出</td></tr>
+    <tr><td><code>budget</code></td><td>{points,monsters,traps,chests,gold,diamond}</td><td>预算条 6 项</td><td>机制</td></tr>
+    <tr><td><code>visitStats</code></td><td>{visitors,clears,avgTime}</td><td>总览访客区与通关率</td><td>机制</td></tr>
+  </table>
+  <p class="note">标注为「机制」的字段由架构师最终定义；本稿只约定渲染所需的取值范围与缺省值（tiles 缺省全 0、themeId 缺省 bamboo、start 固定 (0,0)、exit 固定 (cols-1,rows-1)）。若机制侧调整，视觉层只需保持瓦片 kind 与 9 种一一对应。</p>
+
+  <h2>九、像素级检查清单</h2>
+  <table>
+    <tr><th>检查项</th><th>标准</th></tr>
+    <tr><td>正文可读性</td><td>1080 稿 ≥30px；390 手机 ≥10.8 css px，标题 ≥20 css px</td></tr>
+    <tr><td>触控</td><td>所有按钮/瓦片 ≥120×120；调色板格 ≥176×176</td></tr>
+    <tr><td>对比度</td><td>正文与面板 ≥ 4.5:1；金色标题对深底 ≥ 7:1</td></tr>
+    <tr><td>不遮挡</td><td>访客 HUD 不进入地图安全区（上 210 / 下 330 留白）</td></tr>
+    <tr><td>不截断</td><td>匾额 4 字、模板名 6 字、园主名 8 字上限；超出省略并保留 tooltip</td></tr>
+    <tr><td>降级</td><td>低端机：萤火 26→12、雾 2→1 层、彩带 30→16；关闭 blur</td></tr>
+    <tr><td>两档截图</td><td>每个界面交付 1080×1920 与 390×844 截图各一张</td></tr>
+  </table>
+</div>
+
+<footer class="foot">
+  设计稿：1080×1920，五块画板全部由 HTML/CSS 1:1 绘制，可直接量取尺寸与色值；动效参数与切图清单见第二节至第六节。<br>
+  对接：视觉层沿用 <code>hs-*</code> 前缀，机制字段以架构师规格为准；本稿不修改线上文件与代码。
+</footer>
+</div>
+
+<div class="lb" id="lb"><div class="close" id="lbClose">关闭 ✕</div><div id="lbBody"></div></div>
+
+<script>
+/* ---------- 迷布局（9×9） ---------- */
+const LAYOUT = [
+  "S..#...#E",
+  ".#.#.#.#.",
+  ".#...#c#.",
+  ".###.#.#.",
+  ".....#i..",
+  ".#g#.#.#.",
+  ".#..cm#..",
+  ".#.###.#.",
+  "...#...#."
+];
+const TOOLS = [
+  ["floor","地面","不限","▤","#26211a"],["wall","墙","不限","▩","#3a2e22"],
+  ["hidden","隐形墙","4","◌","#152a24"],["grass","草丛","8","≋","#20402e"],
+  ["trap","陷阱","1","▲","#e08a72"],["mon","怪物","3","✦","#d8b46a"],
+  ["chest","宝箱","6","▣","#f7d79a"],["start","起点","固定","⚑","#8ee0bd"],
+  ["exit","终点","固定","⛩","#ffd79a"]
+];
+const CLS = { ".":"floor", "#":"wall", "i":"hidden", "g":"grass", "t":"trap", "m":"mon", "c":"chest", "S":"start", "E":"exit" };
+const ICON = { "hidden":"◌","grass":"≋","trap":"▲","mon":"✦","chest":"▣","start":"⚑","exit":"⛩" };
+
+function buildGrid(){
+  const g = document.getElementById('editGrid');
+  if(!g) return;
+  let html = '';
+  for (let y=0;y<9;y++){
+    for (let x=0;x<9;x++){
+      const ch = LAYOUT[y][x];
+      const kind = CLS[ch] || 'floor';
+      const extra = (x===8 && y===4) ? ' sel' : '';
+      const ghost = (x===5 && y===5) ? ' ghost' : '';
+      let badge = '';
+      if (kind==='mon') badge = '<span class="badge">12</span>';
+      if (kind==='chest') badge = '<span class="badge">500</span>';
+      html += '<div class="tile '+kind+extra+ghost+'">'+badge+'</div>';
+    }
+  }
+  g.innerHTML = html;
+}
+function buildPalette(){
+  const p = document.getElementById('palette');
+  if(!p) return;
+  p.innerHTML = TOOLS.map(function(t,i){
+    const on = t[0]==='hidden' ? ' on' : '';
+    return '<div class="tool'+on+'"><div class="sw2" style="color:'+t[4]+'">'+t[3]+'</div>'+
+           '<div class="tinfo"><div class="tl">'+t[1]+'</div><div class="ct'+((t[0]==='trap')?' bad':'')+'">'+t[2]+'</div></div></div>';
+  }).join('');
+}
+function buildVisit(){
+  const m = document.getElementById('visitMap');
+  if(!m) return;
+  let html='';
+  for(let y=0;y<9;y++){
+    for(let x=0;x<9;x++){
+      const ch = LAYOUT[y][x];
+      let kind = CLS[ch] || 'floor';
+      if(kind==='hidden') kind='floor';       /* 访客看不见隐形墙 */
+      if(kind==='trap') kind='floor';         /* 未触发不显形 */
+      let inner='';
+      if(kind==='mon') inner='<span class="thing" style="color:#d8b46a">✦</span>';
+      if(kind==='chest') inner='<span class="thing" style="color:#f7d79a">▣</span>';
+      if(kind==='grass' && x===5 && y===5) inner='<span class="thing" style="color:#7fd8ba">✦</span>'; /* 靠近显形的怪 */
+      html += '<div class="vt '+kind+'">'+inner+'</div>';
+    }
+  }
+  m.innerHTML = html;
+}
+function buildTpl(){
+  const box = document.getElementById('tplList');
+  if(!box) return;
+  const tpls = [
+    ["竹林迷径","bamboo","青竹遮径，草丛多、视野碎","9×9","机关 2","★★","on"],
+    ["残垣回廊","ruin","断墙夹道，隐形墙密集","9×9","机关 3","★★★",""],
+    ["雾隐花园","mist","浓雾低视野，宝箱多","11×11","机关 4","★★★",""],
+    ["血月祭坛","blood","精英怪主场，奖励翻倍","11×11","机关 3","★★★★",""]
+  ];
+  box.innerHTML = tpls.map(function(t){
+    return '<div class="bigtpl '+t[6]+'">'+(t[6]?'<div class="chk">✓</div>':'')+
+      '<div class="thumb" data-mini="'+t[1]+'"></div>'+
+      '<div class="info"><h5>'+t[0]+'</h5><div class="ds">'+t[2]+'</div>'+
+      '<div class="meta"><span class="tag">'+t[3]+'</span><span class="tag">'+t[4]+'</span><span class="tag warn">难度 '+t[5]+'</span></div>'+
+      '<div class="acts"><button class="btn ghost sm">预 览</button><button class="btn '+(t[6]?'gold':'ghost')+' sm">套 用</button></div></div></div>';
+  }).join('');
+}
+function miniArt(el, seed){
+  const pal = { bamboo:['#33452f','#2f6b46','#0e1712'], ruin:['#4a3a29','#3a2f22','#120e0a'],
+                mist:['#2c3b46','#2f5a5f','#0b1114'], blood:['#4a2026','#6b2b34','#140a0c'] }[seed] || ['#33452f','#2f6b46','#0e1712'];
+  const L11 = ["...........","","","","","","","","","",""];
+  L11[1]=".#.###.#.#."; L11[2]=".#...#.#.#."; L11[3]=".#.#.#...#.";
+  L11[4]="...#.#.###."; L11[5]=".#.#.#....."; L11[6]=".#...#.##.#";
+  L11[7]=".###.#.#.#."; L11[8]="...#...#.#."; L11[9]=".#.###.#...";
+  for(let i=0;i<11;i++) if(!L11[i]) L11[i]="...........";
+  const use11 = (seed==='mist' || seed==='blood');
+  const map = use11 ? L11 : LAYOUT;
+  const n = map.length, c = 100/n;
+  let cells='';
+  for(let y=0;y<n;y++){
+    for(let x=0;x<n;x++){
+      const ch = map[y][x];
+      let bg = pal[2];
+      if(ch==='#') bg = pal[0];
+      else if(ch==='g' || (use11 && ((x*7+y*13)%23===0) && ch==='.')) bg = pal[1];
+      else if(ch==='i') bg = pal[2];
+      cells += '<i style="position:absolute;left:'+(x*c)+'%;top:'+(y*c)+'%;width:'+c+'%;height:'+c+
+        '%;background:'+bg+';box-shadow:inset 0 0 0 .5px rgba(0,0,0,.55)"></i>';
+      if(ch==='m' || ch==='c') cells += '<i style="position:absolute;left:'+(x*c)+'%;top:'+(y*c)+'%;width:'+c+'%;height:'+c+
+        '%;background:transparent;display:flex;align-items:center;justify-content:center;font-size:10px;color:'+(ch==='c'?'#f7d79a':'#d8b46a')+'">'+(ch==='c'?'▣':'✦')+'</i>';
+    }
+  }
+  el.innerHTML = cells;
+}
+buildGrid(); buildPalette(); buildVisit(); buildTpl();
+document.querySelectorAll('[data-mini]').forEach(function(el){ miniArt(el, el.getAttribute('data-mini')); });
+
+/* ---------- 粒子 ---------- */
+document.querySelectorAll('[data-dust]').forEach(function(box){
+  const n = Number(box.getAttribute('data-dust'));
+  let h='';
+  for(let i=0;i<n;i++){
+    const l = (i*97)%100, d = 6 + (i%7), dl = (i%13)*-0.7;
+    h += '<i style="left:'+l+'%;bottom:'+(8+(i*29)%70)+'%;animation-duration:'+d+'s;animation-delay:'+dl+'s"></i>';
+  }
+  box.innerHTML = h;
+});
+document.querySelectorAll('[data-conf]').forEach(function(box){
+  const n = Number(box.getAttribute('data-conf'));
+  const cols = ['#f7dfae','#e8c17a','#5fc9a8','#ff9a7a'];
+  let h='';
+  for(let i=0;i<n;i++){
+    const l=(i*83)%100, d=3.6+(i%5)*0.3, dl=(i%11)*-0.4;
+    h += '<i style="left:'+l+'%;top:-20px;background:'+cols[i%4]+';animation-duration:'+d+'s;animation-delay:'+dl+'s"></i>';
+  }
+  box.innerHTML = h;
+});
+
+/* ---------- 标注 / 放大 ---------- */
+const root = document.getElementById('root');
+const callBtn = document.getElementById('callBtn');
+callBtn.onclick = function(){
+  root.classList.toggle('showcalls');
+  callBtn.classList.toggle('on', root.classList.contains('showcalls'));
+  callBtn.textContent = root.classList.contains('showcalls') ? '隐藏标注' : '显示标注';
+};
+const lb = document.getElementById('lb'), lbBody = document.getElementById('lbBody');
+function openStage(stage){
+  const s = Math.min((window.innerHeight - 60) / 1920, (window.innerWidth - 120) / 1080);
+  const box = document.createElement('div');
+  box.className = 'stagebox';
+  box.style.width = (1080*s)+'px';
+  box.style.height = (1920*s)+'px';
+  const c = stage.cloneNode(true);
+  c.style.setProperty('--s', s);
+  c.style.transform = 'scale('+s+')';
+  box.appendChild(c);
+  lbBody.innerHTML=''; lbBody.appendChild(box);
+  lb.classList.add('on');
+}
+document.querySelectorAll('.stagebox').forEach(function(box){
+  box.style.cursor='zoom-in';
+  box.onclick = function(){ openStage(box.querySelector('.stage')); };
+});
+document.getElementById('zoomBtn').onclick = function(){ openStage(document.querySelector('.stage')); };
+document.getElementById('lbClose').onclick = function(){ lb.classList.remove('on'); };
+lb.onclick = function(e){ if(e.target===lb) lb.classList.remove('on'); };
+document.addEventListener('keydown', function(e){ if(e.key==='Escape') lb.classList.remove('on'); });
+</script>
+</body></html>

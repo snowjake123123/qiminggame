@@ -986,6 +986,7 @@ Net.on('homeVisitsAck', function (m) { if (typeof Homestead !== 'undefined') Hom
 Net.on('homeListAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onList(m); });
 Net.on('homeTrap', function (m) { if (typeof Homestead !== 'undefined') Homestead.onTrap(m); });
 Net.on('homePoison', function (m) { if (typeof Homestead !== 'undefined') Homestead.onPoison(m); });
+Net.on('homeHealAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onHealAck(m); });
 /* p76：迷宫家园 —— 模板 / 碰撞涟漪 / 草丛显形 / 终点封印 */
 Net.on('homeTemplatesAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onTemplates(m); });
 Net.on('homeTemplateAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onTemplateAck(m); });

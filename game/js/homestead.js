@@ -96,7 +96,7 @@ Homestead.render = function () {
           '<span class="hs-badge">' + statusText + '</span></div>' +
         '<div class="hs-wallet"><span>金币 <b>' + fmt(w.gold || 0) + '</b></span>' +
           '<span>钻石 <b>' + (w.diamond || 0) + '</b></span></div>' +
-        '<button class="hs-close" id="homeClose">×</button>' +
+        '<button class="hs-close" id="homeClose" aria-label="关闭家园">×</button>' +
       '</div>' +
       '<div class="hs-tabs">' + tabs + '</div>' +
       '<div class="hs-body" id="homeBody">' + Homestead.bodyHTML() + '</div>' +
@@ -139,7 +139,13 @@ Homestead.bodyHTML = function () {
 Homestead.gateHTML = function () {
   const h = Homestead.home || {};
   const name = MP.escName((h.name || '我的家园').replace('的家园', '')).slice(0, 6) || '家园';
+  let dust = '';
+  for (let i = 0; i < 18; i++) {
+    dust += '<i style="left:' + (4 + Math.random() * 92).toFixed(1) + '%;top:' + (30 + Math.random() * 55).toFixed(1) +
+      '%;animation-delay:' + (Math.random() * 7).toFixed(2) + 's;animation-duration:' + (5.5 + Math.random() * 3.5).toFixed(2) + 's"></i>';
+  }
   return '<div class="hs-hero">' +
+      '<div class="hs-dust">' + dust + '</div>' +
       '<div class="hs-gate">' +
         '<i class="hs-pillar l"></i><i class="hs-pillar r"></i><i class="hs-lintel"></i>' +
         '<div class="hs-plaque">' + name + '</div>' +
@@ -304,7 +310,8 @@ Homestead.gridHTML = function (lay, mode) {
 };
 Homestead.shortNum = function (n) {
   n = Number(n) || 0;
-  return n >= 10000 ? (n / 1000).toFixed(1) + 'k' : String(n);
+  /* p78：预算数字统一用「万」口径，避免 50.0k 这类不易读的写法 */
+  return Math.abs(n) >= 10000 && typeof fmt === 'function' ? fmt(n) : String(n);
 };
 
 /* ---------- 编辑器 ---------- */
@@ -499,9 +506,11 @@ Homestead.footHTML = function () {
   if (!h) return '<span class="hs-foot-tip">连接中…</span>';
   if (Homestead.tab === 'edit') {
     const locked = !Homestead.canPublish();
+    const noUndo = !(Homestead.undoStack && Homestead.undoStack.length);
+    const noRedo = !(Homestead.redoStack && Homestead.redoStack.length);
     return '<div class="hs-foot-btns">' +
-      '<button class="btn icon ghost" id="homeUndo" title="撤销">↶</button>' +
-      '<button class="btn icon ghost" id="homeRedo" title="重做">↷</button>' +
+      '<button class="btn icon ghost" id="homeUndo" title="撤销"' + (noUndo ? ' disabled' : '') + ' aria-label="撤销">↶</button>' +
+      '<button class="btn icon ghost" id="homeRedo" title="重做"' + (noRedo ? ' disabled' : '') + ' aria-label="重做">↷</button>' +
       '<button class="btn ghost" id="homePlay">试 玩</button>' +
       '<button class="btn gold" id="homePublish"' + (locked ? ' disabled title="需要 Lv.' + Homestead.publishNeed() + '"' : '') + '>' +
         (locked ? '发 布 · 需 Lv.' + Homestead.publishNeed() : '发 布') + '</button>' +
@@ -580,6 +589,32 @@ Homestead.bind = function () {
   const unpub = mask.querySelector('#homeUnpublish');
   if (unpub) unpub.onclick = function () { Homestead.unpublish(); };
 };
+Homestead.ghostFor = function (kind) {
+  const t = Homestead.TILES.find(function (x) { return x.kind === kind; });
+  return t ? { glyph: t.glyph, cls: t.cls, name: t.name } : { glyph: '⌫', cls: 'erase', name: '拆除' };
+};
+Homestead.showGhost = function (cell) {
+  if (!cell) { Homestead.hideGhost(); return; }
+  let g = document.querySelector('.hs-ghost');
+  if (!g) {
+    g = el('div', 'hs-ghost');
+    document.getElementById('ui').appendChild(g);
+  }
+  const r = cell.getBoundingClientRect();
+  const sr = document.getElementById('stage').getBoundingClientRect();
+  const scale = sr.width / 1080 || 1;
+  const t = Homestead.ghostFor(Homestead.tool);
+  g.style.left = ((r.left - sr.left) / scale) + 'px';
+  g.style.top = ((r.top - sr.top) / scale) + 'px';
+  g.style.width = (r.width / scale) + 'px';
+  g.style.height = (r.height / scale) + 'px';
+  g.innerHTML = '<span class="gh-gly">' + t.glyph + '</span><span class="gh-nm">' + t.name + '</span>';
+  g.className = 'hs-ghost on gh-' + t.cls;
+};
+Homestead.hideGhost = function () {
+  const g = document.querySelector('.hs-ghost');
+  if (g) g.classList.remove('on');
+};
 Homestead.bindGrid = function (grid) {
   const cellFrom = function (e) {
     const t = document.elementFromPoint(e.clientX, e.clientY);
@@ -597,13 +632,17 @@ Homestead.bindGrid = function (grid) {
     Homestead.dragging = true;
     Homestead.pushUndo();
     Homestead.selected = null;
-    applyCell(cellFrom(e));
+    const c = cellFrom(e);
+    Homestead.showGhost(c);
+    applyCell(c);
     try { grid.setPointerCapture(e.pointerId); } catch (err) {}
   });
   grid.addEventListener('pointermove', function (e) {
+    const cell = cellFrom(e);
+    if (cell) Homestead.showGhost(cell); else Homestead.hideGhost();
     if (!Homestead.dragging) return;
     e.preventDefault();
-    applyCell(cellFrom(e));
+    applyCell(cell);
   });
   const end = function () {
     if (!Homestead.dragging) return;
@@ -612,7 +651,10 @@ Homestead.bindGrid = function (grid) {
   };
   grid.addEventListener('pointerup', end);
   grid.addEventListener('pointercancel', end);
-  grid.addEventListener('pointerleave', function () { if (Homestead.dragging) end(); });
+  grid.addEventListener('pointerleave', function () {
+    Homestead.hideGhost();
+    if (Homestead.dragging) end();
+  });
 };
 Homestead.pushUndo = function () {
   const lay = Homestead.draftOf();
@@ -835,6 +877,112 @@ Homestead.trackStep = function (x, y) {
   Homestead.route.push({ x: x, y: y });
   if (Homestead.route.length > 400) Homestead.route.shift();
 };
+Homestead.potionCount = function () {
+  return (S.bag || []).filter(function (b) { return b && b.kind === 'potion' && (b.count || 0) > 0; })
+    .reduce(function (a, b) { return a + (b.count || 0); }, 0);
+};
+/* p78：访客生命条（服务端血量为准）+ 药水入口 */
+Homestead.renderHp = function () {
+  const bar = document.getElementById('hvFill');
+  const txt = document.getElementById('hvTxt');
+  const pot = document.getElementById('hvPot');
+  const st = typeof playerStats === 'function' ? playerStats() : { hpMax: 1 };
+  const max = Math.max(1, Math.round(st.hpMax || 1));
+  const hp = Math.max(0, Math.min(max, Math.round(Number(S.hp) || 0)));
+  if (bar) bar.style.width = (hp / max * 100).toFixed(1) + '%';
+  if (txt) txt.textContent = fmt(hp) + ' / ' + fmt(max);
+  if (pot) pot.textContent = '×' + Homestead.potionCount();
+};
+Homestead.useHomePotion = function () {
+  if (Homestead.healBusy) return;
+  const st = typeof playerStats === 'function' ? playerStats() : { hpMax: 1 };
+  const max = Math.max(1, Math.round(st.hpMax || 1));
+  const need = max - Math.max(0, Math.round(Number(S.hp) || 0));
+  if (need <= 0) { toast('生命已满，不需要用药', '#c8b89a'); return; }
+  let best = -1, bestScore = Infinity;
+  for (let i = 0; i < S.bag.length; i++) {
+    const b = S.bag[i];
+    if (!b || b.kind !== 'potion' || (b.count || 0) <= 0) continue;
+    const p = potionDef(b.id || 0);
+    const score = Math.abs((p.heal || 0) - need) < need * 0.25 ? -1e9 : Math.abs((p.heal || 0) - need);
+    if (score < bestScore) { bestScore = score; best = i; }
+  }
+  if (best < 0) { toast('背包里没有药水，可去商店购买或打开背包查看', '#ffb08a'); return; }
+  const r = usePotionAt(best);
+  if (!r || r.healed <= 0) { toast('没有恢复生命', '#ffb08a'); return; }
+  Homestead.healBusy = true;
+  Homestead.renderHp();
+  Net.send({ t: 'homeHeal', amount: r.healed });
+  setTimeout(function () { Homestead.healBusy = false; }, 700);
+};
+Homestead.onHealAck = function (m) {
+  if (!m) return;
+  Homestead.healBusy = false;
+  if (m.hp > 0) { S.hp = m.hp; if (typeof updateHUD === 'function') updateHUD(); }
+  Homestead.renderHp();
+  if (m.ok) toast('恢复 ' + fmt(m.healed || 0) + ' 生命', '#7fe0b0');
+  else if (m.code === 'FULL') toast('生命已满', '#c8b89a');
+  else if (m.code === 'RATE') toast('用药太快，稍等一下', '#ffb08a');
+};
+/* p78：顶部楼层牌改写为家园牌（修正 p76 选错的 .fl-n/.fl-t） */
+Homestead.applyFloorTag = function () {
+  if (!MP.home) return;
+  const tag = document.querySelector('.map-top .floor-tag');
+  if (!tag) return;
+  const n = tag.querySelector('.fl-n') || tag.querySelector('.fn');
+  const t = tag.querySelector('.fl-t') || tag.querySelector('.ft');
+  if (n) n.textContent = '家 园';
+  if (t) t.textContent = '迷宫家园 · ' + Homestead.themeName(MP.home.themeId) + ' · 访客模式';
+};
+/* p78：迷雾圆心跟随玩家，半径按地图视口高度自适应；圆外用实心底色遮死 */
+Homestead.updateFog = function () {
+  const fow = document.querySelector('.hs-fow');
+  if (!fow) return;
+  let x = 540, y = 960, r = 650;
+  if (typeof mapView === 'function' && typeof MapScreen !== 'undefined' && MapScreen.fd) {
+    const v = mapView();
+    x = v.ox + MapScreen.hx * v.z;
+    y = v.oy + MapScreen.hy * v.z;
+    r = Math.max(300, Math.round(Math.min(v.vw || 1080, v.vh || 1446) * 0.34));
+  }
+  /* p78：迷雾是画布层，圆心/半径换算成迷雾自身 CSS 坐标（390 舞台缩放后仍对准玩家） */
+  const sr = document.getElementById('stage').getBoundingClientRect();
+  const fr = fow.getBoundingClientRect();
+  const scale = sr.width / 1080 || 1;
+  const w = Math.max(1, Math.round(fr.width)), h = Math.max(1, Math.round(fr.height));
+  const cx = (sr.left - fr.left) + x * scale;
+  const cy = (sr.top - fr.top) + y * scale;
+  const rad = Math.max(150, r * scale);
+  fow.style.setProperty('--fx', cx.toFixed(1) + 'px');
+  fow.style.setProperty('--fy', cy.toFixed(1) + 'px');
+  fow.style.setProperty('--fow-r', rad.toFixed(1) + 'px');
+  if (fow.tagName !== 'CANVAS') return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const key = w + ',' + h + ',' + cx.toFixed(1) + ',' + cy.toFixed(1) + ',' + rad.toFixed(1) + ',' + dpr;
+  if (Homestead._fogKey === key) return;
+  Homestead._fogKey = key;
+  if (fow.width !== Math.round(w * dpr) || fow.height !== Math.round(h * dpr)) {
+    fow.width = Math.round(w * dpr);
+    fow.height = Math.round(h * dpr);
+  }
+  const ctx = fow.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  /* 圆外实心遮死：先铺满夜色，再用 destination-out 在玩家周围挖出柔边雾洞 */
+  ctx.fillStyle = '#030504';
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'destination-out';
+  const g = ctx.createRadialGradient(cx, cy, rad * 0.30, cx, cy, rad);
+  g.addColorStop(0, 'rgba(0,0,0,1)');
+  g.addColorStop(0.62, 'rgba(0,0,0,.55)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+};
 Homestead.visitHud = function () {
   const old = document.querySelector('.hs-hud');
   if (old) old.remove();
@@ -852,14 +1000,21 @@ Homestead.visitHud = function () {
     '<button class="hh-exit" id="hhExit">离 开</button>';
   document.getElementById('ui').appendChild(hud);
   document.body.classList.add('mp-home');
-  /* 顶部楼层牌改写为家园牌，避免「第 1 层」误导 */
-  const top = document.querySelector('.map-top');
-  if (top) {
-    const n = top.querySelector('.fl-n'), t = top.querySelector('.fl-t');
-    if (n) n.textContent = '家 园';
-    if (t) t.textContent = '迷宫家园 · ' + Homestead.themeName(MP.home.themeId) + ' · 访客模式';
-  }
-  const fow = el('div', 'hs-fow');
+  /* p78：访客底部生命/药水/背包条（替代被隐藏的原生 HUD） */
+  const oldBar = document.querySelector('.hs-visitbar');
+  if (oldBar) oldBar.remove();
+  const bar = el('div', 'hs-visitbar');
+  bar.innerHTML =
+    '<div class="hv-hp"><span class="hv-k">生命</span><div class="hv-track"><i id="hvFill"></i></div><b id="hvTxt">—</b></div>' +
+    '<button class="hv-btn" id="hvPotion" title="使用最合适的药水">药 水 <em id="hvPot">×0</em></button>' +
+    '<button class="hv-btn" id="hvBag" title="打开背包">背 包</button>' +
+    '<button class="hv-btn ghost" id="hvLeave">离 开</button>';
+  document.getElementById('ui').appendChild(bar);
+  bar.querySelector('#hvPotion').onclick = function (e) { e.stopPropagation(); Audio2.click(); Homestead.useHomePotion(); };
+  bar.querySelector('#hvBag').onclick = function (e) { e.stopPropagation(); Audio2.click(); Screens.bag(); };
+  bar.querySelector('#hvLeave').onclick = function (e) { e.stopPropagation(); Audio2.click(); Homestead.leaveVisit(); };
+  Homestead.applyFloorTag();
+  const fow = el('canvas', 'hs-fow');
   document.getElementById('ui').appendChild(fow);
   const hint = el('div', 'hs-vhint');
   hint.innerHTML = '靠近草丛 1 格 → <b>显形</b>　·　撞到隐形墙 → <b>涟漪</b>　·　宝箱有<b>光柱</b>';
@@ -874,9 +1029,14 @@ Homestead.visitHud = function () {
   Homestead.visitHintTimer = setTimeout(function () {
     const n = document.querySelector('.hs-vhint'); if (n) n.classList.add('fade');
   }, 8000);
+  Homestead.renderHp();
+  Homestead.updateFog();
   Homestead.updateHud();
 };
 Homestead.updateHud = function () {
+  Homestead.applyFloorTag();
+  Homestead.renderHp();
+  Homestead.updateFog();
   const node = document.querySelector('#hhProg');
   if (!node) return;
   const p = Homestead.visit && Homestead.visit.progress ? Homestead.visit.progress : null;
@@ -972,6 +1132,7 @@ Homestead.settle = function (progress, result) {
   document.getElementById('ui').appendChild(mask);
   lockUI();
   const fow = document.querySelector('.hs-fow'); if (fow) fow.remove();
+  const bar = document.querySelector('.hs-visitbar'); if (bar) bar.remove();
   const hint = document.querySelector('.hs-vhint'); if (hint) hint.remove();
   const close = function () { mask.remove(); unlockUI(); };
   mask.querySelector('#hsHall').onclick = function () { Audio2.click(); close(); if (MP.mode === 'hall') MP.renderHall(); else Screens.home(); };
@@ -1044,7 +1205,7 @@ Homestead.onTrap = function (m) {
     Homestead.fx('trap', m.x, m.y, 0.52);
     toast('触发地刺 · 受到 ' + (m.dmg || 0) + ' 点伤害', '#ff9b6a');
   }
-  if (m.hp > 0) { S.hp = m.hp; if (typeof updateHUD === 'function') updateHUD(); }
+  if (m.hp > 0) { S.hp = m.hp; if (typeof updateHUD === 'function') updateHUD(); Homestead.renderHp(); }
 };
 Homestead.showPoison = function (ms) {
   const old = document.querySelector('.hs-poison');
@@ -1056,7 +1217,7 @@ Homestead.showPoison = function (ms) {
 };
 Homestead.onPoison = function (m) {
   if (!m) return;
-  if (m.hp > 0) { S.hp = m.hp; if (typeof updateHUD === 'function') updateHUD(); }
+  if (m.hp > 0) { S.hp = m.hp; if (typeof updateHUD === 'function') updateHUD(); Homestead.renderHp(); }
 };
 Homestead.onSeal = function (m) {
   const ex = (m && m.x != null) ? m.x : (MP.selfPos && MP.selfPos.x) || 7;
@@ -1196,6 +1357,8 @@ Homestead.onLeft = function (m) {
   try { sessionStorage.removeItem('qm_home_pid'); } catch (e) {}
   const hud = document.querySelector('.hs-hud');
   if (hud) hud.remove();
+  const bar = document.querySelector('.hs-visitbar');
+  if (bar) bar.remove();
   Homestead.settle(progress, m && m.result);
 };
 Homestead.onVisits = function (m) {

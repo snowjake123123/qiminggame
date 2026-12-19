@@ -837,6 +837,12 @@ function handleMessage(session, msg) {
         conn.send(Object.assign({ t: 'homeEnterAck', reqId: msg.reqId || 0 }, r));
         return;
       }
+      case 'homeHeal': {
+        const f = session.floorRef;
+        if (!f || !f.home) { conn.send({ t: 'homeHealAck', ok: false, code: 'NO_HOME' }); return; }
+        f.homeHeal(session.pid, msg.amount);
+        return;
+      }
       case 'homeLeave': {
         const r = hall.home.leave(session.pid, msg.result || 'left');
         conn.send(Object.assign({ t: 'homeLeft', reqId: msg.reqId || 0 }, r));

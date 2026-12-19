@@ -3679,3 +3679,191 @@ body.mp-home .map-top .map-tools,body.mp-home .map-top .explore{display:none!imp
 .hs-tips span{display:block;font-size:20px;color:#9c8a70;line-height:1.5;margin-top:4px}
 .hs-hero{height:460px}
 .hs-gate{top:22px;transform:translateX(-50%) scale(1.12);transform-origin:50% 0}
+/* ===== p78：迷宫家园打磨包（P0 迷雾/血量，P1 字号/热区/HUD，P2 细节） ===== */
+/* —— 顶部标题：一行布局，标题不被压缩；关闭热区 112 —— */
+.hs-head{padding:12px 24px;gap:16px;min-height:136px;flex-wrap:nowrap}
+.hs-title{overflow:visible;gap:14px}
+.hs-title .k{display:none}
+.hs-title b{font-size:46px;letter-spacing:.08em;min-width:104px;flex:0 0 auto}
+.hs-title .hs-name{font-size:30px;max-width:240px;flex:1 1 auto;min-width:0}
+.hs-badge{font-size:30px;max-width:210px;overflow:hidden;text-overflow:ellipsis;padding:6px 14px}
+.hs-wallet{font-size:30px;gap:14px}
+.hs-wallet b{font-size:34px}
+.hs-close{width:112px;height:112px;flex:0 0 112px;font-size:60px;border-radius:14px}
+.hs-close:hover,.hs-close:focus-visible{background:rgba(255,220,160,.08);outline:2px solid rgba(247,223,174,.5)}
+/* —— 页签：等分、112 高、字号 32 —— */
+.hs-tabs{padding:10px 24px 0;gap:10px}
+.hs-tab{flex:1 1 0;min-width:0;height:112px;font-size:32px;letter-spacing:.04em;border-radius:14px 14px 0 0}
+.hs-tab-need{font-size:26px}
+/* —— 正文与列表：最小 30，主要信息 32-34 —— */
+.hs-body{padding:16px 24px 18px}
+.hs-foot{min-height:112px;padding:8px 24px}
+.hs-foot-tip{font-size:30px}
+.hs-foot-btns .btn{min-width:180px;height:96px;font-size:32px}
+.hs-foot-btns .btn.icon{width:104px;min-width:104px;height:96px;font-size:40px}
+.hs-foot-btns .btn[disabled]{opacity:.38;cursor:not-allowed}
+.hs-empty{font-size:32px}
+.hs-kv{font-size:30px;padding:10px 16px}
+.hs-kv b{font-size:30px}
+.hs-note{font-size:30px;line-height:1.6}
+.hs-sect-title{font-size:34px}
+.hs-sect-title em{font-size:30px}
+.hs-vrow{font-size:30px;padding:14px 18px;min-height:72px}
+.hs-vrow .vn{font-size:32px}
+.hs-lrow .hl-name{font-size:32px;flex-basis:320px}
+.hs-lrow .hl-name em{font-size:30px}
+.hs-lrow .hl-meta{font-size:30px}
+.hs-lrow .btn.small{height:72px;min-width:140px;font-size:30px}
+.hs-rewardwrap .hs-escrow{gap:16px}
+.hs-escrow .he{font-size:30px;padding:16px 18px}
+.hs-escrow .he b{font-size:32px}
+.hs-rrow{font-size:30px;padding:14px 18px;min-height:64px}
+.hs-daily span{font-size:30px}
+.hs-daily b{font-size:34px}
+.hs-tips b{font-size:32px}
+.hs-tips span{font-size:30px}
+.hs-heroinfo .wow{font-size:32px}
+.hs-heroinfo .tag{height:44px;font-size:30px}
+.hs-heroinfo .hstat span{font-size:30px}
+.hs-lvl-hd span{font-size:30px}
+.hs-gatebar{height:58px;font-size:30px}
+.hs-ov-btns .btn{height:88px;font-size:32px}
+/* —— 编辑器：预算 3×2、网格铺满 1080（单格 119 设计 px）、调色板 30 号字 —— */
+.hs-edit-hd{min-height:44px}
+.hs-save{font-size:30px}
+.hs-budgetchip{height:60px;font-size:30px;border-radius:30px}
+.hs-budgetchip b{font-size:32px}
+.hs-edit .hs-grid9{width:1080px;margin-left:-24px;margin-right:-24px;padding:0;gap:1px;border-radius:0;border-left:0;border-right:0}
+.hs-grid9 .hs-tile{border-radius:6px}
+.hs-tile .gly{font-size:44px}
+.hs-tile .bdg{min-width:30px;height:30px;font-size:20px;line-height:28px}
+.hs-tile .hid{font-size:20px}
+.hs-status{height:32px;line-height:32px;font-size:30px;margin:8px 0}
+.hs-palette{grid-template-rows:repeat(2,91px);gap:6px}
+.hs-palette .hs-tool{padding:6px 10px;gap:8px}
+.hs-palette .hs-tool .ico{width:44px;height:44px;font-size:30px}
+.hs-palette .hs-tool .tl{font-size:30px}
+.hs-palette .hs-tool .ct{font-size:30px}
+.hs-palette .hs-tool.on{box-shadow:0 0 0 2px rgba(247,223,174,.55),0 0 26px rgba(255,190,110,.28)}
+.hs-toolcfg{min-height:44px;font-size:30px;gap:12px;margin-bottom:6px}
+.hs-toolcfg select,.hs-toolcfg input{height:48px;font-size:30px;min-width:100px}
+.hs-toolcfg em{font-size:30px}
+.hs-toolcfg .hs-chip{height:48px;font-size:30px;padding:0 14px}
+.hs-budget6{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.hs-budget6 .bd{height:50px;font-size:30px;gap:8px}
+.hs-budget6 .bd b{font-size:30px}
+.hs-errors span{font-size:30px;padding:10px 14px}
+/* —— 总览/模板文字 —— */
+.hs-tpl .info h5{font-size:40px}
+.hs-tpl .info .ds{font-size:30px}
+.hs-tpl .meta .tag{height:48px;font-size:30px}
+.hs-tpl .acts .btn{min-width:200px;height:88px;font-size:32px}
+.hs-tplmini .nm{font-size:30px}
+.hs-tplmini .mt{font-size:30px}
+.hs-tpl{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.hs-tpl:hover{transform:translateY(-2px);border-color:rgba(247,223,174,.5);box-shadow:0 14px 34px rgba(0,0,0,.4)}
+/* —— 访客 HUD / 生命药水条 —— */
+.hs-hud{width:940px;min-height:96px;padding:12px 20px;gap:16px;top:150px}
+.hs-hud .hh-k{font-size:30px}
+.hs-hud .hh-left b{font-size:34px}
+.hs-hud .hh-owner{font-size:30px}
+.hs-hud .hh-pre{font-size:30px;padding:4px 12px}
+.hs-hud .hh-prog{font-size:30px}
+.hs-hud .hh-prog b{font-size:34px}
+.hs-hud .hh-prog em{font-size:30px}
+.hs-hud .hh-exit{height:88px;min-width:170px;font-size:32px}
+.hs-visitbar{position:fixed;left:0;right:0;bottom:0;z-index:72;min-height:150px;display:flex;align-items:center;gap:16px;
+  padding:16px 28px calc(16px + var(--sab,0px));border-top:1px solid rgba(240,200,140,.35);
+  background:linear-gradient(0deg,#0a0705,#120d09 68%,rgba(18,13,9,.9));box-shadow:0 -14px 40px rgba(0,0,0,.55)}
+.hs-visitbar .hv-hp{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:14px}
+.hs-visitbar .hv-k{font-size:30px;color:#c9b48c;letter-spacing:.08em;white-space:nowrap}
+.hs-visitbar .hv-track{flex:1 1 auto;height:34px;border-radius:17px;background:rgba(0,0,0,.55);overflow:hidden;
+  border:1px solid rgba(255,215,150,.28);box-shadow:inset 0 2px 8px rgba(0,0,0,.6)}
+.hs-visitbar .hv-track i{display:block;height:100%;width:100%;border-radius:17px;
+  background:linear-gradient(90deg,#8ed178,#5fa94c);box-shadow:0 0 18px rgba(142,209,120,.35);transition:width .22s ease}
+.hs-visitbar .hv-hp b{font-size:32px;color:#f2dcae;min-width:190px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hs-visitbar .hv-btn{height:100px;min-width:190px;border-radius:14px;border:1px solid rgba(240,200,140,.45);
+  background:linear-gradient(180deg,rgba(74,52,30,.95),rgba(32,23,16,.95));color:#f7dfae;font-size:32px;letter-spacing:.06em;cursor:pointer}
+.hs-visitbar .hv-btn:active{transform:scale(.97)}
+.hs-visitbar .hv-btn em{font-style:normal;font-size:30px;color:#8fd98a;margin-left:4px}
+.hs-visitbar .hv-btn.ghost{background:rgba(60,26,20,.85);border-color:rgba(255,150,110,.4);color:#ffb9a0}
+body.tb-open .hs-visitbar{display:none!important}
+/* —— 迷雾：圆外实心底色，半径由 JS 按地图视口高度设置 —— */
+.hs-fow{background-color:#030504;
+  background-image:radial-gradient(circle var(--fow-r,650px) at var(--fx,540px) var(--fy,960px),
+    rgba(3,4,4,0) 0 30%,rgba(4,6,6,.42) 60%,rgba(3,4,4,.96) 92%,#030504 100%);
+  box-shadow:inset 0 0 220px 90px #030504}
+/* —— 常驻动效：门洞光 / 光尘 / 拖拽幽灵格 —— */
+.hs-door{animation:hsDoorGlow 5.2s ease-in-out infinite}
+@keyframes hsDoorGlow{0%,100%{box-shadow:inset 0 0 50px rgba(0,0,0,.9),0 0 40px rgba(255,190,110,.13)}
+  50%{box-shadow:inset 0 0 70px rgba(0,0,0,.84),0 0 96px rgba(255,190,110,.38)}}
+.hs-dust{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.hs-dust i{position:absolute;width:7px;height:7px;border-radius:50%;background:rgba(255,222,164,.85);
+  box-shadow:0 0 14px rgba(255,190,110,.85);opacity:0;animation-name:hsDust;animation-timing-function:ease-in-out;animation-iteration-count:infinite}
+@keyframes hsDust{0%{opacity:0;transform:translate3d(0,16px,0) scale(.8)}
+  22%{opacity:.95}70%{opacity:.55}100%{opacity:0;transform:translate3d(22px,-130px,0) scale(1.25)}}
+.hs-gate{z-index:2}.hs-heroinfo{z-index:3}
+.hs-ghost{position:fixed;z-index:90;pointer-events:none;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  border:2px dashed rgba(255,216,138,.9);border-radius:8px;background:rgba(255,216,138,.16);
+  box-shadow:0 0 26px rgba(255,190,110,.4),inset 0 0 20px rgba(255,216,138,.16)}
+.hs-ghost.on{display:flex}
+.hs-ghost .gh-gly{font-size:46px;line-height:1;color:#ffe8bb;text-shadow:0 0 18px rgba(255,190,110,.8)}
+.hs-ghost .gh-nm{font-size:24px;color:#ffe8bb}
+/* —— 访客态隐藏大厅/楼层遗留 HUD，保留家园自己的生命条 —— */
+body.mp-home .mp-hud,body.mp-home .mp-hud-hall,body.mp-home .mp-hud.collapsed{display:none!important}
+body.mp-home .map-bottom,body.mp-home .sc-fab{display:none!important}
+body.mp-home .map-top .map-tools,body.mp-home .map-top .explore{display:none!important}
+body.mp-home .map-top .floor-tag .fn{color:#f7dfae;letter-spacing:.12em}
+body.mp-home .map-top .floor-tag .ft{color:#9fe3c5}
+/* —— 结果面板字号 —— */
+.hs-result .kk{font-size:30px}
+.hs-result .tm{font-size:30px}
+.hs-result .rw span{font-size:30px}
+.hs-result .msg{font-size:30px}
+.hs-result .kt{font-size:30px}
+.hs-result .row3 span{font-size:30px}
+.hs-result .line{font-size:30px}
+.hs-result .acts .btn{font-size:32px}
+/* p78：补齐仍低于 30 设计 px 的可见文案（徽标、缩略图、提示） */
+.hs-title .k{display:none;font-size:30px}
+.hs-tab-need,.hs-need{font-size:30px}
+.hs-esc .it span,.hs-esc .it b{font-size:30px}
+.hs-esc .it b small{font-size:30px}
+.hs-vrow .av{font-size:30px}
+.hs-vrow .nm em{font-size:30px}
+.hs-empty.small{font-size:30px}
+.mini i,.hs-tpl .thumb i,.recap .mapmini i{font-size:30px}
+.hs-tile .bdg{font-size:30px;min-width:36px;height:36px;line-height:34px;padding:0 5px}
+.hs-tile .hid{font-size:30px;padding:0 6px}
+.hs-toolcfg .tip{font-size:30px}
+.hs-grid.view .hs-cell{font-size:30px}
+.hs-toolcfg .hs-chip{font-size:30px;height:48px}
+/* p78：编辑器一屏可操作 —— 网格不再横向溢出，调色板单行 9 格，预算六项常显 */
+.hs-edit .hs-grid9{width:100%;margin:0;padding:0;gap:1px;border-radius:12px;border:1px solid rgba(232,193,122,.22)}
+.hs-palette{grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:110px;gap:4px}
+.hs-palette .hs-tool{flex-direction:column;justify-content:center;gap:2px;padding:4px 2px}
+.hs-palette .hs-tool .ico{width:38px;height:38px;font-size:28px}
+.hs-palette .hs-tool .tinfo{align-items:center;gap:0}
+.hs-palette .hs-tool .tl{font-size:30px;line-height:1.05}
+.hs-palette .hs-tool .ct{font-size:30px;line-height:1.05}
+.hs-body{padding-left:20px;padding-right:20px}
+.hs-palette .hs-tool .ico{font-size:30px}
+.hs-palette .hs-tool{height:100%}
+/* p78：窄屏访客 HUD 允许换行，避免「预演」被裁切 */
+.hs-hud{width:calc(100% - 40px);max-width:940px;height:auto;min-height:96px;flex-wrap:wrap}
+.hs-hud .hh-left{flex:1 1 58%;min-width:0}
+.hs-hud .hh-owner{white-space:normal;line-height:1.35}
+.hs-hud .hh-prog{flex:1 1 100%;order:3}
+.hs-hud .hh-exit{flex:0 0 auto;margin-left:auto}
+/* p78：迷雾画布（圆外真遮死、圆内真透明） */
+canvas.hs-fow{position:fixed;inset:0;width:100%;height:100%;z-index:60;pointer-events:none;display:block;
+  background:none!important;box-shadow:none!important}
+/* p78：访客 HUD 顶部信息换行，禁止竖排/裁切 */
+.hs-hud .hh-left{flex-wrap:wrap;white-space:normal;flex:1 1 55%;min-width:0;row-gap:2px}
+.hs-hud .hh-k{display:none}
+.hs-hud .hh-left b{flex:0 1 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hs-hud .hh-owner{flex:1 1 100%;min-width:0}
+.hs-hud .hh-pre{flex:0 0 auto}
+.hs-head{min-height:144px}
+.hs-close{width:120px;height:120px;flex:0 0 120px;font-size:64px}
+.hs-tab{height:120px}

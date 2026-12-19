@@ -1676,6 +1676,28 @@ class Floor {
       break;
     }
   }
+  /* p78：访客家园用药（服务端权威回血）
+     客户端按药水实际回复量上报，服务端只做上限/频率校验后写回血量，
+     避免客户端本地回血被下一帧快照覆盖。 */
+  homeHeal(pid, amount) {
+    if (!this.home) return;
+    const p = this.players.get(pid);
+    if (!p) return;
+    if (p.down) return p.send({ t: 'homeHealAck', ok: false, code: 'DOWN', hp: Math.round(p.hp || 0), hpMax: Math.round(p.hpMax || 1) });
+    const now = Date.now();
+    if (p.homeHealAt && now - p.homeHealAt < 500) {
+      return p.send({ t: 'homeHealAck', ok: false, code: 'RATE', hp: Math.round(p.hp || 0), hpMax: Math.round(p.hpMax || 1) });
+    }
+    const hpMax = Math.max(1, Math.round(p.hpMax || 1));
+    const hp = Math.max(0, Math.round(p.hp || 0));
+    if (hp >= hpMax) return p.send({ t: 'homeHealAck', ok: false, code: 'FULL', hp: hp, hpMax: hpMax });
+    const want = Math.max(1, Math.min(hpMax, Math.round(Number(amount) || 0)));
+    p.homeHealAt = now;
+    p.hp = Math.min(hpMax, hp + want);
+    const healed = Math.round(p.hp) - hp;
+    p.send({ t: 'homeHealAck', ok: true, hp: Math.round(p.hp), hpMax: hpMax, healed: healed });
+    this.hall.pushHp(p);
+  }
   /* p76：草丛物件显形（切比雪夫 ≤1）。只在变化时下发，离开后重新隐藏 */
   homeReveal(p) {
     if (!p || p.bot) return;

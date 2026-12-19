@@ -118,6 +118,8 @@ class Arena {
     this.kofs = new Map();        // p67：队伍 PK（KOF）状态
     this.byPid = new Map();       // pid -> battle
     this.battles = new Map();     // id -> battle
+    /* p75：凡铁段即时陪练 pid -> { player, at, level, powerKey, owner } */
+    this.rookies = new Map();
     this.seq = 0;
   }
 
@@ -162,6 +164,40 @@ class Arena {
     for (const c of picked.list) pool.set(c.id, buildAi(c.id, all[c.id]));
     return { pool: pool, match: arenaMatch.matchInfo(target, picked.bracket, picked.fallback) };
   }
+  /* p75：凡铁段陪练——同段无真实/AI 对手时即时生成，10 分钟内复用同一批 pid */
+  rookiesFor(mine, info) {
+    const now = Date.now();
+    for (const [pid, r] of Array.from(this.rookies.entries())) {
+      if (!r || now - (r.at || 0) > 10 * 60 * 1000) this.rookies.delete(pid);
+    }
+    if (!mine || !mine.pid || !mine.stats || !arenaMatch.isLowest(info.level)) return [];
+    const powerKey = String(info.level) + '|' + String(info.power);
+    const specs = arenaMatch.rookieSpecs(info.level);
+    const out = [];
+    for (let i = 0; i < specs.length; i++) {
+      const s = specs[i];
+      const pid = 'rk_' + String(mine.pid).replace(/[^a-zA-Z0-9_-]/g, '').slice(-24) + '_' + (i + 1);
+      let item = this.rookies.get(pid);
+      if (!item || item.owner !== mine.pid || item.level !== s.level || item.powerKey !== powerKey) {
+        const stats = arenaMatch.scaleStats(mine.stats, s.ratio);
+        item = {
+          owner: mine.pid, at: now, level: s.level, powerKey: powerKey,
+          player: {
+            pid: pid, name: s.name, hero: mine.hero || 'sheng', bot: true, rookie: true,
+            level: s.level, stats: stats, hp: stats.hpMax, hpMax: stats.hpMax,
+            maxFloor: s.level, x: -1, y: -1, dir: 'down', down: false, downUntil: 0,
+            teamId: null, session: null, ws: null, floor: null, battleId: null,
+            card: { level: s.level, gear: [] }, send() {}
+          }
+        };
+        this.rookies.set(pid, item);
+      }
+      item.at = now;
+      out.push(item.player);
+    }
+    return out;
+  }
+  isRookie(pid) { return this.rookies.has(String(pid || '')); }
   send(pid, obj) {
     const p = this.player(pid);
     /* p68：发给竞技场 AI 的邀请/挑战按真人流程自动应答，不再静默丢弃 */
@@ -272,6 +308,26 @@ class Arena {
     rows.sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0) || b.wins - a.wins || b.power - a.power);
     /* p72b：只保留同段位（或降一档）的对手，并下发段位与战力区间 */
     const matched = arenaMatch.filterRows(rows, meInfo);
+    /* p75：凡铁段没有任何同段对手时，即时补 2–3 个陪练直接可挑战 */
+    if (matched.match && matched.match.bracket === 'iron' && !matched.rows.some(function (r) { return !r.self; })) {
+      const rooks = this.rookiesFor(mine, meInfo);
+      for (const p of rooks) {
+        rows.push({
+          pid: p.pid, name: p.name, hero: p.hero,
+          power: powerOf(p.stats), level: p.level,
+          floor: p.level, wins: 0, cdLeft: 0, busy: false,
+          self: false, ai: true, rookie: true, tier: '凡铁', inBracket: true
+        });
+      }
+      if (rooks.length) {
+        const rookieRows = rows.filter(function (r) { return r.rookie; });
+        matched.rows = matched.rows.concat(rookieRows);
+        matched.match.empty = false;
+        matched.match.rookie = true;
+        matched.match.rookieCount = rooks.length;
+        matched.match.hint = '本段位暂无真实对手，已安排 ' + rooks.length + ' 位陪练（奖励正常 · 不计排行）';
+      }
+    }
     return { t: 'arenaList', rows: matched.rows, match: matched.match, daily: me ? this.dailyCount(me) : 0, maxDaily: DAILY_FULL };
   }
 
@@ -284,7 +340,8 @@ class Arena {
     const me = this.ensure(sid);
     // p44：AI 没有会话，从玩家表/常驻对手池取；真人仍按当前连接判断在线
     const aiProf = aiProfiles.get(tid);
-    const target = this.player(tid) || this.ensure(tid) || (aiProf ? buildAi(tid, aiProf) : null);
+    const rookie = this.rookies.get(tid);
+    const target = this.player(tid) || this.ensure(tid) || (aiProf ? buildAi(tid, aiProf) : null) || (rookie ? rookie.player : null);
     if (!me) return;
     if (!target) return this.notice(sid, '对方不在线');
     const targetTurn = target.bot ? true : !!tSess && (tSess.mode || 'click') === 'turn';
@@ -551,7 +608,9 @@ class Arena {
         power: powerOf(st), spd: st.spd || 6, level: Math.max(1, Math.round(p.level || p.maxFloor || 1)),
         skills: skills, skillCd: 0, skillName: (skills.filter(Boolean)[0] || {}).name || '全力一击',
         potions: POTION_LIMIT, down: false, guard: false, guardUsed: false,
-        row: 'front', ai: true, left: false, buffs: BuffEngine.newState()
+        row: 'front', ai: true, left: false, buffs: BuffEngine.newState(),
+        /* p75：陪练结算不写档案、不发奖励、不进排行榜 */
+        rookie: !!p.rookie
       };
     }
     const prof = arenaProfile(p.pid);
@@ -838,6 +897,8 @@ class Arena {
     const dailyByPid = {};
     const levelRes = {};
     for (const mm of battle.members) {
+      /* p75：陪练只作为对手，不发奖励、不写档案、不进排行榜 */
+      if (mm.rookie) continue;
       const prof = arenaProfile(mm.pid);
       const patch = {};
       /* p64：每个玩家都计算「今日第 N 场」，失败方也能看到正确场次 */

@@ -108,7 +108,40 @@ function allowChallenge(me, target) {
   return { ok: true, fallback: rel === 'lower', tier: rel === 'lower' ? bracketOf(target.level).name : bracketOf(me.level).name };
 }
 
+/* p75：最低段位（凡铁）无同段对手时的即时陪练
+   - 等级 = 挑战者 ±1（夹在凡铁段内），战力 = 挑战者 0.85–1.1 倍
+   - 名字不使用 AI 字样，服务端标记 rookie，客户端展示「陪练」标签
+   - 陪练只参与竞技结算给真人发正常奖励，自身不写档案、不进排行榜 */
+const ROOKIE_RATIOS = [0.88, 0.97, 1.08];
+const ROOKIE_NAMES = ['塔下新枝', '见习剑客', '灰袍学徒'];
+function isLowest(level) { return bracketIndex(level) === 0; }
+function rookieSpecs(level) {
+  const b = bracketOf(level);
+  const base = lv(level);
+  return ROOKIE_RATIOS.map(function (ratio, i) {
+    const delta = [-1, 0, 1][i];
+    return {
+      level: Math.max(b.minLevel, Math.min(b.maxLevel, base + delta)),
+      ratio: ratio,
+      name: ROOKIE_NAMES[i]
+    };
+  });
+}
+/* 按比例缩放属性（含 hpMax），保证派生战力落在目标区间 */
+function scaleStats(stats, ratio) {
+  const src = stats || {};
+  const r = Math.max(0.5, Math.min(1.5, Number(ratio) || 1));
+  const out = {};
+  for (const k of Object.keys(src)) {
+    if (typeof src[k] === 'number' && isFinite(src[k])) out[k] = Math.max(0, Math.round(src[k] * r));
+    else out[k] = src[k];
+  }
+  out.hpMax = Math.max(1, Math.round((Number(src.hpMax) || 1) * r));
+  return out;
+}
+
 module.exports = {
   BRACKETS, bracketIndex, bracketOf, powerWindow, windowOf, powerOk,
-  relation, matchInfo, filterRows, selectAi, allowChallenge
+  relation, matchInfo, filterRows, selectAi, allowChallenge,
+  isLowest, rookieSpecs, scaleStats, ROOKIE_NAMES
 };

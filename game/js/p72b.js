@@ -34,8 +34,9 @@ P72B.decorateArena = function () {
     '<b>段位 · ' + P72B.esc(m.tier) + '</b>' +
     '<span>Lv.' + m.minLevel + '–' + m.maxLevel + ' · 对手战力 ' + rng + '</span>' +
     '<em>你的段位 ' + P72B.esc(m.myTier || m.tier) + ' · Lv.' + m.myLevel + ' · 战力 ' + m.myPower + '</em>' +
-    (m.fallback ? '<i class="warn">同段暂无合适对手，已降一档匹配「' + P72B.esc(m.tier) + '」</i>'
-      : (m.empty ? '<i class="warn">' + P72B.esc(m.hint || '当前段位暂无合适对手') + '</i>' : ''));
+    (m.rookie ? '<i class="warn">' + P72B.esc(m.hint || '本段位暂无真实对手，已安排陪练') + '</i>'
+      : (m.fallback ? '<i class="warn">同段暂无合适对手，已降一档匹配「' + P72B.esc(m.tier) + '」</i>'
+        : (m.empty ? '<i class="warn">' + P72B.esc(m.hint || '当前段位暂无合适对手') + '</i>' : '')));
   if (!box) {
     box = el('div', 'p72b-bracket');
     const note = panel.querySelector('.arena-note');
@@ -53,8 +54,8 @@ P72B.decorateArena = function () {
     const sub = node.querySelector('.arena-sub');
     if (sub) {
       const tag = document.createElement('i');
-      tag.className = 'p72b-tier' + (r.inBracket ? '' : ' low');
-      tag.textContent = r.tier || '';
+      tag.className = 'p72b-tier' + (r.inBracket ? '' : ' low') + (r.rookie ? ' rookie' : '');
+      tag.textContent = r.rookie ? '陪练' : (r.tier || '');
       sub.appendChild(tag);
     }
   });

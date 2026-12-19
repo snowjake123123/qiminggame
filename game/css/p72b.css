@@ -11,6 +11,7 @@
 .p72b-tier{display:inline-block;margin-left:8px;padding:0 8px;border-radius:8px;
   border:1px solid rgba(240,196,128,.45);color:#f0c478;font-style:normal;font-size:22px;line-height:1.6}
 .p72b-tier.low{border-color:rgba(255,176,138,.5);color:#ffb08a}
+.p72b-tier.rookie{border-color:rgba(127,224,176,.55);color:#7fe0b0}
 
 /* 竞技场地图内的分段匹配入口 */
 .p72b-match-fab{position:absolute;left:36px;top:206px;z-index:34;pointer-events:auto;

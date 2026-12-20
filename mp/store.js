@@ -25,7 +25,9 @@ const FILES = {
   homeJournal: path.join(DATA_DIR, 'home-journal.json'),
   /* p83：摆摊（摊位 / 成交流水） */
   stalls: path.join(DATA_DIR, 'stalls.json'),
-  stallJournal: path.join(DATA_DIR, 'stall-journal.json')
+  stallJournal: path.join(DATA_DIR, 'stall-journal.json'),
+  /* p88：家园点赞 / 访客留言 / 点赞每日额度 */
+  homeSocial: path.join(DATA_DIR, 'home-social.json')
 };
 
 let profiles = {};
@@ -48,6 +50,8 @@ let homeJournal = { entries: [] };
 /* p83：摆摊 */
 let stalls = { seq: 0, list: {} };
 let stallJournal = { entries: [] };
+/* p88：家园社交（点赞 / 留言） */
+let homeSocial = { seq: 0, likes: {}, comments: {}, voterDay: {} };
 let ledgerDirty = false;
 let roomsDirty = false;
 let tradesDirty = false;
@@ -64,6 +68,7 @@ let homeVisitsDirty = false;
 let homeJournalDirty = false;
 let stallsDirty = false;
 let stallJournalDirty = false;
+let homeSocialDirty = false;
 let saveTimer = null;
 
 function ensureDir() {
@@ -132,6 +137,13 @@ function load() {
   if (!Number.isFinite(Number(stalls.seq))) stalls.seq = 0;
   stallJournal = readJSON(FILES.stallJournal, { entries: [] }) || { entries: [] };
   if (!stallJournal || !Array.isArray(stallJournal.entries)) stallJournal = { entries: [] };
+  homeSocial = readJSON(FILES.homeSocial, { seq: 0, likes: {}, comments: {}, voterDay: {} }) ||
+    { seq: 0, likes: {}, comments: {}, voterDay: {} };
+  if (!homeSocial || typeof homeSocial !== 'object') homeSocial = { seq: 0, likes: {}, comments: {}, voterDay: {} };
+  if (!homeSocial.likes || typeof homeSocial.likes !== 'object' || Array.isArray(homeSocial.likes)) homeSocial.likes = {};
+  if (!homeSocial.comments || typeof homeSocial.comments !== 'object' || Array.isArray(homeSocial.comments)) homeSocial.comments = {};
+  if (!homeSocial.voterDay || typeof homeSocial.voterDay !== 'object' || Array.isArray(homeSocial.voterDay)) homeSocial.voterDay = {};
+  if (!Number.isFinite(Number(homeSocial.seq))) homeSocial.seq = 0;
 }
 
 function profile(pid) {
@@ -576,6 +588,80 @@ function stallPrune(now) {
   stalls.list = map;
   stallsDirty = true;
 }
+/* ---------- p88：家园社交持久化 ----------
+   home-social.json
+     likes     家园 pid -> { count, voters: { 访客 pid: 'YYYYMMDD' } }（voters 记录最近点赞日，用于每日 1 次）
+     comments  家园 pid -> [ { id, pid, name, text, day, at } ]（单家园最多 100 条）
+     voterDay  访客 pid -> { day, n }（每日点赞总数上限，防刷） */
+function homeLikeStat(pid) {
+  const key = String(pid || '');
+  let st = homeSocial.likes[key];
+  if (!st || typeof st !== 'object') st = homeSocial.likes[key] = { count: 0, voters: {} };
+  if (!st.voters || typeof st.voters !== 'object') st.voters = {};
+  if (!Number.isFinite(Number(st.count))) st.count = 0;
+  return st;
+}
+function homeLikeSave(pid, stat) {
+  const key = String(pid || '');
+  if (!key || !stat) return null;
+  homeSocial.likes[key] = stat;
+  homeSocialDirty = true;
+  scheduleSave();
+  return stat;
+}
+function homeCommentsOf(pid) {
+  const key = String(pid || '');
+  const rows = homeSocial.comments[key];
+  return Array.isArray(rows) ? rows : [];
+}
+function homeCommentPush(pid, entry) {
+  const key = String(pid || '');
+  if (!key || !entry) return null;
+  homeSocial.seq = Math.max(0, Number(homeSocial.seq) || 0) + 1;
+  const row = Object.assign({ id: 'hc_' + String(homeSocial.seq).padStart(6, '0'), at: Date.now() }, entry);
+  const rows = homeCommentsOf(key).slice();
+  rows.push(row);
+  /* 单家园留言只保留最近 100 条，避免文件无限增长 */
+  homeSocial.comments[key] = rows.slice(-100);
+  homeSocialDirty = true;
+  scheduleSave();
+  return row;
+}
+function homeCommentDelete(pid, id) {
+  const key = String(pid || '');
+  const rows = homeCommentsOf(key);
+  const target = String(id || '');
+  const next = rows.filter(function (r) { return r && r.id !== target; });
+  if (next.length === rows.length) return false;
+  homeSocial.comments[key] = next;
+  homeSocialDirty = true;
+  scheduleSave();
+  return true;
+}
+function homeVoterDay(pid) {
+  const row = homeSocial.voterDay[String(pid || '')];
+  return row && typeof row === 'object' ? row : null;
+}
+function homeVoterDaySet(pid, day, n) {
+  const key = String(pid || '');
+  if (!key) return null;
+  homeSocial.voterDay[key] = { day: String(day || ''), n: Math.max(0, Math.round(Number(n) || 0)) };
+  homeSocialDirty = true;
+  scheduleSave();
+  return homeSocial.voterDay[key];
+}
+function homeSocialStats() {
+  let comments = 0, likes = 0;
+  for (const k of Object.keys(homeSocial.comments)) {
+    const rows = homeSocial.comments[k];
+    if (Array.isArray(rows)) comments += rows.length;
+  }
+  for (const k of Object.keys(homeSocial.likes)) {
+    const st = homeSocial.likes[k];
+    if (st && Number(st.count) > 0) likes += Number(st.count);
+  }
+  return { likes: likes, comments: comments, homes: Object.keys(homeSocial.likes).length };
+}
 /* p34：排行榜需要遍历账号档案（只读） */
 function allProfiles() { return profiles; }
 function scheduleSave() {
@@ -599,6 +685,7 @@ function flush() {
   if (homeJournalDirty) { writeJSON(FILES.homeJournal, homeJournal); homeJournalDirty = false; }
   if (stallsDirty) { writeJSON(FILES.stalls, stalls); stallsDirty = false; }
   if (stallJournalDirty) { writeJSON(FILES.stallJournal, stallJournal); stallJournalDirty = false; }
+  if (homeSocialDirty) { writeJSON(FILES.homeSocial, homeSocial); homeSocialDirty = false; }
   writeJSON(FILES.profiles, profiles);
 }
 function stats() {
@@ -614,7 +701,8 @@ function stats() {
     homeVisits: Object.keys(homeVisits.visits).length,
     homeJournal: homeJournal.entries.length,
     stalls: Object.keys(stalls.list).length,
-    stallJournal: stallJournal.entries.length
+    stallJournal: stallJournal.entries.length,
+    homeSocial: homeSocialStats()
   };
 }
 
@@ -630,5 +718,7 @@ module.exports = {
   homesAll, homeOf, homeSave, homeSeqNext,
   homeVisitOf, homeVisitAdd, homeVisitUpdate, homeVisitsOf, homeVisitsAll, homeVisitsPrune,
   homeJournalAdd, homeJournalAll,
-  stallSeqNext, stallsAll, stallOf, stallSave, stallPrune, stallJournalAdd, stallJournalAll
+  stallSeqNext, stallsAll, stallOf, stallSave, stallPrune, stallJournalAdd, stallJournalAll,
+  homeLikeStat, homeLikeSave, homeCommentsOf, homeCommentPush, homeCommentDelete,
+  homeVoterDay, homeVoterDaySet, homeSocialStats
 };

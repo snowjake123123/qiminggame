@@ -14,7 +14,13 @@ const Homestead = {
   visit: null, got: { gold: 0, diamond: 0 }, route: [],
   busy: false, pendingPublish: false, locked: false, sealAt: 0, bumps: 0, bumpAt: 0,
   /* p82：11×11 大宅邸与守卫战结算方式 */
-  quickPref: false
+  quickPref: false,
+  /* p88：点赞 / 留言 / 排行 */
+  social: { likes: 0, myLike: false, commentCount: 0, rows: [], myComment: false, homePid: '' },
+  lastVisitHome: '', lastVisitPreview: false,
+  rank: { board: 'speed', rows: [], loading: false, at: 0 },
+  /* p88：编辑器双指缩放（0.8–2.0） */
+  zoom: { z: 1, tx: 0, ty: 0, pointers: {}, pinch: null, pending: 0, dirty: false, strokePainted: false }
 };
 
 /* 9 种瓦片元数据：编辑器/模板/预算共用 */
@@ -95,14 +101,20 @@ Homestead.openPanel = function () {
   Homestead.draft = null;
   Homestead.undoStack = [];
   Homestead.redoStack = [];
+  Homestead.social = { likes: 0, myLike: false, commentCount: 0, rows: [], myComment: false, homePid: '' };
+  Homestead.rank.loading = true;
   Net.send({ t: 'homeGet' });
   Net.send({ t: 'homeVisits' });
   Net.send({ t: 'homeList' });
+  Net.send({ t: 'homeComments' });
+  Net.send({ t: 'homeRank', board: Homestead.rank.board });
   Homestead.render();
 };
 Homestead.closePanel = function () {
   Homestead.open = false;
   Homestead.dragging = false;
+  /* p88：退出编辑/关闭面板一律复位缩放，避免下次进 9×9 还停在上次视图 */
+  Homestead.resetZoom();
   /* p79：拖拽幽灵格挂在 #ui 上，关闭面板时必须一起移除，否则会残留在主页/地图上 */
   Homestead.hideGhost();
   const ghost = document.querySelector('.hs-ghost');
@@ -112,7 +124,7 @@ Homestead.closePanel = function () {
   if (Homestead.locked) { Homestead.locked = false; try { unlockUI(); } catch (e) {} }
 };
 Homestead.tabList = function () {
-  return [['overview', '概 览'], ['edit', '布 置'], ['template', '模 板'], ['visit', '访 客'], ['reward', '奖 励']];
+  return [['overview', '概 览'], ['edit', '布 置'], ['template', '模 板'], ['visit', '访 客'], ['social', '留 言'], ['rank', '排 行'], ['reward', '奖 励']];
 };
 Homestead.render = function () {
   const old = document.querySelector('.hs-mask');
@@ -151,9 +163,13 @@ Homestead.render = function () {
       Audio2.click();
       Homestead.tab = b.dataset.tab;
       Homestead.errors = [];
+      /* p88：离开布置页复位缩放，避免缩放状态带到总览/模板 */
+      if (Homestead.tab !== 'edit') Homestead.resetZoom();
       if (Homestead.tab === 'edit' && !Homestead.canPublish()) toast(Homestead.lockTip(), '#ffb08a');
       if (Homestead.tab === 'visit') { Net.send({ t: 'homeVisits' }); Net.send({ t: 'homeList' }); }
       if (Homestead.tab === 'template') Net.send({ t: 'homeTemplates' });
+      if (Homestead.tab === 'social') { Net.send({ t: 'homeComments' }); Net.send({ t: 'homeGet' }); }
+      if (Homestead.tab === 'rank') { Homestead.rank.loading = true; Net.send({ t: 'homeRank', board: Homestead.rank.board }); }
       Homestead.refresh();
     };
   });
@@ -165,12 +181,16 @@ Homestead.refresh = function () {
   if (body) body.innerHTML = Homestead.bodyHTML();
   if (foot) foot.innerHTML = Homestead.footHTML();
   Homestead.bind();
+  /* p88：刷新会重建网格 DOM，缩放状态保存在 Homestead.zoom，这里重新贴回 transform */
+  if (Homestead.open && Homestead.tab === 'edit') Homestead.applyZoom();
 };
 Homestead.bodyHTML = function () {
   if (!Homestead.home) return '<div class="hs-empty">正在读取家园…</div>';
   if (Homestead.tab === 'edit') return Homestead.editHTML();
   if (Homestead.tab === 'template') return Homestead.templateHTML();
   if (Homestead.tab === 'visit') return Homestead.visitHTML();
+  if (Homestead.tab === 'social') return Homestead.socialHTML();
+  if (Homestead.tab === 'rank') return Homestead.rankHTML();
   if (Homestead.tab === 'reward') return Homestead.rewardHTML();
   return Homestead.overviewHTML();
 };
@@ -201,7 +221,11 @@ Homestead.gateHTML = function () {
     '</div>';
 };
 Homestead.themeName = function (id) {
-  const map = { bamboo: '竹林迷径', ruin: '残垣回廊', mist: '雾隐花园', stardust: '星屑地宫', mirror: '镜影回廊' };
+  const map = {
+    bamboo: '竹林迷径', ruin: '残垣回廊', mist: '雾隐花园', stardust: '星屑地宫', mirror: '镜影回廊',
+    /* p88：新增两套高难模板 */
+    frost: '霜庭迷阵', ember: '熔岩地窟'
+  };
   return map[id] || '竹林迷径';
 };
 Homestead.lvlHTML = function () {
@@ -256,12 +280,23 @@ Homestead.overviewHTML = function () {
     return '<div class="hs-tplmini" data-tpl="' + t.id + '"><div class="mini' + (size === 11 ? ' m11' : '') + '">' + Homestead.miniHTML(t) + '</div>' +
       '<div class="nm">' + t.name + '</div><div class="mt">' + size + '×' + size + ' · 机关 ' + (t.traps || []).length + ' · 需 Lv.' + t.recommendedLevel + '</div></div>';
   }).join('');
+  const soc = Homestead.social || {};
+  const crows = (soc.rows || []).slice(0, 3).map(function (c) {
+    const del = c.canDelete
+      ? '<button class="hs-cdel" data-comment-del="' + c.id + '" title="删除这条留言">删 除</button>' : '';
+    return '<div class="hs-crow"><span class="cn">' + MP.escName(c.name || '旅人') + '</span>' +
+      '<span class="ct">' + (c.text || '') + '</span>' +
+      '<span class="ca">' + Homestead.time(c.at) + '</span>' + del + '</div>';
+  }).join('') || '<div class="hs-empty small">还没有留言，访客通关后可以点赞和留一句话。</div>';
   return Homestead.gateHTML() + Homestead.lvlHTML() + gate + Homestead.dailyHTML() +
+    '<div class="hs-sect"><div class="hs-sect-title">访客留言 <em>点赞 ' + (soc.likes || 0) + ' · 留言 ' + (soc.commentCount || 0) + '</em>' +
+      '<button class="btn ghost sm" id="homeGoSocial">全 部</button></div><div class="hs-clist">' + crows + '</div></div>' +
     '<div class="hs-sect"><div class="hs-sect-title">访客记录 <em>近 24 小时</em></div><div class="hs-vlist">' + visitRows + '</div></div>' +
     '<div class="hs-sect"><div class="hs-sect-title">主题模板 <em>套用后可微调</em></div><div class="hs-tplrow">' + tpls + '</div></div>' +
     '<div class="hs-cta">' +
       '<button class="btn gold" id="homeGoEdit"' + (canPublish ? '' : ' disabled') + '>' + (canPublish ? '进入编辑' : '布置需 Lv.' + Homestead.publishNeed()) + '</button>' +
       '<button class="btn ghost" id="homeBrowse"' + (canVisit ? '' : ' disabled') + '>访客视角</button>' +
+      '<button class="btn ghost" id="homeGoRank">家园排行</button>' +
     '</div>';
 };
 
@@ -448,7 +483,17 @@ Homestead.editHTML = function () {
           (Homestead.quickUnlocked() ? '' : '<i>Lv.' + Homestead.quickLevel() + '</i>') + '</button>' +
       '</div>' +
       gate +
-      '<div class="hs-grid9 hs-grid' + size + (locked ? ' locked' : '') + '" id="homeGrid">' + Homestead.gridHTML(lay, 'edit') + '</div>' +
+      '<div class="hs-zoomwrap">' +
+        '<div class="hs-zoombox" id="homeZoomBox">' +
+          '<div class="hs-grid9 hs-grid' + size + (locked ? ' locked' : '') + '" id="homeGrid">' + Homestead.gridHTML(lay, 'edit') + '</div>' +
+        '</div>' +
+        '<div class="hs-zoomctl">' +
+          '<button class="hs-zbtn" data-zoom="out" aria-label="缩小">−</button>' +
+          '<button class="hs-zbtn val" id="homeZoomVal" data-zoom="reset" title="点击复位">100%</button>' +
+          '<button class="hs-zbtn" data-zoom="in" aria-label="放大">+</button>' +
+          '<span class="hs-zoomtip">双指缩放 / 平移 · 单指继续布置</span>' +
+        '</div>' +
+      '</div>' +
       '<div class="hs-status">已选 <b>' + toolName + '</b> · 拖动可连续放置，点击已放置格可拆除' +
         (Homestead.tool === 'secret' ? ' · 访客看不到它' : '') + '</div>' +
       '<div class="hs-palette">' + Homestead.paletteHTML() + '</div>' +
@@ -568,6 +613,73 @@ Homestead.rewardHTML = function () {
       '<div class="hs-note">下架会把「剩余可领」原路退回园主钱包，已经发出去的奖励不回收。</div>' +
     '</div>';
 };
+/* ---------- p88：留言 / 点赞 / 排行 ---------- */
+Homestead.commentRowsHTML = function (rows, allowDelete) {
+  if (!rows || !rows.length) return '<div class="hs-empty">还没有留言。访客通关后每天可以点赞一次、留一条 40 字以内的留言。</div>';
+  return rows.map(function (c) {
+    const del = allowDelete && c.canDelete
+      ? '<button class="hs-cdel" data-comment-del="' + c.id + '" title="删除这条留言">删 除</button>' : '';
+    return '<div class="hs-crow"><span class="cn">' + MP.escName(c.name || '旅人') + '</span>' +
+      '<span class="ct">' + (c.text || '') + '</span>' +
+      '<span class="ca">' + Homestead.time(c.at) + '</span>' + del + '</div>';
+  }).join('');
+};
+Homestead.socialHTML = function () {
+  const soc = Homestead.social || {};
+  const max = Number(Homestead.caps && Homestead.caps.commentMax) || 40;
+  const canComment = !!soc.canComment;
+  return '<div class="hs-socwrap">' +
+      '<div class="hs-socstat">' +
+        '<div class="it"><span>获得点赞</span><b>' + (soc.likes || 0) + '</b></div>' +
+        '<div class="it"><span>访客留言</span><b>' + (soc.commentCount || soc.rows.length || 0) + '</b></div>' +
+        '<div class="it"><span>规则</span><b class="rule">每访客每日 1 赞 / 1 留言</b></div>' +
+      '</div>' +
+      (canComment
+        ? '<div class="hs-socform"><input id="homeSocText" maxlength="' + max + '" placeholder="给园主留句话（' + max + ' 字以内）">' +
+          '<button class="btn gold sm" id="homeSocSend">留 言</button></div>' : '') +
+      '<div class="hs-sect"><div class="hs-sect-title">留言列表 <em>园主可删除</em>' +
+        '<button class="btn ghost sm" id="homeSocReload">刷 新</button></div>' +
+        '<div class="hs-clist">' + Homestead.commentRowsHTML(soc.rows || [], true) + '</div></div>' +
+      '<div class="hs-note">点赞与留言都经过服务端校验：每访客每家园每天 1 次，单账号每日最多点赞 ' +
+        ((Homestead.caps && Homestead.caps.likeDayMax) || 10) + ' 次；留言会过滤敏感词并转义 HTML。</div>' +
+    '</div>';
+};
+Homestead.fmtMs = function (ms) {
+  const v = Math.max(0, Math.round(Number(ms) || 0));
+  const s = v / 1000;
+  if (s < 60) return s.toFixed(1) + 's';
+  const m = Math.floor(s / 60);
+  return m + '分' + Math.round(s % 60) + '秒';
+};
+Homestead.rankHTML = function () {
+  const r = Homestead.rank || { board: 'speed', rows: [] };
+  const chip = function (id, label) {
+    return '<button class="hs-chip' + (r.board === id ? ' on' : '') + '" data-rank="' + id + '">' + label + '</button>';
+  };
+  const rows = (r.rows || []).map(function (x) {
+    const val = r.board === 'likes'
+      ? '<b class="rk-v">' + (x.likes || 0) + ' 赞</b>'
+      : '<b class="rk-v">' + Homestead.fmtMs(x.bestMs) + '</b>';
+    return '<div class="hs-rkrow"><span class="rk-no' + (x.rank <= 3 ? ' top' : '') + '">' + x.rank + '</span>' +
+      '<span class="rk-nm">' + MP.escName(x.name || '家园') + '<em>园主 ' + MP.escName(x.ownerName || '旅人') +
+        ' · Lv.' + (x.level || 1) + ' · ' + Homestead.themeName(x.themeId) + ' · ' + (x.size === 11 ? '11×11' : '9×9') + '</em></span>' +
+      '<span class="rk-meta">通关 ' + (x.clears || 0) + ' 次 · 赞 ' + (x.likes || 0) + ' · 留言 ' + (x.comments || 0) + '</span>' +
+      val + '</div>';
+  }).join('') || '<div class="hs-empty">' + (r.loading ? '榜单读取中…' : (r.board === 'likes' ? '还没有家园获得点赞。' : '还没有家园产生通关记录。')) + '</div>';
+  return '<div class="hs-rankwrap">' +
+      '<div class="hs-rankhd"><div class="hs-sect-title">家园排行 <em>前 20</em></div>' +
+        '<div class="hs-rankchips">' + chip('speed', '通关用时') + chip('likes', '被点赞数') +
+          '<button class="btn ghost sm" id="homeRankReload">刷 新</button></div></div>' +
+      '<div class="hs-rklist">' + rows + '</div>' +
+      '<div class="hs-note">用时榜取每个家园的最快一次访客通关（园主预演不计），点赞榜按累计被赞数排序；两榜都只统计已发布的家园。</div>' +
+    '</div>';
+};
+Homestead.selectRank = function (board) {
+  Homestead.rank.board = board === 'likes' ? 'likes' : 'speed';
+  Homestead.rank.loading = true;
+  Net.send({ t: 'homeRank', board: Homestead.rank.board });
+  Homestead.refresh();
+};
 Homestead.footHTML = function () {
   const h = Homestead.home;
   if (!h) return '<span class="hs-foot-tip">连接中…</span>';
@@ -625,6 +737,14 @@ Homestead.bind = function () {
       Homestead.resizeDraft(Number(b.dataset.size));
     };
   });
+  /* p88：编辑器缩放按钮（双指手势之外的桌面/辅助入口） */
+  mask.querySelectorAll('[data-zoom]').forEach(function (b) {
+    b.onclick = function (e) {
+      e.stopPropagation();
+      Audio2.click();
+      Homestead.zoomStep(b.dataset.zoom);
+    };
+  });
   mask.querySelectorAll('[data-battle]').forEach(function (b) {
     b.onclick = function () {
       Audio2.click();
@@ -658,6 +778,37 @@ Homestead.bind = function () {
   });
   const reload = mask.querySelector('#homeReload');
   if (reload) reload.onclick = function () { Audio2.click(); Net.send({ t: 'homeList' }); Net.send({ t: 'homeVisits' }); };
+  /* p88：留言 / 排行入口与操作 */
+  const goSocial = mask.querySelector('#homeGoSocial');
+  if (goSocial) goSocial.onclick = function () {
+    Audio2.click(); Homestead.tab = 'social'; Homestead.resetZoom();
+    Net.send({ t: 'homeComments' }); Homestead.refresh();
+  };
+  const goRank = mask.querySelector('#homeGoRank');
+  if (goRank) goRank.onclick = function () {
+    Audio2.click(); Homestead.tab = 'rank'; Homestead.resetZoom();
+    Homestead.rank.loading = true; Net.send({ t: 'homeRank', board: Homestead.rank.board });
+    Homestead.refresh();
+  };
+  mask.querySelectorAll('[data-rank]').forEach(function (b) {
+    b.onclick = function () { Audio2.click(); Homestead.selectRank(b.dataset.rank); };
+  });
+  const rankReload = mask.querySelector('#homeRankReload');
+  if (rankReload) rankReload.onclick = function () { Audio2.click(); Homestead.selectRank(Homestead.rank.board); };
+  const socReload = mask.querySelector('#homeSocReload');
+  if (socReload) socReload.onclick = function () { Audio2.click(); Net.send({ t: 'homeComments' }); };
+  const socSend = mask.querySelector('#homeSocSend');
+  const socText = mask.querySelector('#homeSocText');
+  const sendComment = function () {
+    const el0 = mask.querySelector('#homeSocText');
+    const text = el0 ? el0.value : (socText ? socText.value : '');
+    Homestead.sendComment(text);
+  };
+  if (socSend) socSend.onclick = function () { Audio2.click(); sendComment(); };
+  if (socText) socText.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); sendComment(); } };
+  mask.querySelectorAll('[data-comment-del]').forEach(function (b) {
+    b.onclick = function () { Audio2.click(); Homestead.deleteComment(b.dataset.commentDel); };
+  });
   mask.querySelectorAll('[data-enter]').forEach(function (b) {
     b.onclick = function () { Audio2.click(); Homestead.enterHome(b.dataset.enter); };
   });
@@ -702,45 +853,156 @@ Homestead.hideGhost = function () {
   if (g) g.classList.remove('on');
 };
 Homestead.bindGrid = function (grid) {
+  const zs = Homestead.zoom;
   const cellFrom = function (e) {
     const t = document.elementFromPoint(e.clientX, e.clientY);
     const c = t && t.closest ? t.closest('.hs-tile') : null;
     return (c && grid.contains(c)) ? c : null;
   };
+  const wrap = function () { return document.getElementById('homeZoomBox'); };
+  const local = function (e) {
+    const box = wrap();
+    const r = box ? box.getBoundingClientRect() : { left: 0, top: 0 };
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const dist = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  const mid = function (a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  /* p88：一次拖拽只压一次撤销栈，双指手势不落笔也就不压栈；
+     标记挂在 Homestead.zoom 上，网格重绘后仍然有效 */
   const applyCell = function (c) {
     if (!c) return;
+    if (!zs.strokePainted) { Homestead.pushUndo(); zs.strokePainted = true; }
     Homestead.applyTool(parseInt(c.dataset.x, 10), parseInt(c.dataset.y, 10), true);
   };
+  const pointerCount = function () { return Object.keys(zs.pointers).length; };
   grid.addEventListener('pointerdown', function (e) {
     if (!Homestead.canPublish()) { toast(Homestead.lockTip(), '#ffb08a'); return; }
-    if (e.button != null && e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button != null && e.button !== 0) return;
     e.preventDefault();
-    Homestead.dragging = true;
-    Homestead.pushUndo();
-    Homestead.selected = null;
-    const c = cellFrom(e);
-    Homestead.showGhost(c);
-    applyCell(c);
+    zs.pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
     try { grid.setPointerCapture(e.pointerId); } catch (err) {}
+    if (pointerCount() >= 2) {
+      /* 第二根手指落下：取消单指待落笔与拖拽，进入双指缩放/平移 */
+      if (zs.pending) { clearTimeout(zs.pending); zs.pending = 0; }
+      Homestead.dragging = false;
+      zs.strokePainted = false;
+      Homestead.selected = null;
+      Homestead.hideGhost();
+      const ids = Object.keys(zs.pointers);
+      const a = zs.pointers[ids[0]], b = zs.pointers[ids[1]];
+      const m = local(mid(a, b));
+      zs.pinch = { d0: dist(a, b), z0: zs.z, tx0: zs.tx, ty0: zs.ty, mx0: m.x, my0: m.y };
+      return;
+    }
+    Homestead.dragging = true;
+    Homestead.selected = null;
+    zs.strokePainted = false;
+    const c0 = cellFrom(e);
+    Homestead.showGhost(c0);
+    const startPaint = function () {
+      zs.pending = 0;
+      if (!Homestead.dragging || pointerCount() > 1) return;
+      applyCell(cellFrom(e) || c0);
+    };
+    /* 触摸延迟 80ms 落笔：双指缩放不会误画一格；移动端拖动仍几乎即时 */
+    if (e.pointerType === 'touch') zs.pending = setTimeout(startPaint, 80);
+    else startPaint();
   });
   grid.addEventListener('pointermove', function (e) {
+    if (zs.pointers[e.pointerId]) zs.pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (zs.pinch && pointerCount() >= 2) {
+      e.preventDefault();
+      const ids = Object.keys(zs.pointers);
+      const a = zs.pointers[ids[0]], b = zs.pointers[ids[1]];
+      const d = dist(a, b);
+      const m = local(mid(a, b));
+      const z1 = Homestead.clampZoom(zs.pinch.z0 * (d / zs.pinch.d0));
+      /* 以捏合中心为锚点：中心下的内容保持不动，同时支持双指平移 */
+      const px = (zs.pinch.mx0 - zs.pinch.tx0) / (zs.pinch.z0 || 1);
+      const py = (zs.pinch.my0 - zs.pinch.ty0) / (zs.pinch.z0 || 1);
+      zs.z = z1;
+      zs.tx = m.x - px * z1;
+      zs.ty = m.y - py * z1;
+      Homestead.applyZoom();
+      return;
+    }
     const cell = cellFrom(e);
     if (cell) Homestead.showGhost(cell); else Homestead.hideGhost();
     if (!Homestead.dragging) return;
     e.preventDefault();
+    if (zs.pending) { clearTimeout(zs.pending); zs.pending = 0; }
     applyCell(cell);
   });
-  const end = function () {
+  const finish = function (e, paint) {
+    if (zs.pointers[e.pointerId]) delete zs.pointers[e.pointerId];
+    if (zs.pinch) {
+      if (pointerCount() < 2) zs.pinch = null;
+      Homestead.dragging = false;
+      Homestead.hideGhost();
+      return;
+    }
     if (!Homestead.dragging) return;
+    if (zs.pending) {
+      clearTimeout(zs.pending); zs.pending = 0;
+      if (paint) applyCell(cellFrom(e));
+    }
     Homestead.dragging = false;
-    Homestead.touch();
-  };
-  grid.addEventListener('pointerup', end);
-  grid.addEventListener('pointercancel', end);
-  grid.addEventListener('pointerleave', function () {
     Homestead.hideGhost();
-    if (Homestead.dragging) end();
+    if (zs.strokePainted) { zs.strokePainted = false; Homestead.touch(); }
+  };
+  grid.addEventListener('pointerup', function (e) { finish(e, true); });
+  grid.addEventListener('pointercancel', function (e) { finish(e, false); });
+  grid.addEventListener('pointerleave', function (e) {
+    Homestead.hideGhost();
+    if (Homestead.dragging) finish(e, false);
   });
+};
+/* ---------- p88：编辑器缩放（0.8–2.0，双指或按钮） ---------- */
+Homestead.ZOOM_MIN = 0.8;
+Homestead.ZOOM_MAX = 2.0;
+Homestead.clampZoom = function (v) {
+  const n = Math.max(Homestead.ZOOM_MIN, Math.min(Homestead.ZOOM_MAX, Number(v) || 1));
+  return Math.round(n * 100) / 100;
+};
+Homestead.resetZoom = function () {
+  const zs = Homestead.zoom;
+  if (zs.pending) { clearTimeout(zs.pending); zs.pending = 0; }
+  zs.z = 1; zs.tx = 0; zs.ty = 0; zs.pinch = null; zs.pointers = {}; zs.strokePainted = false;
+  const grid = document.getElementById('homeGrid');
+  if (grid) grid.style.transform = 'none';
+  const val = document.getElementById('homeZoomVal');
+  if (val) val.textContent = '100%';
+};
+Homestead.applyZoom = function () {
+  const zs = Homestead.zoom;
+  const grid = document.getElementById('homeGrid');
+  if (!grid) return;
+  const box = document.getElementById('homeZoomBox');
+  if (box) {
+    const bw = box.clientWidth, bh = box.clientHeight;
+    const gw = grid.offsetWidth, gh = grid.offsetHeight;
+    const maxX = Math.max(0, gw * zs.z - bw), maxY = Math.max(0, gh * zs.z - bh);
+    zs.tx = Math.max(-maxX, Math.min(0, zs.tx));
+    zs.ty = Math.max(-maxY, Math.min(0, zs.ty));
+  }
+  grid.style.transformOrigin = '0 0';
+  grid.style.transform = 'translate(' + zs.tx.toFixed(1) + 'px,' + zs.ty.toFixed(1) + 'px) scale(' + zs.z + ')';
+  const val = document.getElementById('homeZoomVal');
+  if (val) val.textContent = Math.round(zs.z * 100) + '%';
+};
+Homestead.zoomStep = function (dir) {
+  const zs = Homestead.zoom;
+  const box = document.getElementById('homeZoomBox');
+  if (!box || !document.getElementById('homeGrid')) return;
+  if (dir === 'reset') { Homestead.resetZoom(); return; }
+  const z0 = zs.z;
+  const z1 = Homestead.clampZoom(dir === 'in' ? z0 * 1.2 : z0 / 1.2);
+  const cx = box.clientWidth / 2, cy = box.clientHeight / 2;
+  const px = (cx - zs.tx) / (z0 || 1), py = (cy - zs.ty) / (z0 || 1);
+  zs.z = z1;
+  zs.tx = cx - px * z1;
+  zs.ty = cy - py * z1;
+  Homestead.applyZoom();
 };
 Homestead.pushUndo = function () {
   const lay = Homestead.draftOf();
@@ -913,6 +1175,8 @@ Homestead.resizeDraft = function (size) {
   Homestead.selected = null;
   Homestead.errors = [];
   Homestead.draft = lay;
+  /* p88：尺寸切换后复位缩放，避免 11×11 的平移量带到 9×9 */
+  Homestead.resetZoom();
   Homestead.refresh();
   Homestead.touch();
   toast('已切换到 ' + size + '×' + size + ' 网格' + (size === 9 ? ' · 越界物件已裁剪' : ''), '#ffe0a0');
@@ -1290,6 +1554,7 @@ Homestead.settle = function (progress, result) {
           '<div class="line">' + (cleared ? '终点封印已解除 · 奖励已进入服务端钱包' : '进度保留 10 分钟，可从家园再次进入继续挑战') + '</div>' +
         '</div></div>' +
       '<div class="msg">' + (cleared ? '「灯还亮着，下次再来。」' : '「迷路也算走过一段。」') + '</div>' +
+      Homestead.settleSocialHTML() +
       '<div class="acts">' +
         '<button class="btn ghost" id="hsHall">返 回 大 厅</button>' +
         '<button class="btn gold" id="hsMore">再 逛 一 家</button>' +
@@ -1301,6 +1566,23 @@ Homestead.settle = function (progress, result) {
   const bar = document.querySelector('.hs-visitbar'); if (bar) bar.remove();
   const hint = document.querySelector('.hs-vhint'); if (hint) hint.remove();
   const close = function () { mask.remove(); unlockUI(); };
+  const likeBtn = mask.querySelector('#hsLikeBtn');
+  if (likeBtn) likeBtn.onclick = function () {
+    Audio2.click();
+    if (likeBtn.disabled) return;
+    likeBtn.disabled = true;
+    Homestead.sendLike(Homestead.lastVisitHome);
+  };
+  const socSend = mask.querySelector('#hsSocSend');
+  const socInput = mask.querySelector('#hsSocMsg');
+  if (socSend) socSend.onclick = function () {
+    Audio2.click();
+    if (socSend.disabled) return;
+    Homestead.sendComment(socInput ? socInput.value : '', Homestead.lastVisitHome);
+  };
+  if (socInput) socInput.onkeydown = function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); if (socSend) socSend.onclick(); }
+  };
   mask.querySelector('#hsHall').onclick = function () { Audio2.click(); close(); if (MP.mode === 'hall') MP.renderHall(); else Screens.home(); };
   mask.querySelector('#hsMore').onclick = function () {
     Audio2.click(); close();
@@ -1309,6 +1591,18 @@ Homestead.settle = function (progress, result) {
     Homestead.render();
   };
   Homestead.rollNumbers();
+};
+/* p88：结算页的点赞 / 留言（园主预演不显示） */
+Homestead.settleSocialHTML = function () {
+  if (Homestead.lastVisitPreview || !Homestead.lastVisitHome) return '';
+  const soc = Homestead.social || {};
+  const max = Number(Homestead.caps && Homestead.caps.commentMax) || 40;
+  return '<div class="hs-socsend">' +
+      '<button class="hs-lk' + (soc.myLike ? ' on' : '') + '" id="hsLikeBtn"' + (soc.myLike ? ' disabled' : '') + '>' +
+        (soc.myLike ? '♥ 已 点 赞' : '♡ 点 赞') + ' <b id="hsLikeNum">' + (soc.likes || 0) + '</b></button>' +
+      '<div class="hs-socinput"><input id="hsSocMsg" maxlength="' + max + '" placeholder="给园主留句话（' + max + ' 字以内）">' +
+        '<button class="btn gold sm" id="hsSocSend">留 言</button></div>' +
+    '</div>';
 };
 
 /* ---------- 访客反馈：涟漪 / 陷阱 / 宝箱 / 封印 ---------- */
@@ -1403,6 +1697,17 @@ Homestead.onState = function (m) {
   Homestead.wallet = m.wallet;
   Homestead.draft = null;
   if (Homestead.caps && Homestead.caps.templates) Homestead.templates = Homestead.caps.templates;
+  /* p88：园主首页直接拿到点赞数与留言列表 */
+  if (m.home && m.home.social) {
+    const s = m.home.social;
+    Homestead.social = {
+      homePid: m.home.pid || '',
+      likes: s.likes || 0, myLike: !!s.myLike,
+      commentCount: s.commentCount || 0,
+      rows: (s.rows && s.rows.length) ? s.rows : (Homestead.social.rows || []),
+      canComment: !!s.canComment
+    };
+  }
   if (Homestead.open) {
     if (m.mine && Homestead.home && Homestead.home.draft) Homestead.draft = m.home.draft;
     Homestead.render();
@@ -1498,6 +1803,11 @@ Homestead.onEnterAck = function (m) {
   Homestead.visit = { visitId: m.visitId, homePid: m.homePid, preview: m.preview, progress: m.progress, layout: null };
   Homestead.got = { gold: 0, diamond: 0 };
   Homestead.route = [];
+  /* p88：进入访客实例后重置点赞留言状态，并向服务端确认今天是否已赞过 */
+  Homestead.lastVisitHome = String(m.homePid || '');
+  Homestead.lastVisitPreview = !!m.preview;
+  Homestead.social = { homePid: String(m.homePid || ''), likes: 0, myLike: false, commentCount: 0, rows: [], canComment: false };
+  Net.send({ t: 'homeComments', homePid: m.homePid });
   Homestead.closePanel();
   Homestead.lastLayout = MP.layout || null;
 };
@@ -1526,6 +1836,9 @@ Homestead.onClaimAck = function (m) {
 };
 Homestead.onLeft = function (m) {
   const progress = (m && m.progress) || (Homestead.visit && Homestead.visit.progress) || {};
+  /* p88：结算页要能点赞/留言，先记住本次访客的家园 */
+  if (Homestead.visit && Homestead.visit.homePid) Homestead.lastVisitHome = String(Homestead.visit.homePid);
+  if (Homestead.visit) Homestead.lastVisitPreview = !!Homestead.visit.preview;
   Homestead.visit = null;
   Homestead._hudVisitId = '';
   try { sessionStorage.removeItem('qm_home_pid'); sessionStorage.removeItem('qm_home_at'); } catch (e) {}
@@ -1544,4 +1857,89 @@ Homestead.onList = function (m) {
   if (!m || !m.ok) return;
   Homestead.list = m.rows || [];
   if (Homestead.open && Homestead.tab === 'visit') Homestead.refresh();
+};
+/* ---------- p88：点赞 / 留言 / 排行协议 ---------- */
+Homestead.socialHomePid = function () {
+  if (Homestead.social && Homestead.social.homePid) return Homestead.social.homePid;
+  if (Homestead.lastVisitHome) return Homestead.lastVisitHome;
+  return (Homestead.home && Homestead.home.pid) || '';
+};
+Homestead.sendLike = function (homePid) {
+  const pid = String(homePid || Homestead.socialHomePid());
+  if (!pid) return;
+  Net.send({ t: 'homeLike', homePid: pid });
+};
+Homestead.sendComment = function (text, homePid) {
+  const pid = String(homePid || Homestead.socialHomePid());
+  const body = String(text == null ? '' : text).trim();
+  if (!pid) return;
+  if (!body) { toast('留言不能为空', '#ffb08a'); return; }
+  const max = Number(Homestead.caps && Homestead.caps.commentMax) || 40;
+  if (Array.from(body).length > max) { toast('留言最多 ' + max + ' 字', '#ffb08a'); return; }
+  Net.send({ t: 'homeComment', homePid: pid, text: body });
+};
+Homestead.deleteComment = function (id) {
+  const homePid = (Homestead.home && Homestead.home.pid) || '';
+  if (!homePid || !id) return;
+  Screens.confirm({
+    title: '删 除 留 言', sub: '删除后不可恢复',
+    body: '<div style="text-align:center;font-size:26px;line-height:1.8;color:#e8d8bd">确定删除这条访客留言？</div>',
+    ok: '删 除', cancel: '取 消',
+    onOk: function () { Net.send({ t: 'homeCommentDelete', homePid: homePid, commentId: id }); }
+  });
+};
+Homestead.onLikeAck = function (m) {
+  if (!m) return;
+  if (!m.ok) { toast(m.msg || '点赞失败', '#ff8a6a'); return; }
+  Homestead.social.likes = m.likes || 0;
+  Homestead.social.myLike = true;
+  const num = document.getElementById('hsLikeNum');
+  if (num) num.textContent = String(m.likes || 0);
+  const btn = document.getElementById('hsLikeBtn');
+  if (btn) { btn.classList.add('on'); btn.disabled = true; }
+  toast('已点赞 · 这个家园今天 +1', '#ffe0a0');
+};
+Homestead.onCommentAck = function (m) {
+  if (!m) return;
+  if (!m.ok) { toast(m.msg || '留言失败', '#ff8a6a'); return; }
+  Homestead.social.rows = m.rows || Homestead.social.rows;
+  Homestead.social.commentCount = m.commentCount || Homestead.social.rows.length;
+  Homestead.social.myComment = true;
+  const input = document.getElementById('hsSocMsg');
+  if (input) { input.value = ''; input.disabled = true; input.placeholder = '今天已留言，明天再来'; }
+  const btn = document.getElementById('hsSocSend');
+  if (btn) { btn.disabled = true; btn.textContent = '已 留 言'; }
+  const socInput = document.getElementById('homeSocText');
+  if (socInput) socInput.value = '';
+  toast(m.truncated ? '留言已提交（超长部分已截断）' : '留言已提交', '#ffe0a0');
+  if (Homestead.open) Homestead.refresh();
+};
+Homestead.onComments = function (m) {
+  if (!m || !m.ok) return;
+  Homestead.social = {
+    homePid: m.homePid || '',
+    likes: m.likes || 0, myLike: !!m.myLike,
+    commentCount: m.commentCount || 0,
+    rows: m.rows || [], canComment: !!m.canComment
+  };
+  const num = document.getElementById('hsLikeNum');
+  if (num) num.textContent = String(Homestead.social.likes);
+  const btn = document.getElementById('hsLikeBtn');
+  if (btn && Homestead.social.myLike) { btn.classList.add('on'); btn.disabled = true; }
+  if (Homestead.open && (Homestead.tab === 'social' || Homestead.tab === 'overview')) Homestead.refresh();
+};
+Homestead.onCommentDelete = function (m) {
+  if (!m || !m.ok) { if (m && m.msg) toast(m.msg, '#ff8a6a'); return; }
+  Homestead.social.rows = m.rows || [];
+  Homestead.social.commentCount = m.commentCount || 0;
+  toast('留言已删除', '#ffe0a0');
+  if (Homestead.open) Homestead.refresh();
+};
+Homestead.onRank = function (m) {
+  if (!m || !m.ok) return;
+  Homestead.rank.board = m.board === 'likes' ? 'likes' : 'speed';
+  Homestead.rank.rows = m.top || [];
+  Homestead.rank.loading = false;
+  Homestead.rank.at = Date.now();
+  if (Homestead.open && Homestead.tab === 'rank') Homestead.refresh();
 };

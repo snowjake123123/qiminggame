@@ -1,0 +1,93 @@
+{
+ "enter": {
+  "name": "打磨验收的家园",
+  "pos": {
+   "x": 1,
+   "y": 7
+  },
+  "prog": {
+   "k": 0,
+   "t": 2
+  }
+ },
+ "move_target": null,
+ "fog0": {
+  "pos": {
+   "x": 1,
+   "y": 7
+  },
+  "fx": "74.7px",
+  "fy": "464.8px"
+ },
+ "fog1": {
+  "pos": {
+   "x": 1,
+   "y": 7
+  },
+  "fx": "74.7px",
+  "fy": "464.8px"
+ },
+ "fog2": {
+  "pos": {
+   "x": 1,
+   "y": 7
+  },
+  "fx": "74.7px",
+  "fy": "464.8px"
+ },
+ "fog3": {
+  "pos": {
+   "x": 1,
+   "y": 7
+  },
+  "fx": "74.7px",
+  "fy": "464.8px"
+ },
+ "engage0": {
+  "id": "hm1",
+  "x": 1,
+  "y": 6
+ },
+ "close1": "返回地图",
+ "engage2": {
+  "id": "hm2",
+  "x": 2,
+  "y": 7
+ },
+ "close3": "返回地图",
+ "engage4": null,
+ "after_clear": {
+  "prog": {
+   "k": 2,
+   "t": 2,
+   "cleared": true
+  },
+  "res": false
+ },
+ "chest": {
+  "x": 4,
+  "y": 4
+ },
+ "walk0": "blocked",
+ "walk1": "blocked",
+ "walk2": "blocked",
+ "walk3": "blocked",
+ "walk4": "blocked",
+ "walk5": "blocked",
+ "claim1": {
+  "gold": 1000,
+  "prog": {
+   "claimed": null
+  },
+  "modal": [],
+  "toast": []
+ },
+ "claim2": "sent",
+ "claim2_res": {
+  "gold": 1300,
+  "toast": [
+   "管理 · 金币 +300 · 余 1300",
+   "开箱 · 金币 +300"
+  ]
+ }
+}

@@ -1,0 +1,143 @@
+{
+ "arena": [
+  true,
+  true
+ ],
+ "bid": "p2pzn1stiyvr",
+ "invite_btn": "组队",
+ "ask_B": [
+  "组|队|邀|请|来自第|1|层的|队长寅1220|队长寅1220|邀请你组队。|组队后共享怪物锁定与掉落保护，最多|4|人。|拒|绝|接|受"
+ ],
+ "accept": "接受",
+ "teamA": {
+  "team": {
+   "id": "T19",
+   "leader": "puzvslmxjpzw",
+   "members": [
+    {
+     "pid": "puzvslmxjpzw",
+     "name": "队长寅1220",
+     "hero": "sheng",
+     "leader": true,
+     "floor": 1,
+     "hp": 520,
+     "hpMax": 520,
+     "down": false,
+     "online": true,
+     "bot": false,
+     "kind": "human",
+     "ai": false,
+     "follow": false
+    },
+    {
+     "pid": "p2pzn1stiyvr",
+     "name": "队员卯1220",
+     "hero": "sheng",
+     "leader": false,
+     "floor": 1,
+     "hp": 520,
+     "hpMax": 520,
+     "down": false,
+     "online": true,
+     "bot": false,
+     "kind": "human",
+     "ai": false,
+     "follow": false
+    }
+   ],
+   "state": "idle",
+   "revision": 1,
+   "maxSize": 4
+  },
+  "members": [
+   {
+    "name": "队长寅1220",
+    "pid": "puzvslmxjpzw",
+    "lead": true
+   },
+   {
+    "name": "队员卯1220",
+    "pid": "p2pzn1stiyvr",
+    "lead": false
+   }
+  ]
+ },
+ "teamB": {
+  "team": {
+   "lead": "puzvslmxjpzw",
+   "members": [
+    "队长寅1220",
+    "队员卯1220"
+   ]
+  }
+ },
+ "leader_move": {
+  "x": 8,
+  "y": 10
+ },
+ "follow": {
+  "A0": {
+   "x": 7,
+   "y": 10
+  },
+  "A": {
+   "x": 8,
+   "y": 10
+  },
+  "B0": {
+   "x": 7,
+   "y": 9
+  },
+  "B": {
+   "x": 7,
+   "y": 10
+  }
+ },
+ "drawer": "队伍管理",
+ "kickbtn": "请离",
+ "kick_confirm": "请离",
+ "after_kick_A": {
+  "team": [
+   "队长寅1220",
+   "队员卯1220"
+  ],
+  "toast": [
+   "拾灯者·甲 的队伍向你发起 PK，30 秒内有效"
+  ]
+ },
+ "after_kick_B": {
+  "team": [
+   {
+    "pid": "puzvslmxjpzw",
+    "name": "队长寅1220",
+    "hero": "sheng",
+    "leader": true,
+    "floor": 1,
+    "hp": 520,
+    "hpMax": 520,
+    "down": false,
+    "online": true,
+    "bot": false,
+    "kind": "human",
+    "ai": false,
+    "follow": false
+   },
+   {
+    "pid": "p2pzn1stiyvr",
+    "name": "队员卯1220",
+    "hero": "sheng",
+    "leader": false,
+    "floor": 1,
+    "hp": 520,
+    "hpMax": 520,
+    "down": false,
+    "online": true,
+    "bot": false,
+    "kind": "human",
+    "ai": false,
+    "follow": false
+   }
+  ],
+  "toast": []
+ }
+}

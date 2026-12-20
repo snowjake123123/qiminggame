@@ -1,0 +1,1486 @@
+{
+ "lv": {
+  "lv": 1,
+  "pw": 3884247
+ },
+ "list": [
+  {
+   "pid": "p3ay0vb7cmqk",
+   "dis": false,
+   "txt": "宅主乙1220的家园|园主|宅主乙1220|·|Lv.10|·|星屑地宫|怪物|5|·|宝箱|3|·|待领金币|1500|·|钻石|5|进|入"
+  },
+  {
+   "pid": "p79live",
+   "dis": false,
+   "txt": "打磨验收的家园|园主|打磨验收|·|Lv.12|·|残垣回廊|怪物|2|·|宝箱|1|·|待领金币|300|·|钻石|0|进|入"
+  },
+  {
+   "pid": "puj6pbqi2urp",
+   "dis": false,
+   "txt": "擦脸的家园|园主|擦脸|·|Lv.34|·|残垣回廊|怪物|4|·|宝箱|3|·|待领金币|1500|·|钻石|0|进|入"
+  }
+ ],
+ "enter_click": true,
+ "visit_state": {
+  "active": true,
+  "home": {
+   "name": "宅主乙1220的家园",
+   "owner": "宅主乙1220",
+   "theme": "stardust",
+   "preview": false
+  },
+  "hud": true,
+  "bar": true,
+  "pos": {
+   "x": 1,
+   "y": 9
+  }
+ },
+ "hvBag_box": {
+  "x": 236.88888549804688,
+  "y": 794.1145629882812,
+  "width": 68.61111450195312,
+  "height": 44.0555419921875
+ },
+ "bag_opened": true,
+ "bag_closed": true,
+ "fog0": {
+  "fx": "74.7px",
+  "fy": "501.6px",
+  "rad": "287.1px",
+  "w": 390,
+  "h": 844,
+  "dw": 780,
+  "dh": 1688,
+  "pos": {
+   "x": 1,
+   "y": 9
+  }
+ },
+ "walk": null,
+ "fog1": {
+  "fx": "74.7px",
+  "fy": "501.6px",
+  "pos": {
+   "x": 1,
+   "y": 9
+  }
+ },
+ "hint": "11×11|大宅邸|·|靠近草丛|1|格|→|显形|·|撞到隐形墙|→|涟漪|·|宝箱有光柱|·|守卫战|完整回合制",
+ "mons": [
+  {
+   "id": "hm1",
+   "x": 2,
+   "y": 2,
+   "lv": 20,
+   "dead": false,
+   "spot": true
+  },
+  {
+   "id": "hm2",
+   "x": 8,
+   "y": 2,
+   "lv": 20,
+   "dead": false,
+   "spot": true
+  },
+  {
+   "id": "hm3",
+   "x": 2,
+   "y": 8,
+   "lv": 20,
+   "dead": false,
+   "spot": true
+  },
+  {
+   "id": "hm4",
+   "x": 8,
+   "y": 8,
+   "lv": 20,
+   "dead": false,
+   "spot": true
+  },
+  {
+   "id": "hm5",
+   "x": 4,
+   "y": 1,
+   "lv": 20,
+   "dead": false,
+   "spot": true
+  }
+ ],
+ "quick_avail": {
+  "caps": {
+   "publishLevel": 3,
+   "visitLevel": 1,
+   "level": 1,
+   "sizeLevel": 10,
+   "sizeUnlocked": false,
+   "quickLevel": 5,
+   "quickUnlocked": true,
+   "sizes": [
+    9,
+    11
+   ],
+   "bySize": {
+    "9": {
+     "size": 9,
+     "points": 60,
+     "maxWalls": 35,
+     "maxSecrets": 0,
+     "maxGrass": 24,
+     "maxMonsters": 1,
+     "maxTraps": 2,
+     "maxChests": 1
+    },
+    "11": {
+     "size": 11,
+     "points": 78,
+     "maxWalls": 47,
+     "maxSecrets": 0,
+     "maxGrass": 36,
+     "maxMonsters": 3,
+     "maxTraps": 5,
+     "maxChests": 3
+    }
+   },
+   "chestGoldMax": 5000,
+   "chestDiamondMax": 20,
+   "poolGoldMax": 50000,
+   "poolDiamondMax": 200,
+   "visitsPerDay": 3,
+   "dailyGold": 10000,
+   "dailyDiamond": 50,
+   "cols": 9,
+   "rows": 9,
+   "budget": 60,
+   "maxWalls": 35,
+   "maxSecrets": 0,
+   "maxGrass": 24,
+   "maxMonsters": 1,
+   "maxTraps": 2,
+   "maxChests": 1,
+   "costs": {
+    "wall": 1,
+    "secret": 2,
+    "grass": 1,
+    "trap": 2,
+    "monster": 4,
+    "chest": 3
+   },
+   "trapKinds": [
+    "spike",
+    "poison",
+    "warp",
+    "alarm"
+   ],
+   "themes": [
+    {
+     "id": "bamboo",
+     "name": "竹林迷径",
+     "size": 9
+    },
+    {
+     "id": "ruin",
+     "name": "残垣回廊",
+     "size": 9
+    },
+    {
+     "id": "mist",
+     "name": "雾隐花园",
+     "size": 9
+    },
+    {
+     "id": "stardust",
+     "name": "星屑地宫",
+     "size": 11
+    },
+    {
+     "id": "mirror",
+     "name": "镜影回廊",
+     "size": 11
+    }
+   ],
+   "templates": [
+    {
+     "id": "bamboo",
+     "name": "竹林迷径",
+     "theme": "bamboo",
+     "size": 9,
+     "recommendedLevel": 1,
+     "desc": "青竹遮径，草丛多、视野碎，适合初学布局",
+     "tags": [
+      "草丛多",
+      "绕路",
+      "低视野"
+     ],
+     "locked": false,
+     "lockReason": "",
+     "tiles": [
+      [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       3,
+       0,
+       3,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       3,
+       0,
+       3,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       3,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       0,
+       0,
+       0,
+       3,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       0,
+       3,
+       0,
+       3,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ]
+     ],
+     "spawn": {
+      "x": 1,
+      "y": 7
+     },
+     "exit": {
+      "x": 7,
+      "y": 1
+     },
+     "monsters": [
+      {
+       "id": "hm1",
+       "x": 4,
+       "y": 4,
+       "tplId": "n18",
+       "level": 2,
+       "tier": 0
+      },
+      {
+       "id": "hm2",
+       "x": 6,
+       "y": 2,
+       "tplId": "n0",
+       "level": 2,
+       "tier": 0
+      }
+     ],
+     "traps": [
+      {
+       "id": "ht1",
+       "x": 3,
+       "y": 3,
+       "kind": "poison"
+      },
+      {
+       "id": "ht2",
+       "x": 5,
+       "y": 6,
+       "kind": "spike"
+      },
+      {
+       "id": "ht3",
+       "x": 7,
+       "y": 5,
+       "kind": "alarm"
+      }
+     ],
+     "rewards": [
+      {
+       "id": "hr1",
+       "x": 2,
+       "y": 7,
+       "kind": "gold",
+       "amount": 300
+      },
+      {
+       "id": "hr2",
+       "x": 4,
+       "y": 6,
+       "kind": "gold",
+       "amount": 500
+      }
+     ],
+     "counts": {
+      "walls": 0,
+      "secrets": 0,
+      "grass": 12,
+      "monsters": 2,
+      "traps": 3,
+      "chests": 2
+     }
+    },
+    {
+     "id": "ruin",
+     "name": "残垣回廊",
+     "theme": "ruin",
+     "size": 9,
+     "recommendedLevel": 3,
+     "desc": "断墙夹道，隐形墙密集，走廊狭窄",
+     "tags": [
+      "隐形墙",
+      "窄走廊",
+      "地刺"
+     ],
+     "locked": true,
+     "lockReason": "需家园 Lv.3",
+     "tiles": [
+      [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       1,
+       1,
+       0,
+       1,
+       1,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       2,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       1,
+       1,
+       0,
+       1,
+       1,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       2,
+       0,
+       3,
+       0,
+       2,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       1,
+       1,
+       0,
+       1,
+       1,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ]
+     ],
+     "spawn": {
+      "x": 1,
+      "y": 7
+     },
+     "exit": {
+      "x": 7,
+      "y": 1
+     },
+     "monsters": [
+      {
+       "id": "hm1",
+       "x": 4,
+       "y": 3,
+       "tplId": "n36",
+       "level": 6,
+       "tier": 0
+      },
+      {
+       "id": "hm2",
+       "x": 6,
+       "y": 3,
+       "tplId": "n18",
+       "level": 6,
+       "tier": 0
+      },
+      {
+       "id": "hm3",
+       "x": 3,
+       "y": 5,
+       "tplId": "n0",
+       "level": 6,
+       "tier": 0
+      }
+     ],
+     "traps": [
+      {
+       "id": "ht1",
+       "x": 2,
+       "y": 3,
+       "kind": "spike"
+      },
+      {
+       "id": "ht2",
+       "x": 4,
+       "y": 5,
+       "kind": "poison"
+      },
+      {
+       "id": "ht3",
+       "x": 1,
+       "y": 3,
+       "kind": "warp"
+      },
+      {
+       "id": "ht4",
+       "x": 7,
+       "y": 7,
+       "kind": "alarm"
+      }
+     ],
+     "rewards": [
+      {
+       "id": "hr1",
+       "x": 4,
+       "y": 1,
+       "kind": "gold",
+       "amount": 600
+      },
+      {
+       "id": "hr2",
+       "x": 6,
+       "y": 7,
+       "kind": "diamond",
+       "amount": 5
+      }
+     ],
+     "counts": {
+      "walls": 14,
+      "secrets": 3,
+      "grass": 3,
+      "monsters": 3,
+      "traps": 4,
+      "chests": 2
+     }
+    },
+    {
+     "id": "mist",
+     "name": "雾隐花园",
+     "theme": "mist",
+     "size": 9,
+     "recommendedLevel": 5,
+     "desc": "浓雾低视野，草丛藏怪，传送陷阱",
+     "tags": [
+      "大雾",
+      "藏怪",
+      "传送"
+     ],
+     "locked": true,
+     "lockReason": "需家园 Lv.5",
+     "tiles": [
+      [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       0,
+       3,
+       0,
+       3,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       0,
+       1,
+       0,
+       3,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       2,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       0,
+       1,
+       0,
+       3,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       0,
+       3,
+       0,
+       3,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ]
+     ],
+     "spawn": {
+      "x": 1,
+      "y": 7
+     },
+     "exit": {
+      "x": 7,
+      "y": 1
+     },
+     "monsters": [
+      {
+       "id": "hm1",
+       "x": 4,
+       "y": 2,
+       "tplId": "n54",
+       "level": 10,
+       "tier": 0
+      },
+      {
+       "id": "hm2",
+       "x": 2,
+       "y": 2,
+       "tplId": "n18",
+       "level": 10,
+       "tier": 0
+      },
+      {
+       "id": "hm3",
+       "x": 6,
+       "y": 6,
+       "tplId": "n36",
+       "level": 10,
+       "tier": 0
+      }
+     ],
+     "traps": [
+      {
+       "id": "ht1",
+       "x": 3,
+       "y": 3,
+       "kind": "poison"
+      },
+      {
+       "id": "ht2",
+       "x": 5,
+       "y": 5,
+       "kind": "warp"
+      },
+      {
+       "id": "ht3",
+       "x": 3,
+       "y": 6,
+       "kind": "alarm"
+      },
+      {
+       "id": "ht4",
+       "x": 5,
+       "y": 2,
+       "kind": "poison"
+      },
+      {
+       "id": "ht5",
+       "x": 7,
+       "y": 4,
+       "kind": "spike"
+      }
+     ],
+     "rewards": [
+      {
+       "id": "hr1",
+       "x": 4,
+       "y": 6,
+       "kind": "gold",
+       "amount": 800
+      },
+      {
+       "id": "hr2",
+       "x": 2,
+       "y": 7,
+       "kind": "diamond",
+       "amount": 8
+      }
+     ],
+     "counts": {
+      "walls": 2,
+      "secrets": 1,
+      "grass": 10,
+      "monsters": 3,
+      "traps": 5,
+      "chests": 2
+     }
+    },
+    {
+     "id": "stardust",
+     "name": "星屑地宫",
+     "theme": "stardust",
+     "size": 11,
+     "recommendedLevel": 10,
+     "desc": "星屑铺满回廊，祭坛藏在环形墙后，机关与守卫更密",
+     "tags": [
+      "11×11",
+      "环形回廊",
+      "星屑"
+     ],
+     "locked": true,
+     "lockReason": "需家园 Lv.10",
+     "tiles": [
+      [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       0,
+       0,
+       2,
+       0,
+       0,
+       3,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       1,
+       1,
+       1,
+       1,
+       1,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0,
+       3,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       1,
+       0,
+       1,
+       0,
+       1,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0,
+       3,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       1,
+       1,
+       1,
+       1,
+       1,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       3,
+       0,
+       0,
+       2,
+       0,
+       0,
+       3,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ]
+     ],
+     "spawn": {
+      "x": 1,
+      "y": 9
+     },
+     "exit": {
+      "x": 9,
+      "y": 1
+     },
+     "monsters": [
+      {
+       "id": "hm1",
+       "x": 2,
+       "y": 2,
+       "tplId": "n54",
+       "level": 20,
+       "tier": 0
+      },
+      {
+       "id": "hm2",
+       "x": 8,
+       "y": 2,
+       "tplId": "n36",
+       "level": 20,
+       "tier": 0
+      },
+      {
+       "id": "hm3",
+       "x": 2,
+       "y": 8,
+       "tplId": "n18",
+       "level": 20,
+       "tier": 0
+      },
+      {
+       "id": "hm4",
+       "x": 8,
+       "y": 8,
+       "tplId": "n54",
+       "level": 20,
+       "tier": 0
+      },
+      {
+       "id": "hm5",
+       "x": 4,
+       "y": 1,
+       "tplId": "n36",
+       "level": 20,
+       "tier": 0
+      }
+     ],
+     "traps": [
+      {
+       "id": "ht1",
+       "x": 5,
+       "y": 1,
+       "kind": "poison"
+      },
+      {
+       "id": "ht2",
+       "x": 1,
+       "y": 5,
+       "kind": "spike"
+      },
+      {
+       "id": "ht3",
+       "x": 9,
+       "y": 5,
+       "kind": "warp"
+      },
+      {
+       "id": "ht4",
+       "x": 5,
+       "y": 9,
+       "kind": "alarm"
+      },
+      {
+       "id": "ht5",
+       "x": 4,
+       "y": 8,
+       "kind": "spike"
+      },
+      {
+       "id": "ht6",
+       "x": 2,
+       "y": 5,
+       "kind": "poison"
+      },
+      {
+       "id": "ht7",
+       "x": 8,
+       "y": 5,
+       "kind": "spike"
+      },
+      {
+       "id": "ht8",
+       "x": 6,
+       "y": 8,
+       "kind": "warp"
+      }
+     ],
+     "rewards": [
+      {
+       "id": "hr1",
+       "x": 3,
+       "y": 1,
+       "kind": "gold",
+       "amount": 600
+      },
+      {
+       "id": "hr2",
+       "x": 7,
+       "y": 9,
+       "kind": "gold",
+       "amount": 900
+      },
+      {
+       "id": "hr3",
+       "x": 9,
+       "y": 2,
+       "kind": "diamond",
+       "amount": 5
+      }
+     ],
+     "counts": {
+      "walls": 17,
+      "secrets": 2,
+      "grass": 8,
+      "monsters": 5,
+      "traps": 8,
+      "chests": 3
+     }
+    },
+    {
+     "id": "mirror",
+     "name": "镜影回廊",
+     "theme": "mirror",
+     "size": 11,
+     "recommendedLevel": 10,
+     "desc": "左右镜像的长廊，镜面隐形墙把直路折成迷宫",
+     "tags": [
+      "11×11",
+      "镜面",
+      "对称"
+     ],
+     "locked": true,
+     "lockReason": "需家园 Lv.10",
+     "tiles": [
+      [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       1,
+       1,
+       0,
+       1,
+       0,
+       1,
+       1,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       1,
+       1,
+       0,
+       1,
+       0,
+       1,
+       1,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       2,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       1,
+       1,
+       0,
+       1,
+       0,
+       1,
+       1,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       1,
+       1,
+       0,
+       1,
+       0,
+       1,
+       1,
+       0,
+       1
+      ],
+      [
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1
+      ],
+      [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ]
+     ],
+     "spawn": {
+      "x": 1,
+      "y": 9
+     },
+     "exit": {
+      "x": 9,
+      "y": 1
+     },
+     "monsters": [
+      {
+       "id": "hm1",
+       "x": 2,
+       "y": 3,
+       "tplId": "n36",
+       "level": 20,
+       "tier": 0
+      },
+      {
+       "id": "hm2",
+       "x": 8,
+       "y": 3,
+       "tplId": "n54",
+       "level": 20,
+       "tier": 0
+      },
+      {
+       "id": "hm3",
+       "x": 2,
+       "y": 7,
+       "tplId": "n18",
+       "level": 20,
+       "tier": 0
+      },
+      {
+       "id": "hm4",
+       "x": 8,
+       "y": 7,
+       "tplId": "n36",
+       "level": 20,
+       "tier": 0
+      }
+     ],
+     "traps": [
+      {
+       "id": "ht1",
+       "x": 4,
+       "y": 2,
+       "kind": "spike"
+      },
+      {
+       "id": "ht2",
+       "x": 6,
+       "y": 2,
+       "kind": "poison"
+      },
+      {
+       "id": "ht3",
+       "x": 4,
+       "y": 4,
+       "kind": "warp"
+      },
+      {
+       "id": "ht4",
+       "x": 6,
+       "y": 4,
+       "kind": "alarm"
+      },
+      {
+       "id": "ht5",
+       "x": 3,
+       "y": 7,
+       "kind": "poison"
+      },
+      {
+       "id": "ht6",
+       "x": 7,
+       "y": 7,
+       "kind": "spike"
+      }
+     ],
+     "rewards": [
+      {
+       "id": "hr1",
+       "x": 1,
+       "y": 1,
+       "kind": "gold",
+       "amount": 700
+      },
+      {
+       "id": "hr2",
+       "x": 9,
+       "y": 9,
+       "kind": "gold",
+       "amount": 1000
+      },
+      {
+       "id": "hr3",
+       "x": 6,
+       "y": 9,
+       "kind": "diamond",
+       "amount": 6
+      }
+     ],
+     "counts": {
+      "walls": 22,
+      "secrets": 1,
+      "grass": 0,
+      "monsters": 4,
+      "traps": 6,
+      "chests": 3
+     }
+    }
+   ],
+   "used": {
+    "visits": 0,
+    "gold": 0,
+    "diamond": 0
+   },
+   "monsters": [
+    {
+     "tplId": "n0",
+     "name": "怠惰泥怪",
+     "tier": 0,
+     "level": 1
+    },
+    {
+     "tplId": "n18",
+     "name": "怠惰虫魔",
+     "tier": 0,
+     "level": 5
+    },
+    {
+     "tplId": "n36",
+     "name": "贪婪蟹妖",
+     "tier": 0,
+     "level": 10
+    },
+    {
+     "tplId": "n54",
+     "name": "嫉妒傀儡",
+     "tier": 0,
+     "level": 14
+    },
+    {
+     "tplId": "n72",
+     "name": "暴食傀儡",
+     "tier": 0,
+     "level": 19
+    },
+    {
+     "tplId": "n90",
+     "name": "傲慢蟹妖",
+     "tier": 0,
+     "level": 23
+    },
+    {
+     "tplId": "n108",
+     "name": "暴怒鬼火",
+     "tier": 0,
+     "level": 28
+    },
+    {
+     "tplId": "n126",
+     "name": "虚伪亡灵",
+     "tier": 0,
+     "level": 32
+    },
+    {
+     "tplId": "n144",
+     "name": "背叛骷髅",
+     "tier": 0,
+     "level": 37
+    },
+    {
+     "tplId": "n162",
+     "name": "怨毒蛇妖",
+     "tier": 0,
+     "level": 41
+    },
+    {
+     "tplId": "n180",
+     "name": "残忍鹰妖",
+     "tier": 0,
+     "level": 46
+    },
+    {
+     "tplId": "n198",
+     "name": "残忍虫魔",
+     "tier": 0,
+     "level": 50
+    },
+    {
+     "tplId": "e0",
+     "name": "懒骨王·精英",
+     "tier": 1,
+     "level": 10
+    },
+    {
+     "tplId": "e10",
+     "name": "震怒王·精英",
+     "tier": 1,
+     "level": 33
+    },
+    {
+     "tplId": "e20",
+     "name": "毒瘴妖王·精英",
+     "tier": 1,
+     "level": 56
+    },
+    {
+     "tplId": "e30",
+     "name": "毒瘴鬼王·精英",
+     "tier": 1,
+     "level": 60
+    }
+   ],
+   "spawn": {
+    "x": 1,
+    "y": 7
+   },
+   "exit": {
+    "x": 7,
+    "y": 1
+   }
+  },
+  "pref": false
+ },
+ "engage": "hm3",
+ "battle_ui": {
+  "cls": "p59-wide-bg mp-home tb-open",
+  "tb": false,
+  "txt": "空格|点击|回|合|制|·|单|人|战|斗|第|1|层|·|队伍移动已锁定|第|1|/|30|回合|15|自动|侠|访客辛1220|›|兽|怠惰虫魔|怠惰虫魔|Lv.20|目标|1363|/|1363|战|斗|记|录|进入战斗|·|怠惰虫魔|挡住了去路|前1|访客辛1220|战力|118629|115966|/|115966|药|3|轮到你行动|·|15|秒后自动普攻|攻|击|普攻|全力一击|可释放|未装配|战技槽|2|防|御|减伤|50%|药|水|剩余|3|逃|跑|全队撤离|倒地可用本人还魂丹自救，或由已学会「回春诀」的队友救起|·|全队倒地判负|进入回合制战斗…"
+ },
+ "leave": null,
+ "after_leave": {
+  "active": true,
+  "hud": true,
+  "scr": "screen map-screen show p55-map"
+ }
+}

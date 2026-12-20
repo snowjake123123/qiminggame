@@ -1,0 +1,60 @@
+{
+ "tiles": {
+  "rows": [
+   "#.....",
+   "#.....",
+   "#.....",
+   "######"
+  ],
+  "pos": {
+   "x": 1,
+   "y": 7
+  },
+  "kind": "string"
+ },
+ "blocked_R": {
+  "x": 2,
+  "y": 7
+ },
+ "blocked_U": {
+  "x": 1,
+  "y": 6
+ },
+ "blocked_L": {
+  "x": 0,
+  "y": 7
+ },
+ "blocked_D": {
+  "x": 1,
+  "y": 8
+ },
+ "seal": null,
+ "engage0": "hm1",
+ "close1": "返回地图",
+ "engage2": "hm2",
+ "close3": "返回地图",
+ "engage4": null,
+ "cleared": {
+  "k": 2,
+  "t": 2
+ },
+ "claim1": {
+  "gold": 1000,
+  "toast": [
+   "奖励已被其他访客领完"
+  ]
+ },
+ "claim2": {
+  "gold": 1000,
+  "toast": [
+   "奖励已被其他访客领完"
+  ]
+ },
+ "claim3": {
+  "gold": 1000,
+  "toast": [
+   "奖励已被其他访客领完"
+  ]
+ },
+ "gold_delta": 0
+}

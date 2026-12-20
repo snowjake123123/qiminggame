@@ -1,0 +1,75 @@
+{
+ "reconnect": {
+  "pid": "p3ay0vb7cmqk",
+  "lv": 10,
+  "exp": 195,
+  "name": "宅主乙1220",
+  "wallet": 24429
+ },
+ "confirm_visible": [
+  "modal-mask hs-mask show:家|园|宅主乙1220的家园|草稿|·|仅自己可见|金币|2.4万|钻石|201|×|概|览|布|置|模|板|访|客|奖|励|套用会覆盖当前草稿（可撤销），怪物与奖励按你的等级重算；超预算时自动裁剪|草丛|→|机关|→|可选怪|→|宝箱，不删起终点。|⛩|✦|▲|✦|▲|▣|▲|⚑|▣|竹林迷径|青竹遮径，草丛多、视野碎，适合初学布局|9×9|机关|3|需|Lv.1|套|用|▣|⛩|▲|▲|✦|✦",
+  "modal-mask:套|用|模|板|星屑地宫|·|需要|Lv.10|套用会覆盖当前草稿，可随时撤销。|超预算会按|草丛|→|机关|→|可选怪|→|宝箱|自动裁剪，不删起终点。|取|消|套|用|·|星屑地宫"
+ ],
+ "tpl_ok": "套用·星屑地宫",
+ "draft_tpl": {
+  "size": 11,
+  "theme": "stardust",
+  "mons": 5,
+  "traps": 8,
+  "rewards": 3,
+  "toast": []
+ },
+ "editor": {
+  "size": 11,
+  "tiles": 121,
+  "mons": 5,
+  "traps": 8,
+  "rewards": 3,
+  "tpl": "stardust",
+  "chips": [
+   {
+    "t": "完整回合制",
+    "on": true,
+    "lock": false
+   },
+   {
+    "t": "快速结算·3回合Lv.5",
+    "on": false,
+    "lock": true
+   }
+  ],
+  "ghost": 0
+ },
+ "pub_modal": [
+  "发|布|家|园|发布后会从钱包扣除奖励并托管|怪物|5|只|·|机关|8|个|·|宝箱|3|个|将托管|金币|1500|·|钻石|5|下架时剩余托管原路退回；已领出的不回收。|再|改|改|确认托管并发布"
+ ],
+ "pub_ok": "确认托管并发布",
+ "pub_res": {
+  "status": "published",
+  "ver": 1,
+  "size": 11,
+  "escrow": {
+   "gold": 1500,
+   "diamond": 5,
+   "remainingGold": 1500,
+   "remainingDiamond": 5
+  },
+  "wallet": {
+   "g": 22929,
+   "d": 196
+  },
+  "toast": []
+ },
+ "OWNER": {
+  "pid": "p3ay0vb7cmqk",
+  "name": "宅主乙1220",
+  "home": {
+   "pid": "p3ay0vb7cmqk",
+   "size": 11,
+   "status": "published",
+   "version": 1,
+   "theme": "stardust",
+   "monsters": null
+  }
+ }
+}

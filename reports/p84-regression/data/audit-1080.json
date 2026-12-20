@@ -1,0 +1,509 @@
+{
+ "01-title": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [],
+  "occluded": [],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 0,
+   "occ": 0
+  }
+ },
+ "02-pick-hero": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [],
+  "occluded": [],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 0,
+   "occ": 0
+  }
+ },
+ "03-pick-name": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [],
+  "occluded": [],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 0,
+   "occ": 0
+  }
+ },
+ "04-home": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "w": 100,
+    "h": 33
+   }
+  ],
+  "occluded": [],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 1,
+   "occ": 0
+  }
+ },
+ "05-bag": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "w": 100,
+    "h": 33
+   }
+  ],
+  "occluded": [],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 1,
+   "occ": 0
+  },
+  "clicked": null,
+  "screen": "screen map-screen show p55-map"
+ },
+ "06-shop": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "w": 100,
+    "h": 33
+   }
+  ],
+  "occluded": [
+   {
+    "el": "button.tool",
+    "txt": "图 地图",
+    "by": "div.p55-shop-bg",
+    "byTxt": ""
+   },
+   {
+    "el": "button.tool",
+    "txt": "商 商店",
+    "by": "div.p55-shop-bg",
+    "byTxt": ""
+   },
+   {
+    "el": "button.tool",
+    "txt": "设 设置",
+    "by": "div.p55-shop-bg",
+    "byTxt": ""
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "背包",
+    "by": "div.p55-shop-bg",
+    "byTxt": ""
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "技能",
+    "by": "div.p55-shop-bg",
+    "byTxt": ""
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "自动探索 · 稳健",
+    "by": "div.p55-shop-bg",
+    "byTxt": ""
+   },
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "by": "div.p55-srow",
+    "byTxt": "生命药水(紫) 凡品 战斗外使用 · 恢复 1."
+   }
+  ],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 1,
+   "occ": 7
+  },
+  "clicked": "商\n商店",
+  "screen": "screen map-screen show p55-map"
+ },
+ "07-skills": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "w": 100,
+    "h": 33
+   }
+  ],
+  "occluded": [],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 1,
+   "occ": 0
+  },
+  "clicked": null,
+  "screen": "screen map-screen show p55-map"
+ },
+ "08-talents": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "w": 100,
+    "h": 33
+   }
+  ],
+  "occluded": [],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 1,
+   "occ": 0
+  },
+  "clicked": null,
+  "screen": "screen map-screen show p55-map"
+ },
+ "09-forge": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "w": 100,
+    "h": 33
+   }
+  ],
+  "occluded": [],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 1,
+   "occ": 0
+  },
+  "clicked": null,
+  "screen": "screen map-screen show p55-map"
+ },
+ "10-codex": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "w": 100,
+    "h": 33
+   }
+  ],
+  "occluded": [],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 1,
+   "occ": 0
+  },
+  "clicked": null,
+  "screen": "screen map-screen show p55-map"
+ },
+ "11-settings": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "w": 100,
+    "h": 33
+   }
+  ],
+  "occluded": [
+   {
+    "el": "button.tool",
+    "txt": "图 地图",
+    "by": "div.",
+    "byTxt": "设 置 ✕"
+   },
+   {
+    "el": "button.tool",
+    "txt": "商 商店",
+    "by": "div.",
+    "byTxt": "设 置 ✕"
+   },
+   {
+    "el": "button.tool",
+    "txt": "设 设置",
+    "by": "div.",
+    "byTxt": "设 置 ✕"
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "背包",
+    "by": "div.",
+    "byTxt": "音效：关闭 音乐：关闭 画质：高（完整特效） 返"
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "技能",
+    "by": "div.",
+    "byTxt": "音效：关闭 音乐：关闭 画质：高（完整特效） 返"
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "自动探索 · 稳健",
+    "by": "div.",
+    "byTxt": "音效：关闭 音乐：关闭 画质：高（完整特效） 返"
+   },
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "by": "div.",
+    "byTxt": "音效：关闭 音乐：关闭 画质：高（完整特效） 返"
+   }
+  ],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 1,
+   "occ": 7
+  },
+  "clicked": "设\n设置",
+  "screen": "screen map-screen show p55-map"
+ },
+ "12-floors": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "w": 100,
+    "h": 33
+   }
+  ],
+  "occluded": [
+   {
+    "el": "button.tool",
+    "txt": "图 地图",
+    "by": "div.",
+    "byTxt": "设 置 ✕"
+   },
+   {
+    "el": "button.tool",
+    "txt": "商 商店",
+    "by": "div.",
+    "byTxt": "设 置 ✕"
+   },
+   {
+    "el": "button.tool",
+    "txt": "设 设置",
+    "by": "div.",
+    "byTxt": "设 置 ✕"
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "背包",
+    "by": "div.",
+    "byTxt": "音效：开启 音乐：关闭 画质：高（完整特效） 返"
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "技能",
+    "by": "div.",
+    "byTxt": "音效：开启 音乐：关闭 画质：高（完整特效） 返"
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "自动探索 · 稳健",
+    "by": "div.",
+    "byTxt": "音效：开启 音乐：关闭 画质：高（完整特效） 返"
+   },
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "by": "div.",
+    "byTxt": "音效：开启 音乐：关闭 画质：高（完整特效） 返"
+   }
+  ],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 1,
+   "occ": 7
+  },
+  "clicked": null,
+  "screen": "screen map-screen show p55-map"
+ },
+ "13-guide": {
+  "vw": 1080,
+  "vh": 1920,
+  "stage": {
+   "w": 1080,
+   "h": 1920,
+   "scale": 1
+  },
+  "overflowX": [],
+  "clipped": [],
+  "tap": [
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "w": 100,
+    "h": 33
+   }
+  ],
+  "occluded": [
+   {
+    "el": "button.tool",
+    "txt": "图 地图",
+    "by": "div.",
+    "byTxt": "设 置 ✕"
+   },
+   {
+    "el": "button.tool",
+    "txt": "商 商店",
+    "by": "div.",
+    "byTxt": "设 置 ✕"
+   },
+   {
+    "el": "button.tool",
+    "txt": "设 设置",
+    "by": "div.",
+    "byTxt": "设 置 ✕"
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "背包",
+    "by": "div.",
+    "byTxt": "音效：开启 音乐：开启 画质：高（完整特效） 返"
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "技能",
+    "by": "div.",
+    "byTxt": "音效：开启 音乐：开启 画质：高（完整特效） 返"
+   },
+   {
+    "el": "button.hbtn",
+    "txt": "自动探索 · 稳健",
+    "by": "div.",
+    "byTxt": "音效：开启 音乐：开启 画质：高（完整特效） 返"
+   },
+   {
+    "el": "button.guide-skip",
+    "txt": "跳过引导",
+    "by": "div.",
+    "byTxt": "音效：开启 音乐：开启 画质：高（完整特效） 返"
+   }
+  ],
+  "counts": {
+   "ovX": 0,
+   "clip": 0,
+   "tap": 1,
+   "occ": 7
+  },
+  "clicked": null,
+  "screen": "screen map-screen show p55-map"
+ }
+}

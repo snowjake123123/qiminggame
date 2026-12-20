@@ -1183,21 +1183,32 @@ function handleMessage(session, msg) {
       const storedPre = store.profile(pid);
       const oldName = String((storedPre && storedPre.name) || '');
       const claiming = !!ar.claimed;
+      /* p105：首次建档（本次 hello 才建立账号）才允许用客户端本地存档做种子 */
+      const firstBuild = !!ar.created;
       const keepName = !!oldName;
       const nick = normNick(msg.name);
       if (keepName) session.name = oldName;
       else if (nick) session.name = nick;
+      /* p105：角色 / 构筑 / 装备摘要以服务端档案为唯一来源
+         - 档案已有对应字段：普通令牌登录（含认领后的所有登录 / 换设备 / 刷新）忽略客户端上报值
+         - 首次建档或档案缺该字段：才用客户端本地存档种子
+         - 正常玩法改角色 / 构筑仍走 heroSet / stats 等原有协议，这里不一刀切禁写 */
+      const storedHero = String(storedPre.hero || '');
+      const hasStoredHero = !firstBuild && !!storedHero;
+      const hasStoredBuild = !firstBuild && !!storedPre.build &&
+        typeof storedPre.build === 'object' && Object.keys(storedPre.build).length > 0;
+      const hasStoredGear = Array.isArray(storedPre.cardGear) && storedPre.cardGear.length > 0;
       /* p103：认领以老档案为准，新浏览器上报的角色 / 层数 / 装备不能覆盖档案原值 */
-      const heroSrc = claiming ? String(storedPre.hero || '') : String(msg.hero || '');
+      const heroSrc = claiming ? storedHero : (hasStoredHero ? storedHero : String(msg.hero || ''));
       session.hero = heroSrc || session.hero;
       session.maxFloor = claiming
         ? Math.max(1, Math.min(100, Math.round(Number(storedPre.maxFloor) || 1)))
         : Math.max(1, Math.min(100, Math.round(Number(msg.maxFloor) || 1)));
       const profPre = leveling.ensureProfile(pid);
-      const statBuild = claiming ? (storedPre.build || {}) : msg.build;
-      const statHero = claiming ? (storedPre.hero || msg.hero) : msg.hero;
+      const statBuild = (claiming || hasStoredBuild) ? (storedPre.build || {}) : msg.build;
+      const statHero = (claiming || hasStoredHero) ? (storedHero || msg.hero) : msg.hero;
       session.stats = computeStats(statBuild, statHero, profPre.level).stats;
-      session.build = claiming ? (storedPre.build || session.build) : (msg.build || session.build);
+      session.build = (claiming || hasStoredBuild) ? (storedPre.build || session.build) : (msg.build || session.build);
       session.mode = (msg.mode === 'turn' ? 'turn' : (session.mode || 'click'));
       const profPatch = { hero: session.hero || 'sheng' };
       if (keepName) { /* p103/p104：档案已有昵称时保留原值，任何登录路径都不写入客户端临时昵称 */ }
@@ -1208,12 +1219,15 @@ function handleMessage(session, msg) {
       const card = msg.card || {};
       const imported = claiming ? { imported: false } : hall.wallet.importOnce(pid, card.gold, card.diamond);
       hall.wallet.push(pid, imported.imported ? { imported: true, capped: imported.capped || null } : null);
-      if (!claiming && msg.build) store.updateProfile(pid, { build: msg.build });
+      /* p105：只有首次建档（档案无构筑）才写入客户端构筑；已有构筑以服务端为准 */
+      if (!claiming && !hasStoredBuild && msg.build) store.updateProfile(pid, { build: msg.build });
       /* p61.1：首次登录把旧客户端背包/穿戴装备并入服务端装备账本（幂等）
-         p103：认领时老档案已有权威装备账本，不合并新浏览器的临时背包 */
-      if (!claiming && msg.card) inventory.importCard(pid, msg.card);
+         p103：认领时老档案已有权威装备账本，不合并新浏览器的临时背包
+         p105：importCard 只在首次建档执行一次；令牌登录 / 换设备 / 刷新不再导入临时背包 */
+      if (!claiming && msg.card) inventory.importCard(pid, msg.card, { seed: firstBuild });
       // p34：排行榜需要 6 件装备名称与品质（不含 uid / 金币）
-      if (!claiming && msg.card && Array.isArray(msg.card.gear)) {
+      /* p105：档案已有装备摘要时以档案为准，客户端临时摘要不得覆盖 */
+      if (!claiming && !hasStoredGear && msg.card && Array.isArray(msg.card.gear)) {
         store.updateProfile(pid, {
           cardGear: msg.card.gear.slice(0, 6).map(g => ({
             slot: g.slot, name: String(g.name || '').slice(0, 14),

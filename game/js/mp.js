@@ -826,6 +826,55 @@ Net.on('helloErr', function (m) {
   try { toast(hint || (m && m.msg) || '身份校验失败，请刷新页面重试', '#e06060'); } catch (e) {}
 });
 
+/* p105：服务端档案为准 —— 把档案里的角色 / 构筑 / 装备摘要回写本机缓存。
+   只在登录握手后执行；正常玩法切换角色 / 构筑仍走 heroSet / stats 等原有协议。
+   装备摘要只含 6 件穿戴的名称 / 品质，不参与战斗数值计算。 */
+MP.applyServerProfile = function (m) {
+  const prof = m && m.profile;
+  if (!prof || typeof prof !== 'object' || typeof S === 'undefined' || !S) return false;
+  let changed = false;
+  /* 角色：只接受已知角色 id，避免脏数据把本地角色写坏 */
+  const srvHero = String(prof.hero || '');
+  if (srvHero && typeof HERO_DEF !== 'undefined' && HERO_DEF[srvHero] && MP.hero !== srvHero) {
+    MP.hero = srvHero;
+    S.hero = srvHero;
+    changed = true;
+  }
+  /* 构筑：天赋与战技配置以档案为准 */
+  const b = prof.build && typeof prof.build === 'object' ? prof.build : null;
+  if (b) {
+    if (b.talents && typeof b.talents === 'object') {
+      const t = {
+        atk: Math.max(0, Number(b.talents.atk) || 0),
+        def: Math.max(0, Number(b.talents.def) || 0),
+        hp: Math.max(0, Number(b.talents.hp) || 0)
+      };
+      if (!S.talents || S.talents.atk !== t.atk || S.talents.def !== t.def || S.talents.hp !== t.hp) {
+        S.talents = t;
+        changed = true;
+      }
+    }
+    if (b.skills && typeof b.skills === 'object' && S.sys) {
+      const cur = S.sys.skills && typeof S.sys.skills === 'object' ? S.sys.skills : {};
+      const next = Object.assign({}, cur);
+      if (b.skills.levels && typeof b.skills.levels === 'object') next.levels = Object.assign({}, b.skills.levels);
+      if (Array.isArray(b.skills.slots)) next.slots = b.skills.slots.slice(0, 3);
+      if (JSON.stringify(next) !== JSON.stringify(cur)) {
+        S.sys.skills = next;
+        changed = true;
+      }
+    }
+  }
+  /* 装备摘要：服务端 6 件穿戴摘要即大厅 / 资料卡展示的唯一来源 */
+  if (Array.isArray(prof.cardGear)) MP.cardGear = prof.cardGear.slice(0, 6);
+  if (changed) {
+    try { if (typeof touch === 'function') touch(); else if (typeof save === 'function') save(); } catch (e) {}
+    MP.statsHash = '';
+    MP.saveIdentity();
+  }
+  return changed;
+};
+
 Net.on('hello', function (m) {
   /* p103：认领后切到档案真实 pid，否则刷新仍带临时 pid 被拒 */
   if (m.pid && String(m.pid) !== String(MP.pid)) { MP.pid = String(m.pid); MP.saveIdentity(); }
@@ -841,6 +890,9 @@ Net.on('hello', function (m) {
   MP.profile = m.profile || null;
   /* p102：登录即用服务端 me.stacks 校准行囊，刷新后已购药水仍在 */
   if (m.me && typeof P83 !== 'undefined' && P83.takeMe) { try { P83.takeMe(m.me); } catch (e) {} }
+  /* p105：服务端档案为准 —— 用服务端返回的角色 / 构筑 / 装备摘要覆盖本机缓存，
+     换设备或刷新后大厅不再显示新设备临时内容（正常切换角色仍走 heroSet / stats 协议） */
+  try { MP.applyServerProfile(m); } catch (e) {}
   /* p103：认领后把老档案昵称写回本机存档，刷新与换浏览器都沿用原昵称
      p104：档案已有昵称即服务端权威值，普通令牌登录（换设备 / 无存档）也同步回本机，
            避免本地临时昵称继续显示在大厅 */

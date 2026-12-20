@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>04 · 首次进入三步引导 · 千层魔塔成长引导</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<link rel="stylesheet" href="assets/game.css">
+<link rel="stylesheet" href="assets/growth.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>GROWTH GUIDE</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-level-source-card.html">01 等级来源</a>
+    <a href="02-unlock-roadmap.html">02 解锁路线</a>
+    <a href="03-gate-prompts.html">03 门槛提示</a>
+    <a href="04-first-time-guide.html">04 首次引导</a>
+    <a href="05-level-up-feedback.html">05 升级反馈</a>
+    <a href="SPEC.md">SPEC</a>
+  </nav>
+  <div class="ver">04 / 05</div>
+</header>
+
+<main class="wrap g">
+
+  <section class="hero">
+    <div class="kick">MODULE 04 · FIRST-TIME GUIDE</div>
+    <h1>首次进入三步引导</h1>
+    <p>第一次打开家园 / 摆摊 / 拍卖时，用三步轻引导告诉玩家“这里是什么、门槛在哪、下一步做什么”。可跳过、只弹一次、不抢操作；与现有 <code>Guide</code> 新手提示共存，不覆盖、不重复。</p>
+    <div class="meta">
+      <span>入口 <b>家园 / 摆摊 / 拍卖</b></span>
+      <span>步数 <b>3 步 / 入口</b></span>
+      <span>小卡 <b>600 / 330</b></span>
+      <span>存储 <b>本地 + 服务端可选</b></span>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">4.1</span>
+      <h2>主界面 · 家园第 2 步</h2>
+      <div class="desc">聚光灯落在“布置家园”按钮；小卡在上方，讲清差值</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920</b><i>遮罩 78% · 聚光灯跟随目标</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <!-- 家园背景（简化） -->
+              <div class="p90-panel gr-ctx-panel">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+                <div class="gr-ctx-head">
+                  <div>
+                    <div class="p90-kicker" style="font-size:19px">HOMESTEAD</div>
+                    <h2 class="p90-title" style="margin-top:4px">我的家园</h2>
+                    <div class="p90-title-sub">竹林迷径 · 9×9 · Lv.2</div>
+                  </div>
+                </div>
+                <div class="gr-ctx-body">
+                  <div class="gr-preview">
+                    <div class="gr-preview-hd"><span>布局预览</span><span>9 × 9</span></div>
+                    <div class="gr-grid9">
+                      <i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i>
+                      <i class="w"></i><i class="p"></i><i></i><i></i><i class="g"></i><i></i><i></i><i class="m"></i><i class="w"></i>
+                      <i class="w"></i><i></i><i class="g"></i><i class="g"></i><i></i><i></i><i></i><i></i><i class="w"></i>
+                      <i class="w"></i><i></i><i></i><i class="g"></i><i></i><i class="g"></i><i></i><i></i><i class="w"></i>
+                      <i class="w"></i><i></i><i class="g"></i><i></i><i></i><i></i><i class="g"></i><i></i><i class="w"></i>
+                      <i class="w"></i><i></i><i></i><i class="g"></i><i></i><i class="g"></i><i></i><i></i><i class="w"></i>
+                      <i class="w"></i><i></i><i></i><i></i><i class="g"></i><i></i><i></i><i></i><i class="w"></i>
+                      <i class="w"></i><i></i><i class="m"></i><i></i><i></i><i></i><i></i><i class="p"></i><i class="w"></i>
+                      <i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i>
+                    </div>
+                  </div>
+                  <div class="gr-ctx-right">
+                    <div class="gr-ctx-list">
+                      <div class="row"><span>当前等级</span><b>Lv.2</b></div>
+                      <div class="row"><span>家园预算</span><b>60 / 70</b></div>
+                      <div class="row"><span>守卫 / 机关 / 宝箱</span><b>1 / 2 / 1</b></div>
+                      <div class="row"><span>隐形墙</span><b class="dim">Lv.3 解锁</b></div>
+                    </div>
+                    <div class="gr-ctx-note"><b>布置与发布需要 Lv.3。</b>当前 Lv.2，还差 <b>283 经验</b>。</div>
+                  </div>
+                </div>
+                <div class="gr-actionbar">
+                  <button class="p90-btn ghost">预 览</button>
+                  <button class="gr-lockbtn" aria-disabled="true" id="spotTarget">
+                    <span class="lb"><span class="lk">锁</span>布置家园</span>
+                    <span class="sb">需 Lv.3 · 还差 <b>283</b> 经验 · 约 4 分钟</span>
+                    <span class="bar"><i style="width:41.4%"></i></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 引导层 -->
+              <div class="gr-coach">
+                <div class="gr-spot" style="left:250px;top:1172px;width:746px;height:110px"></div>
+                <div class="gr-tip up" style="left:210px;top:860px">
+                  <div class="gr-tip-top">
+                    <span class="gr-stepno">2 / 3</span>
+                    <span class="gr-tip-kicker">家 园 · 布 置</span>
+                    <span class="gr-skip">跳过</span>
+                  </div>
+                  <h4>布置需要 Lv.3</h4>
+                  <p>现在 <b>Lv.2</b>，还差 <b>283 经验</b>，约 <em>4 分钟</em>。点这个按钮，可以直接看“去哪打、打几只”。</p>
+                  <div class="gr-tip-foot">
+                    <span class="gr-dots"><i></i><i class="on"></i><i></i></span>
+                    <button class="p90-btn gold">下一步</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>小卡 330 宽 · 按钮 34 高</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="p90-panel gr-ctx-panel">
+              <div class="p90-x">✕</div>
+              <div class="gr-ctx-head">
+                <div><div class="p90-kicker" style="font-size:11px">HOMESTEAD</div><h2 class="p90-title" style="margin-top:2px">我的家园</h2><div class="p90-title-sub">竹林迷径 · Lv.2</div></div>
+              </div>
+              <div class="gr-ctx-body">
+                <div class="gr-preview"><div class="gr-preview-hd"><span>布局预览</span><span>9 × 9</span></div><div class="gr-grid9"><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="p"></i><i></i><i></i><i class="g"></i><i></i><i></i><i class="m"></i><i class="w"></i><i class="w"></i><i></i><i class="g"></i><i class="g"></i><i></i><i></i><i></i><i></i><i class="w"></i><i class="w"></i><i></i><i></i><i class="g"></i><i></i><i class="g"></i><i></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="g"></i><i></i><i></i><i></i><i class="g"></i><i></i><i class="w"></i><i class="w"></i><i></i><i></i><i class="g"></i><i></i><i class="g"></i><i></i><i></i><i class="w"></i><i class="w"></i><i></i><i></i><i></i><i class="g"></i><i></i><i></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="m"></i><i></i><i></i><i></i><i></i><i class="p"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i></div></div>
+                <div class="gr-ctx-note" style="font-size:11px"><b>布置需 Lv.3。</b>还差 283 经验，约 4 分钟。</div>
+              </div>
+              <div class="gr-actionbar">
+                <button class="p90-btn ghost">预览</button>
+                <button class="gr-lockbtn" aria-disabled="true"><span class="lb"><span class="lk">锁</span>布置家园</span><span class="sb">需 Lv.3 · 还差 <b>283</b></span><span class="bar"><i style="width:41.4%"></i></span></button>
+              </div>
+            </div>
+
+            <div class="gr-coach">
+              <div class="gr-spot" style="left:136px;top:566px;width:244px;height:76px"></div>
+              <div class="gr-tip up arrow-right" style="left:24px;bottom:296px">
+                <div class="gr-tip-top"><span class="gr-stepno">2 / 3</span><span class="gr-tip-kicker">家 园</span><span class="gr-skip">跳过</span></div>
+                <h4>布置需要 Lv.3</h4>
+                <p>现在 <b>Lv.2</b>，还差 <b>283 经验</b>，约 <em>4 分钟</em>。点按钮看升级路线。</p>
+                <div class="gr-tip-foot"><span class="gr-dots"><i></i><i class="on"></i><i></i></span><button class="p90-btn gold">下一步</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <aside class="notes">
+        <div class="note">
+          <h4>为什么是三步</h4>
+          <p>第一步“这里是什么”，第二步“门槛与差值”，第三步“经验从哪来”。三步之外的信息（规则、税率）留给常驻说明，不在首次引导里塞满。</p>
+        </div>
+        <div class="note">
+          <h4>不挡操作</h4>
+          <p>聚光灯只压暗周围，目标元素本身仍可点；小卡在目标上方/下方翻转，避免遮住目标。玩家可以边看边点，不需要先关引导。</p>
+        </div>
+        <div class="note">
+          <h4>可跳过</h4>
+          <p>“跳过”只结束当前入口的引导并记已读，<b>不</b>设置全局跳过；不影响家园/摆摊/拍卖其他入口，也不影响现有 <code>Guide</code> 的五个节点。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">4.2</span>
+      <h2>三个入口的步骤脚本</h2>
+      <div class="desc">每个入口 3 步，文案按“是什么 → 门槛 → 下一步”组织</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>入口</th><th>步骤</th><th>标题</th><th>正文</th><th>目标元素</th><th>CTA</th></tr>
+        <tr><td rowspan="3"><b>家园</b></td><td>1 / 3</td><td>先逛一圈</td><td>Lv.1 就能进别人的家园；点赞、留言都算互动，不用先布置。</td><td>家园广场 Tab</td><td>下一步</td></tr>
+        <tr><td>2 / 3</td><td>布置需要 Lv.3</td><td>现在 Lv.2，还差 283 经验，约 4 分钟。点按钮看“去哪打、打几只”。</td><td>布置家园按钮</td><td>下一步</td></tr>
+        <tr><td>3 / 3</td><td>经验从哪来</td><td>联机击杀、每日任务、竞技场都会给经验；点这里看全部来源。</td><td>经验来源 ›</td><td>知道了</td></tr>
+        <tr><td rowspan="3"><b>摆摊</b></td><td>1 / 3</td><td>摊位在竞技场地图上</td><td>点招牌就能看货，不用先开业；想买再升级。</td><td>地图摊点 / 摊位列表</td><td>下一步</td></tr>
+        <tr><td>2 / 3</td><td>开业 / 上架 / 购买需 Lv.5</td><td>现在 Lv.4，还差 915 经验；第 5 层约 6 分钟。</td><td>购买 / 开业按钮</td><td>下一步</td></tr>
+        <tr><td>3 / 3</td><td>每天 3 次开业，税 5%</td><td>先升级，再定营业时长；信誉低于 30 不能开业。</td><td>规则条</td><td>知道了</td></tr>
+        <tr><td rowspan="3"><b>拍卖</b></td><td>1 / 3</td><td>竞价与一口价</td><td>竞价被超会退回；一口价直接成交，价格上限由品质与强化决定。</td><td>竞价 / 一口价 Tab</td><td>下一步</td></tr>
+        <tr><td>2 / 3</td><td>上架要交手续费</td><td>上架扣手续费；成交再扣 5% 成交税，到期未成交会退回物品。</td><td>上架按钮</td><td>下一步</td></tr>
+        <tr><td>3 / 3</td><td>信誉影响发布数量</td><td>信誉低会限制发布数量；按时交付、不恶意议价能养信誉。</td><td>信誉条</td><td>知道了</td></tr>
+      </table>
+    </div>
+    <div class="note" style="margin-top:10px"><b>拍卖默认 Lv.1</b>（服务端 <code>QM_AUCTION_MIN_LEVEL</code> 可配）。若线上把门槛调高，第 2 步自动改为“需 Lv.{minLevel}”，不要写死 15。</div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">4.3</span>
+      <h2>步骤流程 · 跳过 · 不重复</h2>
+      <div class="desc">状态机比视觉更重要：漏掉一个分支就会反复弹</div>
+    </div>
+    <div class="frames">
+      <div class="frame-col" style="flex:1;min-width:520px">
+        <div class="cap"><b>流程</b><i>每个入口独立，互不影响</i></div>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <tr><th>节点</th><th>行为</th><th>写入</th></tr>
+            <tr><td>进入入口</td><td>检查 <code>qm_growth_guide_v1.{entry}</code>；未读且非战斗 → 延迟 600ms 弹第 1 步</td><td>—</td></tr>
+            <tr><td>下一步</td><td>步骤 +1；小卡内容切换 240ms；聚光灯移向下一个目标 320ms</td><td>记录当前 step（防中断丢失）</td></tr>
+            <tr><td>最后一步“知道了”</td><td>关闭引导；<code>entry=1</code>；toast“之后可在成长手册重看”</td><td><code>done[entry]=1</code></td></tr>
+            <tr><td>跳过</td><td>关闭引导；<code>entry=1</code>；不设置全局 skip</td><td><code>done[entry]=1, skipped[entry]=1</code></td></tr>
+            <tr><td>再次进入</td><td>已读 → 不弹；入口右上角保留“?”可手动重看</td><td>—</td></tr>
+            <tr><td>目标元素缺失</td><td>跳过该步，找下一个可见目标；全部缺失 → 关闭并记已读</td><td><code>done[entry]=1</code></td></tr>
+            <tr><td>战斗中打开</td><td>不弹；挂到“离开战斗/回大厅”后 800ms 再检查</td><td>—</td></tr>
+            <tr><td>现有 Guide 正在显示</td><td>排队；等现有提示关闭后再弹，避免两层遮罩</td><td>—</td></tr>
+          </table>
+        </div>
+      </div>
+      <aside class="notes" style="max-width:560px">
+        <div class="note">
+          <h4>存储键</h4>
+          <p><code>qm_growth_guide_v1</code>：<code>{ ver:1, home:1, homeStep:3, stall:1, auction:1, skipped:{...} }</code>。与现有 <code>qianceng_guide_v1</code> 分开，避免“跳过成长引导”把大厅/战斗引导一起关掉。</p>
+        </div>
+        <div class="note">
+          <h4>跨端</h4>
+          <p>本地先写，保证立刻不重复；登录后如服务端档案有 <code>growthGuide</code> 字段则合并（任一为已读即已读）。服务端字段可选，不阻塞本期上线。</p>
+        </div>
+        <div class="note">
+          <h4>版本</h4>
+          <p>只有引导结构大改才升 <code>ver</code>；小文案调整不重弹。升级版本时也只对“未跳过”的玩家重弹，跳过过的尊重视为永久已读。</p>
+        </div>
+      </aside>
+    </div>
+
+    <div class="sub">状态矩阵</div>
+    <div class="states">
+      <div class="state-card"><span class="state-tag">STATE · 第 1 步</span><div class="inner"><div class="gr-tip" style="position:static;width:100%;animation:none"><div class="gr-tip-top"><span class="gr-stepno">1 / 3</span><span class="gr-tip-kicker">家 园</span><span class="gr-skip">跳过</span></div><h4>先逛一圈</h4><p>Lv.1 就能进别人的家园；点赞、留言都算互动。</p><div class="gr-tip-foot"><span class="gr-dots"><i class="on"></i><i></i><i></i></span><button class="p90-btn gold">下一步</button></div></div><p class="hint">第一步不要求操作，只建立“这里能逛”的认知。</p></div></div>
+
+      <div class="state-card"><span class="state-tag">STATE · 最后一步</span><div class="inner"><div class="gr-tip" style="position:static;width:100%;animation:none"><div class="gr-tip-top"><span class="gr-stepno">3 / 3</span><span class="gr-tip-kicker">家 园</span><span class="gr-skip">跳过</span></div><h4>经验从哪来</h4><p>联机击杀、每日任务、竞技场都会给经验。</p><div class="gr-tip-foot"><span class="gr-dots"><i></i><i></i><i class="on"></i></span><button class="p90-btn gold">知道了</button></div></div><p class="hint">按钮从“下一步”变“知道了”，不新增第四个按钮。</p></div></div>
+
+      <div class="state-card"><span class="state-tag">STATE · 跳过</span><div class="inner"><div class="gr-met" style="margin:0;width:100%"><div class="ico">✓</div><div class="tx"><b>已跳过家园引导</b><br>之后可在“成长手册 → 重看引导”打开。</div></div><p class="hint">跳过也记已读；toast 2.4s，不弹二次确认。</p></div></div>
+
+      <div class="state-card"><span class="state-tag">STATE · 已完成再进入</span><div class="inner"><div style="display:flex;align-items:center;gap:8px;font-size:12px;color:#9a8464"><span style="width:26px;height:26px;border-radius:50%;border:1px solid rgba(214,164,96,.28);display:grid;place-items:center;color:#c8b89a">?</span>入口右上角“?”可手动重看</div><p class="hint">默认不再弹；只有用户主动点“?”才重播，且重播不写状态。</p></div></div>
+
+      <div class="state-card"><span class="state-tag">STATE · 目标缺失</span><div class="inner"><div class="gr-callout" style="margin:0;width:100%"><span class="i">ⓘ</span><span><b>目标元素不在当前视图。</b>自动跳到下一个可见步骤，不显示空洞。</span></div><p class="hint">例如家园未开放广场 Tab：第 1 步直接跳到第 2 步。</p></div></div>
+
+      <div class="state-card"><span class="state-tag">STATE · 战斗中</span><div class="inner"><div class="gr-callout" style="margin:0;width:100%"><span class="i">Ⅱ</span><span><b>战斗内不弹。</b>离开战斗 / 回大厅后 800ms 再检查。</span></div><p class="hint">避免遮挡技能条与血条；也不在倒计时/结算中弹。</p></div></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">4.4</span>
+      <h2>布局规格与开发清单</h2>
+      <div class="desc">聚光灯尺寸 = 目标 rect + 8px；小卡随目标上下翻转</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>项</th><th>1080</th><th>390</th><th>说明</th></tr>
+        <tr><td>遮罩</td><td>rgba(5,3,3,.78)</td><td>rgba(5,3,3,.8)</td><td>不用纯黑，保留场景氛围</td></tr>
+        <tr><td>聚光灯</td><td>目标 rect + 8px；圆角 14；2px 金边</td><td>+6px；圆角 10</td><td>目标仍可点</td></tr>
+        <tr><td>小卡</td><td>600 宽；内边距 22/24；标题 30；正文 21</td><td>330 宽；内边距 13/14；标题 17；正文 12</td><td>最大 3 行正文，超出省略</td></tr>
+        <tr><td>箭头</td><td>16×16，距目标 18</td><td>12×12，距目标 14</td><td>上下翻转，不左右翻转</td></tr>
+        <tr><td>步骤点</td><td>7px；当前 18×7 胶囊</td><td>4px；当前 11×4</td><td>只做指示，不单独可点</td></tr>
+        <tr><td>跳过</td><td>17px 文本按钮，热区 44×44</td><td>11px，热区 36×36</td><td>不与“下一步”抢视觉</td></tr>
+        <tr><td>动效</td><td>小卡 240ms；聚光灯 320ms；步骤点 180ms</td><td>同曲线，时长 ×0.85</td><td>减少动效时只淡入 160ms</td></tr>
+      </table>
+    </div>
+
+    <div class="tbl-wrap" style="margin-top:18px">
+      <table class="tbl">
+        <tr><th>项</th><th>文件 / 接口</th><th>做法</th><th>验收</th></tr>
+        <tr><td>引导组件</td><td>新增 <code>game/js/growth-guide.js</code> 或并入 <code>growth.js</code></td><td>提供 <code>GrowthGuide.start(entry)</code>；聚光灯用 <code>getBoundingClientRect</code> 跟随舞台缩放。</td><td>1080/390 定位准确；窗口缩放后重新定位。</td></tr>
+        <tr><td>触发点</td><td><code>homestead.js</code> / <code>p83.js</code> / <code>auction.js</code> 面板打开后</td><td>面板渲染完成再调用；延迟 600ms；战斗中不调用。</td><td>首次进每个入口只弹一次；二次进入不弹。</td></tr>
+        <tr><td>存储</td><td>localStorage <code>qm_growth_guide_v1</code></td><td>每步写 step；完成/跳过写 done；与现有 Guide 键分离。</td><td>强杀进程后重进不从头弹；跳过不误伤其他入口。</td></tr>
+        <tr><td>共存</td><td><code>guide.js</code></td><td>若 <code>Guide.showing</code> 非空，排队等待；不修改现有 skipAll。</td><td>两层引导不同时出现。</td></tr>
+        <tr><td>重看</td><td>成长手册 / 各入口“?”</td><td><code>GrowthGuide.replay(entry)</code>，重播不写状态。</td><td>重播可完整走完 3 步。</td></tr>
+        <tr><td>埋点</td><td><code>guide_step / guide_skip / guide_done</code></td><td>记录入口、步骤、停留时长、是否跳过。</td><td>可看每个入口的跳过率与流失步。</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>MODULE 04 · 首次进入三步引导</span>
+    <span>设计稿 v1.0 · 1080 / 390 · 仅设计</span>
+  </div>
+
+</main>
+</body>
+</html>

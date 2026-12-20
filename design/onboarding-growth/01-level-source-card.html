@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>01 · 等级来源说明卡 · 千层魔塔成长引导</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<link rel="stylesheet" href="assets/game.css">
+<link rel="stylesheet" href="assets/growth.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>GROWTH GUIDE</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-level-source-card.html">01 等级来源</a>
+    <a href="02-unlock-roadmap.html">02 解锁路线</a>
+    <a href="03-gate-prompts.html">03 门槛提示</a>
+    <a href="04-first-time-guide.html">04 首次引导</a>
+    <a href="05-level-up-feedback.html">05 升级反馈</a>
+    <a href="SPEC.md">SPEC</a>
+  </nav>
+  <div class="ver">01 / 05</div>
+</header>
+
+<main class="wrap g">
+
+  <section class="hero">
+    <div class="kick">MODULE 01 · LEVEL SOURCES</div>
+    <h1>等级来源说明卡</h1>
+    <p>一屏回答“经验从哪来、多快、上限多少、现在该做什么”。入口挂在大厅顶栏等级条，也可从家园/摆摊/拍卖的门槛卡直达。示例取新号常见的 <b>Lv.2 · 200/483</b>，距家园 Lv.3 还差 283 经验。</p>
+    <div class="meta">
+      <span>入口 <b>大厅等级条 / 门槛卡</b></span>
+      <span>面板 <b>960 × 约 1,290</b></span>
+      <span>窄屏 <b>366 × 844 全屏</b></span>
+      <span>状态 <b>新号 / 离线 / 加载 / 满级</b></span>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.1</span>
+      <h2>主界面 · 1080 与 390</h2>
+      <div class="desc">来源卡默认态：Lv.2，距 Lv.3 还差 283 经验</div>
+    </div>
+
+    <div class="frames">
+      <!-- 1080 -->
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920</b><i>缩放 46% · 面板 960 宽</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel gr-panel gr-src-panel">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+
+                <div class="p90-head">
+                  <div class="p90-head-tx">
+                    <div class="p90-kicker">GROWTH · LEVEL SOURCES</div>
+                    <h2 class="p90-title">等级怎么涨</h2>
+                    <div class="p90-title-sub">所有经验由联机服务结算 · 每 5 秒同步一次</div>
+                  </div>
+                </div>
+
+                <!-- 当前等级 -->
+                <div class="gr-hero">
+                  <div class="gr-lvbadge"><span>LV</span><b>2</b></div>
+                  <div class="gr-hero-main">
+                    <div class="gr-hero-top">
+                      <b>距离 Lv.3 还差 283 经验</b>
+                      <span class="gr-est-pill">约 4 分钟</span>
+                    </div>
+                    <div class="p90-bar lg">
+                      <i style="width:41.4%"></i>
+                      <span class="tick" style="left:25%"></span>
+                      <span class="tick" style="left:50%"></span>
+                      <span class="tick" style="left:75%"></span>
+                      <span class="sheen"></span>
+                    </div>
+                    <div class="gr-hero-meta">
+                      <span>200 / 483</span>
+                      <span class="sep"></span>
+                      <span>还差 <b>283</b></span>
+                      <span class="sep"></span>
+                      <span>Lv.1 起累计 400</span>
+                      <span class="right">Lv.3 · 家园布置</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 三个主来源 -->
+                <div class="gr-src-list">
+                  <div class="gr-src recommend">
+                    <div class="gr-src-ico">⚔</div>
+                    <div class="gr-src-main">
+                      <div class="gr-src-title"><b>联机击杀</b><span class="p90-tag">推荐</span><span class="p90-tag dim">已生效</span></div>
+                      <div class="gr-src-desc">在联机层击杀魔物，服务端立刻结算；组队时按存活人数均分。</div>
+                      <div class="gr-src-formula">第 3 层普通怪 ≈18 / 只 · 第 5 层精英 ≈56 / 只 · 第 10 层头目 ≈169 / 只</div>
+                    </div>
+                    <div class="gr-src-right">
+                      <div class="big">18<i>经验 / 只</i></div>
+                      <div class="sub">点击模式 <b>约 4 只 / 分钟</b></div>
+                    </div>
+                  </div>
+
+                  <div class="gr-src pending">
+                    <div class="gr-src-ico">◈</div>
+                    <div class="gr-src-main">
+                      <div class="gr-src-title"><b>单人击杀</b><span class="p90-tag blue">本期新增</span><span class="p90-tag dim">清层结算</span></div>
+                      <div class="gr-src-desc">单人清层后按同层 <em>50%</em> 折算，回到大厅统一结算，不影响联机进度。</div>
+                      <div class="gr-src-formula">第 3 层 ≈9/只 · 一层约 63 · 第 5 层 ≈28/只 · 建议值</div>
+                    </div>
+                    <div class="gr-src-right">
+                      <div class="big">1,200<i>经验 / 日</i></div>
+                      <div class="sub">日上限 · <b>服务端校验</b></div>
+                    </div>
+                  </div>
+
+                  <div class="gr-src">
+                    <div class="gr-src-ico">卷</div>
+                    <div class="gr-src-main">
+                      <div class="gr-src-title"><b>每日任务</b><span class="p90-tag gold">每日 0:00 重置</span></div>
+                      <div class="gr-src-desc">4 个日常 + 3 档活跃，交任务与领档位都给经验；今日还可拿 640。</div>
+                      <div class="gr-src-formula">4 日常 80 / 80 / 60 / 40 · 档位 60 / 120 / 200</div>
+                    </div>
+                    <div class="gr-src-right">
+                      <div class="big">640<i>经验 / 日</i></div>
+                      <div class="sub">约 12 分钟 · <b>今日 0 / 640</b></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 补充来源 -->
+                <div class="gr-supp">
+                  <div class="ico">⚑</div>
+                  <div class="name">竞技场</div>
+                  <div class="txt">胜 <b>+60+8×Lv</b> · 负 <b>+20+3×Lv</b>；Lv.2 首胜 +76，无等级门槛。</div>
+                  <div class="time">约 2 分钟 / 场</div>
+                </div>
+
+                <div class="gr-callout">
+                  <span class="i">ⓘ</span>
+                  <span><b>经验只在联机服务结算。</b>离线、副本击杀不计入；单人清层经验与每日任务经验为本期建议值，需服务端同步上线后才会生效。</span>
+                </div>
+
+                <!-- 现在就能做 -->
+                <div class="gr-next">
+                  <span class="lab">现在就能做</span>
+                  <span class="step">每日任务 2 个 <b>+160</b></span>
+                  <span class="step">第 3 层 7 只 <b>+126</b></span>
+                  <span class="step">竞技首胜 <b>+76</b></span>
+                  <span class="sum">合计 <b>+362</b> · 足够到 Lv.3</span>
+                </div>
+
+                <div class="p90-foot">
+                  <button class="p90-btn ghost sm">解锁路线</button>
+                  <button class="p90-btn gold">去大厅 · 开始</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 390 -->
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>1:1 · 内容宽 358</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="p90-panel gr-panel gr-src-panel gr-scroll">
+              <div class="p90-x">✕</div>
+              <div class="p90-head">
+                <div class="p90-head-tx">
+                  <div class="p90-kicker">GROWTH · SOURCES</div>
+                  <h2 class="p90-title">等级怎么涨</h2>
+                  <div class="p90-title-sub">服务端结算 · 5 秒同步</div>
+                </div>
+              </div>
+
+              <div class="gr-hero">
+                <div class="gr-lvbadge"><span>LV</span><b>2</b></div>
+                <div class="gr-hero-main">
+                  <div class="gr-hero-top">
+                    <b>还差 283 到 Lv.3</b>
+                    <span class="gr-est-pill">约 4 分钟</span>
+                  </div>
+                  <div class="p90-bar lg"><i style="width:41.4%"></i><span class="sheen"></span></div>
+                  <div class="gr-hero-meta">
+                    <span>200 / 483</span>
+                    <span class="sep"></span>
+                    <span>累计 400</span>
+                    <span class="right">Lv.3 家园布置</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="gr-src-list">
+                <div class="gr-src recommend">
+                  <div class="gr-src-ico">⚔</div>
+                  <div class="gr-src-main">
+                    <div class="gr-src-title"><b>联机击杀</b><span class="p90-tag">推荐</span></div>
+                    <div class="gr-src-desc">服务端立刻结算，组队按存活人数均分。</div>
+                    <div class="gr-src-formula">第 3 层 ≈18 / 只</div>
+                  </div>
+                  <div class="gr-src-right"><div class="big">18<i>经验 / 只</i></div><div class="sub"><b>4 只 / 分钟</b></div></div>
+                </div>
+
+                <div class="gr-src pending">
+                  <div class="gr-src-ico">◈</div>
+                  <div class="gr-src-main">
+                    <div class="gr-src-title"><b>单人击杀</b><span class="p90-tag blue">本期新增</span></div>
+                    <div class="gr-src-desc">清层按同层 50% 折算，回大厅结算。</div>
+                    <div class="gr-src-formula">第 3 层 ≈9 / 只 · 一层约 63</div>
+                  </div>
+                  <div class="gr-src-right"><div class="big">1,200<i>经验 / 日</i></div><div class="sub">建议上限</div></div>
+                </div>
+
+                <div class="gr-src">
+                  <div class="gr-src-ico">卷</div>
+                  <div class="gr-src-main">
+                    <div class="gr-src-title"><b>每日任务</b><span class="p90-tag gold">0:00 重置</span></div>
+                    <div class="gr-src-desc">4 日常 + 3 档活跃，交任务与领档都给经验。</div>
+                    <div class="gr-src-formula">80 / 80 / 60 / 40 ＋ 60 / 120 / 200</div>
+                  </div>
+                  <div class="gr-src-right"><div class="big">640<i>经验 / 日</i></div><div class="sub"><b>今日 0 / 640</b></div></div>
+                </div>
+              </div>
+
+              <div class="gr-supp">
+                <div class="ico">⚑</div><div class="name">竞技场</div>
+                <div class="txt">胜 +60+8×Lv · 负 +20+3×Lv；Lv.2 首胜 +76。</div>
+                <div class="time">约 2 分钟 / 场</div>
+              </div>
+
+              <div class="gr-callout">
+                <span class="i">ⓘ</span>
+                <span><b>只在联机服务结算。</b>标记“本期新增”的为建议值。</span>
+              </div>
+
+              <div class="gr-next">
+                <span class="lab">现在就能做</span>
+                <span class="step">日常 2 个 <b>+160</b></span>
+                <span class="step">第 3 层 7 只 <b>+126</b></span>
+                <span class="sum">合计 <b>+362</b> · 够到 Lv.3</span>
+              </div>
+
+              <div class="p90-foot">
+                <div class="note">升级后自动刷新</div>
+                <button class="p90-btn ghost sm">路线</button>
+                <button class="p90-btn gold">去大厅</button>
+              </div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <!-- notes -->
+      <aside class="notes">
+        <div class="note">
+          <h4>为什么是一屏</h4>
+          <p>新号的疑问是连续的：<b>怎么涨 → 多快 → 现在做什么</b>。拆成多个页面会让玩家在入口之间迷路，所以用一张纵向卡把“当前等级 / 三个主来源 / 一个补充来源 / 今日推荐”压在同一屏。</p>
+        </div>
+        <div class="note">
+          <h4>数字来源</h4>
+          <p>等级曲线、联机击杀公式、竞技场经验均来自线上代码；单人 50% 与每日 640 是 <b>P1 建议值</b>，卡内用蓝色“本期新增”标签明确标注，避免玩家误以为已生效。</p>
+        </div>
+        <div class="note">
+          <h4>常驻入口</h4>
+          <p>大厅顶栏的等级条整条可点；右侧加一个书页角标，不额外占功能带。家园门槛条、摆摊/拍卖门槛卡、每日任务面板各有一个“经验来源 ›”文字链，回到同一张卡。</p>
+        </div>
+        <div class="note">
+          <h4>预估口径</h4>
+          <p><code>剩余经验 ÷（每只经验 × 每分钟击杀）</code>，向上取整到分钟；点击模式按 4 只/分钟，回合制按 2 只/分钟。低于 1 分钟显示“不到 1 分钟”，超过 99 分钟显示“约 1.7 小时”。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.2</span>
+      <h2>入口形态 · 大厅顶栏等级条</h2>
+      <div class="desc">不新增一级导航；在玩家已经在看的地方加“可点”暗示</div>
+    </div>
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>大厅顶栏 · 默认 / 新号呼吸</b><i>等级条整条命中区 360×72</i></div>
+        <div class="demo-shell" style="width:560px;height:150px;--ds:1">
+          <div class="g" style="width:560px;height:150px;background:linear-gradient(180deg,#1a1109,#0a0605)">
+            <div style="position:absolute;left:22px;top:26px;display:flex;align-items:center;gap:16px;padding:12px 18px;border-radius:12px;border:1px solid rgba(214,164,96,.18);background:rgba(8,5,4,.55);cursor:pointer">
+              <span style="font-family:var(--serif);font-size:30px;color:#ffe0a0;letter-spacing:.08em">Lv.2</span>
+              <i style="width:240px;height:10px;border-radius:99px;background:rgba(0,0,0,.5);border:1px solid rgba(206,154,80,.28);overflow:hidden;display:block"><em style="display:block;height:100%;width:41.4%;background:linear-gradient(90deg,#9c6c2c,#f0c274)"></em></i>
+              <span style="font-size:20px;color:#b69c78">200 / 483</span>
+              <span style="display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 10px;border-radius:8px;border:1px solid rgba(240,196,128,.34);color:#f0c274;font-size:17px">成长手册 ›</span>
+            </div>
+            <div style="position:absolute;left:24px;bottom:14px;font-size:12px;color:#7d6a50">整条可点 · 悬停描边提到 55% · 按下 scale(.985)</div>
+          </div>
+        </div>
+      </div>
+      <aside class="notes" style="max-width:520px">
+        <div class="note">
+          <h4>命中区</h4>
+          <p>整条等级条（含经验数字）都是热区，桌面 ≥ 62 高、窄屏 ≥ 48 高；不把“成长手册”做成独立按钮，避免和签到/邮箱/排行抢位置。</p>
+        </div>
+        <div class="note">
+          <h4>新号提示</h4>
+          <p>首次进大厅时，等级条做一次 1.6s 的金边呼吸（2 次），并显示“点这里看经验来源”的 4s 轻提示；只做一次，之后不重复。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.3</span>
+      <h2>关键状态</h2>
+      <div class="desc">同一张卡，四种状态；禁止用空白或“——”糊弄</div>
+    </div>
+    <div class="states">
+      <div class="state-card">
+        <span class="state-tag">STATE · 新号 Lv.1</span>
+        <div class="inner">
+          <div class="gr-hero" style="padding:10px 12px;gap:12px">
+            <div class="gr-lvbadge" style="width:62px;height:62px"><span style="top:11px;font-size:10px">LV</span><b style="font-size:28px;margin-top:8px">1</b></div>
+            <div class="gr-hero-main">
+              <div class="gr-hero-top" style="margin:0"><b style="font-size:18px">距离 Lv.2 还差 200</b><span class="gr-est-pill">约 3 分钟</span></div>
+              <div class="p90-bar" style="margin-top:6px"><i style="width:0%"></i></div>
+              <div class="gr-hero-meta" style="font-size:11px;margin-top:5px"><span>0 / 200</span><span class="right">推荐第 1 层</span></div>
+            </div>
+          </div>
+          <p class="hint">首次打开默认定位到“联机击杀”行；若玩家还没进过联机层，CTA 改为“去第 1 层”，不显示“去大厅”。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 离线 / 未连接</span>
+        <div class="inner">
+          <div class="gr-callout" style="margin:0;width:100%"><span class="i">⚠</span><span><b>未连接联机服务。</b>经验需要联网结算；当前显示的是上次同步的缓存进度。</span></div>
+          <p class="hint">来源行保留但降透明度 0.6；主按钮置灰“联网后可开始”，副按钮“重连”可点。恢复连接后自动刷新，不丢当前滚动位置。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 加载中</span>
+        <div class="inner">
+          <div style="width:100%;display:flex;flex-direction:column;gap:8px">
+            <div style="height:12px;width:60%;border-radius:99px;background:rgba(214,164,96,.12)"></div>
+            <div style="height:12px;width:86%;border-radius:99px;background:rgba(214,164,96,.08)"></div>
+            <div style="height:42px;width:100%;border-radius:10px;background:rgba(214,164,96,.06)"></div>
+          </div>
+          <p class="hint">骨架屏不超过 600ms；超过 2s 显示“同步较慢，可稍后重试”，避免无限转圈。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 满级 Lv.60</span>
+        <div class="inner">
+          <div class="gr-met" style="margin:0;width:100%">
+            <div class="ico">✓</div>
+            <div class="tx"><b>已达最高等级 Lv.60</b><br>经验不再增长，属性成长已全部生效。</div>
+          </div>
+          <p class="hint">隐藏三个来源行与“现在就能做”，改为展示“满级纪念 / 解锁路线”；不要显示 0/0 经验条。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.4</span>
+      <h2>布局规格</h2>
+      <div class="desc">1080 基准；390 覆盖见 growth.css 的 .g.narrow 段</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>区块</th><th>1080 尺寸 / 位置</th><th>390 尺寸 / 位置</th><th>说明</th></tr>
+        <tr><td>面板</td><td>960 宽，左右 60；垂直居中；内边距 30/38/28</td><td>左右 12，全屏；内边距 14；可滚动</td><td>390 下不保留上下留白，避免内容被裁</td></tr>
+        <tr><td>标题区</td><td>kicker 21 + 标题 52 + 副标题 24；高约 110</td><td>13 / 30 / 17；高约 64</td><td>标题字距 .14em</td></tr>
+        <tr><td>等级主区</td><td>116 徽章 + 右侧信息；内边距 18/22；高约 152</td><td>62 徽章；内边距 9/10；高约 96</td><td>经验条 26 / 16 高</td></tr>
+        <tr><td>来源行</td><td>三行，行高约 110；图标 64；右列 292</td><td>三行，行高约 92；图标 34；右列换行到第二列</td><td>行距 13 / 7</td></tr>
+        <tr><td>补充行</td><td>高 60；图标 38；文字 20</td><td>高约 52；图标 24；文字换行</td><td>竞技场不单开一行大卡</td></tr>
+        <tr><td>提示条</td><td>内边距 11/16；字 19</td><td>内边距 7/8；字 11</td><td>蓝色信息底，不抢金色主操作</td></tr>
+        <tr><td>推荐条</td><td>高 64；三个 chip + 合计</td><td>两行；chip 24 高</td><td>390 合计换行独占一行</td></tr>
+        <tr><td>底部</td><td>note + ghost 62 + gold 84</td><td>note + 46 高按钮</td><td>主按钮 flex 1.4</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.5</span>
+      <h2>文案示例</h2>
+      <div class="desc">短、具体、可执行；不用“努力升级”这类空话</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>位置</th><th>推荐文案</th><th>禁用文案</th></tr>
+        <tr><td>主标题</td><td><b>等级怎么涨</b></td><td>成长系统说明</td></tr>
+        <tr><td>当前进度</td><td><b>距离 Lv.3 还差 283 经验 · 约 4 分钟</b></td><td>经验不足，请继续努力</td></tr>
+        <tr><td>联机击杀</td><td><b>第 3 层普通怪 ≈18 / 只 · 点击模式约 4 只 / 分钟</b></td><td>击杀怪物可获得经验</td></tr>
+        <tr><td>单人击杀</td><td><b>清层按同层 50% 折算 · 日上限 1,200</b></td><td>单人模式也能升级（当前不成立）</td></tr>
+        <tr><td>每日任务</td><td><b>4 日常 + 3 档活跃 · 合计 640 / 日 · 约 12 分钟</b></td><td>完成任务有奖励</td></tr>
+        <tr><td>离线提示</td><td><b>未连接联机服务，经验需要联网结算</b></td><td>网络异常</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.6</span>
+      <h2>动效参数</h2>
+      <div class="desc">来源卡是信息页，动效只做“层级出现”，不做循环干扰</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>元素</th><th>参数</th><th>说明</th></tr>
+        <tr><td>面板出场</td><td>420ms，Y +16→0，opacity 0→1，<code>cubic-bezier(.22,.9,.28,1)</code></td><td>只播一次；关闭 240ms 淡出</td></tr>
+        <tr><td>经验条</td><td>900ms，width 0→41.4%；sheen 1.1s</td><td>升级后从旧值过渡</td></tr>
+        <tr><td>来源行</td><td>240ms，Y +8→0；24ms 错峰</td><td>三行总时长约 300ms</td></tr>
+        <tr><td>差值数字</td><td>600ms 滚动；tabular-nums</td><td>283→0 逐位变化</td></tr>
+        <tr><td>日常进度</td><td>600ms，0→640</td><td>领取后即时变化</td></tr>
+        <tr><td>新号入口呼吸</td><td>1.6s × 2 次；仅首次进大厅</td><td>之后不再重复</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.7</span>
+      <h2>开发落地清单</h2>
+      <div class="desc">只列改动点，不含实现代码</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>项</th><th>文件 / 接口</th><th>做法</th><th>验收</th></tr>
+        <tr><td>来源卡组件</td><td>新增 <code>game/js/growth.js</code>、<code>game/css/growth.css</code></td><td>提供 <code>Growth.openSources()</code>；复用 p90 面板与按钮；随 <code>levelState</code> 刷新。</td><td>从大厅/家园/摆摊/拍卖任一入口打开 ≤300ms；1080 与 390 无溢出。</td></tr>
+        <tr><td>大厅入口</td><td><code>game/js/mp.js</code> <code>MP.updateLevelUI</code> 附近</td><td>给 <code>.mp-lv</code> 整条绑定点击；右侧加“成长手册 ›”角标；新号呼吸一次。</td><td>点击热区 ≥62 高；键盘/读屏可聚焦；不遮挡经验数字。</td></tr>
+        <tr><td>数值</td><td><code>mp/leveling.js</code> / <code>MP.expNeed</code></td><td>客户端已有曲线；来源卡只读 <code>level/exp/need</code>，不自行写死等级。</td><td>与服务端 <code>levelState</code> 完全一致；升级后 1 帧内刷新。</td></tr>
+        <tr><td>当日任务汇总</td><td><code>game/js/p71.js</code> + <code>server dailyState</code></td><td>在 <code>dailyState</code> 增加 <code>expToday/expMax</code>；未上线前显示“待开放”。</td><td>0 经验时不显示假数字；领取后即时 +N。</td></tr>
+        <tr><td>入口链接</td><td><code>homestead.js</code> / <code>p83.js</code> / <code>auction.js</code></td><td>门槛条与门槛卡加“经验来源 ›”；统一调用 <code>Growth.openSources(anchor)</code>。</td><td>anchor 能定位到对应行（单人/每日/竞技）。</td></tr>
+        <tr><td>埋点</td><td><code>growth_card_open</code> / <code>growth_cta_click</code></td><td>记录入口、当前等级、剩余经验、点击的 CTA。</td><td>可按入口拆分打开率与 CTA 转化。</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>MODULE 01 · 等级来源说明卡</span>
+    <span>设计稿 v1.0 · 1080 / 390 · 仅设计</span>
+  </div>
+
+</main>
+</body>
+</html>

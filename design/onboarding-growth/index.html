@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>千层魔塔 · 新手成长与功能门槛引导 · 设计总览</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<link rel="stylesheet" href="assets/game.css">
+<link rel="stylesheet" href="assets/growth.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>ONBOARDING · GROWTH</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-level-source-card.html">01 等级来源</a>
+    <a href="02-unlock-roadmap.html">02 解锁路线</a>
+    <a href="03-gate-prompts.html">03 门槛提示</a>
+    <a href="04-first-time-guide.html">04 首次引导</a>
+    <a href="05-level-up-feedback.html">05 升级反馈</a>
+    <a href="SPEC.md">SPEC</a>
+  </nav>
+  <div class="ver">v1.0 · 2026-12-20 · 仅设计</div>
+</header>
+
+<main class="wrap g">
+
+  <section class="hero">
+    <div class="kick">NEW PLAYER · LEVEL SOURCES · GATES · LEVEL-UP</div>
+    <h1>新手成长与功能门槛引导</h1>
+    <p>解决新号首日“等级怎么涨、为什么功能是灰的、还差多少、要打多久”四个问题。所有界面沿用线上暗金视觉与 1080×1920 舞台，补充 390×844 窄屏；本交付只含静态 HTML/CSS 与规格，<b>不改线上代码、不部署</b>。</p>
+    <div class="meta">
+      <span>问题入口 <b>家园 Lv.3 / 摆摊 Lv.5</b></span>
+      <span>覆盖等级 <b>Lv.1 → Lv.12</b></span>
+      <span>基准舞台 <b>1080 × 1920</b></span>
+      <span>窄屏 <b>390 × 844</b></span>
+      <span>设计块 <b>5</b></span>
+    </div>
+  </section>
+
+  <!-- 结论 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">00</span>
+      <h2>结论先行</h2>
+      <div class="desc">先修“说错话”，再补“看得懂”，最后才加“新系统”</div>
+    </div>
+    <div class="cards">
+      <div class="card">
+        <div class="no">FINDING 01</div>
+        <h3>提示在指错路</h3>
+        <p>线上家园门槛文案写的是“先去单人模式升级”，但单人击杀当前不发经验；等级只认服务端结算的联机击杀、回合制与竞技场。玩家照做会得出“功能坏了”的结论。</p>
+        <div class="tags"><span>文案错误</span><span>信任损耗</span><span>P0 必修</span></div>
+      </div>
+      <div class="card">
+        <div class="no">FINDING 02</div>
+        <h3>门槛只说“需 Lv.X”</h3>
+        <p>没有“当前经验 / 还差多少 / 去哪打 / 预计几分钟”。玩家无法把“现在”与“目标”连起来，也不知道下一步做什么，只能反复点灰按钮。</p>
+        <div class="tags"><span>缺进度</span><span>缺路径</span><span>缺时间预期</span></div>
+      </div>
+      <div class="card">
+        <div class="no">FINDING 03</div>
+        <h3>升级没有“成长感”</h3>
+        <p>服务端已有 <code>levelState.up</code>，客户端只弹一条 toast。升级瞬间没有解锁提示，玩家不知道 Lv.3 到底改变了什么，也不会去看下一级。</p>
+        <div class="tags"><span>反馈太轻</span><span>解锁不可见</span><span>无下一步</span></div>
+      </div>
+    </div>
+
+    <div class="sub">设计策略：三层递进</div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>层级</th><th>做什么</th><th>解决什么</th><th>依赖</th></tr>
+        <tr><td><b>P0 · 说真话</b></td><td>统一等级来源口径；把“去单人升级”改为“联机击杀 / 每日任务 / 竞技场”；拍卖残留“15 级”改为服务端 minLevel 驱动。</td><td>不再把玩家引到 0 经验的行为上。</td><td>纯前端文案 + 1 处服务端错误文案</td></tr>
+        <tr><td><b>P0 · 看得懂</b></td><td>等级来源说明卡、Lv.1→12 解锁路线、置灰按钮点按指引卡、首次三步引导、升级反馈。</td><td>知道“差多少、去哪、多久、解锁了什么”。</td><td>复用现有 levelState / caps / minLevel</td></tr>
+        <tr><td><b>P1 · 打得动</b></td><td>每日任务补经验（建议 640/日）；单人清层按 50% 折算经验（日上限 1,200）。</td><td>让“单人也能涨级”成立，降低首日 Lv.5 门槛。</td><td>服务端 leveling / daily / 单人校验</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- 事实基线 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">01</span>
+      <h2>事实基线（以线上 P97 代码为准）</h2>
+      <div class="desc">设计稿里的每个数字都能在代码里找到出处</div>
+    </div>
+
+    <div class="sub">等级曲线 · expNeed = round(80 × Lv<sup>1.6</sup> + 120 × Lv)</div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>等级</th><th>本级所需</th><th>到达本级累计</th><th>属性倍率</th><th>关键解锁</th></tr>
+        <tr><td><b>Lv.1</b></td><td>200</td><td>0</td><td>1.00</td><td>家园广场 · 赛季/竞技场 · 交易所 / 拍卖（默认）</td></tr>
+        <tr><td><b>Lv.2</b></td><td>483</td><td>200</td><td>1.01</td><td>属性 +1%</td></tr>
+        <tr><td><b>Lv.3</b></td><td>824</td><td>683</td><td>1.02</td><td><b>家园布置/发布</b> · 隐形墙 · 守卫×2 · 残垣回廊</td></tr>
+        <tr><td><b>Lv.4</b></td><td>1,215</td><td>1,507</td><td>1.03</td><td>属性 +1%</td></tr>
+        <tr><td><b>Lv.5</b></td><td>1,651</td><td>2,722</td><td>1.04</td><td><b>摆摊开业/上架/购买</b> · 守卫×3 · 机关×6 · 雾隐花园</td></tr>
+        <tr><td><b>Lv.6</b></td><td>2,126</td><td>4,373</td><td>1.05</td><td>属性 +1%</td></tr>
+        <tr><td><b>Lv.7</b></td><td>2,640</td><td>6,499</td><td>1.06</td><td>属性 +1%</td></tr>
+        <tr><td><b>Lv.8</b></td><td>3,189</td><td>9,139</td><td>1.07</td><td>家园预算 90 · 机关×8 · 霜庭迷阵</td></tr>
+        <tr><td><b>Lv.9</b></td><td>3,771</td><td>12,328</td><td>1.08</td><td>属性 +1%</td></tr>
+        <tr><td><b>Lv.10</b></td><td>4,385</td><td>16,099</td><td>1.09</td><td><b>11×11 家园</b> · 预算 100 · 守卫×5 · 星屑/镜影</td></tr>
+        <tr><td><b>Lv.11</b></td><td>5,030</td><td>20,484</td><td>1.10</td><td>属性 +1%</td></tr>
+        <tr><td><b>Lv.12</b></td><td>5,704</td><td>25,514</td><td>1.11</td><td>熔岩地窟 · 满配预算 100</td></tr>
+      </table>
+    </div>
+    <div class="note" style="margin-top:10px">属性倍率 = 1 + 1% × (Lv−1)，由 <code>state.js levelMulNow()</code> 与 <code>heroes.computeStats</code> 共用；等级上限 60。</div>
+
+    <div class="sub">经验来源 · 现状与建议</div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>来源</th><th>线上现状</th><th>速率 / 公式</th><th>日上限</th><th>本设计</th></tr>
+        <tr><td><b>联机击杀</b></td><td>已生效，服务端权威</td><td><code>round(怪物等级×6 + 精英档×40 + 层数×2)</code>；组队按存活人数均分。</td><td>无</td><td>主推荐来源；来源卡第 1 行。</td></tr>
+        <tr><td><b>单人击杀</b></td><td><b>当前为 0</b>（单人模式不发经验）</td><td>建议：同层公式 ×50%，清层统一结算；第 3 层约 9/只，一层约 63。</td><td>建议 1,200/日</td><td>P1 新增；来源卡第 2 行，标注“本期新增”。</td></tr>
+        <tr><td><b>每日任务</b></td><td>当前只发金币/钻石，<b>不发经验</b></td><td>建议：4 任务 80/80/60/40 + 3 档 60/120/200，合计 <b>640/日</b>。</td><td>640/日（自然）</td><td>P1 新增；来源卡第 3 行。</td></tr>
+        <tr><td><b>竞技场</b></td><td>已生效</td><td>胜 <code>60+8×Lv</code>，负 <code>20+3×Lv</code>；约 2 分钟/场。</td><td>无（金币有场次衰减）</td><td>补充来源；来源卡底部紧凑行。</td></tr>
+      </table>
+    </div>
+
+    <div class="sub">功能门槛 · 代码出处</div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>功能</th><th>等级</th><th>代码出处</th><th>当前提示问题</th></tr>
+        <tr><td>家园布置 / 发布</td><td><b>Lv.3</b></td><td><code>mp/homestead.js PUBLISH_LEVEL</code> · <code>game/js/homestead.js Homestead.publishNeed()</code></td><td>“先去单人模式升级”与实际经验来源冲突。</td></tr>
+        <tr><td>11×11 家园</td><td><b>Lv.10</b></td><td><code>mp/homestead.js SIZE_LEVEL</code> · <code>Homestead.sizeNeed()</code></td><td>只有 title 提示，无进度与路径。</td></tr>
+        <tr><td>摆摊开业 / 上架 / 购买</td><td><b>Lv.5</b></td><td><code>mp/stalls.js LEVEL_MIN</code> · <code>game/js/p83.js P83.stallGate()</code></td><td>文案有“需 Lv.5（当前 Lv.1）”，但没有差多少、去哪打。</td></tr>
+        <tr><td>交易所 / 拍卖</td><td><b>默认 Lv.1</b>（服务器可配）</td><td><code>mp/auction.js LEVEL_MIN = QM_AUCTION_MIN_LEVEL || 1</code></td><td>服务端错误文案仍写“15 级开放交易所”，与实际配置不一致。</td></tr>
+        <tr><td>赛季 / 竞技场</td><td><b>无等级门槛</b></td><td><code>mp/season.js</code> · <code>mp/arena.js</code></td><td>可作 Lv.1 起点功能，但未在成长路径里被讲出来。</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- 模块索引 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">02</span>
+      <h2>五个设计块</h2>
+      <div class="desc">每页 = 1080 主界面 + 390 适配 + 关键状态 + 动效 + 规格标注</div>
+    </div>
+    <div class="cards">
+      <a class="card" href="01-level-source-card.html">
+        <div class="no">MODULE 01</div>
+        <h3>等级来源说明卡</h3>
+        <p>一屏讲清联机击杀、单人击杀、每日任务、竞技场的来源与速率；大厅等级条常驻入口，家园/摆摊/拍卖门槛卡可直达。</p>
+        <div class="tags"><span>来源与速率</span><span>常驻入口</span><span>离线态</span><span>390</span></div>
+      </a>
+      <a class="card" href="02-unlock-roadmap.html">
+        <div class="no">MODULE 02</div>
+        <h3>功能解锁路线 Lv.1→12</h3>
+        <p>12 级纵向路线图，当前等级高亮、已解锁/锁定/下一目标三态；把家园、摆摊、11×11、赛季、拍卖串成一条看得见的路。</p>
+        <div class="tags"><span>路线图</span><span>当前高亮</span><span>下一目标</span><span>390 滚动</span></div>
+      </a>
+      <a class="card" href="03-gate-prompts.html">
+        <div class="no">MODULE 03</div>
+        <h3>门槛提示改造</h3>
+        <p>家园“布置需 Lv.3”与摆摊“购买需 Lv.5”的置灰态、点按指引卡：还差多少经验、去哪打、预计几分钟，全部给具体数。</p>
+        <div class="tags"><span>可点点灰</span><span>差值估算</span><span>三条路径</span><span>达标态</span></div>
+      </a>
+      <a class="card" href="04-first-time-guide.html">
+        <div class="no">MODULE 04</div>
+        <h3>首次进入三步引导</h3>
+        <p>家园、摆摊、拍卖各自三步轻引导；聚光灯 + 小卡、可跳过、不重复弹；与现有 Guide 系统共存，不抢节点。</p>
+        <div class="tags"><span>三步</span><span>可跳过</span><span>只弹一次</span><span>跨端同步</span></div>
+      </a>
+      <a class="card" href="05-level-up-feedback.html">
+        <div class="no">MODULE 05</div>
+        <h3>升级反馈</h3>
+        <p>升级瞬间的金环、光柱、Lv 翻牌与解锁提示；连升多级、无解锁、战斗中紧凑条三种变体，含 390 适配与低动效模式。</p>
+        <div class="tags"><span>升级演出</span><span>解锁提示</span><span>连升</span><span>减少动效</span></div>
+      </a>
+    </div>
+  </section>
+
+  <!-- 常驻入口 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">03</span>
+      <h2>常驻入口与触发关系</h2>
+      <div class="desc">不新增一级导航，全部挂在玩家已经在看的地方</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>位置</th><th>入口形态</th><th>打开内容</th><th>触发时机</th></tr>
+        <tr><td><b>大厅顶栏 · 等级条</b></td><td><code>Lv.2</code> + 经验条 + <code>?</code> 书页角标，整条可点</td><td>等级来源说明卡（模块 01）</td><td>常驻；新号首次进大厅时等级条呼吸 1 次</td></tr>
+        <tr><td><b>家园 · 门槛条</b></td><td>“布置需 Lv.3”右侧 <code>经验来源 ›</code></td><td>等级来源说明卡</td><td>家园页常驻</td></tr>
+        <tr><td><b>家园/摆摊 · 灰按钮</b></td><td>灰按钮仍可点，点开门槛指引卡（模块 03）</td><td>门槛指引卡；卡内再进来源卡</td><td>等级不足时</td></tr>
+        <tr><td><b>拍卖 · 开放提示</b></td><td>“需 Lv.X”统一由 <code>minLevel</code> 驱动</td><td>门槛指引卡</td><td>等级不足时</td></tr>
+        <tr><td><b>每日任务面板</b></td><td>顶部“今日可拿 640 经验”</td><td>来源卡（定位到每日任务行）</td><td>面板打开时</td></tr>
+        <tr><td><b>升级反馈</b></td><td>“查看解锁路线 ›”</td><td>解锁路线（模块 02）</td><td>升级演出结束后 1.2s 内可点</td></tr>
+      </table>
+    </div>
+    <div class="note" style="margin-top:10px">原则：<b>不新增一级 Tab</b>。入口挂在等级条与门槛处，玩家在“卡住”的当下就能看到；离开当下场景后仍可从大厅等级条回到同一张卡。</div>
+  </section>
+
+  <!-- 设计系统 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">04</span>
+      <h2>设计系统摘要</h2>
+      <div class="desc">完整令牌见 <code>assets/tokens.css</code>，业务组件见 <code>assets/growth.css</code></div>
+    </div>
+    <div class="swatches">
+      <div class="sw"><div class="chipcolor" style="background:#050303"></div><div class="tx"><b>舞台底</b><span>#050303</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#f8dc9c"></div><div class="tx"><b>高光金</b><span>#F8DC9C</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#e0aa54"></div><div class="tx"><b>主金</b><span>#E0AA54</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#9c6c2c"></div><div class="tx"><b>沉金</b><span>#9C6C2C</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#8ed178"></div><div class="tx"><b>经验 / 已解锁</b><span>#8ED178</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#8cc0ff"></div><div class="tx"><b>待开放 / 信息</b><span>#8CC0FF</span></div></div>
+    </div>
+
+    <div class="sub">关键尺寸</div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>项</th><th>1080 舞台</th><th>390 窄屏</th><th>说明</th></tr>
+        <tr><td>内容宽</td><td>960（左右 60）</td><td>358（左右 16）</td><td>沿用线上安全区</td></tr>
+        <tr><td>来源卡面板</td><td>960 × 约 1,290</td><td>366 × 844 全屏</td><td>390 下改为全屏面板</td></tr>
+        <tr><td>解锁路线面板</td><td>960 × 1,792</td><td>390 × 844 全屏滚动</td><td>12 行纵向路线</td></tr>
+        <tr><td>门槛指引卡</td><td>880 × 约 1,040</td><td>374 × 底部抽屉</td><td>1080 居中偏上；390 底部贴安全区</td></tr>
+        <tr><td>引导小卡</td><td>600 宽</td><td>330 宽</td><td>跟随目标元素上下翻转</td></tr>
+        <tr><td>升级徽章</td><td>232 圆</td><td>150 圆</td><td>390 粒子数 18 → 10</td></tr>
+      </table>
+    </div>
+
+    <div class="sub">动效基线</div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>场景</th><th>曲线</th><th>时长</th><th>备注</th></tr>
+        <tr><td>面板/抽屉出场</td><td><code>cubic-bezier(.22,.9,.28,1)</code></td><td>320–420ms</td><td>位移 12–16px + 淡入</td></tr>
+        <tr><td>按钮按下</td><td><code>ease</code></td><td>120–140ms</td><td><code>scale(.985)</code>，不改变布局</td></tr>
+        <tr><td>升级徽章回弹</td><td><code>cubic-bezier(.34,1.56,.64,1)</code></td><td>620ms</td><td>0.55 → 1.06 → 1</td></tr>
+        <tr><td>金环扩散</td><td><code>cubic-bezier(.22,.9,.28,1)</code></td><td>900ms</td><td>3 环，120ms 错峰</td></tr>
+        <tr><td>解锁 chip</td><td><code>cubic-bezier(.34,1.56,.64,1)</code></td><td>360ms</td><td>逐条 80ms 错峰</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- 交付物 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">05</span>
+      <h2>交付文件</h2>
+      <div class="desc">双击 HTML 即可查看；无外部依赖、无构建、无部署</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>文件</th><th>内容</th></tr>
+        <tr><td><code>index.html</code></td><td>总览：结论、事实基线、模块索引、常驻入口、设计系统、交付清单。</td></tr>
+        <tr><td><code>01-level-source-card.html</code></td><td>等级来源说明卡：1080 主态 + 390 + 新号/离线/满级/加载状态 + 规格。</td></tr>
+        <tr><td><code>02-unlock-roadmap.html</code></td><td>Lv.1→12 解锁路线：1080 + 390 + 当前 Lv.3 / Lv.1 / Lv.10 状态 + 规格。</td></tr>
+        <tr><td><code>03-gate-prompts.html</code></td><td>门槛提示改造：家园/摆摊置灰态、点按指引卡、达标态、文案对照、规格。</td></tr>
+        <tr><td><code>04-first-time-guide.html</code></td><td>首次进入三步引导：家园/摆摊/拍卖、跳过与不重复、状态矩阵、规格。</td></tr>
+        <tr><td><code>05-level-up-feedback.html</code></td><td>升级反馈：升级瞬间、时间轴、连升/无解锁/战斗内变体、390 适配、规格。</td></tr>
+        <tr><td><code>SPEC.md</code></td><td>完整规格：布局、状态、动效、文案、数据模型、开发落地清单、验收标准。</td></tr>
+        <tr><td><code>assets/</code></td><td>tokens.css / game.css / growth.css / board.css / board.js（设计稿外壳，不进游戏包）。</td></tr>
+      </table>
+    </div>
+    <div class="note" style="margin-top:10px"><b>边界说明</b>：本交付不包含真实接口实现、美术切图与音效素材；所有等级、经验、门槛数字均来自当前线上代码与建议值，落地前需由架构师确认 P1 服务端改动范围。</div>
+  </section>
+
+  <div class="foot">
+    <span>千层魔塔 · 新手成长与功能门槛引导 · 设计稿 v1.0</span>
+    <span>仅设计交付 · 不改线上代码 · 不部署 · 2026-12-20</span>
+  </div>
+
+</main>
+</body>
+</html>

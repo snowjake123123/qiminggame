@@ -1,0 +1,114 @@
+/* ============================================================
+   千层魔塔 · 赛季 / 成就 / 组队 / 观战  UI 设计稿
+   tokens.css —— 设计令牌（唯一数值来源，落地时可直接对照）
+   基准舞台：1080×1920（游戏内 CSS px）   窄屏：390×844
+   ============================================================ */
+
+:root{
+  /* ---------- 墨底 / 面板 ---------- */
+  --ink-0:#050303;          /* 舞台最底 */
+  --ink-1:#0b0705;          /* 主背景（对齐线上 body） */
+  --ink-2:#14100b;          /* 面板底 */
+  --panel-a:rgba(42,28,18,.97);
+  --panel-b:rgba(22,15,10,.985);
+  --panel-c:rgba(15,10,7,.99);
+
+  /* ---------- 暗金 ---------- */
+  --gold-0:#f8dc9c;         /* 高光 / 标题描金 */
+  --gold-1:#e0aa54;         /* 主金 */
+  --gold-2:#c08a3e;         /* 金（暗） */
+  --gold-3:#9c6c2c;         /* 金（沉） */
+  --line:rgba(214,164,96,.42);
+  --line-soft:rgba(214,164,96,.16);
+  --line-hair:rgba(214,164,96,.10);
+
+  /* ---------- 文字 ---------- */
+  --t-1:#f4e6ca;            /* 主文本 */
+  --t-2:#c8b89a;            /* 次文本 */
+  --t-3:#b69c78;            /* 说明 */
+  --t-4:#8a7356;            /* 弱化 */
+  --t-5:#6b5a44;            /* 不可用/装饰 */
+
+  /* ---------- 语义色 ---------- */
+  --c-red:#ef5f42;          /* 失败 / 危险 */
+  --c-green:#8ed178;        /* 增益 / 成功 */
+  --c-blue:#8cc0ff;         /* 法术 / 信息 */
+  --c-purple:#c58cff;       /* 秘藏 */
+  --c-cyan:#7fe0d0;         /* 治疗 / 辅助 */
+  --c-orange:#ff9b45;       /* 警示 / 稀有 */
+  --c-pink:#ff7ad9;         /* 特殊 */
+
+  /* ---------- 八段段位色 ---------- */
+  --rk-1-a:#9aa0a8; --rk-1-b:#464c54; --rk-1-t:#e2e7ee;   /* 凡铁 */
+  --rk-2-a:#cf9053; --rk-2-b:#6b3d1b; --rk-2-t:#ffe2b4;   /* 青铜 */
+  --rk-3-a:#e6eff8; --rk-3-b:#8b9cae; --rk-3-t:#ffffff;   /* 白银 */
+  --rk-4-a:#f8d076; --rk-4-b:#96651b; --rk-4-t:#fff6d2;   /* 黄金 */
+  --rk-5-a:#9ff0dd; --rk-5-b:#2b8b7c; --rk-5-t:#eafff8;   /* 铂金 */
+  --rk-6-a:#aed6ff; --rk-6-b:#3768b8; --rk-6-t:#f2f9ff;   /* 钻石 */
+  --rk-7-a:#d6b6ff; --rk-7-b:#6633b4; --rk-7-t:#f8f0ff;   /* 大师 */
+  --rk-8-a:#ffe0a0; --rk-8-b:#b8321c; --rk-8-t:#fff8e2;   /* 王者 */
+
+  /* ---------- 称号稀有度 ---------- */
+  --ti-1:#b69c78;           /* 凡 */
+  --ti-2:#8cc0ff;           /* 珍 */
+  --ti-3:#c58cff;           /* 秘 */
+  --ti-4:#ffb257;           /* 绝 */
+
+  /* ---------- 间距（8 的倍数为主） ---------- */
+  --s1:8px;  --s2:12px; --s3:16px; --s4:20px;
+  --s5:24px; --s6:32px; --s7:40px; --s8:48px;
+  --s9:60px; --s10:72px;
+
+  /* ---------- 圆角 ---------- */
+  --r-s:10px; --r-m:14px; --r-l:18px; --r-xl:20px; --r-pill:99px;
+
+  /* ---------- 字号（1080 舞台） ---------- */
+  --f-micro:21px;   /* 角标 / 徽记 */
+  --f-tiny:22px;    /* 悬浮提示 */
+  --f-sm:24px;      /* 小字说明 */
+  --f-body:26px;    /* 正文 */
+  --f-md:28px;      /* 列表主行 */
+  --f-sub:30px;     /* 小标题 */
+  --f-title:40px;   /* 二级标题 */
+  --f-h1:52px;      /* 面板主标题 */
+  --f-h0:64px;      /* 结算大字 */
+  --f-num:56px;     /* 关键数字 */
+
+  /* ---------- 层级（与线上一致：ui=5 / mask 60+ / toast 70+） ---------- */
+  --z-bg:1;      /* 舞台底图 */
+  --z-scrim:10;  /* 面板外遮罩 */
+  --z-panel:20;  /* 普通面板 */
+  --z-fab:30;    /* 悬浮入口 */
+  --z-mask:60;   /* 全屏面板遮罩 */
+  --z-modal:65;  /* 二级弹窗（选择器/确认） */
+  --z-toast:70;  /* 飘字 */
+  --z-fx:80;     /* 结算特效 */
+  --z-fade:90;   /* 转场黑幕 */
+
+  /* ---------- 动效 ---------- */
+  --e-out:cubic-bezier(.22,.9,.28,1);
+  --e-in-out:cubic-bezier(.45,.05,.25,1);
+  --e-back:cubic-bezier(.34,1.56,.64,1);
+  --d-fast:140ms;
+  --d-base:240ms;
+  --d-slow:420ms;
+
+  --serif:"Noto Serif CJK SC","Noto Serif SC","Songti SC","STSong",serif;
+  --sans:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;
+}
+
+/* 段位主题：data-tier="1..8"（1=凡铁 … 8=王者） */
+[data-tier="1"]{--ta:var(--rk-1-a);--tb:var(--rk-1-b);--tt:var(--rk-1-t)}
+[data-tier="2"]{--ta:var(--rk-2-a);--tb:var(--rk-2-b);--tt:var(--rk-2-t)}
+[data-tier="3"]{--ta:var(--rk-3-a);--tb:var(--rk-3-b);--tt:var(--rk-3-t)}
+[data-tier="4"]{--ta:var(--rk-4-a);--tb:var(--rk-4-b);--tt:var(--rk-4-t)}
+[data-tier="5"]{--ta:var(--rk-5-a);--tb:var(--rk-5-b);--tt:var(--rk-5-t)}
+[data-tier="6"]{--ta:var(--rk-6-a);--tb:var(--rk-6-b);--tt:var(--rk-6-t)}
+[data-tier="7"]{--ta:var(--rk-7-a);--tb:var(--rk-7-b);--tt:var(--rk-7-t)}
+[data-tier="8"]{--ta:var(--rk-8-a);--tb:var(--rk-8-b);--tt:var(--rk-8-t)}
+
+/* 称号稀有度：data-rarity="1..4"（凡/珍/秘/绝） */
+[data-rarity="1"]{--tra:var(--ti-1)}
+[data-rarity="2"]{--tra:var(--ti-2)}
+[data-rarity="3"]{--tra:var(--ti-3)}
+[data-rarity="4"]{--tra:var(--ti-4)}

@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>02 · 功能解锁路线 · 千层魔塔成长引导</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<link rel="stylesheet" href="assets/game.css">
+<link rel="stylesheet" href="assets/growth.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>GROWTH GUIDE</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-level-source-card.html">01 等级来源</a>
+    <a href="02-unlock-roadmap.html">02 解锁路线</a>
+    <a href="03-gate-prompts.html">03 门槛提示</a>
+    <a href="04-first-time-guide.html">04 首次引导</a>
+    <a href="05-level-up-feedback.html">05 升级反馈</a>
+    <a href="SPEC.md">SPEC</a>
+  </nav>
+  <div class="ver">02 / 05</div>
+</header>
+
+<main class="wrap g">
+
+  <section class="hero">
+    <div class="kick">MODULE 02 · UNLOCK ROADMAP</div>
+    <h1>功能解锁路线 Lv.1 → Lv.12</h1>
+    <p>把“家园 Lv.3、摆摊 Lv.5、11×11 Lv.10”从散落文案变成一条可见的路。12 级全列出，当前等级高亮，下一功能门槛单独标注；每级都说明“解锁了什么”，避免 Lv.2/4/6 看起来像空级。</p>
+    <div class="meta">
+      <span>入口 <b>大厅等级条 → 成长手册 → 路线</b></span>
+      <span>面板 <b>960 × 1,792</b></span>
+      <span>12 行 <b>纵向路线</b></span>
+      <span>状态 <b>已解锁 / 当前 / 下一目标 / 锁定</b></span>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.1</span>
+      <h2>主界面 · 当前 Lv.3</h2>
+      <div class="desc">Lv.1–2 已解锁，Lv.3 当前，Lv.5 为下一功能门槛</div>
+    </div>
+
+    <div class="frames">
+      <!-- 1080 -->
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920</b><i>缩放 46% · 12 行全部可见</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel gr-road-panel">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+
+                <div class="p90-head gr-road-head">
+                  <div class="p90-head-tx">
+                    <div class="p90-kicker">GROWTH · UNLOCK ROADMAP</div>
+                    <h2 class="p90-title">成长路线</h2>
+                    <div class="p90-title-sub">Lv.1 → Lv.12 · 每一级都算数</div>
+                  </div>
+                </div>
+
+                <div class="gr-sum">
+                  <div class="gr-sum-lv"><span>当前</span><b>Lv.3</b></div>
+                  <div class="gr-sum-prog">
+                    <div class="lbl"><span>本级经验</span><b>200 / 824</b></div>
+                    <div class="p90-bar"><i style="width:24.3%"></i><span class="sheen"></span></div>
+                  </div>
+                  <div class="gr-sum-next">
+                    <span>下一功能门槛</span>
+                    <b>Lv.5 · 摆摊开业 / 购买</b>
+                    <em>还差 1,839 经验 · 约 9 分钟</em>
+                  </div>
+                </div>
+
+                <div class="gr-timeline gr-scroll">
+                  <!-- Lv1 -->
+                  <div class="gr-node done">
+                    <div class="gr-dot">✓</div>
+                    <div class="gr-node-lv">Lv.1</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>起点</b><span class="gr-tag ok">已解锁</span></div>
+                      <div class="gr-chips">
+                        <span class="gr-chip core">家园广场</span>
+                        <span class="gr-chip core">赛季 / 竞技场</span>
+                        <span class="gr-chip core">交易所 / 拍卖</span>
+                      </div>
+                      <div class="gr-node-note">Lv.1 就能逛别人的家园、打竞技场、进交易所/拍卖；默认 Lv.1，可配置。</div>
+                    </div>
+                  </div>
+
+                  <!-- Lv2 -->
+                  <div class="gr-node done">
+                    <div class="gr-dot">✓</div>
+                    <div class="gr-node-lv">Lv.2</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>蓄力</b><span class="gr-tag ok">已解锁</span></div>
+                      <div class="gr-chips"><span class="gr-chip stat">生命 / 攻击 / 防御 +1%</span></div>
+                      <div class="gr-node-note">没有新功能，但属性开始滚雪球；继续打 200 经验即可到 Lv.3。</div>
+                    </div>
+                  </div>
+
+                  <!-- Lv3 current -->
+                  <div class="gr-node cur">
+                    <div class="gr-dot"><span class="lv">3</span></div>
+                    <div class="gr-node-lv">Lv.3</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>家园开张</b><span class="gr-tag now">当前</span><span class="gr-tag">还差 624 到 Lv.4</span></div>
+                      <div class="gr-chips">
+                        <span class="gr-chip core">家园布置 / 发布</span>
+                        <span class="gr-chip home">隐形墙</span>
+                        <span class="gr-chip home">守卫 ×2</span>
+                        <span class="gr-chip home">残垣回廊</span>
+                      </div>
+                      <div class="gr-node-bar"><div class="p90-bar"><i style="width:24.3%"></i></div></div>
+                      <div class="gr-node-note">现在可以布置并发布自己的家园；发布后布局锁定，访客按快照挑战。</div>
+                    </div>
+                  </div>
+
+                  <!-- Lv4 -->
+                  <div class="gr-node lock">
+                    <div class="gr-dot"><span class="lv">4</span></div>
+                    <div class="gr-node-lv">Lv.4</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>蓄力</b><span class="gr-tag">未解锁</span></div>
+                      <div class="gr-chips"><span class="gr-chip stat">生命 / 攻击 / 防御 +1%</span></div>
+                      <div class="gr-node-note">距 Lv.5 摆摊还差 1,215 经验；每日任务 + 竞技场首胜可抵一半。</div>
+                    </div>
+                  </div>
+
+                  <!-- Lv5 next -->
+                  <div class="gr-node lock next">
+                    <div class="gr-dot"><span class="lv">5</span></div>
+                    <div class="gr-node-lv">Lv.5</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>摆摊开市</b><span class="gr-tag next">下一目标</span></div>
+                      <div class="gr-chips">
+                        <span class="gr-chip core">摆摊开业 / 上架 / 购买</span>
+                        <span class="gr-chip home">守卫 ×3</span>
+                        <span class="gr-chip home">机关 ×6</span>
+                        <span class="gr-chip home">雾隐花园</span>
+                      </div>
+                      <div class="gr-node-note">第一次能真正“做生意”：开业、上架、购买都需 Lv.5，成交税 5%。</div>
+                    </div>
+                  </div>
+
+                  <!-- Lv6 -->
+                  <div class="gr-node lock">
+                    <div class="gr-dot"><span class="lv">6</span></div>
+                    <div class="gr-node-lv">Lv.6</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>蓄力</b><span class="gr-tag">未解锁</span></div>
+                      <div class="gr-chips"><span class="gr-chip stat">生命 / 攻击 / 防御 +1%</span></div>
+                    </div>
+                  </div>
+
+                  <!-- Lv7 -->
+                  <div class="gr-node lock">
+                    <div class="gr-dot"><span class="lv">7</span></div>
+                    <div class="gr-node-lv">Lv.7</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>蓄力</b><span class="gr-tag">未解锁</span></div>
+                      <div class="gr-chips"><span class="gr-chip stat">生命 / 攻击 / 防御 +1%</span></div>
+                    </div>
+                  </div>
+
+                  <!-- Lv8 -->
+                  <div class="gr-node lock">
+                    <div class="gr-dot"><span class="lv">8</span></div>
+                    <div class="gr-node-lv">Lv.8</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>家园扩容</b><span class="gr-tag">未解锁</span></div>
+                      <div class="gr-chips">
+                        <span class="gr-chip home">预算 90</span>
+                        <span class="gr-chip home">机关 ×8</span>
+                        <span class="gr-chip home">霜庭迷阵</span>
+                      </div>
+                      <div class="gr-node-note">机关位从 6 提到 8，适合做更复杂的迷宫。</div>
+                    </div>
+                  </div>
+
+                  <!-- Lv9 -->
+                  <div class="gr-node lock">
+                    <div class="gr-dot"><span class="lv">9</span></div>
+                    <div class="gr-node-lv">Lv.9</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>蓄力</b><span class="gr-tag">未解锁</span></div>
+                      <div class="gr-chips"><span class="gr-chip stat">生命 / 攻击 / 防御 +1%</span></div>
+                    </div>
+                  </div>
+
+                  <!-- Lv10 -->
+                  <div class="gr-node lock">
+                    <div class="gr-dot"><span class="lv">10</span></div>
+                    <div class="gr-node-lv">Lv.10</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>大宅邸</b><span class="gr-tag">未解锁</span></div>
+                      <div class="gr-chips">
+                        <span class="gr-chip core">11×11 家园</span>
+                        <span class="gr-chip home">预算 100</span>
+                        <span class="gr-chip home">守卫 ×5</span>
+                        <span class="gr-chip home">星屑 / 镜影</span>
+                      </div>
+                      <div class="gr-node-note">地形从 9×9 扩到 11×11，预算 +30%，可放 5 名守卫。</div>
+                    </div>
+                  </div>
+
+                  <!-- Lv11 -->
+                  <div class="gr-node lock">
+                    <div class="gr-dot"><span class="lv">11</span></div>
+                    <div class="gr-node-lv">Lv.11</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>蓄力</b><span class="gr-tag">未解锁</span></div>
+                      <div class="gr-chips"><span class="gr-chip stat">生命 / 攻击 / 防御 +1%</span></div>
+                    </div>
+                  </div>
+
+                  <!-- Lv12 -->
+                  <div class="gr-node lock">
+                    <div class="gr-dot"><span class="lv">12</span></div>
+                    <div class="gr-node-lv">Lv.12</div>
+                    <div class="gr-node-body">
+                      <div class="gr-node-hd"><b>终局沙盘</b><span class="gr-tag">未解锁</span></div>
+                      <div class="gr-chips">
+                        <span class="gr-chip home">熔岩地窟</span>
+                        <span class="gr-chip home">满配预算 100</span>
+                      </div>
+                      <div class="gr-node-note">12 级模板“熔岩地窟”：四向断轴、5 守卫、8 机关。</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="gr-road-foot">
+                  <div class="note">路线按服务端 caps 与 minLevel 生成；后续版本调门槛，这里自动跟着变，不在客户端写死。</div>
+                  <button class="p90-btn ghost sm">经验来源</button>
+                  <button class="p90-btn gold sm">去升级</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 390 -->
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>全屏 · 可滚动 · 当前节点自动定位</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="p90-panel gr-road-panel">
+              <div class="p90-x">✕</div>
+              <div class="p90-head gr-road-head">
+                <div class="p90-head-tx">
+                  <div class="p90-kicker">GROWTH · ROADMAP</div>
+                  <h2 class="p90-title">成长路线</h2>
+                  <div class="p90-title-sub">Lv.1 → Lv.12</div>
+                </div>
+              </div>
+
+              <div class="gr-sum">
+                <div class="gr-sum-lv"><span>当前</span><b>Lv.3</b></div>
+                <div class="gr-sum-prog">
+                  <div class="lbl"><span>本级经验</span><b>200 / 824</b></div>
+                  <div class="p90-bar"><i style="width:24.3%"></i></div>
+                </div>
+                <div class="gr-sum-next"><span>下一门槛</span><b>Lv.5 摆摊</b><em>还差 1,839 · 约 9 分钟</em></div>
+              </div>
+
+              <div class="gr-timeline gr-scroll">
+                <div class="gr-node done"><div class="gr-dot">✓</div><div class="gr-node-lv">Lv.1</div><div class="gr-node-body"><div class="gr-node-hd"><b>起点</b><span class="gr-tag ok">已解锁</span></div><div class="gr-chips"><span class="gr-chip core">家园广场</span><span class="gr-chip core">赛季/竞技</span><span class="gr-chip core">交易所/拍卖</span></div></div></div>
+                <div class="gr-node done"><div class="gr-dot">✓</div><div class="gr-node-lv">Lv.2</div><div class="gr-node-body"><div class="gr-node-hd"><b>蓄力</b><span class="gr-tag ok">已解锁</span></div><div class="gr-chips"><span class="gr-chip stat">属性 +1%</span></div></div></div>
+                <div class="gr-node cur"><div class="gr-dot"><span class="lv">3</span></div><div class="gr-node-lv">Lv.3</div><div class="gr-node-body"><div class="gr-node-hd"><b>家园开张</b><span class="gr-tag now">当前</span></div><div class="gr-chips"><span class="gr-chip core">家园布置</span><span class="gr-chip home">隐形墙</span><span class="gr-chip home">守卫×2</span></div><div class="gr-node-bar"><div class="p90-bar"><i style="width:24.3%"></i></div></div><div class="gr-node-note">还差 624 到 Lv.4</div></div></div>
+                <div class="gr-node lock"><div class="gr-dot"><span class="lv">4</span></div><div class="gr-node-lv">Lv.4</div><div class="gr-node-body"><div class="gr-node-hd"><b>蓄力</b><span class="gr-tag">未解锁</span></div><div class="gr-chips"><span class="gr-chip stat">属性 +1%</span></div></div></div>
+                <div class="gr-node lock next"><div class="gr-dot"><span class="lv">5</span></div><div class="gr-node-lv">Lv.5</div><div class="gr-node-body"><div class="gr-node-hd"><b>摆摊开市</b><span class="gr-tag next">下一目标</span></div><div class="gr-chips"><span class="gr-chip core">摆摊开业/购买</span><span class="gr-chip home">守卫×3</span></div><div class="gr-node-note">还差 1,839 经验 · 约 9 分钟</div></div></div>
+                <div class="gr-node lock"><div class="gr-dot"><span class="lv">6</span></div><div class="gr-node-lv">Lv.6</div><div class="gr-node-body"><div class="gr-node-hd"><b>蓄力</b><span class="gr-tag">未解锁</span></div><div class="gr-chips"><span class="gr-chip stat">属性 +1%</span></div></div></div>
+                <div class="gr-node lock"><div class="gr-dot"><span class="lv">7</span></div><div class="gr-node-lv">Lv.7</div><div class="gr-node-body"><div class="gr-node-hd"><b>蓄力</b><span class="gr-tag">未解锁</span></div><div class="gr-chips"><span class="gr-chip stat">属性 +1%</span></div></div></div>
+                <div class="gr-node lock"><div class="gr-dot"><span class="lv">8</span></div><div class="gr-node-lv">Lv.8</div><div class="gr-node-body"><div class="gr-node-hd"><b>家园扩容</b><span class="gr-tag">未解锁</span></div><div class="gr-chips"><span class="gr-chip home">预算 90</span><span class="gr-chip home">机关×8</span><span class="gr-chip home">霜庭迷阵</span></div></div></div>
+                <div class="gr-node lock"><div class="gr-dot"><span class="lv">9</span></div><div class="gr-node-lv">Lv.9</div><div class="gr-node-body"><div class="gr-node-hd"><b>蓄力</b><span class="gr-tag">未解锁</span></div><div class="gr-chips"><span class="gr-chip stat">属性 +1%</span></div></div></div>
+                <div class="gr-node lock"><div class="gr-dot"><span class="lv">10</span></div><div class="gr-node-lv">Lv.10</div><div class="gr-node-body"><div class="gr-node-hd"><b>大宅邸</b><span class="gr-tag">未解锁</span></div><div class="gr-chips"><span class="gr-chip core">11×11 家园</span><span class="gr-chip home">守卫×5</span></div></div></div>
+                <div class="gr-node lock"><div class="gr-dot"><span class="lv">11</span></div><div class="gr-node-lv">Lv.11</div><div class="gr-node-body"><div class="gr-node-hd"><b>蓄力</b><span class="gr-tag">未解锁</span></div><div class="gr-chips"><span class="gr-chip stat">属性 +1%</span></div></div></div>
+                <div class="gr-node lock"><div class="gr-dot"><span class="lv">12</span></div><div class="gr-node-lv">Lv.12</div><div class="gr-node-body"><div class="gr-node-hd"><b>终局沙盘</b><span class="gr-tag">未解锁</span></div><div class="gr-chips"><span class="gr-chip home">熔岩地窟</span></div></div></div>
+              </div>
+
+              <div class="gr-road-foot">
+                <div class="note">门槛由服务端下发</div>
+                <button class="p90-btn ghost sm">来源</button>
+                <button class="p90-btn gold sm">去升级</button>
+              </div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <aside class="notes">
+        <div class="note">
+          <h4>为什么全列 12 级</h4>
+          <p>只列 Lv.3/5/10 会让玩家以为“中间几级没用”。实际每级都有 <b>+1% 生命/攻击/防御</b>，所以 Lv.2/4/6/7/9/11 用“蓄力”行承接，既真实又不空洞。</p>
+        </div>
+        <div class="note">
+          <h4>当前节点</h4>
+          <p>金底圆点 + 呼吸外框 + 行内进度条。进入页面时自动滚到当前节点，当前节点保持在视口上 1/3 处，下一目标紧随其后。</p>
+        </div>
+        <div class="note">
+          <h4>下一目标</h4>
+          <p>只标“下一个功能门槛”（Lv.5 摆摊），不是下一个等级。避免玩家把 Lv.4 当成目标，却不知道真正的卡点是 Lv.5。</p>
+        </div>
+        <div class="note">
+          <h4>数据来源</h4>
+          <p>不要在前端写死等级表。建议服务端下发 <code>growthInfo.unlocks[]</code>，由 <code>homestead.caps</code>、<code>stalls.minLevel</code>、<code>auction.minLevel</code> 聚合，改配置即改路线。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.2</span>
+      <h2>关键状态</h2>
+      <div class="desc">同一套路线，三种位置感</div>
+    </div>
+    <div class="states">
+      <div class="state-card">
+        <span class="state-tag">STATE · 新号 Lv.1</span>
+        <div class="inner">
+          <div class="gr-flow">
+            <div class="step on"><span class="n">CURRENT</span><b>Lv.1</b></div>
+            <span class="arrow">›</span>
+            <div class="step"><span class="n">NEXT</span><b>Lv.3 家园</b></div>
+            <span class="arrow">›</span>
+            <div class="step"><span class="n">LATER</span><b>Lv.5 摆摊</b></div>
+          </div>
+          <p class="hint">Lv.1 行高亮；Lv.3 与 Lv.5 分别标“下一目标 / 后续门槛”；CTA 改为“去第 1 层”。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 当前 Lv.3（主态）</span>
+        <div class="inner">
+          <div class="gr-flow">
+            <div class="step"><span class="n">DONE</span><b>Lv.1–2</b></div>
+            <span class="arrow">›</span>
+            <div class="step on"><span class="n">CURRENT</span><b>Lv.3</b></div>
+            <span class="arrow">›</span>
+            <div class="step"><span class="n">NEXT</span><b>Lv.5 摆摊</b></div>
+          </div>
+          <p class="hint">已解锁行绿色勾；当前行金色呼吸；锁定行灰度 0.62；Lv.5 行加蓝色“下一目标”边。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 中段 Lv.10</span>
+        <div class="inner">
+          <div class="gr-flow">
+            <div class="step"><span class="n">DONE</span><b>Lv.1–9</b></div>
+            <span class="arrow">›</span>
+            <div class="step on"><span class="n">CURRENT</span><b>Lv.10</b></div>
+            <span class="arrow">›</span>
+            <div class="step"><span class="n">NEXT</span><b>Lv.12 熔岩</b></div>
+          </div>
+          <p class="hint">自动滚到 Lv.10；Lv.1–9 折叠为“已解锁 9 级”摘要行（可选），避免每次都要滑很久。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 满级 Lv.60</span>
+        <div class="inner">
+          <div class="gr-met" style="margin:0;width:100%">
+            <div class="ico">✓</div>
+            <div class="tx"><b>全部解锁</b><br>路线变为回顾模式，隐藏“下一目标”和“去升级”。</div>
+          </div>
+          <p class="hint">满级后仍可打开，用于查看各等级门槛；CTA 改为“看看家园”或“去打竞技场”。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.3</span>
+      <h2>数据模型（建议）</h2>
+      <div class="desc">服务端聚合，客户端只渲染</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>字段</th><th>类型</th><th>示例</th><th>来源</th></tr>
+        <tr><td><code>level / exp / need</code></td><td>number</td><td>3 / 200 / 824</td><td><code>leveling.ensureProfile</code></td></tr>
+        <tr><td><code>unlocks[]</code></td><td>array</td><td><code>{lv:3, id:'home_publish', name:'家园布置 / 发布', type:'core'}</code></td><td>homestead caps + stalls/auction minLevel + 固定等级表</td></tr>
+        <tr><td><code>nextGate</code></td><td>object</td><td><code>{lv:5, id:'stall', name:'摆摊开业 / 购买', remain:1839, minutes:9}</code></td><td>服务端计算剩余经验与推荐层速率</td></tr>
+        <tr><td><code>statPerLevel</code></td><td>number</td><td>0.01</td><td><code>leveling.EXP_PER_LEVEL_MUL</code></td></tr>
+        <tr><td><code>maxLevel</code></td><td>number</td><td>60</td><td><code>leveling.MAX_LEVEL</code></td></tr>
+      </table>
+    </div>
+    <div class="note" style="margin-top:10px"><b>门槛来源必须单一</b>：家园的 <code>publishLevel / sizeLevel / quickLevel</code> 已在 <code>homestead.caps</code> 下发；摆摊 <code>minLevel</code>、拍卖 <code>minLevel</code> 也已由服务端下发。路线图不要再复制一份常量，避免“路线写 Lv.5，服务端改成 Lv.6”的不一致。</div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.4</span>
+      <h2>布局规格</h2>
+      <div class="desc">12 行必须在一屏内可读；390 允许滚动</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>区块</th><th>1080</th><th>390</th><th>说明</th></tr>
+        <tr><td>面板</td><td>960 × 1,792；上下 64；内边距 26/34/22</td><td>390 × 844 全屏；内边距 10/12/8</td><td>1080 固定不滚动</td></tr>
+        <tr><td>当前摘要</td><td>高约 92；等级 36 + 进度条 + 下一门槛</td><td>高约 78；下一门槛换行</td><td>摘要始终吸顶</td></tr>
+        <tr><td>路线行</td><td>12 行 × 约 112；圆点 60；左列 62+64</td><td>12 行 × 约 64；圆点 36；左列 38+40</td><td>行间竖线连接</td></tr>
+        <tr><td>当前行</td><td>金色 1px 外框 + 5px 外发光 + 呼吸 2.6s</td><td>同色但发光减半</td><td>不改行高，避免跳动</td></tr>
+        <tr><td>锁定行</td><td>opacity .62 + grayscale(.7)</td><td>opacity .55</td><td>文字仍可读</td></tr>
+        <tr><td>底部</td><td>note + ghost 62 + gold 62</td><td>note + 40 高按钮</td><td>1080 不吸底，390 吸底</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.5</span>
+      <h2>动效参数</h2>
+      <div class="desc">路线图以“定位感”为主，不做花哨演出</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>元素</th><th>参数</th><th>说明</th></tr>
+        <tr><td>面板出场</td><td>420ms，Y +14→0，opacity 0→1，<code>cubic-bezier(.22,.9,.28,1)</code></td><td>只播一次，不阻塞点击</td></tr>
+        <tr><td>路线行</td><td>240ms，Y +8→0，24ms 错峰</td><td>12 行总时长约 504ms</td></tr>
+        <tr><td>当前节点</td><td>2.6s 循环呼吸；外发光 0→18%→0</td><td>不做缩放，避免行高抖动</td></tr>
+        <tr><td>进度条</td><td>600ms，width 0→24.3%</td><td>切换等级时从旧值过渡</td></tr>
+        <tr><td>数字</td><td>600ms 滚动；tabular-nums</td><td>“还差 1,839”逐位变化</td></tr>
+        <tr><td>自动定位</td><td>320ms 滚动到当前节点；无惯性</td><td>390 下滚到视口上 1/3</td></tr>
+        <tr><td>返回</td><td>240ms 淡出，保留来源页滚动位置</td><td>不重新加载数据</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.6</span>
+      <h2>文案示例</h2>
+      <div class="desc">路线行只保留“等级 + 解锁 + 下一目标”三类信息</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>位置</th><th>推荐文案</th><th>禁用文案</th></tr>
+        <tr><td>摘要</td><td><b>下一功能门槛 · Lv.5 摆摊 · 还差 1,839 经验 · 约 9 分钟</b></td><td>继续升级解锁更多内容</td></tr>
+        <tr><td>当前行</td><td><b>家园开张 · 当前 · 本级 200/824 · 距 Lv.4 还差 624</b></td><td>Lv.3（无状态）</td></tr>
+        <tr><td>已解锁</td><td><b>起点 · 已解锁 · 家园广场 / 赛季·竞技场 / 交易所·拍卖</b></td><td>已完成</td></tr>
+        <tr><td>锁定行</td><td><b>蓄力 · 未解锁 · 生命/攻击/防御 +1%</b></td><td>??? / 敬请期待</td></tr>
+        <tr><td>下一目标</td><td><b>摆摊开市 · 下一目标 · 还差 1,839 经验 · 约 9 分钟</b></td><td>即将开放</td></tr>
+        <tr><td>满级</td><td><b>全部解锁 · 路线变为回顾模式</b></td><td>已满级（无后续动作）</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.7</span>
+      <h2>开发落地清单</h2>
+      <div class="desc">先服务端聚合，再客户端渲染</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>项</th><th>文件 / 接口</th><th>做法</th><th>验收</th></tr>
+        <tr><td>聚合接口</td><td><code>mp/server.js</code> 新增 <code>growthInfo</code></td><td>返回 level/exp/need、unlocks[]、nextGate、maxLevel；unlocks 从各模块常量与 caps 聚合。</td><td>Lv.1–12 全量正确；改 <code>QM_HOME_PUBLISH_LEVEL</code> 后路线同步变化。</td></tr>
+        <tr><td>路线组件</td><td>新增 <code>game/js/growth.js</code> 的 <code>Growth.openRoadmap()</code></td><td>渲染 12 行；自动滚到当前；当前行呼吸；下一目标单独样式。</td><td>1080 一屏无滚动；390 可滚且不卡顿。</td></tr>
+        <tr><td>入场动画</td><td>同组件</td><td>面板 420ms 出场；路线行按 24ms 错峰淡入；只播一次，不阻塞点击。</td><td>60fps；减少动效模式下取消错峰。</td></tr>
+        <tr><td>入口</td><td>来源卡底部“解锁路线”、升级反馈“查看路线”</td><td>两个入口都调用同一方法，保留来源页返回栈。</td><td>返回后回到原滚动位置。</td></tr>
+        <tr><td>埋点</td><td><code>roadmap_open</code> / <code>roadmap_scroll_depth</code></td><td>记录当前等级、停留时长、是否点到 CTA。</td><td>可评估“路线是否真的帮玩家找到下一目标”。</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>MODULE 02 · 功能解锁路线</span>
+    <span>设计稿 v1.0 · 1080 / 390 · 仅设计</span>
+  </div>
+
+</main>
+</body>
+</html>

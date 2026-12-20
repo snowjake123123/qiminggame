@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>05 · 升级反馈 · 千层魔塔成长引导</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<link rel="stylesheet" href="assets/game.css">
+<link rel="stylesheet" href="assets/growth.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>GROWTH GUIDE</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-level-source-card.html">01 等级来源</a>
+    <a href="02-unlock-roadmap.html">02 解锁路线</a>
+    <a href="03-gate-prompts.html">03 门槛提示</a>
+    <a href="04-first-time-guide.html">04 首次引导</a>
+    <a href="05-level-up-feedback.html">05 升级反馈</a>
+    <a href="SPEC.md">SPEC</a>
+  </nav>
+  <div class="ver">05 / 05</div>
+</header>
+
+<main class="wrap g">
+
+  <section class="hero">
+    <div class="kick">MODULE 05 · LEVEL-UP FEEDBACK</div>
+    <h1>升级反馈</h1>
+    <p>服务端已有 <code>levelState.up</code>，现在只弹一条 toast。改成“金环 + 光柱 + Lv 翻牌 + 解锁提示”的 1.4 秒轻演出：告诉玩家升到了几级、解锁了什么、下一级在哪。含连升、无解锁、战斗内紧凑条与 390 适配。</p>
+    <div class="meta">
+      <span>触发 <b>levelState.up &gt; 0</b></span>
+      <span>时长 <b>1.4s 演出 / 2.2s 自动收</b></span>
+      <span>徽章 <b>232 / 150</b></span>
+      <span>变体 <b>单级 / 连升 / 无解锁 / 战斗内</b></span>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">5.1</span>
+      <h2>升级瞬间 · 1080 与 390</h2>
+      <div class="desc">示例：Lv.2 → Lv.3，解锁家园布置与隐形墙</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920</b><i>峰值帧 · 徽章回弹结束、解锁 chip 已出</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="gr-lvfx peak">
+                <div class="beam"></div>
+                <div class="rays"></div>
+                <div class="gr-lv-rings"><i></i><i></i><i></i></div>
+                <div class="spark s1"></div><div class="spark s2"></div><div class="spark s3"></div><div class="spark s4"></div><div class="spark s5"></div>
+
+                <div class="gr-lv-core">
+                  <div class="gr-lv-kicker">LEVEL UP · 升 级</div>
+                  <div class="gr-lv-badge">
+                    <span class="num"><small>Lv.</small>3</span>
+                  </div>
+                  <div class="gr-lv-title">升 级</div>
+                  <div class="gr-lv-sub">生命 / 攻击 / 防御 +1% · Lv.2 → Lv.3</div>
+                  <div class="gr-lv-unlocks">
+                    <span class="gr-unlock"><span class="ic">家</span>家园布置已解锁</span>
+                    <span class="gr-unlock home"><span class="ic">墙</span>隐形墙已解锁</span>
+                  </div>
+                  <div class="gr-lv-hint">点击任意处继续 · 查看解锁路线 ›</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>徽章 150 · 粒子 10 → 视觉只留 3 组</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="gr-lvfx peak">
+              <div class="beam"></div>
+              <div class="rays"></div>
+              <div class="gr-lv-rings"><i></i><i></i><i></i></div>
+              <div class="spark s1"></div><div class="spark s2"></div><div class="spark s3"></div>
+              <div class="gr-lv-core">
+                <div class="gr-lv-kicker">LEVEL UP</div>
+                <div class="gr-lv-badge"><span class="num"><small>Lv.</small>3</span></div>
+                <div class="gr-lv-title">升 级</div>
+                <div class="gr-lv-sub">生命 / 攻击 / 防御 +1%</div>
+                <div class="gr-lv-unlocks">
+                  <span class="gr-unlock"><span class="ic">家</span>家园布置</span>
+                  <span class="gr-unlock home"><span class="ic">墙</span>隐形墙</span>
+                </div>
+                <div class="gr-lv-hint">点击继续</div>
+              </div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <aside class="notes">
+        <div class="note">
+          <h4>只演 1.4 秒</h4>
+          <p>升级不是结算页，不能长时间挡住玩家。徽章回弹 620ms、解锁 chip 最后一条 1.04s 出现、提示 1.2s 出现；2.2s 自动收，点击 400ms 后可提前收。</p>
+        </div>
+        <div class="note">
+          <h4>解锁优先</h4>
+          <p>标题只写“升级”，信息重心放在解锁 chip。玩家真正关心的是“我现在能做什么”，不是“我升了几级”。</p>
+        </div>
+        <div class="note">
+          <h4>不打断战斗</h4>
+          <p>战斗中不铺全屏；改用顶部 720×86 的紧凑条，1.6s 自动收，不拦截输入。副本/家园战斗同理。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">5.2</span>
+      <h2>动效时间轴</h2>
+      <div class="desc">6 帧关键状态；曲线与时长可直接对照实现</div>
+    </div>
+    <div class="gr-frames" style="max-width:1080px">
+      <div class="gr-frame f1"><span class="t">0ms</span><span class="r"></span><span class="b">3</span><span class="cap">闪光起 · 光柱 0.2→1</span></div>
+      <div class="gr-frame f2"><span class="t">120ms</span><span class="r"></span><span class="b">3</span><span class="cap">徽章从 .55 弹到 1.06</span></div>
+      <div class="gr-frame f3"><span class="t">320ms</span><span class="r"></span><span class="b">3</span><span class="cap">金环扩散 · 标题淡入</span></div>
+      <div class="gr-frame f4"><span class="t">620ms</span><span class="r"></span><span class="b">3</span><span class="cap">徽章落回 1.0 · 副标题</span></div>
+      <div class="gr-frame f5"><span class="t">900ms</span><span class="r"></span><span class="b">3</span><span class="cap">解锁 chip 逐条弹入</span></div>
+      <div class="gr-frame f6"><span class="t">1400ms</span><span class="r"></span><span class="b">3</span><span class="cap">提示出现 · 可点击关闭</span></div>
+    </div>
+
+    <div class="tbl-wrap" style="margin-top:18px">
+      <table class="tbl">
+        <tr><th>时间</th><th>元素</th><th>属性</th><th>曲线</th><th>说明</th></tr>
+        <tr><td>0–120ms</td><td>全屏闪光 / 光柱</td><td>opacity 0→.9，scaleY .2→1</td><td><code>cubic-bezier(.22,.9,.28,1)</code></td><td>不做纯白闪，避免刺眼；用暖金 0.9</td></tr>
+        <tr><td>0–900ms</td><td>3 层金环</td><td>scale .3→4.6，opacity .7→0</td><td><code>cubic-bezier(.22,.9,.28,1)</code></td><td>每层错峰 120ms</td></tr>
+        <tr><td>120–760ms</td><td>等级徽章</td><td>scale .55→1.06→1</td><td><code>cubic-bezier(.34,1.56,.64,1)</code></td><td>回弹不过冲超过 1.06</td></tr>
+        <tr><td>260–580ms</td><td>kicker / 标题</td><td>opacity 0→1，Y +10→0</td><td><code>cubic-bezier(.22,.9,.28,1)</code></td><td>标题比徽章晚 140ms</td></tr>
+        <tr><td>440–760ms</td><td>副标题</td><td>opacity 0→1，Y +10→0</td><td>同上</td><td>属性成长说明</td></tr>
+        <tr><td>720–1040ms</td><td>解锁 chip</td><td>opacity 0→1，Y +12→0，scale .92→1</td><td><code>cubic-bezier(.34,1.56,.64,1)</code></td><td>逐条 80ms 错峰，最多 3 条</td></tr>
+        <tr><td>1200ms</td><td>点击提示</td><td>opacity 0→.55→1 呼吸</td><td><code>ease-in-out</code></td><td>1.6s 循环，不抢主体</td></tr>
+        <tr><td>2200ms</td><td>整体</td><td>opacity 1→0，轻微 scale 1→1.01</td><td><code>cubic-bezier(.45,.05,.25,1)</code></td><td>自动收；点击可提前到 400ms</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">5.3</span>
+      <h2>变体</h2>
+      <div class="desc">连升、无解锁、战斗内，三种必须实现</div>
+    </div>
+    <div class="states">
+      <div class="state-card">
+        <span class="state-tag">VARIANT · 连升多级</span>
+        <div class="inner">
+          <div class="gr-lv-badge" style="width:104px;height:104px;margin:0">
+            <span class="num" style="font-size:42px;margin-top:8px"><small style="font-size:17px">Lv.</small>5</span>
+          </div>
+          <div style="font-size:19px;color:#ffe6b8;letter-spacing:.08em">连升 <b style="color:#f8dc9c">2</b> 级 · Lv.3 → Lv.5</div>
+          <div class="gr-chips" style="margin-top:0">
+            <span class="gr-chip core">摆摊开业 / 购买</span>
+            <span class="gr-chip home">守卫 ×3</span>
+            <span class="gr-chip home">机关 ×6</span>
+            <span class="gr-chip home">+2</span>
+          </div>
+          <p class="hint">标题改“连升 2 级”；解锁 chip 聚合去重，最多展示 3 条 + “+N”；徽章只翻最终等级。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">VARIANT · 无新功能解锁</span>
+        <div class="inner">
+          <div class="gr-lv-badge" style="width:104px;height:104px;margin:0">
+            <span class="num" style="font-size:42px;margin-top:8px"><small style="font-size:17px">Lv.</small>7</span>
+          </div>
+          <div class="gr-unlock" style="height:44px;font-size:17px">生命 / 攻击 / 防御 +1%</div>
+          <p class="hint">Lv.6/7/9/11 只有属性成长；不要硬凑“解锁”，直接展示属性 +1%，并给“距 Lv.8 家园扩容还差 …”。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">VARIANT · 战斗内紧凑条</span>
+        <div class="inner">
+          <div style="position:relative;width:100%;height:96px;border-radius:10px;overflow:hidden;border:1px solid rgba(214,164,96,.16);background:linear-gradient(180deg,#1a1109,#0a0605)">
+            <div class="gr-lv-banner" style="top:14px;width:calc(100% - 12px);left:6px;height:60px;transform:none">
+              <div class="ic">↑</div>
+              <div class="tx"><b>Lv.3</b> · 家园布置已解锁</div>
+              <div class="go">查看 ›</div>
+            </div>
+          </div>
+          <p class="hint">战斗中不铺全屏；顶部条 720×86，滑下 320ms，停留 1.6s，不拦截点击。解锁多条时只显示第一条 + “+N”。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">VARIANT · 减少动效</span>
+        <div class="inner">
+          <div class="gr-met" style="margin:0;width:100%"><div class="ico">✓</div><div class="tx"><b>Lv.3 · 家园布置已解锁</b><br>静态提示 200ms 淡入，无金环/光柱/粒子。</div></div>
+          <p class="hint"><code>prefers-reduced-motion: reduce</code> 或低端机判断：只保留淡入与文本，2.2s 自动收。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">5.4</span>
+      <h2>390 适配</h2>
+      <div class="desc">不是简单等比缩小：粒子、字号、安全区都要单独定</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>项</th><th>1080</th><th>390</th><th>说明</th></tr>
+        <tr><td>徽章</td><td>232 圆；数字 96</td><td>150 圆；数字 62</td><td>仍保持 0.55→1.06→1 回弹</td></tr>
+        <tr><td>标题</td><td>64；字距 .22em</td><td>40；字距 .16em</td><td>390 下“升 级”两字不换行</td></tr>
+        <tr><td>解锁 chip</td><td>52 高；21 字；最多 3 条</td><td>32 高；13 字；最多 2 条 + “+N”</td><td>宽度不够时自动换行，不横滚</td></tr>
+        <tr><td>粒子</td><td>18 个光点 + 3 组环</td><td>10 个光点 + 3 组环</td><td>390 关闭大 rays，只留中心光柱</td></tr>
+        <tr><td>安全区</td><td>顶部 60 / 底部 90</td><td>顶部 44 / 底部 34</td><td>提示文字不贴底，避开 home bar</td></tr>
+        <tr><td>中心位置</td><td>垂直 42%</td><td>垂直 38%</td><td>给下方留出 chip 空间</td></tr>
+        <tr><td>点击关闭</td><td>400ms 后可点</td><td>400ms 后可点；热区全屏</td><td>不与滚动/拖拽冲突</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">5.5</span>
+      <h2>触发与排队规则</h2>
+      <div class="desc">避免重连/结算重复弹，避免盖住更重要的界面</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>场景</th><th>规则</th></tr>
+        <tr><td>普通升级</td><td><code>levelState.up &gt; 0</code> → 100ms 内显示；<code>up</code> 可能是 2+（连升）。</td></tr>
+        <tr><td>重连/重复包</td><td>按 <code>toLevel + totalExp</code> 去重；同一等级只演一次，刷新不重播。</td></tr>
+        <tr><td>战斗中</td><td>用紧凑条，不用全屏；不拦截输入；1.6s 自动收。</td></tr>
+        <tr><td>结算/失败页</td><td>排队到结算页出现后 400ms，再演；避免盖住“失败/胜利”主信息。</td></tr>
+        <tr><td>面板打开中</td><td>可盖在面板上，但演出结束回到原面板；不关闭玩家正在看的页面。</td></tr>
+        <tr><td>连续多次升级</td><td>合并为一次“连升 N 级”，不排队播 N 次。</td></tr>
+        <tr><td>减少动效</td><td>只淡入文本 200ms，不播金环/光柱/粒子；仍保留解锁 chip。</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">5.6</span>
+      <h2>文案示例</h2>
+      <div class="desc">升级文案只讲“到了几级、解锁什么、下一步去哪”</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>场景</th><th>推荐文案</th><th>禁用文案</th></tr>
+        <tr><td>普通升级</td><td><b>LEVEL UP · 升 级 / Lv.2 → Lv.3 / 生命、攻击、防御 +1%</b></td><td>恭喜升级！</td></tr>
+        <tr><td>解锁提示</td><td><b>家园布置已解锁 / 隐形墙已解锁</b></td><td>解锁了新内容</td></tr>
+        <tr><td>连升</td><td><b>连升 2 级 · Lv.3 → Lv.5</b></td><td>升级×2</td></tr>
+        <tr><td>无解锁</td><td><b>生命/攻击/防御 +1% · 距 Lv.8 家园扩容还差 2,640</b></td><td>暂无解锁</td></tr>
+        <tr><td>战斗内</td><td><b>Lv.3 · 家园布置已解锁 · 查看 ›</b></td><td>你升级了</td></tr>
+        <tr><td>关闭提示</td><td><b>点击任意处继续 · 查看解锁路线 ›</b></td><td>点击关闭</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">5.7</span>
+      <h2>开发落地清单</h2>
+      <div class="desc">服务端只多给“解锁列表”，客户端负责演出与去重</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>项</th><th>文件 / 接口</th><th>做法</th><th>验收</th></tr>
+        <tr><td>触发</td><td><code>game/js/mp.js</code> <code>MP.applyLevelState</code></td><td>保留现有 <code>statsAck</code> 刷新；把 toast 替换为 <code>Growth.levelUp({from,to,unlocks})</code>；<code>up=0</code> 不演。</td><td>升级 100ms 内出现；普通经验仍走原 toast。</td></tr>
+        <tr><td>解锁数据</td><td><code>growthInfo.unlocks[]</code></td><td>按 <code>from+1..to</code> 取解锁项，按 id 去重；无解锁时返回空数组。</td><td>Lv.3 显示家园布置+隐形墙；Lv.7 只显示属性 +1%。</td></tr>
+        <tr><td>演出组件</td><td>新增 <code>game/js/growth.js</code> / <code>growth.css</code></td><td>全屏层 z=80；战斗内 <code>compact</code> 模式；点击/自动收；去重缓存。</td><td>点击 400ms 后可关；2.2s 自动收；不阻塞超过 2.2s。</td></tr>
+        <tr><td>连升</td><td>同组件</td><td><code>toLevel - fromLevel &gt; 1</code> 时标题“连升 N 级”，徽章只翻最终级。</td><td>连升 2 级只演一次，不排队两次。</td></tr>
+        <tr><td>390</td><td><code>.g.narrow</code> 覆盖</td><td>徽章 150、标题 40、chip 32、粒子 10、关闭大 rays。</td><td>不溢出、不压 home bar、60fps。</td></tr>
+        <tr><td>低动效</td><td><code>prefers-reduced-motion</code></td><td>禁用金环/光柱/粒子/回弹，只保留 200ms 淡入。</td><td>系统开启减少动效后无旋转/闪烁。</td></tr>
+        <tr><td>音效</td><td><code>game/js/audio.js</code></td><td>可选：升级短音 0.8s，音量低于战斗音；减少动效不强制静音。</td><td>连续升级不叠音；可被设置关闭。</td></tr>
+        <tr><td>埋点</td><td><code>levelup_show / levelup_dismiss / levelup_roadmap_click</code></td><td>记录 from/to、up 数、解锁数、是否点击路线。</td><td>可评估升级演出的关闭率与路线点击率。</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>MODULE 05 · 升级反馈</span>
+    <span>设计稿 v1.0 · 1080 / 390 · 仅设计</span>
+  </div>
+
+</main>
+</body>
+</html>

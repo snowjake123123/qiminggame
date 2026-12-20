@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>03 · 门槛提示改造 · 千层魔塔成长引导</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<link rel="stylesheet" href="assets/game.css">
+<link rel="stylesheet" href="assets/growth.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>GROWTH GUIDE</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-level-source-card.html">01 等级来源</a>
+    <a href="02-unlock-roadmap.html">02 解锁路线</a>
+    <a href="03-gate-prompts.html">03 门槛提示</a>
+    <a href="04-first-time-guide.html">04 首次引导</a>
+    <a href="05-level-up-feedback.html">05 升级反馈</a>
+    <a href="SPEC.md">SPEC</a>
+  </nav>
+  <div class="ver">03 / 05</div>
+</header>
+
+<main class="wrap g">
+
+  <section class="hero">
+    <div class="kick">MODULE 03 · GATE PROMPTS</div>
+    <h1>门槛提示改造</h1>
+    <p>灰按钮不再“点不动也不说原因”。等级不足时仍可点，打开指引卡，直接给出 <b>还差多少经验 / 去哪打 / 预计几分钟</b>，并给三条可执行路径。示例覆盖家园 <b>布置需 Lv.3</b> 与摆摊 <b>购买需 Lv.5</b>。</p>
+    <div class="meta">
+      <span>覆盖 <b>家园 / 摆摊 / 拍卖</b></span>
+      <span>按钮 <b>置灰但可点</b></span>
+      <span>指引卡 <b>880 × 约 1,040</b></span>
+      <span>窄屏 <b>底部抽屉</b></span>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.1</span>
+      <h2>家园 · 置灰态</h2>
+      <div class="desc">主按钮保留金色骨架，加锁、差值、进度条；整块可点</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920</b><i>当前 Lv.2 · 200/824 · 还差 283</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel gr-ctx-panel">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+
+                <div class="gr-ctx-head">
+                  <div>
+                    <div class="p90-kicker" style="font-size:19px">HOMESTEAD · MY PLACE</div>
+                    <h2 class="p90-title" style="margin-top:4px">我的家园</h2>
+                    <div class="p90-title-sub">竹林迷径 · 9×9 · 发布后布局锁定</div>
+                  </div>
+                  <div class="gr-ctx-lv"><b>Lv.2</b><span>200 / 483 经验</span></div>
+                </div>
+
+                <div class="gr-ctx-body">
+                  <div class="gr-preview">
+                    <div class="gr-preview-hd"><span>布局预览</span><span>9 × 9</span></div>
+                    <div class="gr-grid9">
+                      <i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i>
+                      <i class="w"></i><i class="p"></i><i></i><i></i><i class="g"></i><i></i><i></i><i class="m"></i><i class="w"></i>
+                      <i class="w"></i><i></i><i class="g"></i><i class="g"></i><i></i><i></i><i></i><i></i><i class="w"></i>
+                      <i class="w"></i><i></i><i></i><i class="g"></i><i></i><i class="g"></i><i></i><i></i><i class="w"></i>
+                      <i class="w"></i><i></i><i class="g"></i><i></i><i></i><i></i><i class="g"></i><i></i><i class="w"></i>
+                      <i class="w"></i><i></i><i></i><i class="g"></i><i></i><i class="g"></i><i></i><i></i><i class="w"></i>
+                      <i class="w"></i><i></i><i></i><i></i><i class="g"></i><i></i><i></i><i></i><i class="w"></i>
+                      <i class="w"></i><i></i><i class="m"></i><i></i><i></i><i></i><i></i><i class="p"></i><i class="w"></i>
+                      <i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i>
+                    </div>
+                  </div>
+
+                  <div class="gr-ctx-right">
+                    <div class="gr-ctx-list">
+                      <div class="row"><span>当前等级</span><b>Lv.2</b></div>
+                      <div class="row"><span>家园预算</span><b>60 / 70</b></div>
+                      <div class="row"><span>守卫 / 机关 / 宝箱</span><b>1 / 2 / 1</b></div>
+                      <div class="row"><span>隐形墙</span><b class="dim">Lv.3 解锁</b></div>
+                    </div>
+                    <div class="gr-ctx-note">
+                      <b>布置与发布需要 Lv.3。</b>当前 Lv.2，还差 <b>283 经验</b>；先去 <b>第 3 层</b> 打 16 只，约 <b>4 分钟</b>。
+                    </div>
+                  </div>
+                </div>
+
+                <div class="gr-actionbar">
+                  <button class="p90-btn ghost">预 览</button>
+                  <button class="gr-lockbtn" aria-disabled="true">
+                    <span class="tap">点按查看升级路线</span>
+                    <span class="lb"><span class="lk">锁</span>布置家园</span>
+                    <span class="sb">需 Lv.3 · 还差 <b>283</b> 经验 · 约 4 分钟</span>
+                    <span class="bar"><i style="width:41.4%"></i></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>1:1 · 主按钮高度 52</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="p90-panel gr-ctx-panel gr-scroll">
+              <div class="p90-x">✕</div>
+              <div class="gr-ctx-head">
+                <div>
+                  <div class="p90-kicker" style="font-size:11px">HOMESTEAD</div>
+                  <h2 class="p90-title" style="margin-top:2px">我的家园</h2>
+                  <div class="p90-title-sub">竹林迷径 · 9×9</div>
+                </div>
+                <div class="gr-ctx-lv"><b>Lv.2</b><span>200 / 483</span></div>
+              </div>
+              <div class="gr-ctx-body">
+                <div class="gr-preview">
+                  <div class="gr-preview-hd"><span>布局预览</span><span>9 × 9</span></div>
+                  <div class="gr-grid9">
+                    <i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i>
+                    <i class="w"></i><i class="p"></i><i></i><i></i><i class="g"></i><i></i><i></i><i class="m"></i><i class="w"></i>
+                    <i class="w"></i><i></i><i class="g"></i><i class="g"></i><i></i><i></i><i></i><i></i><i class="w"></i>
+                    <i class="w"></i><i></i><i></i><i class="g"></i><i></i><i class="g"></i><i></i><i></i><i class="w"></i>
+                    <i class="w"></i><i></i><i class="g"></i><i></i><i></i><i></i><i class="g"></i><i></i><i class="w"></i>
+                    <i class="w"></i><i></i><i></i><i class="g"></i><i></i><i class="g"></i><i></i><i></i><i class="w"></i>
+                    <i class="w"></i><i></i><i></i><i></i><i class="g"></i><i></i><i></i><i></i><i class="w"></i>
+                    <i class="w"></i><i></i><i class="m"></i><i></i><i></i><i></i><i></i><i class="p"></i><i class="w"></i>
+                    <i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i><i class="w"></i>
+                  </div>
+                </div>
+                <div class="gr-ctx-list">
+                  <div class="row"><span>当前等级</span><b>Lv.2</b></div>
+                  <div class="row"><span>预算 / 守卫 / 机关</span><b>60 / 1 / 2</b></div>
+                </div>
+                <div class="gr-ctx-note"><b>布置需 Lv.3。</b>还差 283 经验，约 4 分钟。</div>
+              </div>
+              <div class="gr-actionbar">
+                <button class="p90-btn ghost">预览</button>
+                <button class="gr-lockbtn" aria-disabled="true">
+                  <span class="lb"><span class="lk">锁</span>布置家园</span>
+                  <span class="sb">需 Lv.3 · 还差 <b>283</b></span>
+                  <span class="bar"><i style="width:41.4%"></i></span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <aside class="notes">
+        <div class="note">
+          <h4>关键：不是 disabled</h4>
+          <p>等级不足用 <code>.gr-lockbtn</code>，保留点击与键盘焦点；真正的忙碌/提交中用 <code>.busy</code> 并禁用。不要把等级锁做成 <code>disabled</code>，否则玩家点不动，问题回到原点。</p>
+        </div>
+        <div class="note">
+          <h4>三行信息</h4>
+          <p>第一行“做什么”（布置家园），第二行“差什么”（需 Lv.3 · 还差 283 经验 · 约 4 分钟），第三行进度条。玩家不用打开任何面板就能判断值不值得现在打。</p>
+        </div>
+        <div class="note">
+          <h4>视觉克制</h4>
+          <p>置灰但不“死”：保留暗金底与金线，只降低饱和与亮度；锁图标 19px，不抢主标题。达标后切到正常金色主按钮，不换位置，避免肌肉记忆错位。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.2</span>
+      <h2>家园 · 点按指引卡</h2>
+      <div class="desc">“还差多少 / 去哪打 / 几分钟” + 三条路径，CTA 直达推荐层</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920</b><i>点按“布置家园”后 · 遮罩 74%</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <!-- 背景上下文（简化） -->
+              <div class="p90-panel" style="top:50%;transform:translateY(-50%);opacity:.26;filter:blur(1px)">
+                <div class="p90-head"><div class="p90-head-tx"><div class="p90-kicker">HOMESTEAD</div><h2 class="p90-title">我的家园</h2></div></div>
+                <div style="height:420px;border-radius:14px;border:1px solid var(--line-soft);background:repeating-linear-gradient(45deg,rgba(214,164,96,.03) 0 12px,transparent 12px 24px)"></div>
+                <div class="gr-actionbar"><button class="p90-btn ghost">预 览</button><button class="gr-lockbtn" aria-disabled="true"><span class="lb">布置家园</span></button></div>
+              </div>
+
+              <!-- 指引卡 -->
+              <div class="gr-sheet">
+                <div class="gr-sheet-head">
+                  <div class="gr-sheet-ico">家</div>
+                  <div class="gr-sheet-title">
+                    <h3>家园布置 · 需 Lv.3</h3>
+                    <p>发布后布局锁定，访客按快照挑战；先升到 Lv.3 再回来。</p>
+                  </div>
+                  <div class="gr-sheet-x">✕</div>
+                </div>
+
+                <div class="gr-cur">
+                  <div class="gr-cur-lv"><span>当前</span><b>Lv.2</b></div>
+                  <div class="gr-cur-bar">
+                    <div class="lbl"><span>本级经验</span><b>200 / 483</b></div>
+                    <div class="p90-bar"><i style="width:41.4%"></i><span class="sheen"></span></div>
+                  </div>
+                  <div class="gr-cur-gap"><span>还差</span><b>283</b></div>
+                </div>
+
+                <div class="gr-est">
+                  <div class="clock">◷</div>
+                  <div class="tx">按 <b>第 3 层</b> 估算：还需 <b>16 只</b> 普通怪；点击模式约 4 只 / 分钟。</div>
+                  <div class="big">约 4<i>分钟</i></div>
+                </div>
+
+                <div class="gr-routes">
+                  <div class="gr-route on">
+                    <div class="ri">⚔</div>
+                    <div>
+                      <div class="rn">联机击杀 · 推荐</div>
+                      <div class="rd">第 3 层 · <b>18 经验 / 只</b> · 组队按存活人数均分</div>
+                    </div>
+                    <div class="re">16 只 +288</div>
+                    <div class="rt"><b>约 4 分钟</b></div>
+                  </div>
+                  <div class="gr-route">
+                    <div class="ri">卷</div>
+                    <div>
+                      <div class="rn">每日任务</div>
+                      <div class="rd">今日还有 <b>2 个</b> 可交 · +160 经验</div>
+                    </div>
+                    <div class="re">+160</div>
+                    <div class="rt"><b>约 7 分钟</b></div>
+                  </div>
+                  <div class="gr-route">
+                    <div class="ri">⚑</div>
+                    <div>
+                      <div class="rn">竞技场</div>
+                      <div class="rd">Lv.2 首胜 <b>+76</b> · 无等级门槛</div>
+                    </div>
+                    <div class="re">+76</div>
+                    <div class="rt"><b>约 5 分钟</b></div>
+                  </div>
+                </div>
+
+                <div class="gr-sheet-actions">
+                  <button class="p90-btn ghost">看全部经验来源</button>
+                  <button class="p90-btn gold">去第 3 层 · 约 4 分钟</button>
+                </div>
+                <div class="gr-sheet-note">数值按当前等级、推荐层与点击模式实时估算；实际以服务端结算为准。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>底部抽屉 · 最大高度 96%</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="p90-panel gr-ctx-panel" style="opacity:.28;filter:blur(1px)">
+              <div class="p90-head"><div class="p90-head-tx"><div class="p90-kicker">HOMESTEAD</div><h2 class="p90-title">我的家园</h2></div></div>
+              <div style="height:280px;border-radius:12px;border:1px solid var(--line-soft);background:repeating-linear-gradient(45deg,rgba(214,164,96,.04) 0 8px,transparent 8px 16px)"></div>
+            </div>
+
+            <div class="gr-sheet">
+              <div class="gr-sheet-head">
+                <div class="gr-sheet-ico">家</div>
+                <div class="gr-sheet-title"><h3>家园布置 · 需 Lv.3</h3><p>发布后布局锁定，先升级再回来。</p></div>
+                <div class="gr-sheet-x">✕</div>
+              </div>
+              <div class="gr-cur">
+                <div class="gr-cur-lv"><span>当前</span><b>Lv.2</b></div>
+                <div class="gr-cur-bar"><div class="lbl"><span>本级经验</span><b>200 / 483</b></div><div class="p90-bar"><i style="width:41.4%"></i></div></div>
+                <div class="gr-cur-gap"><span>还差</span><b>283</b></div>
+              </div>
+              <div class="gr-est">
+                <div class="clock">◷</div>
+                <div class="tx">第 3 层 · 还需 16 只 · 4 只 / 分钟</div>
+                <div class="big">约 4<i>分钟</i></div>
+              </div>
+              <div class="gr-routes">
+                <div class="gr-route on"><div class="ri">⚔</div><div><div class="rn">联机击杀 · 推荐</div><div class="rd">第 3 层 · 18 / 只</div></div><div class="re">+288</div><div class="rt"><b>4 分钟</b></div></div>
+                <div class="gr-route"><div class="ri">卷</div><div><div class="rn">每日任务</div><div class="rd">今日 2 个 · +160</div></div><div class="re">+160</div><div class="rt"><b>7 分钟</b></div></div>
+                <div class="gr-route"><div class="ri">⚑</div><div><div class="rn">竞技场</div><div class="rd">首胜 +76</div></div><div class="re">+76</div><div class="rt"><b>5 分钟</b></div></div>
+              </div>
+              <div class="gr-sheet-actions">
+                <button class="p90-btn ghost">来源</button>
+                <button class="p90-btn gold">去第 3 层</button>
+              </div>
+              <div class="gr-sheet-note">按当前进度估算 · 以服务端结算为准</div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <aside class="notes">
+        <div class="note">
+          <h4>信息顺序</h4>
+          <p>先给结论“约 4 分钟”，再给当前进度与差值，最后给三条路径。玩家可以先判断“现在做不做”，再决定走哪条；不强迫读完所有明细。</p>
+        </div>
+        <div class="note">
+          <h4>推荐路径</h4>
+          <p>按“剩余经验 ÷ 估算速率”选最快的一条，金边 + 左侧 3px 金条标记。路径数字必须能对上：16 × 18 = 288 ≥ 283。</p>
+        </div>
+        <div class="note">
+          <h4>CTA 直达</h4>
+          <p>“去第 3 层”直接带玩家进推荐层，不再回大厅二次选择。若当前不在联机大厅，先回大厅再自动进层，中间用 loading 过渡。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.3</span>
+      <h2>摆摊 · 购买需 Lv.5</h2>
+      <div class="desc">同结构换文案：当前 Lv.4 · 300/1215 · 还差 915 · 约 6 分钟</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920 · 摊位列表 + 指引卡</b><i>购买 / 开业 / 上架同一门槛</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel gr-ctx-panel" style="top:70px;transform:none">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-head">
+                  <div class="p90-head-tx">
+                    <div class="p90-kicker">STALL · MARKET</div>
+                    <h2 class="p90-title">摊 位</h2>
+                    <div class="p90-title-sub">竞技场地图 · 今日还可开业 3 次</div>
+                  </div>
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:12px">
+                  <div style="display:flex;align-items:center;gap:16px;padding:14px 18px;border-radius:12px;border:1px solid var(--line-soft);background:rgba(10,7,5,.45)">
+                    <div class="gr-src-ico" style="width:52px;height:52px;font-size:22px">剑</div>
+                    <div style="flex:1">
+                      <div style="font-size:25px;color:#ffe6b8">旧铁剑 +3</div>
+                      <div style="font-size:19px;color:#8a7356">稀有 · 攻击 +42 · 摊主 Lv.6</div>
+                    </div>
+                    <div style="text-align:right;margin-right:14px"><div style="font-size:28px;color:#f8dc9c">1,200</div><div style="font-size:17px;color:#8a7356">金币</div></div>
+                    <button class="gr-lockbtn" style="flex:none;width:300px;min-height:74px" aria-disabled="true">
+                      <span class="lb"><span class="lk">锁</span>购 买</span>
+                      <span class="sb">需 Lv.5 · 还差 <b>915</b> 经验</span>
+                      <span class="bar"><i style="width:24.7%"></i></span>
+                    </button>
+                  </div>
+
+                  <div style="display:flex;align-items:center;gap:16px;padding:14px 18px;border-radius:12px;border:1px solid var(--line-hair);background:rgba(10,7,5,.32);opacity:.72">
+                    <div class="gr-src-ico" style="width:52px;height:52px;font-size:22px">靴</div>
+                    <div style="flex:1">
+                      <div style="font-size:25px;color:#d8c4a0">疾风靴</div>
+                      <div style="font-size:19px;color:#8a7356">精良 · 速度 +6 · 摊主 Lv.8</div>
+                    </div>
+                    <div style="text-align:right;margin-right:14px"><div style="font-size:28px;color:#f8dc9c">800</div><div style="font-size:17px;color:#8a7356">金币</div></div>
+                    <button class="gr-lockbtn" style="flex:none;width:300px;min-height:74px" aria-disabled="true">
+                      <span class="lb"><span class="lk">锁</span>购 买</span>
+                      <span class="sb">需 Lv.5 · 还差 <b>915</b> 经验</span>
+                      <span class="bar"><i style="width:24.7%"></i></span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="gr-ctx-note" style="margin-top:14px;padding-top:0">
+                  <b>只看不买不受限。</b>浏览、看摊主资料、记价格都可以；开业 / 上架 / 购买三者同一等级门槛。
+                </div>
+              </div>
+
+              <!-- 指引卡（覆盖在列表上） -->
+              <div class="gr-sheet" style="top:340px">
+                <div class="gr-sheet-head">
+                  <div class="gr-sheet-ico">摊</div>
+                  <div class="gr-sheet-title">
+                    <h3>摆摊购买 · 需 Lv.5</h3>
+                    <p>购买、开业、上架共用同一门槛；先升到 Lv.5 再交易。</p>
+                  </div>
+                  <div class="gr-sheet-x">✕</div>
+                </div>
+                <div class="gr-cur">
+                  <div class="gr-cur-lv"><span>当前</span><b>Lv.4</b></div>
+                  <div class="gr-cur-bar"><div class="lbl"><span>本级经验</span><b>300 / 1,215</b></div><div class="p90-bar"><i style="width:24.7%"></i><span class="sheen"></span></div></div>
+                  <div class="gr-cur-gap"><span>还差</span><b>915</b></div>
+                </div>
+                <div class="gr-est">
+                  <div class="clock">◷</div>
+                  <div class="tx">按 <b>第 5 层</b> 估算：还需 <b>17 只</b> 精英 / 普通混合怪；约 4 只 / 分钟。</div>
+                  <div class="big">约 6<i>分钟</i></div>
+                </div>
+                <div class="gr-routes">
+                  <div class="gr-route on"><div class="ri">⚔</div><div><div class="rn">联机击杀 · 推荐</div><div class="rd">第 5 层 · <b>56 经验 / 只</b>（含精英）· 组队均分</div></div><div class="re">17 只 +952</div><div class="rt"><b>约 6 分钟</b></div></div>
+                  <div class="gr-route"><div class="ri">卷</div><div><div class="rn">每日任务</div><div class="rd">今日全清 <b>+640</b> · 4 日常 + 3 档</div></div><div class="re">+640</div><div class="rt"><b>约 12 分钟</b></div></div>
+                  <div class="gr-route"><div class="ri">⚑</div><div><div class="rn">竞技场</div><div class="rd">Lv.4 两胜 <b>+184</b> · 首胜 +92</div></div><div class="re">+184</div><div class="rt"><b>约 4 分钟</b></div></div>
+                </div>
+                <div class="gr-sheet-actions">
+                  <button class="p90-btn ghost">看全部经验来源</button>
+                  <button class="p90-btn gold">去第 5 层 · 约 6 分钟</button>
+                </div>
+                <div class="gr-sheet-note">只看不买不受等级限制 · 数值以服务端结算为准</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>摊位列表 + 底部抽屉</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="p90-panel gr-ctx-panel">
+              <div class="p90-head"><div class="p90-head-tx"><div class="p90-kicker">STALL</div><h2 class="p90-title">摊 位</h2><div class="p90-title-sub">今日还可开业 3 次</div></div></div>
+              <div style="display:flex;align-items:center;gap:8px;padding:8px;border-radius:10px;border:1px solid var(--line-soft);background:rgba(10,7,5,.45)">
+                <div class="gr-src-ico" style="width:34px;height:34px;font-size:14px">剑</div>
+                <div style="flex:1"><div style="font-size:14px;color:#ffe6b8">旧铁剑 +3</div><div style="font-size:10px;color:#8a7356">稀有 · 攻击 +42</div></div>
+                <div style="font-size:15px;color:#f8dc9c">1,200</div>
+              </div>
+              <div class="gr-actionbar" style="margin-top:8px">
+                <button class="p90-btn ghost">详情</button>
+                <button class="gr-lockbtn" aria-disabled="true"><span class="lb"><span class="lk">锁</span>购 买</span><span class="sb">需 Lv.5 · 还差 <b>915</b></span><span class="bar"><i style="width:24.7%"></i></span></button>
+              </div>
+              <div class="gr-ctx-note" style="font-size:11px"><b>只看不买不受限。</b>开业 / 上架 / 购买同一门槛。</div>
+            </div>
+
+            <div class="gr-sheet">
+              <div class="gr-sheet-head">
+                <div class="gr-sheet-ico">摊</div>
+                <div class="gr-sheet-title"><h3>摆摊购买 · 需 Lv.5</h3><p>开业 / 上架 / 购买共用同一门槛。</p></div>
+                <div class="gr-sheet-x">✕</div>
+              </div>
+              <div class="gr-cur">
+                <div class="gr-cur-lv"><span>当前</span><b>Lv.4</b></div>
+                <div class="gr-cur-bar"><div class="lbl"><span>本级经验</span><b>300 / 1,215</b></div><div class="p90-bar"><i style="width:24.7%"></i></div></div>
+                <div class="gr-cur-gap"><span>还差</span><b>915</b></div>
+              </div>
+              <div class="gr-est"><div class="clock">◷</div><div class="tx">第 5 层 · 还需 17 只</div><div class="big">约 6<i>分钟</i></div></div>
+              <div class="gr-routes">
+                <div class="gr-route on"><div class="ri">⚔</div><div><div class="rn">联机击杀 · 推荐</div><div class="rd">第 5 层 · 56 / 只</div></div><div class="re">+952</div><div class="rt"><b>6 分钟</b></div></div>
+                <div class="gr-route"><div class="ri">卷</div><div><div class="rn">每日任务</div><div class="rd">今日全清 +640</div></div><div class="re">+640</div><div class="rt"><b>12 分钟</b></div></div>
+                <div class="gr-route"><div class="ri">⚑</div><div><div class="rn">竞技场</div><div class="rd">两胜 +184</div></div><div class="re">+184</div><div class="rt"><b>4 分钟</b></div></div>
+              </div>
+              <div class="gr-sheet-actions"><button class="p90-btn ghost">来源</button><button class="p90-btn gold">去第 5 层</button></div>
+              <div class="gr-sheet-note">只看不买不受等级限制</div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <aside class="notes">
+        <div class="note">
+          <h4>为什么推荐第 5 层</h4>
+          <p>同一套公式下，第 5 层开始出现精英档（+40 经验/只），平均 56/只，明显快于第 4 层的 25/只。推荐层由服务端按“已解锁 + 平均经验/分钟”给出，不由客户端拍脑袋。</p>
+        </div>
+        <div class="note">
+          <h4>只看不买</h4>
+          <p>浏览摊位不校验等级（服务端 gate 只管开业/上架/购买）。所以指引卡要明确“只看不买不受限”，给玩家一个不升级也能继续逛的出口，降低被墙的挫败。</p>
+        </div>
+        <div class="note">
+          <h4>不写死 5 级</h4>
+          <p>线上已由 <code>me.minLevel</code> 驱动，本期只需把文案与指引卡接到同一字段；拍卖的“15 级开放交易所”残留文案一并清掉，统一显示服务端 minLevel。</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.4</span>
+      <h2>状态矩阵</h2>
+      <div class="desc">把“等级不足”“余额不足”“忙碌”“离线”分开，禁止一个灰态打天下</div>
+    </div>
+    <div class="states">
+      <div class="state-card">
+        <span class="state-tag">STATE · 等级不足（可点）</span>
+        <div class="inner">
+          <button class="gr-lockbtn" style="width:100%;min-height:70px" aria-disabled="true"><span class="lb"><span class="lk">锁</span>布置家园</span><span class="sb">需 Lv.3 · 还差 283 经验</span><span class="bar"><i style="width:41.4%"></i></span></button>
+          <p class="hint">保留点击与焦点；点按打开指引卡。视觉：暗金底 + 锁 + 进度条。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 按下 / 键盘聚焦</span>
+        <div class="inner">
+          <button class="gr-lockbtn" style="width:100%;min-height:70px;transform:scale(.985);border-color:rgba(240,196,128,.6)" aria-disabled="true"><span class="lb"><span class="lk">锁</span>布置家园</span><span class="sb">需 Lv.3 · 还差 283 经验</span><span class="bar"><i style="width:41.4%"></i></span></button>
+          <p class="hint"><code>scale(.985)</code> 120ms；键盘聚焦时额外 2px 金色 focus ring，不能只靠颜色。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 已达标</span>
+        <div class="inner">
+          <button class="gr-lockbtn met" style="width:100%;min-height:70px"><span class="lb">布置家园</span><span class="sb">Lv.3 已解锁 · 现在可以发布</span></button>
+          <p class="hint">切金色主按钮，去掉锁与进度条；高度不变，避免布局跳动。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 忙碌 / 提交中</span>
+        <div class="inner">
+          <button class="gr-lockbtn busy" style="width:100%;min-height:70px"><span class="lb">发 布 中…</span><span class="sb">正在校验布局</span></button>
+          <p class="hint">只有真正的异步提交才用 <code>.busy</code> 禁用；与等级锁视觉区分（更灰、无锁）。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 金币不足（等级已够）</span>
+        <div class="inner">
+          <button class="gr-lockbtn met" style="width:100%;min-height:70px"><span class="lb">购 买</span><span class="sb">2,400 / 1,200 金币 · 不足</span></button>
+          <p class="hint">等级够了就不要再用等级锁样式；点击给“金币不足”提示，并指向获取金币的玩法。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 离线 / 等级未知</span>
+        <div class="inner">
+          <button class="gr-lockbtn" style="width:100%;min-height:70px"><span class="lb">布置家园</span><span class="sb">联网后校验等级</span></button>
+          <p class="hint">未拿到 <code>me.level</code> 前不置灰（服务端仍会校验）；点击提示“正在连接”，避免误判为锁。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 估算加载中</span>
+        <div class="inner">
+          <div class="gr-est" style="margin:0;width:100%"><div class="clock">◷</div><div class="tx">正在按当前层估算…</div><div class="big">—</div></div>
+          <p class="hint">估算依赖服务端速率表；未返回前显示“—”，不显示 0 分钟。</p>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">STATE · 升级后自动切换</span>
+        <div class="inner">
+          <div class="gr-met" style="margin:0;width:100%"><div class="ico">✓</div><div class="tx"><b>已解锁家园布置</b><br>指引卡 1.2s 后切成达标态。</div></div>
+          <p class="hint">保留“立即布置”主按钮；不要自动跳走，让玩家自己点。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.5</span>
+      <h2>文案对照</h2>
+      <div class="desc">把“空洞原因”换成“具体下一步”</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>场景</th><th>线上现状</th><th>改为</th><th>为什么</th></tr>
+        <tr><td>家园置灰按钮</td><td>布置需 Lv.3</td><td><b>布置家园 · 需 Lv.3 · 还差 283 经验 · 约 4 分钟</b></td><td>给出差值和时间，玩家能判断现在做不做。</td></tr>
+        <tr><td>家园门槛说明</td><td>先去单人模式升级</td><td><b>联机击杀 / 每日任务 / 竞技场都会给经验；第 3 层约 4 分钟</b></td><td>原文案指向 0 经验行为，必须删除。</td></tr>
+        <tr><td>家园提示条</td><td>布置与发布需要 Lv.3（当前 Lv.2）</td><td><b>还差 283 经验到 Lv.3；点这里看三条升级路径</b></td><td>从“陈述门槛”变成“给下一步”。</td></tr>
+        <tr><td>摆摊购买</td><td>摆摊购买需 Lv.5（当前 Lv.4）</td><td><b>购买需 Lv.5 · 还差 915 经验 · 第 5 层约 6 分钟</b></td><td>直接告诉去哪、多久。</td></tr>
+        <tr><td>摆摊开业</td><td>摆摊开业需 Lv.5（当前 Lv.4）</td><td><b>开业 / 上架 / 购买同一门槛 · 还差 915 经验</b></td><td>避免玩家以为“开业”和“购买”门槛不同。</td></tr>
+        <tr><td>拍卖</td><td>15 级开放交易所（服务端默认 Lv.1）</td><td><b>交易所 · 需 Lv.{minLevel}（服务端下发）</b></td><td>清掉写死等级，避免与实际配置冲突。</td></tr>
+        <tr><td>CTA</td><td>去升级</td><td><b>去第 3 层 · 约 4 分钟</b></td><td>具体到层与时间，减少二次选择。</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.6</span>
+      <h2>估算逻辑（落地口径）</h2>
+      <div class="desc">服务端给速率，客户端只做除法与格式化</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>步骤</th><th>规则</th><th>示例</th></tr>
+        <tr><td>1. 剩余经验</td><td><code>remaining = Σ(expNeed(lv), lv=current..target-1) − exp</code></td><td>Lv.2 200/483 → 283</td></tr>
+        <tr><td>2. 推荐层</td><td>取“已解锁层中平均经验/分钟最高”的层；服务端给 <code>recommendedFloor</code></td><td>Lv.2 → 第 3 层</td></tr>
+        <tr><td>3. 单只经验</td><td><code>expRate.avgPerKill</code>，由该层怪物表计算</td><td>18 / 只</td></tr>
+        <tr><td>4. 击杀速度</td><td>点击模式 4 只/分钟；回合制 2 只/分钟</td><td>4 / 分钟</td></tr>
+        <tr><td>5. 分钟</td><td><code>ceil(remaining / (avgPerKill × killsPerMin))</code>，下限 1</td><td>ceil(283 / 72) = 4</td></tr>
+        <tr><td>6. 文案</td><td>1–99 分钟显示“约 N 分钟”；≥100 显示“约 X.X 小时”；0 显示“不到 1 分钟”</td><td>约 4 分钟</td></tr>
+        <tr><td>7. 兜底</td><td>无速率表 → 用玩家最高层；离线 → 缓存值 + “联网后更新”</td><td>第 3 层（缓存）</td></tr>
+      </table>
+    </div>
+    <div class="note" style="margin-top:10px"><b>不要在前端硬编码怪物经验</b>：怪物表会随版本调整。建议 <code>growthInfo.expRate</code> 下发 <code>{floor, avgPerKill, sample, modes:{click:4,turn:2}}</code>，客户端只做展示。</div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.7</span>
+      <h2>动效参数</h2>
+      <div class="desc">按钮反馈要快，卡片出场要稳，数值变化要可追踪</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>元素</th><th>参数</th><th>说明</th></tr>
+        <tr><td>按钮按下</td><td>120ms，scale .985；描边 26%→55%</td><td>不改布局，不抖动</td></tr>
+        <tr><td>遮罩</td><td>220ms，opacity 0→.74</td><td>与卡片同时开始</td></tr>
+        <tr><td>指引卡</td><td>320ms，Y +16→0，scale .985→1，opacity 0→1</td><td><code>cubic-bezier(.22,.9,.28,1)</code></td></tr>
+        <tr><td>经验条</td><td>600ms，width 旧值→新值</td><td>升级后自动过渡</td></tr>
+        <tr><td>路线选中</td><td>160ms，左边条 0→3px，底色 0→40%</td><td>只改颜色与位移 0</td></tr>
+        <tr><td>达标切换</td><td>360ms crossfade；高度不变</td><td>锁图标淡出、金色淡入</td></tr>
+        <tr><td>数字刷新</td><td>400ms 滚动；差值不为负</td><td>“还差 283”→“还差 0”</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.8</span>
+      <h2>布局规格与开发清单</h2>
+      <div class="desc">改文案不难，难在“灰但可点”的状态不被全局 disabled 吃掉</div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <tr><th>项</th><th>规格 / 文件</th><th>做法</th><th>验收</th></tr>
+        <tr><td>按钮</td><td>新增 <code>.gr-lockbtn</code>；不改全局 <code>.btn[disabled]</code></td><td>等级锁用 <code>aria-disabled="true"</code> 但保留 <code>pointer-events</code>；忙碌态才真禁用。</td><td>点按能开卡；键盘 Enter 能开卡；读屏能读出原因。</td></tr>
+        <tr><td>家园文案</td><td><code>game/js/homestead.js</code> 第 88 / 267 / 450 行附近</td><td>删除“先去单人模式升级”；改为“还差 N 经验 · 约 M 分钟 · 点按看路径”。</td><td>全项目搜索不到“先去单人”字样。</td></tr>
+        <tr><td>摆摊文案</td><td><code>game/js/p83.js</code> <code>stallGateText / stallLockHtml</code></td><td>接入 <code>Growth.gateText()</code>；购买/开业/上架共用同一文案生成。</td><td>当前等级与服务端 <code>me.level</code> 一致；无硬编码 5。</td></tr>
+        <tr><td>拍卖文案</td><td><code>game/js/auction.js</code> 第 81 行；<code>mp/auction.js</code> E_LEVEL</td><td>改用 <code>me.minLevel</code>；清掉“15 级开放交易所”。</td><td>服务端配置为 1 时显示 1；配置为 15 时显示 15。</td></tr>
+        <tr><td>指引卡</td><td>新增 <code>Growth.openGate(kind)</code></td><td>kind = home_publish / home_size / stall_open / stall_buy / auction；同一组件不同文案。</td><td>打开 ≤200ms；数值与来源卡一致；可返回。</td></tr>
+        <tr><td>估算</td><td><code>growthInfo.expRate</code></td><td>服务端按层计算 avgPerKill；客户端按模式换算分钟。</td><td>同一状态多次打开数值稳定；升级后立即变。</td></tr>
+        <tr><td>埋点</td><td><code>gate_tap / gate_route_click / gate_cta_click</code></td><td>记录门槛类型、当前等级、剩余经验、选择路径。</td><td>能回答“玩家卡在哪、选了哪条路”。</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>MODULE 03 · 门槛提示改造</span>
+    <span>设计稿 v1.0 · 1080 / 390 · 仅设计</span>
+  </div>
+
+</main>
+</body>
+</html>

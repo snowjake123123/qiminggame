@@ -246,9 +246,15 @@ function withTimeout(p, ms, label) {
     v3.send({ t: 'spectateJoin', reqId: 'sj2', battleId: kofBattleId });
     const start2 = await v3.wait('spectateStart', m => m.reqId === 'sj2');
     eq(start2.kind, 'arena', '观战加入队伍 PK');
-    const frame2 = await v3.wait('spectateState', m => !m.waiting && m.teamA && m.teamB, 8000);
+    const frame2 = await v3.wait('spectateState', m => !m.waiting && m.battleId === kofBattleId && m.teamA && m.teamB, 8000);
     ok(frame2.teamA[0] && frame2.teamB[0], '队伍 PK 观战收到双方');
     ok(/队伍 PK/.test(frame2.title || ''), '队伍 PK 观战标题正确');
+    /* p99：seq 缺口重同步（真实 WS 链路上请求快照） */
+    v3.send({ t: 'spectateSync', reqId: 'ss1', battleId: kofBattleId, seq: Math.max(0, (frame2.seq || 1) - 1) });
+    const syncMsg = await v3.wait('spectateState', m => m.reqId === 'ss1' && m.resync, 5000);
+    ok(syncMsg && syncMsg.snapshot && syncMsg.teamA && syncMsg.teamB, '观战 seq 重同步返回快照');
+    ok(syncMsg.seq === syncMsg.prevSeq, '重同步快照自身对齐 seq');
+    eq(syncMsg.protocol, 2, '观战帧协议 v2');
     v3.send({ t: 'tbAct', action: 'attack' });
     const deny2 = await v3.wait('tbDenied', null, 5000);
     eq(deny2.code, 'SPECTATOR_READONLY', '队伍 PK 观战者只读拦截');

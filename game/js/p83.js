@@ -18,7 +18,11 @@ P83.picker = {
   open: false, kind: 'equip', sel: [], count: 1, price: 0,
   priceMode: 'unit', unitPrice: 100, multiplier: 1, mergeSame: true
 };
-P83.spec = { open: false, listOpen: false, rows: [], data: null, ended: null, meta: null, waiting: false, spectators: 0 };
+P83.spec = {
+  open: false, listOpen: false, rows: [], data: null, ended: null, meta: null, waiting: false, spectators: 0,
+  /* p99：帧协议 v2 —— 已收到的最大 seq / 关键帧 seq / 缺口重同步状态 */
+  lastSeq: 0, kseq: 0, syncing: false, gaps: 0
+};
 P83.stalls = [];
 P83._fabTimer = 0;
 P83._escStall = null;
@@ -76,6 +80,36 @@ P83.avatar = function (hero, name, cls) {
   const hd = (typeof heroDef === 'function') ? heroDef(hero) : { art: 'hero_sheng', tone: '#f4c474', name: name || '旅人' };
   return '<div class="p83-avatar ' + (cls || '') + '" style="background-image:url(art/' + hd.art + '.jpg);border-color:' + hd.tone + '">' +
     '<span>' + P83.esc(name || hd.name || '旅人') + '</span></div>';
+};
+
+/* p99：观战帧序判定，规则与服务端 mp/spectate.js 的 seqState 一致
+   ok = 连续或合并帧；gap = 真丢帧，需发 spectateSync 请求快照；stale = 迟到帧直接丢弃 */
+P83.specSeqCheck = function (lastSeq, m) {
+  if (!m || m.seq == null || m.resync || m.snapshot) return 'ok';
+  const last = Math.max(0, Number(lastSeq) || 0);
+  if (Number(m.seq) <= last) return 'stale';
+  if (Number(m.prevSeq) > last) return 'gap';
+  return 'ok';
+};
+/* p99：战斗列表 / 面板的模式与比分文案 */
+P83.specKindLabel = function (r) {
+  r = r || {};
+  if (r.kind === 'arena-team') return '团队战 ' + (r.mode || '2v2');
+  if (r.kind === 'teambattle') return '组队战斗';
+  if (r.kind === 'arena') return r.kof ? '队伍 PK' : '竞技场 1v1';
+  return '战斗';
+};
+P83.specStatBits = function (r, live) {
+  r = r || {};
+  const bits = ['回合 ' + (r.round || 1) + (r.maxRounds ? ' / ' + r.maxRounds : '')];
+  if (r.mode && (r.kind === 'arena-team')) bits.push('模式 ' + r.mode);
+  /* KOF 显示双方胜场；团队战 / 组队战显示双方存活人数 */
+  const score = (r.score && r.score.length ? r.score : (r.kof && r.kof.scores)) || null;
+  if (r.kof && score) bits.push('胜场 ' + (score[0] || 0) + ' : ' + (score[1] || 0));
+  if (r.alive) bits.push('存活 ' + (r.alive[0] || 0) + ' : ' + (r.alive[1] || 0));
+  bits.push('观战 ' + (r.spectators || 0) + ' / ' + (r.maxSpectators || 20));
+  if (live) bits.push('延迟 ' + (((P83.spec.meta && P83.spec.meta.delayMs) || 3500) / 1000).toFixed(1) + ' 秒');
+  return bits;
 };
 
 /* ============================================================
@@ -905,12 +939,12 @@ P83.renderSpecList = function () {
     }).join('');
     return '<div class="p83-srow">' +
       '<div class="p83-srow-hd"><b>' + P83.esc(r.title || '战斗') + '</b>' +
-        '<span class="p83-skind">' + (r.kind === 'arena' ? '竞技场' : '组队战斗') + '</span></div>' +
+        '<span class="p83-skind' + (r.kind === 'arena-team' ? ' team' : '') + '">' + P83.esc(P83.specKindLabel(r)) + '</span></div>' +
       '<div class="p83-pchips">' + ps + '</div>' +
-      '<div class="p83-srow-ft"><span>回合 ' + (r.round || 1) + ' · 观战 ' + (r.spectators || 0) + ' / ' + (r.maxSpectators || 20) + '</span>' +
+      '<div class="p83-srow-ft"><span>' + P83.esc(P83.specStatBits(r).join(' · ')) + '</span>' +
         '<button class="btn sm gold p83-sjoin" data-battle="' + P83.esc(r.battleId) + '">观 战</button></div>' +
     '</div>';
-  }).join('') : '<div class="p83-empty">现在没有进行中的战斗<br><span>竞技场 1v1 / 队伍 PK / 回合制组队战斗开始后即可观战</span></div>';
+  }).join('') : '<div class="p83-empty">现在没有进行中的战斗<br><span>竞技场 1v1 / 队伍 PK / 同屏团队战 / 回合制组队战斗开始后即可观战</span></div>';
   const mask = el('div', 'modal-mask p83-spec-list-mask');
   mask.innerHTML =
     '<div class="panel modal p83-panel p83-spec-list">' +
@@ -944,6 +978,11 @@ P83.openSpecPanel = function (meta) {
   P83.spec.ended = null;
   P83.spec.waiting = true;
   P83.spec.spectators = meta && meta.spectators || 0;
+  /* p99：从服务端下发的 lastSeq 作为本地起点，避免把补发快照误判成缺口 */
+  P83.spec.lastSeq = Math.max(0, Number(meta && meta.lastSeq != null ? meta.lastSeq : 0) || 0);
+  P83.spec.kseq = Math.max(0, Number(meta && meta.kseq) || 0);
+  P83.spec.syncing = false;
+  P83.spec.gaps = 0;
   P83.renderSpec();
 };
 P83.closeSpec = function (silent) {
@@ -991,7 +1030,8 @@ P83.renderSpec = function () {
       '<b>战 斗 结 束</b>' +
       '<div class="p83-end-res">' + (ended.winner ? ('胜者：' + P83.esc(ended.winner.name)) : (ended.result === 'win' ? '队伍胜利' : (ended.result === 'lose' ? '队伍失败' : '平局'))) + '</div>' +
       '<div class="p83-end-sub">' + (ended.reasonText ? P83.esc(ended.reasonText) : '') + ' · 回合 ' + (ended.round || 0) +
-        ' · 用时 ' + Math.max(1, Math.round((ended.durationMs || 0) / 1000)) + ' 秒</div>' +
+        ' · 用时 ' + Math.max(1, Math.round((ended.durationMs || 0) / 1000)) + ' 秒' +
+        (ended.alive ? ' · 存活 ' + (ended.alive[0] || 0) + ' : ' + (ended.alive[1] || 0) : '') + '</div>' +
       '<div class="p83-end-teams">' +
         '<div><span>左方</span>' + (ended.teamA || []).map(function (x) { return '<i>' + P83.esc(x.name) + ' · ' + P83.fmt(x.hp) + '/' + P83.fmt(x.hpMax) + '</i>'; }).join('') + '</div>' +
         '<div><span>右方</span>' + (ended.teamB || []).map(function (x) { return '<i>' + P83.esc(x.name) + ' · ' + P83.fmt(x.hp) + '/' + P83.fmt(x.hpMax) + '</i>'; }).join('') + '</div>' +
@@ -1016,6 +1056,11 @@ P83.renderSpec = function () {
       }).join('') + '</div>';
   }
   const mask = el('div', 'modal-mask p83-spec-mask');
+  /* p99：模式 / 回合 / 比分（KOF 胜场）/ 存活人数 / 帧序号 / 延迟提示 */
+  const statBits = P83.specStatBits(Object.assign({}, meta, d || {}, {
+    spectators: P83.spec.spectators, maxSpectators: meta.maxSpectators
+  }), false);
+  const seqText = P83.spec.lastSeq ? ('帧 #' + P83.spec.lastSeq + (P83.spec.syncing ? ' · 同步中' : '')) : '等待首帧';
   mask.innerHTML =
     '<div class="panel modal p83-panel p83-spec">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
@@ -1023,9 +1068,12 @@ P83.renderSpec = function () {
       '<div class="p83-head"><div><b>' + P83.esc(title) + '</b>' +
         '<span class="p83-sub">观战人数 ' + (P83.spec.spectators || 0) + ' / ' + (meta.maxSpectators || 20) +
         ' · 延迟 ' + delay.toFixed(1) + ' 秒 · 只读</span></div>' +
-        '<div class="p83-live">延迟直播</div></div>' +
+        '<div class="p83-live">延迟 ' + delay.toFixed(1) + ' 秒</div></div>' +
+      '<div class="p83-specbar">' + statBits.map(function (s) {
+        return '<span>' + P83.esc(s) + '</span>';
+      }).join('') + '<span class="p83-seqn">' + P83.esc(seqText) + '</span></div>' +
       '<div class="p83-body">' + body + '</div>' +
-      '<div class="p83-foot"><span>观战不可操作 · 不显示双方背包 / 金币 / 精确属性 · 只能在世界或队伍频道发言</span>' +
+      '<div class="p83-foot"><span>观战不可操作 · 延迟 ' + delay.toFixed(1) + ' 秒 · 不显示双方背包 / 金币 / 精确属性 · 只能在世界或队伍频道发言</span>' +
         '<button class="btn sm ghost" id="p83SpecExit">退 出 观 战</button></div>' +
     '</div>';
   (document.getElementById('ui') || document.body).appendChild(mask);
@@ -1278,14 +1326,33 @@ Net.on('spectateStart', function (m) {
 });
 Net.on('spectateResume', function (m) {
   if (!m) return;
-  P83.spec.meta = m;
+  P83.spec.meta = Object.assign({}, P83.spec.meta || {}, m);
   P83.spec.spectators = m.spectators || 0;
+  P83.spec.lastSeq = Math.max(0, Number(m.lastSeq != null ? m.lastSeq : P83.spec.lastSeq) || 0);
   if (!P83.spec.open) P83.openSpecPanel(m);
   toast('已重新连回观战 · ' + (m.title || ''), '#7fe0b0');
 });
 Net.on('spectateState', function (m) {
   if (!m) return;
   if (!P83.spec.open) return;
+  /* p99：seq 连续性检查 —— 跳号（prevSeq > lastSeq）立即请求快照重同步 */
+  const st = P83.specSeqCheck(P83.spec.lastSeq || 0, m);
+  if (st === 'gap') {
+    P83.spec.syncing = true;
+    P83.spec.gaps = (P83.spec.gaps || 0) + 1;
+    Net.send({
+      t: 'spectateSync', reqId: P83.req(),
+      battleId: (P83.spec.meta && P83.spec.meta.battleId) || m.battleId,
+      seq: P83.spec.lastSeq || 0
+    });
+    if (P83.spec.gaps <= 2) toast('观战帧缺口，正在请求快照重同步…', '#9fd7ff');
+    P83.renderSpec();
+    return;
+  }
+  if (st === 'stale') return;
+  if (m.resync || m.snapshot) P83.spec.syncing = false;
+  if (m.seq != null) P83.spec.lastSeq = Math.max(0, Number(m.seq) || 0);
+  if (m.kseq != null) P83.spec.kseq = Math.max(0, Number(m.kseq) || 0);
   if (m.waiting) { P83.spec.waiting = true; }
   else { P83.spec.data = m; P83.spec.waiting = false; }
   if (m.spectators != null) P83.spec.spectators = m.spectators;

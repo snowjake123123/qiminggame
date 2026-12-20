@@ -22,6 +22,10 @@ function newToken() {
 function newPublicId() {
   return 'u' + crypto.randomBytes(12).toString('hex');
 }
+/* p93：AI / 陪练不是真人账号，对外保留原 pid，不生成 publicId */
+const BOT_RE = /^(ai_|rk_)/;
+function isBotId(pid) { return BOT_RE.test(String(pid || '')); }
+function isPublicId(v) { return PUBLIC_RE.test(String(v || '')); }
 function safeEq(a, b) {
   const x = Buffer.from(String(a || ''), 'utf8');
   const y = Buffer.from(String(b || ''), 'utf8');
@@ -59,16 +63,48 @@ class Auth {
       this.byPublic.set(rec.publicId, pid);
       this.pidToPublic.set(pid, rec.publicId);
     }
+    /* p93：links 覆盖尚未绑定账号的老档案 / 离线玩家 */
+    const links = (this.data && this.data.links) || {};
+    for (const pid of Object.keys(links)) {
+      const pub = String(links[pid] || '');
+      if (!pub) continue;
+      if (!this.pidToPublic.has(pid)) this.pidToPublic.set(pid, pub);
+      if (!this.byPublic.has(pub)) this.byPublic.set(pub, pid);
+    }
   }
   account(pid) {
     this.ensure();
     return (this.data.accounts || {})[String(pid || '')] || null;
   }
+  /* 已知真人身份：有账号记录或至少有落盘档案（AI/陪练不算） */
+  knownReal(pid) {
+    const key = String(pid || '');
+    if (!key || isBotId(key)) return false;
+    if (this.account(key)) return true;
+    const all = store.allProfiles ? store.allProfiles() : null;
+    return !!(all && all[key]);
+  }
+  /* p93：为已知真人分配稳定的 publicId（首次遇到时生成并持久化） */
+  ensureLink(pid) {
+    const key = String(pid || '');
+    if (!key || isBotId(key)) return '';
+    this.ensure();
+    if (this.pidToPublic.has(key)) return this.pidToPublic.get(key);
+    if (!this.knownReal(key)) return '';
+    let pub = newPublicId();
+    let guard = 0;
+    while (this.byPublic.has(pub) && guard < 20) { pub = newPublicId(); guard++; }
+    store.authLinkSave(key, pub);
+    this.ensure();
+    return this.pidToPublic.get(key) || '';
+  }
   publicIdOf(pid) {
     const key = String(pid || '');
     if (!key) return '';
     this.ensure();
-    return this.pidToPublic.get(key) || key;
+    if (this.pidToPublic.has(key)) return this.pidToPublic.get(key);
+    const minted = this.ensureLink(key);
+    return minted || key;
   }
   /* 客户端回传的 peer id 可能是 publicId，也可能是自己的真实 pid；统一还原为内部 pid */
   resolveId(value) {
@@ -102,15 +138,19 @@ class Auth {
     let rec = this.account(pid);
     const token = newToken();
     if (!rec) {
-      let publicId = newPublicId();
-      let guard = 0;
-      while (this.byPublic.has(publicId) && guard < 20) { publicId = newPublicId(); guard++; }
+      /* p93：优先沿用已下发给别人的既有 publicId，避免老档案上线后标识漂移 */
+      let publicId = store.authPublicOf(pid);
+      if (!publicId) {
+        publicId = newPublicId();
+        let guard = 0;
+        while (this.byPublic.has(publicId) && guard < 20) { publicId = newPublicId(); guard++; }
+      }
       rec = {
         publicId: publicId, tokenHash: sha256(token), createdAt: now, updatedAt: now,
         legacy: false, rebindCount: 0, lastRebindAt: 0, lastLoginAt: now
       };
     } else {
-      if (!rec.publicId) rec.publicId = newPublicId();
+      if (!rec.publicId) rec.publicId = store.authPublicOf(pid) || newPublicId();
       rec.tokenHash = sha256(token);
       rec.updatedAt = now;
       rec.lastLoginAt = now;
@@ -181,8 +221,9 @@ const shared = new Auth();
 
 module.exports = {
   Auth, REBIND_MAX_PER_DAY, PID_MAX,
-  sha256, newToken, newPublicId, safeEq,
+  sha256, newToken, newPublicId, safeEq, isBotId, isPublicId, PUBLIC_RE,
   /* 只读辅助：hall 等模块用共享实例把内部 pid 映射成公开标识 */
   publicIdOf: function (pid) { return shared.publicIdOf(pid); },
-  resolveId: function (v) { return shared.resolveId(v); }
+  resolveId: function (v) { return shared.resolveId(v); },
+  knownReal: function (pid) { return shared.knownReal(pid); }
 };

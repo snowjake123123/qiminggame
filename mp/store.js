@@ -54,8 +54,9 @@ let stalls = { seq: 0, list: {} };
 let stallJournal = { entries: [] };
 /* p88：家园社交（点赞 / 留言） */
 let homeSocial = { seq: 0, likes: {}, comments: {}, voterDay: {} };
-/* p91：账号 -> { publicId, tokenHash, ... }；只存令牌哈希，原文只下发一次 */
-let auth = { v: 1, accounts: {} };
+/* p91：账号 -> { publicId, tokenHash, ... }；只存令牌哈希，原文只下发一次
+   p93：links 为「内部 pid -> 对外 publicId」的持久映射，覆盖尚未绑定账号的老档案与离线玩家 */
+let auth = { v: 1, accounts: {}, links: {} };
 let authRevNo = 0;
 /* p91：原子提交层
    - 单文件：临时文件 + fsync + rename + 目录 fsync
@@ -235,10 +236,11 @@ function load() {
   if (!homeSocial.comments || typeof homeSocial.comments !== 'object' || Array.isArray(homeSocial.comments)) homeSocial.comments = {};
   if (!homeSocial.voterDay || typeof homeSocial.voterDay !== 'object' || Array.isArray(homeSocial.voterDay)) homeSocial.voterDay = {};
   if (!Number.isFinite(Number(homeSocial.seq))) homeSocial.seq = 0;
-  auth = readJSON(FILES.auth, { v: 1, accounts: {} }) || { v: 1, accounts: {} };
+  auth = readJSON(FILES.auth, { v: 1, accounts: {}, links: {} }) || { v: 1, accounts: {}, links: {} };
   if (!auth || typeof auth !== 'object' || !auth.accounts || typeof auth.accounts !== 'object' || Array.isArray(auth.accounts)) {
-    auth = { v: 1, accounts: {} };
+    auth = { v: 1, accounts: {}, links: {} };
   }
+  if (!auth.links || typeof auth.links !== 'object' || Array.isArray(auth.links)) auth.links = {};
   if (!Number.isFinite(Number(auth.v))) auth.v = 1;
   authRevNo++;
 }
@@ -768,10 +770,32 @@ function authSave(pid, rec) {
   const key = String(pid || '');
   if (!key || !rec) return null;
   auth.accounts[key] = rec;
+  /* p93：账号的 publicId 同时写入 links，离线玩家也能按同一标识还原 */
+  if (rec.publicId) auth.links[key] = rec.publicId;
   authRevNo++;
   authDirty = true;
   scheduleSave();
   return rec;
+}
+/* p93：内部 pid -> publicId 的持久映射（不绑令牌，只用于对外脱敏与入站还原） */
+function authLinkSave(pid, publicId) {
+  const key = String(pid || '');
+  const pub = String(publicId || '');
+  if (!key || !pub) return '';
+  auth.links[key] = pub;
+  const rec = auth.accounts[key];
+  if (rec && !rec.publicId) rec.publicId = pub;
+  authRevNo++;
+  authDirty = true;
+  scheduleSave();
+  return pub;
+}
+function authPublicOf(pid) {
+  const key = String(pid || '');
+  if (!key) return '';
+  const rec = auth.accounts[key];
+  if (rec && rec.publicId) return rec.publicId;
+  return auth.links[key] || '';
 }
 function authByPublic(publicId) {
   const key = String(publicId || '');
@@ -779,6 +803,10 @@ function authByPublic(publicId) {
   for (const pid of Object.keys(auth.accounts)) {
     const rec = auth.accounts[pid];
     if (rec && rec.publicId === key) return { pid: pid, rec: rec };
+  }
+  /* p93：只有 links（无账号/未绑定）的老档案同样可以按 publicId 还原 */
+  for (const pid of Object.keys(auth.links)) {
+    if (auth.links[pid] === key) return { pid: pid, rec: auth.accounts[pid] || null };
   }
   return null;
 }
@@ -917,4 +945,5 @@ module.exports = {
   /* p91：原子提交 / 崩溃注入 / 身份绑定 */
   atomicWrite, atomicWriteText, recoverJournal, __setCrashAt,
   journalPaths: { journal: JOURNAL, commit: JOURNAL_COMMIT },
-  authAll, authOf, authSave, authByPublic, authCount, authRev};
+  authAll, authOf, authSave, authByPublic, authCount, authRev,
+  authLinkSave, authPublicOf};

@@ -122,11 +122,13 @@ function withTimeout(p, ms, label) {
     const d = await new C('p83_d', '队员丁', 1000).connect();
     const v = await new C('p83_v', '观战者', 0).connect();
     clients.push(s, b, c, d, v);
-    await s.hello('p83_s', '摊主甲', 'sheng', 0, sCard);
-    await b.hello('p83_b', '买家乙', 'jin', 100000);
-    await c.hello('p83_c', '队长丙', 'lin', 1000);
-    await d.hello('p83_d', '队员丁', 'sheng', 1000);
+    const sH = await s.hello('p83_s', '摊主甲', 'sheng', 0, sCard);
+    const bH = await b.hello('p83_b', '买家乙', 'jin', 100000);
+    const cH = await c.hello('p83_c', '队长丙', 'lin', 1000);
+    const dH = await d.hello('p83_d', '队员丁', 'sheng', 1000);
     await v.hello('p83_v', '观战者', 'sheng', 0);
+    /* p93：跨玩家寻址统一用服务端下发的 publicId */
+    s.pub = sH.publicId; b.pub = bH.publicId; c.pub = cH.publicId; d.pub = dH.publicId;
     for (const x of [s, b, c, d, v]) await x.enterArena();
 
     /* 自动拒绝 AI / 其他真人挑战，避免干扰测试 */
@@ -177,10 +179,10 @@ function withTimeout(p, ms, label) {
     eq(sw.gold, 665, '摊主实收 665（400+300 扣 5% 税）');
 
     /* ---------- 2. 竞技场 1v1 观战 ---------- */
-    s.send({ t: 'arenaChallenge', pid: b.pid });
-    const ask = await b.wait('arenaAsk', m => m.fromPid === s.pid, 10000);
-    ok(ask && ask.fromPid === s.pid, '买家收到 1v1 挑战');
-    b.send({ t: 'arenaAnswer', fromPid: s.pid, ok: true });
+    s.send({ t: 'arenaChallenge', pid: b.pub });
+    const ask = await b.wait('arenaAsk', m => m.fromPid === s.pub, 10000);
+    ok(ask && ask.fromPid === s.pub, '买家收到 1v1 挑战（publicId 寻址）');
+    b.send({ t: 'arenaAnswer', fromPid: s.pub, ok: true });
     const st1 = await s.wait('tbState', m => m.arena === true, 10000);
     const battleId = st1.battle.id;
     ok(!!battleId, '1v1 战斗创建');
@@ -220,21 +222,21 @@ function withTimeout(p, ms, label) {
     await v2.wait('spectateLeft', null, 4000);
 
     /* ---------- 3. 队伍 PK（KOF）观战 ---------- */
-    s.send({ t: 'teamInvite', pid: b.pid });
-    const inv = await b.wait('invite', m => m.fromPid === s.pid, 8000);
+    s.send({ t: 'teamInvite', pid: b.pub });
+    const inv = await b.wait('invite', m => m.fromPid === s.pub, 8000);
     ok(!!inv, '队员乙收到组队邀请');
-    b.send({ t: 'teamAccept', fromPid: s.pid });
+    b.send({ t: 'teamAccept', fromPid: s.pub });
     await s.wait('team', m => m.team && (m.team.members || []).length >= 2, 8000);
 
-    c.send({ t: 'teamInvite', pid: d.pid });
-    await d.wait('invite', m => m.fromPid === c.pid, 8000);
-    d.send({ t: 'teamAccept', fromPid: c.pid });
+    c.send({ t: 'teamInvite', pid: d.pub });
+    await d.wait('invite', m => m.fromPid === c.pub, 8000);
+    d.send({ t: 'teamAccept', fromPid: c.pub });
     await c.wait('team', m => m.team && (m.team.members || []).length >= 2, 8000);
 
-    s.send({ t: 'pkChallenge', pid: c.pid });
-    const pkAsk = await c.wait('pkAsk', m => m.fromPid === s.pid, 10000);
-    ok(!!pkAsk, '对方队长收到队伍 PK 邀请');
-    c.send({ t: 'pkAnswer', fromPid: s.pid, ok: true });
+    s.send({ t: 'pkChallenge', pid: c.pub });
+    const pkAsk = await c.wait('pkAsk', m => m.fromPid === s.pub, 10000);
+    ok(!!pkAsk, '对方队长收到队伍 PK 邀请（publicId 寻址）');
+    c.send({ t: 'pkAnswer', fromPid: s.pub, ok: true });
     await s.wait('pkStart', null, 10000);
     const st2 = await s.wait('tbState', m => m.arena === true && m.battle && m.battle.id !== battleId, 10000);
     const kofBattleId = st2.battle.id;

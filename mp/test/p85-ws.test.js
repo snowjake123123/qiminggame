@@ -74,6 +74,7 @@ class C {
       hello = await this.wait('hello');
     }
     this.level = hello.level;
+    this.helloPub = hello.publicId;
     return hello;
   }
   async enterArena() {
@@ -152,6 +153,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const B = await new C('p85_' + tag + '_b', tag + '乙').connect();
       clients.push(A, B);
       await A.login(); await B.login();
+      /* p93：跨玩家寻址统一用服务端下发的 publicId */
+      A.pub = A.helloPub; B.pub = B.helloPub;
       autoReject(A); autoReject(B);
       ok(A.level === 12, tag + ' 账号 Lv12');
       const snapA = await A.enterArena();
@@ -167,11 +170,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         ok((await A.invite(used[i].pid)).ok, tag + ' 甲队邀请 AI ' + used[i].pid);
         ok((await B.invite(used[size - 1 + i].pid)).ok, tag + ' 乙队邀请 AI ' + used[size - 1 + i].pid);
       }
-      A.send({ t: 'pkChallenge', pid: B.pid, mode: 'team' });
-      const ask = await B.wait('pkAsk', m => m.fromPid === A.pid && m.mode === 'team', 8000);
+      A.send({ t: 'pkChallenge', pid: B.pub, mode: 'team' });
+      const ask = await B.wait('pkAsk', m => m.fromPid === A.pub && m.mode === 'team', 8000);
       eq(ask.fromSize, size, tag + ' 邀请携带我方人数');
       eq(ask.size, size, tag + ' 邀请携带对方人数');
-      B.send({ t: 'pkAnswer', fromPid: A.pid, ok: true });
+      B.send({ t: 'pkAnswer', fromPid: A.pub, ok: true });
 
       const startA = await A.wait('pkStart', m => m.teamBattle, 8000);
       const startB = await B.wait('pkStart', m => m.teamBattle, 8000);
@@ -186,7 +189,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       ok(stA.battle.me && stA.battle.order.length === size * 2, tag + ' 速度序覆盖全员');
 
       /* 开打：谁先手谁普攻一次，然后认输结束，确认回合能推进 */
-      const actor = stA.battle.turn && stA.battle.turn.pid === A.pid ? A : B;
+      const actor = stA.battle.turn && stA.battle.turn.pid === A.pub ? A : B;
       const foe = stA.battle.foes.find(x => !x.down && x.left === false) || stA.battle.foes[0];
       if (foe) actor.send({ t: 'tbAct', action: 'attack', target: { kind: 'member', pid: foe.pid }, turnSeq: stA.battle.turnSeq });
       await sleep(300);

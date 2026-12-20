@@ -83,6 +83,9 @@ TBB.onState = function (m) {
   else TBB.render(b);
   const seq = b.turnSeq || (b.turn && b.turn.seq) || 0;
   if (seq !== TBB.sentTurn) TBB.sentTurn = 0;
+  /* p79：服务端明确下发“可以行动”时必须解冻按钮。
+     覆盖 ack 丢失 / 重复 turnSeq：客户端本地记下的 sentTurn 不能压过服务端权威状态 */
+  if (b.me && b.me.canAct) { TBB.sentTurn = 0; TBB.actAt = 0; }
   TBB.deadlineAt = b.deadlineAt ? (b.deadlineAt - TBB.offset) : (Date.now() + (b.remain || 0));
   const me = (b.members || []).find(function (x) { return x.pid === TBB.myPid; });
   if (me) { S.hp = me.down ? 0 : Math.max(1, Math.round(me.hp)); if (typeof updateHUD === 'function') updateHUD(); }
@@ -143,6 +146,7 @@ TBB.open = function (b) {
   TBB.active = true;
   TBB.battle = b;
   TBB.sentTurn = 0;
+  TBB.actAt = 0;
   /* p52：以本场首个 turnSeq 作为看门狗基线，避免沿用上一场遗留值 */
   TBB.watchSeq = b.turnSeq || (b.turn && b.turn.seq) || 0;
   TBB.watchSeqAt = Date.now();
@@ -250,6 +254,7 @@ TBB.close = function (silent) {
   TBB.fxParticles = [];
   TBB.reviveAt = {};
   TBB.sentTurn = 0;
+  TBB.actAt = 0;
   /* p62：清掉本场的表现层队列（保留帧率 / 粒子峰值采样，便于本地验收） */
   if (typeof P62 !== 'undefined') {
     P62.casts = []; P62.fades = []; P62.pulses = []; P62.vfx = {}; P62._tr = {};
@@ -279,9 +284,12 @@ TBB.render = function (b) {
   if (key !== TBB.turnKey) {
     TBB.turnKey = key;
     TBB.sentTurn = 0;
+    TBB.actAt = 0;
     if (b.deadlineAt) TBB.deadlineAt = b.deadlineAt - TBB.offset;
     else TBB.deadlineAt = Date.now() + (b.remain || 0);
   }
+  /* p79：权威状态说能行动就不允许按钮保持 disabled */
+  if (b.me && b.me.canAct) TBB.sentTurn = 0;
   root.querySelector('#tbxTitle').textContent = pvp ? '竞 技 场 · 回 合 决 斗'
     : ((b.members || []).filter(function (x) { return !x.left; }).length > 1 ? '回 合 制 · 组 队 战 斗' : '回 合 制 · 单 人 战 斗');
   root.querySelector('#tbxSub').textContent = pvp ? '1v1 公平竞技' : ('第 ' + (b.floor || 1) + ' 层 · 队伍移动已锁定');
@@ -472,15 +480,26 @@ TBB.tickClock = function (silent) {
       TBB.watchSeq = seqNow;
       TBB.watchSeqAt = Date.now();
       TBB.stateAskedAt = 0;
-    } else if (TBB.watchSeqAt && Date.now() - TBB.watchSeqAt > 20000) {
-      if (!TBB.stateAskedAt || Date.now() - TBB.stateAskedAt > 8000) {
-        TBB.stateAskedAt = Date.now();
+    } else if (TBB.watchSeqAt) {
+      const stuckMs = Date.now() - TBB.watchSeqAt;
+      /* p79：已提交动作但 6 秒仍停在同一 turnSeq（ack 丢失 / 重复 turnSeq 被服务端忽略）
+         —— 解冻按钮并补拉一次权威状态，避免“全部按钮 disabled、时钟显示待”卡死 */
+      if (TBB.sentTurn && TBB.sentTurn === seqNow && TBB.actAt && Date.now() - TBB.actAt > 6000) {
+        TBB.sentTurn = 0;
+        TBB.actAt = 0;
         try { Net.send({ t: 'tbState' }); } catch (e) {}
+        TBB.render(bb);
+        toast('回合确认超时，已恢复操作，可重新选择', '#ffb08a');
       }
-      if (Date.now() - TBB.watchSeqAt > 50000) {
+      /* 50 秒仍未推进：无条件退出战斗界面（服务端已无有效推进） */
+      if (stuckMs > 50000) {
         TBB.close(true);
         toast('战斗状态长时间未推进，已退出战斗界面', '#ffb08a');
         return;
+      }
+      if (stuckMs > 20000 && (!TBB.stateAskedAt || Date.now() - TBB.stateAskedAt > 8000)) {
+        TBB.stateAskedAt = Date.now();
+        try { Net.send({ t: 'tbState' }); } catch (e) {}
       }
     }
   }
@@ -537,6 +556,7 @@ TBB.act = function (action, skillIdx) {
     skillId = (sk && sk.id) ? sk.id : null;
   }
   TBB.sentTurn = seq;
+  TBB.actAt = Date.now();
   try { Audio2.click(); } catch (e) {}
   Net.send({ t: 'tbAct', action: action, turnSeq: seq, skillId: skillId, target: { kind: 'monster' } });
   const root = TBB.root;
@@ -557,6 +577,7 @@ TBB.actRescue = function (pid, method) {
   const seq = b.turnSeq || (b.turn && b.turn.seq) || 0;
   if (TBB.sentTurn === seq) return;
   TBB.sentTurn = seq;
+  TBB.actAt = Date.now();
   try { Audio2.click(); } catch (e) {}
   Net.send({
     t: 'tbAct', action: 'rescue', method: method === 'item' ? 'item' : 'skill',
@@ -587,6 +608,7 @@ TBB.actProtect = function (pid) {
   const seq = b.turnSeq || (b.turn && b.turn.seq) || 0;
   if (TBB.sentTurn === seq) return;
   TBB.sentTurn = seq;
+  TBB.actAt = Date.now();
   try { Audio2.click(); } catch (e) {}
   Net.send({ t: 'tbAct', action: 'protect', turnSeq: seq, target: { kind: 'member', pid: pid } });
   const hint = TBB.root && TBB.root.querySelector('#tbxHint');
@@ -978,7 +1000,8 @@ TBB.p62Fx = function (fx, kind) {
     if (bad) {
       const left = lp ? (lp.x / 1080 * 100).toFixed(1) + '%' : '22%';
       const top = lp ? ((lp.y - 330) / 1920 * 100).toFixed(1) + '%' : '42%';
-      P62.tbFloat(bad.icon + ' ' + bad.name, bad.color, left, top);
+      /* p79：函数名是 tbbFloat（p62 联机回合制跳字），修正每场抛错的 tbFloat */
+      if (typeof P62.tbbFloat === 'function') P62.tbbFloat(bad.icon + ' ' + bad.name, bad.color, left, top);
     }
   } else if (kind === 'buff' || kind === 'guard') {
     const bk = P62.buffKind({ id: (fx && fx.buff) || '', name: (fx && fx.name) || '', kind: '' }) || 'def';

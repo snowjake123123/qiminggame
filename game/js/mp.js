@@ -985,6 +985,15 @@ Net.on('homeLeft', function (m) { if (typeof Homestead !== 'undefined') Homestea
 Net.on('homeVisitsAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onVisits(m); });
 Net.on('homeListAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onList(m); });
 Net.on('homeTrap', function (m) { if (typeof Homestead !== 'undefined') Homestead.onTrap(m); });
+Net.on('homePoison', function (m) { if (typeof Homestead !== 'undefined') Homestead.onPoison(m); });
+Net.on('homeHealAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onHealAck(m); });
+/* p76：迷宫家园 —— 模板 / 碰撞涟漪 / 草丛显形 / 终点封印 */
+Net.on('homeTemplatesAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onTemplates(m); });
+Net.on('homeTemplateAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onTemplateAck(m); });
+Net.on('homeBump', function (m) { if (typeof Homestead !== 'undefined') Homestead.onBump(m); });
+Net.on('homeReveal', function (m) { if (typeof Homestead !== 'undefined') Homestead.onReveal(m); });
+Net.on('homeSeal', function (m) { if (typeof Homestead !== 'undefined') Homestead.onSeal(m); });
+Net.on('homeCleared', function (m) { if (typeof Homestead !== 'undefined') Homestead.onCleared(m); });
 Net.on('picked', function (m) {
   MP.taken.add(m.id);
   MP.removeDrop(m.id);
@@ -1029,6 +1038,10 @@ Net.on('correct', function (m) {
 Net.on('notice', function (m) {
   if (!m.msg) return;
   toast(m.msg, '#ffb08a');
+  /* p79：明确被拒绝/取消时结束竞技场 pending；“等待对方回应”类提示不能清 */
+  if (MP.arena && MP.arena.pending && /拒绝|超时|取消|不在线|战斗中|冷却|不能挑战|请在竞技场/.test(m.msg)) {
+    MP.clearArenaPending();
+  }
   // 回房失败（房间已解散 / 已经开局）：清掉会话，避免刷新反复重试
   if (/房间不存在|已经开始|房间已满/.test(m.msg)) {
     MP.resuming = false;
@@ -1468,23 +1481,29 @@ MP.renderHall = function () {
   if (typeof Social !== 'undefined') Net.send({ t: 'friendList' });
   // p48：同步当前选中角色，PvP 立绘与资料卡不再回落成第一位角色
   if (Net.connected) Net.send({ t: 'heroSet', hero: MP.hero });
-  /* p70：刷新/断线后若还在家园里，自动回到原访客实例（进度由服务端保存） */
+  /* p70：刷新/断线后若还在家园里，自动回到原访客实例（进度由服务端保存）
+     p79：只认 10 分钟内确认过的访客会话，过期/残留标记一律清掉，避免刷新后被锁回访客模式 */
   if (!MP.active && !MP._homeReconnect && typeof Homestead !== 'undefined') {
-    let hp = '';
-    try { hp = sessionStorage.getItem('qm_home_pid') || ''; } catch (e) {}
-    if (hp) {
+    let hp = '', at = 0;
+    try {
+      hp = sessionStorage.getItem('qm_home_pid') || '';
+      at = Number(sessionStorage.getItem('qm_home_at') || 0) || 0;
+    } catch (e) {}
+    if (hp && at && Date.now() - at <= 10 * 60 * 1000) {
       MP._homeReconnect = true;
       setTimeout(function () {
         MP._homeReconnect = false;
         if (!MP.active && Net.connected) Homestead.enterHome(hp);
       }, 420);
+    } else if (hp) {
+      try { sessionStorage.removeItem('qm_home_pid'); sessionStorage.removeItem('qm_home_at'); } catch (e) {}
     }
   }
 };
 /* p35：竞技场（回合制 1v1）
    - 大厅入口 + 资料卡挑战；对方 30 秒内接受/拒绝
    - 战斗复用回合制界面（TBB），服务端结算 */
-MP.arena = { open: false, rows: [], daily: 0, ask: null, askTimer: 0 };
+MP.arena = { open: false, rows: [], daily: 0, ask: null, askTimer: 0, pending: null, pendingTimer: 0 };
 MP.openArena = function () {
   // p46：入口移到大厅顶部功能带后，任意模式都可打开面板查看；发起挑战仍由服务端校验回合制
   MP.arena.open = true;
@@ -1495,6 +1514,11 @@ MP.closeArena = function () {
   MP.arena.open = false;
   const n = document.querySelector('.arena-mask');
   if (n) n.remove();
+};
+/* p79：挑战发出后保留 pending，30 秒没有 tbState/明确拒绝就提示超时，避免“点了没反应” */
+MP.clearArenaPending = function () {
+  MP.arena.pending = null;
+  if (MP.arena.pendingTimer) { clearTimeout(MP.arena.pendingTimer); MP.arena.pendingTimer = 0; }
 };
 MP.arenaRow = function (r) {
   const hd = heroDef(r.hero);
@@ -1535,7 +1559,19 @@ MP.renderArena = function (d) {
     b.onclick = function (e) {
       e.stopPropagation();
       Audio2.click();
-      Net.send({ t: 'arenaChallenge', pid: b.dataset.pid });
+      if (MP.arena.pending) { toast('挑战已发出 · 请等待对方回应', '#ffe0a0'); return; }
+      const pid = b.dataset.pid;
+      Net.send({ t: 'arenaChallenge', pid: pid });
+      MP.arena.pending = { pid: pid, at: Date.now() };
+      if (MP.arena.pendingTimer) clearTimeout(MP.arena.pendingTimer);
+      MP.arena.pendingTimer = setTimeout(function () {
+        if (!MP.arena.pending) return;
+        MP.arena.pending = null;
+        MP.arena.pendingTimer = 0;
+        toast('挑战 30 秒未回应 · 已超时，可重新发起', '#ffb08a');
+      }, 32000);
+      /* p79：入口不再静默 —— 先给出“已发出”，服务端拒绝/开战会再补具体反馈 */
+      toast('已发起挑战 · 等待对手回应（30 秒）', '#ffe0a0');
       MP.closeArena();
     };
   });
@@ -1578,6 +1614,9 @@ MP.showArenaAsk = function (m) {
 };
 Net.on('arenaList', function (m) { if (MP.arena.open) MP.renderArena(m); });
 Net.on('arenaAsk', function (m) { MP.showArenaAsk(m); });
+/* p79：收到竞技场开战状态/结束包即视为挑战成功，撤掉超时计时 */
+Net.on('tbState', function (m) { if (m && m.arena && MP.clearArenaPending) MP.clearArenaPending(); });
+Net.on('tbEnd', function (m) { if (m && m.arena && MP.clearArenaPending) MP.clearArenaPending(); });
 /* p67：竞技场地图 队伍 PK 邀请 / 轮次 / 结束 */
 /* p72：战斗中收到 PK 邀请先收进角标，避免弹窗盖住回合制战斗 */
 MP.pkPending = null;
@@ -2087,6 +2126,8 @@ MP.copyCode = function () {
 MP.gone = function (e) {
   if (!e) return true;
   if (e.kind === 'monster') return MP.dead.has(e.id);
+  /* p76：草丛中的物件未显形前不渲染、不可交互 */
+  if (MP.home && e.hidden) return true;
   /* p70：家园机关常显；宝箱按服务端下发的 taken 隐藏 */
   if (e.kind === 'homeTrap') return false;
   if (e.kind === 'homeReward') return MP.taken.has(e.id);
@@ -2154,7 +2195,7 @@ MP.onLayout = function (m) {
   if (!layout) return;
   // 同一层重复下发（如属性同步后的重发）不重建地图，避免已击杀/已拾取状态回滚
   const same = MP.active && MP.layout && MP.layout.layoutHash === layout.layoutHash && MapScreen.running;
-  if (same) { MP.selfPos = m.you || MP.selfPos; MP.arenaMap = !!layout.arena; MP.home = layout.home || m.home || MP.home; MP.attachHud(); MP.resetDownUi(); if (MP.home && typeof Homestead !== 'undefined') Homestead.visitHud(); return; }
+  if (same) { MP.selfPos = m.you || MP.selfPos; MP.arenaMap = !!layout.arena; if (!layout.home) MP.home = null; else if (m.home) MP.home = m.home; MP.attachHud(); MP.resetDownUi(); if (MP.home && typeof Homestead !== 'undefined') Homestead.visitHud(); return; }
   MP.resetDownUi();
   const wasActive = MP.active;
   if (!wasActive) {
@@ -2173,7 +2214,8 @@ MP.onLayout = function (m) {
     ownerPid: hi.ownerPid || lh.ownerPid || '',
     ownerName: hi.ownerName || lh.ownerName || '',
     name: hi.name || lh.name || '家园',
-    preview: !!(hi.preview || lh.preview)
+    preview: !!(hi.preview || lh.preview),
+    themeId: hi.themeId || layout.homeTheme || 'bamboo'
   } : null;
   if (m.mode && m.mode !== 'arena' && !layout.home) MP.combatMode = m.mode;
   /* p70：断线重连时 layout 带回访客进度，客户端恢复 HUD / 结算所需状态 */
@@ -2187,7 +2229,7 @@ MP.onLayout = function (m) {
   MP.queued = null;
   MP.selfPos = m.you || MP.selfPos;
   MP.dead = new Set(m.dead || []); MP.taken = new Set(m.taken || []); MP.monHP = {};
-  MP.peers = {}; MP.dropEnts = new Map(); MP.fx = [];
+  MP.peers = {}; MP.dropEnts = new Map(); MP.fx = []; MP.homeFx = [];
   for (const e of layout.entities) {
     if (e.kind === 'monster') MP.monHP[e.id] = { id: e.id, hp: e.mon.hp, maxHp: e.mon.maxHp, dead: false, x: e.x, y: e.y };
   }
@@ -2219,8 +2261,8 @@ MP.onLayout = function (m) {
     } else {
       toast('进入第 ' + layout.floor + ' 层 · ' + (layout.name || ''), '#ffe0a0');
     }
-    /* p54 G4：新手引导 · 进层节点 */
-    if (typeof Guide !== 'undefined') Guide.node(layout.cave ? 'cave' : 'floor');
+    /* p54 G4：新手引导 · 进层节点（家园有自己的访客引导，不再叠加进层气泡） */
+    if (typeof Guide !== 'undefined' && !layout.home) Guide.node(layout.cave ? 'cave' : 'floor');
   };
   const fade = document.getElementById('fade');
   if (wasActive && fade) {
@@ -2313,12 +2355,21 @@ MP.onSnap = function (s) {
   const me = s.players.find(function (p) { return p.pid === MP.pid; });
   if (me) {
     MP.selfPos = { x: me.x, y: me.y };
+    /* p76：家园路线回顾只记录服务端确认过的落点 */
+    if (MP.home && typeof Homestead !== 'undefined' && Homestead.trackStep) Homestead.trackStep(me.x, me.y);
     if (me.down) S.hp = 0; else S.hp = Math.max(1, Math.round(me.hp));
     MP.rememberHp();
     MapScreen.mpDown = !!me.down;
     MP.pkBusy = !!me.pkBusy;
     // p49 hotfix：服务端已复活时同步清掉倒地横幅，避免刷新后残留
     if (!me.down && MP.downBanner) MP.showDownBanner(false);
+  }
+  /* p76：其它界面清理 #ui 后，家园 HUD / 迷雾需要在下一帧补回 */
+  if (MP.home && typeof Homestead !== 'undefined' && !document.querySelector('.hs-hud')) Homestead.visitHud();
+  /* p79：家园生命条与迷雾圆心都以服务端快照为准，落点更新时同步刷新 */
+  if (MP.home && typeof Homestead !== 'undefined') {
+    if (typeof Homestead.renderHp === 'function') Homestead.renderHp();
+    if (typeof Homestead.updateFog === 'function') Homestead.updateFog();
   }
   for (const p of s.players) {
     if (p.pid === MP.pid) continue;
@@ -2572,13 +2623,125 @@ MP.pushFx = function (hero, x, y, size, crit, kill) {
   });
 };
 MP.drawFx = function (ctx) {
-  if (!MP.fx || !MP.fx.length) return;
-  const low = !!MapScreen.mobile;
-  for (let i = MP.fx.length - 1; i >= 0; i--) {
-    const f = MP.fx[i];
-    const k = (MapScreen.t - f.t0) / f.dur;
-    if (k >= 1) { MP.fx.splice(i, 1); continue; }
-    Art.heroFx(ctx, f.hero, f.x, f.y, f.size, k, { crit: f.crit, kill: f.kill, low: low });
+  if (MP.fx && MP.fx.length) {
+    const low = !!MapScreen.mobile;
+    for (let i = MP.fx.length - 1; i >= 0; i--) {
+      const f = MP.fx[i];
+      const k = (MapScreen.t - f.t0) / f.dur;
+      if (k >= 1) { MP.fx.splice(i, 1); continue; }
+      Art.heroFx(ctx, f.hero, f.x, f.y, f.size, k, { crit: f.crit, kill: f.kill, low: low });
+    }
+  }
+  if (MP.home) MP.drawHomeFx(ctx);
+};
+/* p76：家园访客层 —— 宝箱光柱 + 涟漪/陷阱/开箱/封印 */
+MP.drawHomeFx = function (ctx) {
+  if (!MapScreen.entities) return;
+  const t = MapScreen.t;
+  /* 宝箱光柱：未开启且已显形的宝箱常驻 4s 呼吸 */
+  for (const e of MapScreen.entities) {
+    if (e.kind !== 'homeReward' || e.hidden || MP.taken.has(e.id)) continue;
+    const cx = (e.x + 0.5) * TILE, cy = (e.y + 0.5) * TILE;
+    const breathe = 0.72 + 0.28 * Math.sin(t * 1.57 + e.x);
+    const g = ctx.createLinearGradient(cx, cy - 150, cx, cy + 16);
+    g.addColorStop(0, 'rgba(255,215,150,0)');
+    g.addColorStop(0.55, 'rgba(255,215,150,' + (0.32 * breathe).toFixed(2) + ')');
+    g.addColorStop(1, 'rgba(255,215,150,' + (0.5 * breathe).toFixed(2) + ')');
+    ctx.save();
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - 18, cy - 150, 36, 166);
+    const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 52);
+    halo.addColorStop(0, 'rgba(255,196,110,' + (0.45 * breathe).toFixed(2) + ')');
+    halo.addColorStop(1, 'rgba(255,196,110,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(cx, cy, 52, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  if (!MP.homeFx || !MP.homeFx.length) return;
+  for (let i = MP.homeFx.length - 1; i >= 0; i--) {
+    const f = MP.homeFx[i];
+    const k = (t - f.t0) / (f.dur || 0.6);
+    if (k >= 1) { MP.homeFx.splice(i, 1); continue; }
+    const cx = (f.x + 0.5) * TILE, cy = (f.y + 0.5) * TILE;
+    ctx.save();
+    if (f.kind === 'ripple') {
+      for (let r = 0; r < 3; r++) {
+        const kk = Math.max(0, k - r * 0.16);
+        if (kk <= 0) continue;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 18 + kk * 96, 0, 7);
+        ctx.strokeStyle = 'rgba(150,240,210,' + ((1 - kk) * 0.9).toFixed(2) + ')';
+        ctx.lineWidth = 4;
+        ctx.shadowColor = 'rgba(95,201,168,.65)';
+        ctx.shadowBlur = 14;
+        ctx.stroke();
+      }
+    } else if (f.kind === 'dust') {
+      ctx.globalAlpha = 1 - k;
+      ctx.fillStyle = 'rgba(200,180,150,.55)';
+      for (let r = 0; r < 5; r++) {
+        const a = r * 1.3;
+        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * k * 30, cy + Math.sin(a) * k * 26, 4 * (1 - k) + 1, 0, 7); ctx.fill();
+      }
+    } else if (f.kind === 'trap') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 40 + k * 86, 0, 7);
+      ctx.strokeStyle = 'rgba(255,106,82,' + ((1 - k) * 0.95).toFixed(2) + ')';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      MapScreen.shake = Math.max(MapScreen.shake || 0, 6 * (1 - k));
+    } else if (f.kind === 'alarm') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 30 + k * 110, 0, 7);
+      ctx.strokeStyle = 'rgba(255,150,90,' + ((1 - k) * 0.8).toFixed(2) + ')';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    } else if (f.kind === 'poison') {
+      ctx.globalAlpha = 1 - k;
+      for (let r = 0; r < 8; r++) {
+        const a = r * 0.9 + k * 2;
+        ctx.fillStyle = 'rgba(127,224,176,.55)';
+        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (10 + k * 42), cy + Math.sin(a) * (8 + k * 34), 5, 0, 7); ctx.fill();
+      }
+    } else if (f.kind === 'warp') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 24 + k * 70, 0, 7);
+      ctx.strokeStyle = 'rgba(185,140,255,' + ((1 - k) * 0.9).toFixed(2) + ')';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,' + ((1 - k) * 0.5).toFixed(2) + ')';
+      ctx.fillRect(cx - 60, cy - 60, 120, 120);
+    } else if (f.kind === 'chest') {
+      for (let r = 0; r < 12; r++) {
+        const a = r * 0.72;
+        const rise = k * 78;
+        ctx.globalAlpha = (1 - k) * 0.9;
+        ctx.fillStyle = r % 3 ? '#ffd79a' : '#f7dfae';
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * (8 + k * 26), cy - rise - r * 2, 3.2, 0, 7);
+        ctx.fill();
+      }
+    } else if (f.kind === 'grass') {
+      ctx.globalAlpha = (1 - k) * 0.6;
+      ctx.strokeStyle = 'rgba(111,191,143,.9)';
+      ctx.lineWidth = 3;
+      for (let r = 0; r < 4; r++) {
+        const ox = cx - 24 + r * 16;
+        ctx.beginPath();
+        ctx.moveTo(ox, cy + 18);
+        ctx.quadraticCurveTo(ox + Math.sin(k * 6 + r) * 8, cy + 2, ox + Math.cos(r) * 6, cy - 16);
+        ctx.stroke();
+      }
+    } else if (f.kind === 'seal') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 26 + k * 60, 0, 7);
+      ctx.strokeStyle = 'rgba(255,215,150,' + ((1 - k) * 0.95).toFixed(2) + ')';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    } else if (f.kind === 'shake') {
+      MapScreen.shake = Math.max(MapScreen.shake || 0, (f.power || 3) * (1 - k));
+    }
+    ctx.restore();
   }
 };
 
@@ -2604,6 +2767,7 @@ MP.applyHudFold = function () {
 };
 MP.attachHud = function () {
   if (!MapScreen.root) return;
+  if (!MP.home) document.body.classList.remove('mp-home');
   if (MP.hud && MapScreen.root.contains(MP.hud)) { MP.updateHud(); MP.applyHudFold(); return; }
   const old = MapScreen.root.querySelector('.mp-hud');
   if (old) old.remove();
@@ -2978,8 +3142,14 @@ MP.onStairCell = function (x, y) {
 };
 MP.tryStairs = function () {
   if (!MP.active) return;
-  /* p70：家园出口 = 离开家园，清怪前离开保留进度 */
-  if (MP.home) { if (typeof Homestead !== 'undefined') Homestead.leaveVisit(); return; }
+  /* p76：家园终点 —— 由服务端判定「封印 / 通关」，清怪前只提示，清怪后直接结算 */
+  if (MP.home) {
+    const now = Date.now();
+    if (MP._homeStairAt && now - MP._homeStairAt < 1500) return;
+    MP._homeStairAt = now;
+    Net.send({ t: 'stairs', dir: 'down' });
+    return;
+  }
   if (MP.cave) { MP.askExitCave(); return; }
   if (MapScreen.mpDown) { toast('倒地中无法行动', '#f0463a'); return; }
   // p44：踩到下行石阶可直接下楼，不要求清怪；上行规则保持不变
@@ -3673,7 +3843,7 @@ MP.teardownFloor = function () {
   MP.arenaMap = false;
   MP.closeCaveDialog();
   MP.peers = {}; MP.dead = new Set(); MP.taken = new Set(); MP.monHP = {};
-  MP.fx = []; MP.dropEnts = new Map(); MP.floorCount = 0;
+  MP.fx = []; MP.dropEnts = new Map(); MP.floorCount = 0; MP.homeFx = [];
   MP.attackTarget = null; MP.selfPos = null; MP.floor = 0; MP.hud = null;
   if (MP.downBanner) { MP.downBanner.remove(); MP.downBanner = null; }
   MapScreen.mpDown = false;

@@ -218,7 +218,7 @@ class Floor {
           lock: null
         });
       } else if (this.home && e.kind === 'homeTrap') {
-        this.homeTraps.set(e.id, { id: e.id, x: e.x, y: e.y, used: false });
+        this.homeTraps.set(e.id, { id: e.id, x: e.x, y: e.y, kind: e.trap || 'spike', used: !!e.used });
       } else {
         this.items.set(e.id, { def: e, taken: !!e.taken });
       }
@@ -983,6 +983,13 @@ class Floor {
     return cell || { x: base.x, y: base.y };
   }
   placePlayer(p) {
+    /* p76：家园必须落在园主布置的起点，而不是随机安全格 */
+    if (this.home && this.layout && this.layout.spawn) {
+      p.x = this.layout.spawn.x; p.y = this.layout.spawn.y; p.dir = 'down';
+      p.down = false; p.downUntil = 0;
+      if (!(p.hp > 0)) p.hp = p.hpMax;
+      return;
+    }
     const cell = this.safeCellNear();
     p.x = cell.x; p.y = cell.y; p.dir = 'down';
     p.down = false; p.downUntil = 0;
@@ -1009,15 +1016,26 @@ class Floor {
     for (const it of this.items.values()) if (it.taken) taken.push(it.def.id);
     const dead = [];
     for (const m of this.mons.values()) if (m.dead) dead.push(m.id);
+    /* p76：家园隐身墙对访客下发成普通地面；草丛物件带 hidden，靠近 1 格由 homeReveal 显形 */
+    const layout = this.home ? this.clientLayout() : this.layout;
     p.send({
-      t: 'layout', layout: this.layout, you: { x: p.x, y: p.y }, floor: this.floor,
+      t: 'layout', layout: layout, you: { x: p.x, y: p.y }, floor: this.floor,
       mode: this.mode, scene: this.home ? 'home' : 'floor',
       home: this.home ? {
         visitId: this.home.visitId, ownerPid: this.home.ownerPid, ownerName: this.home.ownerName,
-        name: this.home.name, preview: !!this.home.preview, progress: this.home.progress || null
+        name: this.home.name, preview: !!this.home.preview, progress: this.home.progress || null,
+        themeId: (this.layout && this.layout.homeTheme) || 'bamboo',
+        pos: { x: p.x, y: p.y }
       } : null,
       drops: this.publicDrops(), taken: taken, dead: dead
     });
+    if (this.home) this.homeReveal(p);
+  }
+  /* 家园访客版布局：隐形墙 s → 地面 .；草丛物件保留 hidden 标记 */
+  clientLayout() {
+    const src = this.layout || {};
+    const tiles = (src.tiles || []).map(function (row) { return String(row).replace(/s/g, '.'); });
+    return Object.assign({}, src, { tiles: tiles });
   }
   publicDrop(d) {
     return { id: d.id, x: d.x, y: d.y, items: d.items, team: d.team, protectUntil: d.protectUntil, by: d.by };
@@ -1051,7 +1069,15 @@ class Floor {
     }
     x = Math.round(x); y = Math.round(y);
     if (!(Math.abs(x - p.x) + Math.abs(y - p.y) === 1)) return this.correct(p);
-    if (!this.walkableCell(x, y)) return this.correct(p);
+    if (!this.walkableCell(x, y)) {
+      /* p76：家园撞墙反馈；隐形墙对访客显示为地面，只给 secret 标记播涟漪 */
+      if (this.home) {
+        const ch = this.charAt(x, y);
+        p.send({ t: 'homeBump', x: x, y: y, secret: ch === 's', wall: ch === '#' });
+        this.homeReveal(p);
+      }
+      return this.correct(p);
+    }
     // p38：玩家之间不再互相挡路，只有墙和魔物挡路
     if (this.monsterAt(x, y)) return this.correct(p);
     const oldX = p.x, oldY = p.y;
@@ -1060,8 +1086,10 @@ class Floor {
     this.updatedAt = Date.now();
     // p38：队长移动后，同层队员按队列跟到前一位的位置
     if (team) this.followTeam(team, p, oldX, oldY);
-    /* p70：家园陷阱 —— 每名访客每个陷阱只触发一次，扣 8% 最大生命 */
+    /* p76：家园陷阱 —— 每名访客每个陷阱只触发一次，按类型结算 */
     if (this.home) this.homeOnStep(p, x, y);
+    /* p76：草丛物件靠近 1 格显形，离开后重新隐藏 */
+    if (this.home) this.homeReveal(p);
     // 走到静态物品 / 掉落袋上：尝试结算（保护期内只有队伍可拾）
     const it = this.itemAt(x, y);
     if (it) this.take(pid, it.def.id, { silent: true });
@@ -1589,19 +1617,102 @@ class Floor {
       this.broadcast({ t: 'strike', id: m.id, pid: target.pid }, target.pid);
     }
   }
-  /* p70：家园陷阱结算（走上去触发一次，服务端权威扣血） */
+  /* p76：家园陷阱结算（踩中触发一次，服务端权威结算）
+     spike 地刺：8%~15% 最大生命；poison 毒雾：立即 5% + 后续 10 秒每步 1%；
+     warp 传送：回到起点；alarm 警报：最近 2 只守卫攻击 +15%（本局） */
   homeOnStep(p, x, y) {
     if (!this.home || !this.homeTraps || p.down || p.battleId) return;
+    const now = Date.now();
+    /* 毒雾持续伤害：每次移动结算一次 */
+    if (p.homePoisonUntil && now < p.homePoisonUntil) {
+      const tick = Math.max(1, Math.round((p.hpMax || 1) * 0.01));
+      p.hp = Math.max(1, Math.round((p.hp || p.hpMax) - tick));
+      p.send({ t: 'homePoison', dmg: tick, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax), remain: p.homePoisonUntil - now });
+      this.hall.pushHp(p);
+    }
     for (const t of this.homeTraps.values()) {
       if (t.used || t.x !== x || t.y !== y) continue;
       t.used = true;
-      const dmg = Math.max(1, Math.round((p.hpMax || 1) * 0.08));
+      if (this.home && this.hall.home) this.hall.home.onStep(this.home.visitId, t.id);
+      if (t.kind === 'warp') {
+        const spawn = (this.layout && this.layout.spawn) || { x: 1, y: 7 };
+        p.x = spawn.x; p.y = spawn.y;
+        p.send({ t: 'homeTrap', id: t.id, kind: 'warp', x: spawn.x, y: spawn.y, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax) });
+        this.broadcast({ t: 'homeTrapFx', id: t.id, x: x, y: y, kind: 'warp', pid: p.pid }, p.pid);
+        break;
+      }
+      if (t.kind === 'alarm') {
+        const alive = this.aliveMonsters().slice(0, 2);
+        const ids = [];
+        for (const m of alive) {
+          if (!m.base) m.base = {};
+          if (!m.alerted) {
+            m.alerted = true;
+            const k = 1.15;
+            m.mon.stats.atkMin = Math.max(1, Math.round((m.mon.stats.atkMin || 1) * k));
+            m.mon.stats.atkMax = Math.max(2, Math.round((m.mon.stats.atkMax || 2) * k));
+            ids.push(m.id);
+          }
+        }
+        p.send({ t: 'homeTrap', id: t.id, kind: 'alarm', ids: ids, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax) });
+        this.broadcast({ t: 'homeTrapFx', id: t.id, x: x, y: y, kind: 'alarm', pid: p.pid }, p.pid);
+        break;
+      }
+      if (t.kind === 'poison') {
+        const dmg = Math.max(1, Math.round((p.hpMax || 1) * 0.05));
+        p.hp = Math.max(1, Math.round((p.hp || p.hpMax) - dmg));
+        p.homePoisonUntil = now + 10000;
+        p.send({ t: 'homeTrap', id: t.id, kind: 'poison', dmg: dmg, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax), poisonMs: 10000 });
+        this.broadcast({ t: 'homeTrapFx', id: t.id, x: x, y: y, kind: 'poison', pid: p.pid }, p.pid);
+        this.hall.pushHp(p);
+        break;
+      }
+      /* 默认地刺 */
+      const dmg = Math.max(1, Math.round((p.hpMax || 1) * (0.08 + Math.random() * 0.07)));
       p.hp = Math.max(1, Math.round((p.hp || p.hpMax) - dmg));
-      p.send({ t: 'homeTrap', id: t.id, dmg: dmg, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax) });
+      p.send({ t: 'homeTrap', id: t.id, kind: 'spike', dmg: dmg, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax) });
+      this.broadcast({ t: 'homeTrapFx', id: t.id, x: x, y: y, kind: 'spike', pid: p.pid }, p.pid);
       this.hall.pushHp(p);
-      this.broadcast({ t: 'homeTrapFx', id: t.id, pid: p.pid }, p.pid);
       break;
     }
+  }
+  /* p78：访客家园用药（服务端权威回血）
+     客户端按药水实际回复量上报，服务端只做上限/频率校验后写回血量，
+     避免客户端本地回血被下一帧快照覆盖。 */
+  homeHeal(pid, amount) {
+    if (!this.home) return;
+    const p = this.players.get(pid);
+    if (!p) return;
+    if (p.down) return p.send({ t: 'homeHealAck', ok: false, code: 'DOWN', hp: Math.round(p.hp || 0), hpMax: Math.round(p.hpMax || 1) });
+    const now = Date.now();
+    if (p.homeHealAt && now - p.homeHealAt < 500) {
+      return p.send({ t: 'homeHealAck', ok: false, code: 'RATE', hp: Math.round(p.hp || 0), hpMax: Math.round(p.hpMax || 1) });
+    }
+    const hpMax = Math.max(1, Math.round(p.hpMax || 1));
+    const hp = Math.max(0, Math.round(p.hp || 0));
+    if (hp >= hpMax) return p.send({ t: 'homeHealAck', ok: false, code: 'FULL', hp: hp, hpMax: hpMax });
+    const want = Math.max(1, Math.min(hpMax, Math.round(Number(amount) || 0)));
+    p.homeHealAt = now;
+    p.hp = Math.min(hpMax, hp + want);
+    const healed = Math.round(p.hp) - hp;
+    p.send({ t: 'homeHealAck', ok: true, hp: Math.round(p.hp), hpMax: hpMax, healed: healed });
+    this.hall.pushHp(p);
+  }
+  /* p76：草丛物件显形（切比雪夫 ≤1）。只在变化时下发，离开后重新隐藏 */
+  homeReveal(p) {
+    if (!p || p.bot) return;
+    if (!p._homeShown) p._homeShown = new Set();
+    const tiles = this.layout && this.layout.tiles;
+    if (!tiles) return;
+    const show = [], hide = [];
+    for (const e of (this.layout.entities || [])) {
+      if (!e.onGrass) continue;
+      if (e.kind !== 'monster' && e.kind !== 'homeTrap' && e.kind !== 'homeReward') continue;
+      const near = Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 1;
+      if (near && !p._homeShown.has(e.id)) { p._homeShown.add(e.id); show.push(e.id); }
+      else if (!near && p._homeShown.has(e.id)) { p._homeShown.delete(e.id); hide.push(e.id); }
+    }
+    if (show.length || hide.length) p.send({ t: 'homeReveal', show: show, hide: hide });
   }
   /* p70：家园怪物被击败后交由家园管理器推进访客进度 */
   homeOnKill(monsterId) {
@@ -1626,8 +1737,25 @@ class Floor {
 
   /* ---------- 楼层切换 ---------- */
   stairs(pid, dir) {
-    /* p70：家园出口即离开家园（清怪前离开保留进度，可再次进入） */
-    if (this.home) return this.hall.home.leave(pid, 'left');
+    /* p76：家园出口 —— 清怪前封印，清怪后踩上终点即通关结算 */
+    if (this.home) {
+      const p = this.players.get(pid);
+      if (!p) return;
+      const alive = this.aliveMonsters().length;
+      if (alive > 0) {
+        const now = Date.now();
+        if (!p._homeSealAt || now - p._homeSealAt > 2000) {
+          p._homeSealAt = now;
+          p.send({ t: 'notice', msg: '终点被封印 · 还需击败 ' + alive + ' 只守卫' });
+          const ex = (this.layout && this.layout.exit) || { x: 7, y: 1 };
+          p.send({ t: 'homeSeal', alive: alive, x: ex.x, y: ex.y });
+        }
+        return;
+      }
+      const r = this.hall.home.leave(pid, 'cleared');
+      if (p) p.send(Object.assign({ t: 'homeLeft' }, r));
+      return;
+    }
     const p = this.players.get(pid);
     if (!p) return;
     const team = p.teamId ? this.hall.teams.get(p.teamId) : null;
@@ -1663,7 +1791,8 @@ class Floor {
       scene: this.home ? 'home' : 'floor',
       home: this.home ? {
         visitId: this.home.visitId, ownerPid: this.home.ownerPid, ownerName: this.home.ownerName,
-        name: this.home.name, preview: !!this.home.preview, progress: this.home.progress || null
+        name: this.home.name, preview: !!this.home.preview, progress: this.home.progress || null,
+        themeId: (this.layout && this.layout.homeTheme) || 'bamboo'
       } : null,
       players: [...this.players.values()].map(p => this.playerPublic(p)),
       mons: [...this.mons.values()].map(m => ({

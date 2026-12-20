@@ -803,6 +803,15 @@ function handleMessage(session, msg) {
         });
         return;
       }
+      case 'homeTemplates': {
+        conn.send({ t: 'homeTemplatesAck', reqId: msg.reqId || 0, ok: true, rows: hall.home.templates(session.pid) });
+        return;
+      }
+      case 'homeTemplateApply': {
+        const r = hall.home.applyTemplate(session.pid, String(msg.templateId || ''));
+        conn.send(Object.assign({ t: 'homeTemplateAck', reqId: msg.reqId || 0, templateId: msg.templateId || '' }, r));
+        return;
+      }
       case 'homeSaveDraft': {
         const r = hall.home.saveDraft(session.pid, msg.layout);
         conn.send({ t: 'homeDraftAck', reqId: msg.reqId || 0, ok: !!r.ok, budget: r.budget, errors: r.errors || [], draft: r.draft });
@@ -826,6 +835,12 @@ function handleMessage(session, msg) {
       case 'homeEnter': {
         const r = hall.home.enter(session, String(msg.homePid || msg.pid || ''));
         conn.send(Object.assign({ t: 'homeEnterAck', reqId: msg.reqId || 0 }, r));
+        return;
+      }
+      case 'homeHeal': {
+        const f = session.floorRef;
+        if (!f || !f.home) { conn.send({ t: 'homeHealAck', ok: false, code: 'NO_HOME' }); return; }
+        f.homeHeal(session.pid, msg.amount);
         return;
       }
       case 'homeLeave': {

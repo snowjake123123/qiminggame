@@ -79,6 +79,18 @@ class Keys {
     this.push(pid);
     return { ok: true, keys: keys };
   }
+  /* p83：摆摊托管一次扣多把；数量不足整笔失败 */
+  takeMany(pid, kind, count) {
+    const k = Math.max(1, Math.min(KINDS, Math.round(Number(kind) || 1)));
+    const n = Math.max(1, Math.round(Number(count) || 1));
+    const p = store.profile(pid) || {};
+    const keys = norm(p.keys);
+    if (keys[k] < n) return { ok: false, code: 'NO_KEY', keys: keys };
+    keys[k] -= n;
+    store.updateProfile(pid, { keys: keys });
+    this.push(pid);
+    return { ok: true, keys: keys };
+  }
 }
 
 module.exports = { Keys, normKeys: norm };

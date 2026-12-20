@@ -293,7 +293,8 @@ TBB.render = function (b) {
   root.querySelector('#tbxTitle').textContent = pvp ? '竞 技 场 · 回 合 决 斗'
     : ((b.members || []).filter(function (x) { return !x.left; }).length > 1 ? '回 合 制 · 组 队 战 斗' : '回 合 制 · 单 人 战 斗');
   root.querySelector('#tbxSub').textContent = pvp ? '1v1 公平竞技' : ('第 ' + (b.floor || 1) + ' 层 · 队伍移动已锁定');
-  root.querySelector('#tbxRound').innerHTML = '<b>第 ' + (b.round || 1) + '</b><i>/ ' + (b.maxRounds || (pvp ? 20 : 30)) + ' 回合</i>';
+  root.querySelector('#tbxRound').innerHTML = '<b>第 ' + (b.round || 1) + '</b><i>/ ' + (b.maxRounds || (pvp ? 20 : 30)) + ' 回合</i>' +
+    (b.spectators > 0 ? '<em class="tbx-spec">观战 ' + b.spectators + '</em>' : '');
   root.querySelector('#tbxMonName').textContent = pvp ? (mon.name || '对手') : ((mon.bossLabel ? mon.bossLabel + ' · ' : '') + (mon.name || '魔物'));
   root.querySelector('#tbxMonLv').textContent = pvp ? ('战力 ' + fmt(mon.power || 0)) : ('Lv.' + (mon.level || 1));
   const mr = Math.max(0, Math.min(1, (mon.hp || 0) / Math.max(1, mon.maxHp || 1)));

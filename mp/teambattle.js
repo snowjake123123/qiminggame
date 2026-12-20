@@ -1057,6 +1057,8 @@ class TeamBattle {
       teamObj.revision = (teamObj.revision || 0) + 1;
       this.hall.broadcastTeam(teamObj.id);
     }
+    /* p83：观战结算，只下发公开战果与最终血量 */
+    if (this.hall.spectate) this.hall.spectate.end(this.id, this.spectatorEnd(result, reason));
     const members = this.publicMembers();
     for (const mm of this.members) {
       const p = this.hall.players.get(mm.pid);
@@ -1191,6 +1193,7 @@ class TeamBattle {
         turnMs: TURN_MS,
         remain: this.deadline ? Math.max(0, this.deadline - now) : 0,
         deadlineAt: this.deadline || 0,
+        spectators: this.hall.spectate ? this.hall.spectate.count(this.id) : 0,
         members: this.publicMembers(),
         stats: this.statPayload(),
         fx: this.fx,
@@ -1229,6 +1232,57 @@ class TeamBattle {
       const p = this.hall.players.get(mm.pid);
       if (p) p.send(this.statePayload(mm.pid));
     }
+    /* p83：观战帧（延迟 + 只读公开字段） */
+    if (this.hall.spectate) this.hall.spectate.push(this.id, () => this.spectatorFrame());
+  }
+  /* 观战公开快照：血量 / 战力 / 行动条 / 技能名 / 公开日志，不含背包、金币、经验、精确攻防 */
+  spectatorFrame() {
+    const slim = (mm) => ({
+      pid: mm.pid, name: mm.name, hero: mm.hero, level: mm.level, power: mm.power,
+      hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax), down: !!mm.down, guard: !!mm.guard,
+      row: mm.row, col: mm.col, slot: mm.slot, spd: mm.spd,
+      skillName: mm.skillName,
+      skills: (mm.skills || []).map(s => s ? ({ name: s.name, cd: s.cd, ready: s.cd <= 0 }) : null),
+      buffs: BuffEngine.snapshot(mm.buffs, this.tSec)
+    });
+    if (this.hall.spectate) {
+      this.hall.spectate.updateMeta(this.id, {
+        round: this.round, phase: this.phase || 'turn',
+        title: '组队战斗 · ' + this.mon.name + ' · 第 ' + Math.max(1, this.round || 1) + ' 回合'
+      });
+    }
+    return {
+      arena: false, pvp: false, kind: this.kind || 'pve',
+      title: '组队战斗 · ' + this.mon.name + ' · 第 ' + Math.max(1, this.round || 1) + ' 回合',
+      round: this.round, maxRounds: this.maxRounds || 20, phase: this.phase || 'turn',
+      teamA: this.members.map(slim),
+      teamB: [{
+        name: this.mon.name, level: this.mon.level || 1, hero: '', power: 0,
+        hp: Math.round(this.hp), hpMax: Math.round(this.maxHp),
+        down: this.hp <= 0, isMonster: true, tier: this.mon.tier || 0,
+        bossLabel: this.mon.bossLabel || '', spd: (this.mon.stats && this.mon.stats.spd) || 6,
+        buffs: BuffEngine.snapshot(this.monBuffs, this.tSec)
+      }],
+      order: this.order.map(a => a.kind === 'p'
+        ? { kind: 'p', pid: a.pid, name: (this.member(a.pid) || {}).name || '', hero: (this.member(a.pid) || {}).hero || 'sheng', spd: a.spd, alive: true }
+        : { kind: 'm', name: this.mon.name, hero: '', spd: a.spd, alive: this.hp > 0 }),
+      turn: this.cur ? { kind: this.cur.kind, pid: this.cur.pid || '', name: this.cur.kind === 'm' ? this.mon.name : ((this.member(this.cur.pid) || {}).name || ''), index: this.turnIdx, total: this.order.length, seq: this.turnSeq } : null,
+      remain: this.deadline ? Math.max(0, this.deadline - nowMs()) : 0,
+      turnMs: TURN_MS,
+      log: this.log.slice(-12).map(l => ({ n: l.n, text: l.text })),
+      monsterHp: Math.round(this.hp), monsterMaxHp: Math.round(this.maxHp)
+    };
+  }
+  spectatorEnd(result, reason) {
+    return {
+      arena: false, pvp: false, result: result === 'win' ? 'win' : (result === 'draw' ? 'draw' : 'lose'),
+      reason: reason || '', reasonText: result === 'win' ? '战斗胜利' : (result === 'lose' ? '战斗失败' : '战斗结束'),
+      round: this.round,
+      durationMs: Math.max(0, nowMs() - (this.startedAt || nowMs())),
+      teamA: this.members.map(mm => ({ name: mm.name, hero: mm.hero, hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax) })),
+      teamB: [{ name: this.mon.name, hero: '', hp: Math.round(this.hp), hpMax: Math.round(this.maxHp), isMonster: true }],
+      log: this.log.slice(-6).map(l => ({ n: l.n, text: l.text }))
+    };
   }
 }
 
@@ -1402,6 +1456,14 @@ class BattleManager {
     }
     Claim.markInBattle(m, battle.id, now);
     if (info.team) { info.team.state = 'battle'; info.team.revision = (info.team.revision || 0) + 1; }
+    /* p83：组队战斗登记观战（只读，延迟帧由 Spectate 缓冲） */
+    if (this.hall.spectate) {
+      this.hall.spectate.attach('teambattle', battle.id, battle, {
+        title: '组队战斗 · ' + m.mon.name + ' · 第 ' + Math.max(1, battle.round || 1) + ' 回合',
+        round: 1, maxRounds: battle.maxRounds || 20,
+        participants: battle.members.map(mm => ({ pid: mm.pid, name: mm.name, hero: mm.hero, level: mm.level, power: mm.power }))
+      });
+    }
     battle.begin();
     if (opts.ticket) {
       opts.ticket.state = 'closed';

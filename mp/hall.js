@@ -18,6 +18,9 @@ const { BattleManager } = require('./teambattle');
 const Arena = require('./arena');
 /* p70：家园管理器（数据/托管/访客实例）；Floor 的 home 分支只做地图与战斗承载 */
 const { HomeManager } = require('./homestead');
+/* p83：摆摊与观战（服务端权威；观战延迟帧与人数上限在 Spectate 内） */
+const { StallManager } = require('./stalls');
+const { Spectate } = require('./spectate');
 const aiProfiles = require('./aiprofiles');
 const llm = require('./llm');
 const Claim = require('./claim');
@@ -1903,6 +1906,9 @@ class Hall {
     this.battles = new BattleManager(this);
     // p35：回合制竞技场 1v1
     this.arena = new Arena(this);
+    /* p83：观战（先于战斗模块创建，供 arena / teambattle 推送延迟帧） */
+    this.spectate = new Spectate(this);
+    this.stalls = new StallManager(this);
     /* p70：家园（个人实例 / 托管 / 每日上限） */
     this.FloorCtor = Floor;
     this.home = new HomeManager(this);
@@ -1995,6 +2001,7 @@ class Hall {
     // p49 G2：重连后钱包以服务端为准
     this.wallet.push(p.pid);
     this.social.syncInv(p.pid, msg.card);
+    if (this.spectate) this.spectate.onOnline(p.pid, p.ws);
     if (p.offlineTimer) { clearTimeout(p.offlineTimer); p.offlineTimer = null; }
     this.players.set(p.pid, p);
     return p;
@@ -2941,6 +2948,7 @@ class Hall {
     if (inst) {
       p.ws = null;
       p.offlineSince = Date.now();
+      if (this.spectate) this.spectate.onOffline(p.pid);
       this.social.broadcastFriendPresence(p.pid);
       this.notify();
       if (p.offlineTimer) clearTimeout(p.offlineTimer);
@@ -3113,6 +3121,8 @@ class Hall {
     try { this.home.tick(now); } catch (e) { console.error('[hall] home tick error', e && e.message); }
     try { this.battles.tick(now); } catch (e) { console.error('[hall] battles tick error', e && e.message); }
     try { this.arena.tick(now); } catch (e) { console.error('[hall] arena tick error', e && e.message); }
+    try { this.spectate.tick(now); } catch (e) { console.error('[hall] spectate tick error', e && e.message); }
+    try { this.stalls.tick(now); } catch (e) { console.error('[hall] stalls tick error', e && e.message); }
     try { this.social.tick(now); } catch (e) { console.error('[hall] social tick error', e && e.message); }
     if (now - this.lastCleanup > 15000) {
       this.lastCleanup = now;

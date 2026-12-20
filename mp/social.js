@@ -271,6 +271,10 @@ class Social {
         };
       });
     }
+    /* p95：资料卡展示当前段位徽章与赛季称号（只读，不含分数以外的账号数据） */
+    if (this.hall && this.hall.season) {
+      try { card.season = this.hall.season.profileOf(target.pid); } catch (e) {}
+    }
     session.conn.send({ t: 'profileCard', pid: target.pid, card: card });
   }
 

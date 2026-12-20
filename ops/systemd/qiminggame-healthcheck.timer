@@ -1,0 +1,11 @@
+[Unit]
+Description=每 2 分钟执行千层魔塔 /health 探针
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=15s
+Unit=qiminggame-healthcheck.service
+
+[Install]
+WantedBy=timers.target

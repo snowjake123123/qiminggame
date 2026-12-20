@@ -1,0 +1,12 @@
+[Unit]
+Description=每小时执行千层魔塔数据备份
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=120
+AccuracySec=30s
+Unit=qiminggame-backup.service
+
+[Install]
+WantedBy=timers.target

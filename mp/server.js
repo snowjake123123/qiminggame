@@ -713,7 +713,10 @@ function handleMessage(session, msg) {
         return;
       case 'tbQuit': {
         const p = hall.players.get(session.pid);
-        if (p) hall.battles.leave(p.pid, 'quit');
+        if (p) {
+          if (hall.arena && hall.arena.inBattle(p.pid)) hall.arena.leave(p.pid);
+          else hall.battles.leave(p.pid, 'quit');
+        }
         return;
       }
       case 'tbState':
@@ -721,7 +724,11 @@ function handleMessage(session, msg) {
         else hall.battles.resync(session);
         return;
       case 'tbAuto':
-        if (hall.arena && hall.arena.inBattle(session.pid)) return;
+        if (hall.arena && hall.arena.inBattle(session.pid)) {
+          const b = hall.arena.byPid.get(session.pid);
+          if (b && b.teamBattle && typeof b.auto === 'function') b.auto(session.pid, msg);
+          return;
+        }
         hall.battles.auto(session, msg);
         return;
       /* ---- p35：竞技场 1v1 ---- */
@@ -734,9 +741,9 @@ function handleMessage(session, msg) {
       case 'arenaAnswer':
         hall.arena.answer(session, String(msg.fromPid || ''), !!msg.ok);
         return;
-      /* ---- p67：竞技场地图 队伍 PK（KOF 串行 1v1） ---- */
+      /* ---- p67：竞技场地图 队伍 PK（KOF 串行 1v1）；p80：mode=team 为同屏团队战 ---- */
       case 'pkChallenge':
-        hall.arena.teamChallenge(session, String(msg.pid || ''));
+        hall.arena.teamChallenge(session, String(msg.pid || ''), msg.mode);
         return;
       case 'pkAnswer':
         hall.arena.teamAnswer(session, String(msg.fromPid || ''), !!msg.ok);

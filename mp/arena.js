@@ -13,6 +13,8 @@ const aiProfiles = require('./aiprofiles');
 const BuffEngine = require('./buff').BuffEngine;
 /* p72b：分段匹配（等级段位 + 战力窗口），只做筛选/校验，不改战斗结算 */
 const arenaMatch = require('./arena-match');
+/* p80：竞技场同屏组队对战（2v2 / 3v3 / 4v4） */
+const { ArenaTeamBattle } = require('./arenateam');
 
 /* p65：竞技场战技槽与服务端逐槽对齐，空槽保留 null，至少补一个「全力一击」 */
 function arenaSkills(skill) {
@@ -116,8 +118,9 @@ class Arena {
     this.pending = new Map();     // targetPid -> { fromPid, at }
     this.pkPending = new Map();   // p67：对方队长pid -> { fromPid, at }
     this.kofs = new Map();        // p67：队伍 PK（KOF）状态
-    this.byPid = new Map();       // pid -> battle
-    this.battles = new Map();     // id -> battle
+    this.byPid = new Map();       // pid -> battle（1v1 / KOF 单场 / 团队战）
+    this.battles = new Map();     // id -> 1v1 或 KOF 单场
+    this.teamBattles = new Map(); // p80：id -> 同屏团队战
     /* p75：凡铁段即时陪练 pid -> { player, at, level, powerKey, owner } */
     this.rookies = new Map();
     this.seq = 0;
@@ -433,9 +436,11 @@ class Arena {
       names: pids.map(pid => (this.player(pid) || {}).name || '队员')
     };
   }
-  teamChallenge(session, targetPid) {
+  teamChallenge(session, targetPid, mode) {
     if (!session || !session.pid) return;
     const sid = session.pid, tid = String(targetPid || '');
+    /* p80：mode='team' 为同屏组队战；缺省/其它值沿用 KOF，保证旧流程不失效 */
+    const pkMode = mode === 'team' ? 'team' : 'kof';
     const me = this.player(sid), target = this.player(tid);
     if (!me || !target) return this.notice(sid, '对方不在竞技场');
     if (sid === tid) return this.notice(sid, '不能挑战自己');
@@ -449,15 +454,35 @@ class Arena {
     if (tb.leader !== tid) return this.notice(sid, '只能向对方队长发起队伍 PK');
     if (this.isBusy(sid) || this.isBusy(tid)) return this.notice(sid, '双方有队员正在战斗中');
     if (!ta.pids.length || !tb.pids.length) return this.notice(sid, '队伍中没有在线队员');
+    if (pkMode === 'team') {
+      if (ta.pids.length < 2 || tb.pids.length < 2) return this.notice(sid, '同屏团队战至少需要双方各 2 名队员');
+      if (ta.pids.length > 4 || tb.pids.length > 4) return this.notice(sid, '团队战最多 4 人一队');
+      /* p80：新玩法沿用竞技场分段匹配校验（KOF 保持原规则）
+         团队战按队伍最强成员（等级/战力）评估，允许真人 + AI 混编队伍参与同段对抗 */
+      const strengthOf = (team) => {
+        let level = 1, power = 0;
+        for (const pid of team.pids) {
+          const p = this.player(pid);
+          if (!p) continue;
+          level = Math.max(level, Number(p.level) || 1);
+          power = Math.max(power, powerOf(p.stats || {}));
+        }
+        return { level: level, power: power };
+      };
+      const segment = arenaMatch.allowChallenge(strengthOf(ta), strengthOf(tb));
+      if (!segment.ok) return this.notice(sid, segment.msg);
+      if (segment.fallback) this.notice(sid, '同段位暂无对手，本场为降一档匹配（' + segment.tier + '）');
+    }
     const old = this.pkPending.get(tid);
     if (old && Date.now() - old.at < 30000) return this.notice(sid, '对方队长正在处理其他队伍挑战');
-    this.pkPending.set(tid, { fromPid: sid, at: Date.now() });
+    this.pkPending.set(tid, { fromPid: sid, at: Date.now(), mode: pkMode });
     this.send(tid, {
       t: 'pkAsk', fromPid: sid, fromName: me.name, teamName: ta.name,
-      fromSize: ta.pids.length, size: tb.pids.length, ttl: 30000
+      fromSize: ta.pids.length, size: tb.pids.length, ttl: 30000,
+      mode: pkMode, teamBattle: pkMode === 'team'
     });
-    this.notice(sid, '队伍 PK 邀请已发出 · 等待对方队长确认');
-    this.notice(tid, me.name + ' 的队伍向你发起 PK，30 秒内有效');
+    this.notice(sid, (pkMode === 'team' ? '同屏团队战' : '队伍 PK') + '邀请已发出 · 等待对方队长确认');
+    this.notice(tid, me.name + ' 的队伍向你发起' + (pkMode === 'team' ? '同屏团队战' : ' PK') + '，30 秒内有效');
   }
   teamAnswer(session, fromPid, ok) {
     if (!session || !session.pid) return;
@@ -473,7 +498,66 @@ class Arena {
     const ta = this.teamSnapshot(a), tb = this.teamSnapshot(b);
     if (!ta || !tb || !ta.pids.length || !tb.pids.length) return this.notice(session.pid, '队伍状态已变化，PK 取消');
     if (this.isBusy(a.pid) || this.isBusy(b.pid)) return this.notice(session.pid, '双方有队员正在战斗中');
+    if (req.mode === 'team') return this.startTeamBattle(a, b, ta, tb);
     this.startKof(a, b, ta, tb);
+  }
+  /* p80：同屏团队战 —— 双方全员进入同一场回合制战斗，pkBusy 由团队战统一管理 */
+  startTeamBattle(a, b, ta, tb) {
+    if (!a || !b || !ta || !tb) return this.notice(a ? a.pid : '', '队伍状态异常，团队战取消');
+    if (ta.pids.length < 2 || tb.pids.length < 2) return this.notice(a.pid, '同屏团队战至少需要双方各 2 名队员');
+    if (ta.pids.length > 4 || tb.pids.length > 4) return this.notice(a.pid, '团队战最多 4 人一队');
+    if (this.isBusy(a.pid) || this.isBusy(b.pid)) return this.notice(a.pid, '双方有队员正在战斗中');
+    for (const pid of ta.pids.concat(tb.pids)) {
+      if (this.isBusy(pid)) return this.notice(a.pid, '有队员正在其他战斗中');
+    }
+    for (const pid of ta.pids.concat(tb.pids)) {
+      const p = this.player(pid);
+      if (!p) continue;
+      /* 开战即作废该成员待处理的 1v1 / 队伍 PK 邀请，避免战斗结束后弹出过期邀请 */
+      this.pending.delete(pid);
+      this.pkPending.delete(pid);
+      if (this.hall.social) this.hall.social.cancelBy(pid, 'arena', true);
+      p.hp = p.hpMax;
+    }
+    let battle = null;
+    try {
+      battle = new ArenaTeamBattle(this, ta, tb);
+    } catch (e) {
+      console.error('[arena-team] create failed', e && e.message);
+      return this.notice(a.pid, '团队战创建失败，请重试');
+    }
+    /* 全员锁定 pkBusy，防止同屏战斗期间被拉入其它战斗 */
+    for (const mm of battle.members) {
+      const p = this.player(mm.pid);
+      if (!p) continue;
+      p.pkBusy = true;
+      p.pkKind = 'team';
+      p.battleId = battle.id;
+      this.byPid.set(mm.pid, battle);
+    }
+    this.teamBattles.set(battle.id, battle);
+    this.pkBroadcast(battle.teams, {
+      t: 'pkStart', teamBattle: true, kofId: battle.id,
+      teams: battle.teams.map(t => ({ name: t.name, leader: t.leader, size: t.size })),
+      teamSizes: [battle.teams[0].size, battle.teams[1].size],
+      reason: '同屏团队战开始'
+    });
+    try {
+      battle.begin(Date.now());
+    } catch (e) {
+      console.error('[arena-team] begin failed', e && e.stack ? e.stack : e);
+      battle.forceEnd('internal');
+    }
+  }
+  pkBroadcast(teams, payload) {
+    const seen = new Set();
+    for (const t of teams || []) {
+      for (const pid of t.pids || []) {
+        if (seen.has(pid)) continue;
+        seen.add(pid);
+        this.send(pid, payload);
+      }
+    }
   }
   startKof(a, b, ta, tb) {
     const kof = {
@@ -705,10 +789,11 @@ class Arena {
     for (const battle of Array.from(this.battles.values())) {
       if (battle.ended) continue;
       // 断线超过 30 秒判认输
-      for (const pid of Object.keys(battle.offlineSince)) {
+      for (const pid of Object.keys(battle.offlineSince || {})) {
         if (battle.offlineSince[pid] && now - battle.offlineSince[pid] >= RECONNECT_MS) {
           const other = this.opponent(battle, pid);
-          return this.finish(battle, other ? other.pid : null, 'offline', '断线超时');
+          this.finish(battle, other ? other.pid : null, 'offline', '断线超时');
+          break;
         }
       }
       if (!battle.cur) { this.nextTurn(battle, now); continue; }
@@ -722,6 +807,13 @@ class Arena {
         const seq = battle.turnSeq || 0;
         if (battle.aiSeq !== seq) { battle.aiSeq = seq; battle.aiAt = now + 800; }
         else if (now >= (battle.aiAt || 0)) this.doAction(battle, mm, 'attack', { auto: true });
+      }
+    }
+    /* p80：同屏团队战独立计时；单场异常不能阻断其它战斗 */
+    for (const battle of Array.from(this.teamBattles.values())) {
+      try { battle.tick(now); } catch (e) {
+        console.error('[arena-team] tick error battle=' + battle.id + ' ' + (e && e.stack ? e.stack : e));
+        try { battle.forceEnd('internal'); } catch (e2) { /* 已尽力清理 */ }
       }
     }
     this.tickArenaBots(now);
@@ -772,7 +864,7 @@ class Arena {
         const ta = this.teamSnapshot(bot);
         if (!ta || ta.pids.length < 2) continue;
         for (const q of fl.players.values()) {
-          if (!q || q.bot || !q.ws || !q.teamId || q.pkBusy) continue;
+          if (!q || q.bot || !q.ws || !q.teamId || q.pkBusy || q.battleId || this.isBusy(q.pid)) continue;
           const qt = this.hall.teams.get(q.teamId);
           if (!qt || qt.leader !== q.pid) continue;
           const tb = this.teamSnapshot(q);
@@ -787,6 +879,7 @@ class Arena {
     if (!session || !session.pid) return;
     const battle = this.byPid.get(session.pid);
     if (!battle || battle.ended) return this.notice(session.pid, '当前不在竞技场战斗中');
+    if (battle.teamBattle) return battle.action(session.pid, msg || {});
     const mm = this.member(battle, session.pid);
     if (!mm || mm.down || mm.left) return;
     const action = String((msg && msg.action) || 'attack') === 'forfeit' ? 'flee' : String((msg && msg.action) || 'attack');
@@ -1033,6 +1126,7 @@ class Arena {
   leave(pid) {
     const battle = this.byPid.get(String(pid));
     if (!battle) return;
+    if (battle.teamBattle) return battle.leaveMember(pid, 'leave');
     const mm = this.member(battle, pid);
     this.logLine(battle, null, (mm ? mm.name : '对手') + ' 离开了竞技场');
     const op = this.opponent(battle, pid);
@@ -1041,6 +1135,7 @@ class Arena {
   onOffline(pid) {
     const battle = this.byPid.get(String(pid));
     if (!battle) return;
+    if (battle.teamBattle) return battle.onOffline(pid);
     battle.offlineSince[pid] = Date.now();
     const mm = this.member(battle, pid);
     const text = (mm ? mm.name : '对手') + ' 掉线 · 30 秒内未重连判负';
@@ -1052,6 +1147,7 @@ class Arena {
   onOnline(p) {
     const battle = this.byPid.get(p.pid);
     if (!battle) return;
+    if (battle.teamBattle) return battle.onOnline(p.pid);
     delete battle.offlineSince[p.pid];
     const op = this.opponent(battle, p.pid);
     if (op) this.notice(op.pid, (p.name || '对手') + ' 已重新连回竞技场');
@@ -1113,6 +1209,8 @@ class Arena {
     };
   }
   state(battle, pid) {
+    if (!battle) return null;
+    if (battle.teamBattle) return battle.stateFor(pid);
     const me = this.member(battle, pid);
     const op = this.opponent(battle, pid);
     const now = Date.now();

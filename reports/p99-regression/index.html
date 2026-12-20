@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>p99 全量回归报告 · 千层魔塔</title>
+<style>
+  :root{--bg:#14100d;--panel:#1f1813;--line:#4a3828;--gold:#e0b16a;--text:#eadfce;--muted:#a99a86;--p0:#ff5b5b;--p1:#ffab4a;--p2:#ffd95e;--ok:#6fd48a;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.75 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:36px 22px 80px}
+  h1{font-size:30px;margin:0 0 6px;color:#f6e7cf;letter-spacing:.04em}
+  h2{font-size:21px;margin:34px 0 12px;color:var(--gold);border-left:4px solid var(--gold);padding-left:10px}
+  h3{font-size:17px;margin:20px 0 8px;color:#f3dcb6}
+  p{margin:8px 0}
+  .sub{color:var(--muted);font-size:13px}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .card b{display:block;font-size:26px;color:var(--gold)}
+  .card span{color:var(--muted);font-size:12px}
+  .banner{background:linear-gradient(90deg,rgba(255,91,91,.14),rgba(224,177,106,.08));border:1px solid #6b3a33;border-radius:12px;padding:16px 18px;margin:16px 0}
+  table{width:100%;border-collapse:collapse;margin:10px 0 18px;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:8px 10px;vertical-align:top;text-align:left}
+  th{background:#2a2018;color:#f0d6ad;font-weight:600}
+  tr:nth-child(even) td{background:rgba(255,255,255,.018)}
+  .tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+  .t0{background:#5a1d1d;color:#ffb3b3;border:1px solid #a33}
+  .t1{background:#4a2c12;color:#ffc987;border:1px solid #a66a2a}
+  .t2{background:#453c14;color:#ffe58a;border:1px solid #8c7a2a}
+  .tok{background:#173a25;color:#9df0b4;border:1px solid #2f7a4a}
+  .tno{background:#3a1c1c;color:#ffb0b0;border:1px solid #8a3a3a}
+  .tpart{background:#3a3218;color:#ffe08a;border:1px solid #8a742f}
+  .shot{display:block;max-width:100%;border:1px solid var(--line);border-radius:8px;margin:8px 0 4px;background:#000}
+  .cap{color:var(--muted);font-size:12px;margin:0 0 12px}
+  code{background:#2a2119;border:1px solid #3c2e22;padding:1px 5px;border-radius:4px;color:#ffd79a;font-size:12.5px}
+  pre{background:#0d0a08;border:1px solid #33271d;border-radius:8px;padding:12px;overflow:auto;font-size:12px;color:#cfc1ae;white-space:pre-wrap}
+  ul,ol{margin:6px 0 12px 22px}
+  li{margin:4px 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .note{border-left:3px solid var(--gold);background:rgba(224,177,106,.06);padding:8px 12px;margin:10px 0;color:#ddcdb6}
+  .small{font-size:12.5px;color:var(--muted)}
+  @media(max-width:760px){.cards{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>p99 全量回归报告</h1>
+<div class="sub">线上地址 http://114.55.154.26:18081/ ｜ 版本戳 <code>20261220p99</code> ｜ 资源串 <code>v=20261220p99&amp;b=20261220g</code> ｜ 部署 commit <code>276ffcf54c5c75139d1e65167a94f630636575b3</code></div>
+<div class="sub">测试时间 2026-12-20 ｜ 真实 Chromium + 真实鼠标点击 ｜ 390×844 与 1080×1920 双档位 ｜ 测试账号均为服务端已有测试档案</div>
+
+<div class="cards">
+  <div class="card"><b>1</b><span>P0（身份档案可认领）</span></div>
+  <div class="card"><b>4</b><span>P1（含 p84 未修复 1 项）</span></div>
+  <div class="card"><b>6</b><span>P2 / 观察项</span></div>
+  <div class="card"><b>0</b><span>控制台 / 网络错误（双档位巡检）</span></div>
+</div>
+
+<div class="banner">
+  <b>结论先行：</b>主链路（进层、战斗、拍卖竞价/一口价/求购供货、摆摊开业/议价/批量上架/并发购买、家园 11×11 访客/点赞留言/双榜、赛季面板/观战 3.5 秒延迟）总体可用；<b>未复现结算重复发放、摆摊刷物品、观战提前泄露、邮件/挂单跨账号越权</b>。但本轮发现 <b>1 个 P0 级身份风险</b>（无 token 的未绑定档案可被持 pid 者首个认领）、<b>4 个 P1</b>（旧版重绑 IP 配额全局化、竞技场不列真人、商店药水刷新丢失、AI 挑战全屏打断，其中最后一项与 p84 P1 同源未修复）。建议先修 P0/P1 再对外。
+</div>
+
+<h2>1. 环境与版本核对</h2>
+<table>
+<tr><th style="width:24%">项目</th><th>结果</th><th style="width:34%">说明</th></tr>
+<tr><td>版本戳 / 资源串</td><td>通过</td><td>线上 index 与 31 个 JS 均带 <code>v=20261220p99&amp;b=20261220g</code></td></tr>
+<tr><td>前端代码一致性</td><td>通过</td><td>线上 31 个 JS 的 md5 与本仓库 <code>276ffcf</code> 完全一致</td></tr>
+<tr><td>服务端代码一致性</td><td>通过</td><td>线上 <code>/opt/qiminggame/server/*.js</code> md5 与本仓库 <code>mp/</code> 完全一致</td></tr>
+<tr><td>部署 commit 元数据</td><td><span class="tag t2">P2 观察</span></td><td>服务器 <code>DEPLOY_COMMIT</code> 为 <code>75c1bae</code>，与任务给的 <code>276ffcf</code> 不一致；文件哈希一致，判断为发布元数据未更新，建议修正以免审计误判</td></tr>
+<tr><td>服务端日志路径</td><td><span class="tag t2">P2 观察</span></td><td>任务给的 <code>/opt/qiminggame/ws.log</code> 不存在；实际为 <code>/opt/qiminggame/logs/ws.log</code>（已只读查看，未改服务）</td></tr>
+<tr><td>缓存策略</td><td><span class="tag t2">P2 风险</span></td><td><code>index.html</code> 为 no-cache；JS 为 <code>max-age=3600</code> 且 <b>版本 query 不参与缓存键</b>：<code>?v=20261220p84&amp;b=20261220f</code> 仍返回 p99 文件与同一 ETag。旧标签页与新脚本混用风险仍在，但不构成本轮可实锤的 P0 崩溃</td></tr>
+</table>
+
+<h2>2. 覆盖矩阵</h2>
+<table>
+<tr><th style="width:16%">模块</th><th style="width:14%">结论</th><th>实测要点</th><th style="width:14%">证据</th></tr>
+<tr><td>单机</td><td><span class="tag tpart">部分通过</span></td><td>进层、层契、实时战斗（笙 500/520 vs 敌人 51/203）已实测；自动探索开启时会直接进入下一段，结算面板未稳定截取</td><td><a href="shots/solo-battle.png">solo-battle</a></td></tr>
+<tr><td>联机大厅</td><td><span class="tag tok">通过</span></td><td>5 卡（竞技场/排行榜/好友/大厅聊天/任务），无“市集”；390 为 3+2 换行，1080 单行；聊天开关后字号 34/42/16 不变；HUD 收起/展开正常</td><td><a href="shots/hall390-5cards.png">390</a> · <a href="shots/hall1080-5cards.png">1080</a> · <a href="shots/hud-collapse.png">HUD</a></td></tr>
+<tr><td>拍卖</td><td><span class="tag tpart">大部分通过</span></td><td>竞价 550 → 被 600 超越（550 全额退回）→ 一口价 1500 成交；求购“供货”成交（60 金，税 3，实收 57）；竞价/一口价/求购/供货链路正常。<b>关注、寄卖历史、放宽匹配未完整跑通</b></td><td><a href="shots/auction-outbid-refund.png">退款</a> · <a href="shots/auction-buyout.png">成交</a></td></tr>
+<tr><td>家园</td><td><span class="tag tpart">部分通过</span></td><td>11×11 星屑地宫访客渲染、机关/守卫/宝箱 HUD 正常；两套新模板“霜庭迷阵/熔岩地窟”在模板页可见但分别锁 Lv.8/Lv.12；Lv.6 无法自建 11×11。点赞/留言/删除、XSS 转义、双榜（通关用时 5:48、被点赞 1）实测通过</td><td><a href="shots/home-11x11.png">11×11</a> · <a href="shots/home-templates.png">模板</a> · <a href="shots/home-social.png">留言</a> · <a href="shots/home-rank-time.png">双榜</a></td></tr>
+<tr><td>摆摊</td><td><span class="tag tok">通过（含 1 项 P2）</span></td><td>Lv.4 明确“需 Lv.5”；Lv.6 开业 2 小时；地图热点点击进详情；议价 40 被拒、60 成交（税 3，实收 57）；批量上架；两买家并发购买同一商品仅 1 人成功，卖家只入账 1 次</td><td><a href="shots/stall-lv4-gate.png">门槛</a> · <a href="shots/stall-hotspot-detail.png">议价</a> · <a href="shots/stall-race-seller.png">并发</a></td></tr>
+<tr><td>竞技场</td><td><span class="tag tpart">部分通过</span></td><td>KOF 分段匹配面板、AI 对手、赛季 8 段位、胜负分 18~24/-12~16、每日 +150/-120、护盾、AI 练习 +3/上限 15、奖励邮件规则均正确；<b>从竞技场入口进入的真人不在分段匹配列表</b>，真人 KOF/2v2/3v3/4v4 未能完成</td><td><a href="shots/arena-match.png">匹配</a> · <a href="shots/arena-season.png">赛季</a> · <a href="shots/arena-season-rules.png">规则</a></td></tr>
+<tr><td>观战</td><td><span class="tag tpart">1v1 通过</span></td><td>列表/进入/3.5 秒延迟/帧序号/战斗日志正常；团队战观战未覆盖；重同步协议存在，但本轮未截到 resync ack</td><td><a href="shots/spectate-3.5s.png">观战</a></td></tr>
+<tr><td>身份</td><td><span class="tag tno">P0 风险</span></td><td>token 持久、刷新续玩、无 token 重绑被 24h 限制均正常；<b>未绑定档案可被持 pid 者首个认领</b>；token+pid 错配被拒；邮件/挂单 pid 注入被忽略</td><td>见 P0-1</td></tr>
+<tr><td>390 专项</td><td><span class="tag tpart">大部分通过</span></td><td>HUD 收起正常；右上三按钮均在 390 内；行囊 2 列栅格与装备名完整（单件跨列，多件未凑齐）；排行榜翻页未稳定截取</td><td><a href="shots/bag390.png">行囊</a> · <a href="shots/hud-collapse.png">HUD</a></td></tr>
+</table>
+
+<h2>3. 问题清单（按严重级别）</h2>
+
+<h3><span class="tag t0">P0-1</span> 未绑定档案可被持 pid 者首个认领，直接获得钱包/背包/邮件</h3>
+<p><b>复现步骤：</b></p>
+<ol>
+  <li>选取一个服务端已有、但 <code>auth.json</code> 中尚无记录的档案（本轮为 <code>p79live / 打磨验收 / Lv.12 / 199,700 金币</code>）。</li>
+  <li>在浏览器内用原始 WebSocket 发送：<code>{"t":"hello","pid":"p79live","deviceId":"新设备","name":"任意"}</code>（不带 token）。</li>
+  <li>服务端返回 <code>hello ok:true</code>，并下发该档案的 <code>publicId</code>、Lv.12、金币 199,700、2000 钻石及新 token。</li>
+</ol>
+<p><b>期望：</b>已有档案必须凭 token、PIN 或迁移凭证认领；无凭证应拒绝。</p>
+<p><b>实际：</b>服务端对“有档案但无 auth 记录”的 pid 走 first_bind 直接签发 token；攻击者一旦知道 12 位 pid 即可完整接管钱包、邮件、挂单与背包。</p>
+<p><b>影响：</b>身份/资产越权。p99 已做 publicId 出站脱敏，若 pid 已不再泄漏，实际可达性下降；但“无凭证可认领”本身不符合 PIN 重绑限制的设计目标，且本轮已实测成功。</p>
+<p class="small">证据：服务端 <code>auth.json</code> 原无 p79live 记录 → 原始 WS hello 返回 <code>ok:true, level:12, gold:199700, diamond:2000</code>，并签发新 token；测试脚本与 WS 帧均已记录。后续同 IP 的第二次无 token 重绑即被 24h 配额拦截，见 P1-1。</p>
+
+<h3><span class="tag t1">P1-1</span> 旧版重绑 IP 配额全局化：所有客户端都被视为 127.0.0.1，一次重绑锁死全服 24h</h3>
+<p><b>复现：</b>在无 token 情况下连续用两个不同已有档案登录（或同一档案换设备）。第一次成功后，第二次起服务端日志出现 <code>E_AUTH_REBIND_LIMIT</code>；即使换设备、换档案也被拒。</p>
+<p><b>期望：</b>配额按真实客户端 IP 或设备维度隔离；Nginx 反代应传真实 IP 或改用设备指纹。</p>
+<p><b>实际：</b><code>session.ip</code> 取自 socket.remoteAddress，经 Nginx 后恒为 <code>127.0.0.1</code>，<code>ip:127.0.0.1</code> 一行被全服共享。日志中 p79live、p3ay0 等账号先后命中同一配额。</p>
+<p><b>影响：</b>老客户端/换设备用户大面积无法续玩；也是 P0-1 之后我们无法继续用 Lv.10/Lv.12 档案的原因。</p>
+<pre>hello rejected p3ay0vb7cmqk 宅主乙1220 E_AUTH_REBIND_LIMIT
+hello rejected p79live 打磨验收 E_AUTH_REBIND_LIMIT</pre>
+
+<h3><span class="tag t1">P1-2</span> 竞技场入口与“分段匹配”不是同一实例：从竞技场进入的真人互不可见</h3>
+<p><b>复现：</b>P48好友甲、P48好友乙均从大厅“竞技场”卡进入第 1 层（同层、均在线）。甲打开“分段匹配”，列表只有 12 个 AI 对手；刷新后仍无乙。</p>
+<p><b>原因定位：</b><code>mp/arena.js</code> 的真人过滤条件为 <code>(p.mode || s.mode) !== 'turn'</code> 跳过，而竞技场地图进入时 mode 为 <code>'arena'</code>，因此所有从竞技场入口进入的真人被过滤；AI 走另一条不经过滤的循环。手动切“回合制”并重进普通楼层应能进入同一大厅实例，但本轮多端自动续玩干扰，未完成该变体验证。</p>
+<p><b>期望：</b>竞技场入口应直接落到回合制大厅实例；或把 <code>arena</code> 视作 <code>turn</code>。</p>
+<p><b>影响：</b>自然路径下真人 KOF/团队战入口不可用，只剩 AI 练习；赛季“真人胜负分”无法验证。</p>
+<p class="small">证据：P48A 面板仅 AI；点“挑战”后无战斗、面板关闭；同层 P48B 在线但从未出现在列表。</p>
+
+<h3><span class="tag t1">P1-3</span> 商店购买药水/卷轴后行囊不显示，刷新后客户端丢失（服务端已扣款）</h3>
+<p><b>复现：</b>P48洞窟（Lv.6，100 金）在第 1 层打开商店，购买“生命药水(白)”60 金；金币变为 40，但行囊仍只有 1 件装备，<code>S.potions</code> 为 <code>null</code>；关闭商店重开/刷新页面后药水仍不可见，药水页签为空。</p>
+<p><b>期望：</b>购买后立即进入行囊“药水”页签，并在刷新/换端后由服务端 stacks 账本恢复。</p>
+<p><b>实际：</b>客户端只收到扣款结果，未见药水入包；<code>hello</code> 未下发药水 stacks 快照，<code>game/js/p63.js</code> 也未请求 stacks。服务端账本存在与否需运维再确认（本轮 SSH 后段被限流，未能完成二次取证）。</p>
+<p><b>影响：</b>玩家付费购买的消耗品“看不见/丢”，影响摆摊药水托管与战斗补给；置信度高，建议优先复核服务端 <code>stacks</code>。</p>
+
+<h3><span class="tag t1">P1-4</span> AI 竞技场挑战全屏弹窗打断操作（p84 P1“邀请层叠锁 UI”未修复）</h3>
+<p><b>复现：</b>在竞技场地图打开摆摊/地图操作，约 10~20 秒后弹出“竞技场挑战 / 无灯僧·丙 / 27 秒后自动拒绝”，遮罩覆盖 0,0–390,844，z-index 47；弹窗期间底层摆摊输入不可交互。连续挑战会重复弹出。</p>
+<p><b>期望：</b>挑战进入队列或非阻塞角标；不应覆盖正在操作的摆摊/背包/面板；同源 p84 问题应已修复。</p>
+<p><b>实际：</b>仍为全屏模态，且没有队列；只能拒绝/接受后才能继续。与 p84 P1 同源，判定 <b>未修复</b>。</p>
+<p><img class="shot" src="shots/ai-challenge-fullscreen.png" alt="AI 挑战全屏弹窗"><div class="cap">全屏挑战弹窗，覆盖地图与底层 UI（390×844）。</div></p>
+
+<h3><span class="tag t2">P2-1</span> 家园编辑器双指缩放后 tx/ty 变为 NaN，缩放锚点/平移失效</h3>
+<p><b>复现：</b>Lv.6 家园 → 模板套用竹林迷径 → 在编辑网格双指外扩。缩放从 100% 到 200%，但 <code>Homestead.zoom.tx/ty</code> 为 <code>NaN</code>；网格未按双指中心缩放，整体贴左上并被裁切。</p>
+<p><b>原因定位：</b><code>local(mid(a,b))</code> 把 <code>{x,y}</code> 传给只读 <code>clientX/clientY</code> 的 <code>local()</code>，得到 NaN，再写入 <code>translate(NaNpx,NaNpx)</code>。</p>
+<p><b>影响：</b>双指缩放后无法平移到想看的位置；重置按钮可恢复。</p>
+<p><img class="shot" src="shots/home-pinch-nan.png" alt="双指缩放 NaN"><div class="cap">200% 时网格贴左上、右侧裁切，tx/ty=NaN。</div></p>
+
+<h3><span class="tag t2">P2-2</span> 摆摊批量上架无定价/倍率，直接按 100 金上架</h3>
+<p><b>复现：</b>我的摊位 → 批量上架 → 选装备 → 上架。没有价格输入或“统一单价/倍率”控件，物品直接以 100 金在售。</p>
+<p><b>期望：</b>批量选择后统一设置单价/倍率，二次确认。</p>
+<p><b>实际：</b>副标题写“统一单价/倍率”，实际缺失；轩辕（史诗武器）被 100 金上架，存在误卖/被扫货风险。</p>
+<p class="small">证据：<a href="shots/stall-batch.png">批量上架面板</a>；上架结果 100 金。</p>
+
+<h3><span class="tag t2">P2-3</span> 摆摊离线成交/退还汇总未弹出</h3>
+<p><b>复现：</b>摊主 A 离线期间，买家 B 议价 60 并由 A 重连后接受；A 重连进入摆摊只看到“成交 1 件 / 收入 60 / 实收 57”账本，没有提示中承诺的“上线弹出成交与退还汇总”。</p>
+<p><b>期望：</b>上线即弹汇总（成交、退款、到期退还）。</p>
+<p><b>实际：</b>仅账本可查，无汇总弹窗；离线成交容易漏看。</p>
+
+<h3><span class="tag t2">P2-4</span> 竞技场挑战点击后面板消失、无 toast 反馈</h3>
+<p><b>复现：</b>分段匹配 → 点第 2 个“挑战” → 面板关闭，未进入战斗，也无错误/冷却提示；再次打开列表状态不变。</p>
+<p><b>期望：</b>明确提示“对手冷却/不可挑战”或进入战斗。</p>
+<p><b>实际：</b>静默失败，玩家无法判断是否已发起挑战。</p>
+
+<h3><span class="tag t2">P2-5</span> 版本 query 不参与缓存键、发布元数据不一致</h3>
+<p><b>证据：</b><code>curl -I /js/mp.js?v=20261220p84&amp;b=20261220f</code> 返回 p99 文件、<code>Cache-Control: max-age=3600</code>、同一 ETag；<code>DEPLOY_COMMIT=75c1bae</code> 与 <code>276ffcf</code> 不一致。</p>
+<p><b>影响：</b>灰度/回滚时无法用版本串强制隔离资源；审计会误判部署版本。建议 JS 文件名带 hash 或加 <code>immutable</code> + 版本目录。</p>
+
+<h3><span class="tag t2">P2-6</span> 大厅首帧短暂显示 Lv.1 / 在线 --</h3>
+<p><b>现象：</b>弱网/多端登录瞬间，大厅已渲染但 hello 未完成，身份卡显示 Lv.1、在线 --，并可能弹“身份校验失败”。稳定 1.5 秒后恢复 Lv.6/在线 1。</p>
+<p><b>建议：</b>hello 完成前显示骨架/加载态，避免误判账号异常。</p>
+
+<h2>4. P0 专项核对</h2>
+<table>
+<tr><th style="width:22%">P0 检查项</th><th style="width:12%">结论</th><th>实测与依据</th></tr>
+<tr><td>身份与钱包/邮件/挂单越权</td><td><span class="tag tno">P0-1</span></td><td>无 token 首绑可认领未绑定档案（P0-1）；token+pid 错配被 <code>E_AUTH</code> 拒绝；<code>mailList</code> 注入 victim pid 返回自己的空邮箱；<code>mailClaim</code> 只命中自己的 m2（NO_ATTACH）；<code>stallRemove</code>/<code>auctionCancel</code> 传他人 ID 未获得成功回执，服务端均按 session.pid 取件，未发现跨账号写入。受害档案 p3ay0 的 m2 奖励武器在测试后仍为未领取。</td></tr>
+<tr><td>结算重复发放</td><td><span class="tag tok">未复现</span></td><td><code>mp/teambattle.js</code> 以 <code>battleId + type</code> 记账，重复 <code>tbEnd</code> 只处理一次；实际对局只入账一次。未构造出可重复领取路径。</td></tr>
+<tr><td>摆摊刷物品</td><td><span class="tag tok">未复现</span></td><td>两买家同时打开同一商品确认框并先后确认：C 成功（200→100，背包 +1），D 保持 200/背包 0；卖家仅 1 条成交、实收 95。服务端互斥有效。</td></tr>
+<tr><td>观战提前泄露实时状态</td><td><span class="tag tok">未复现</span></td><td>观战帧 <code>delayMs=3500</code>，面板显示“延迟 3.5 秒”；帧内只有战斗状态，不含钱包/邮件/手牌等隐私；未见提前帧。</td></tr>
+<tr><td>跨版本缓存导致老客户端异常</td><td><span class="tag t2">P2 风险</span></td><td>版本参数不参与缓存键、JS 仅 1h 缓存；旧标签页可能长期运行旧 JS。未在真实老客户端上复现崩溃，故降级为 P2。</td></tr>
+</table>
+
+<h2>5. 与上一份 p84 回归报告对照</h2>
+<div class="note">环境内未找到 p84 回归报告原文件；以下 4 个 P1 + 8 个 P2 基线依据 <code>reports/p84-ui</code>、<code>reports/p86-chat-return</code>、<code>reports/p90-regression</code> 的摘要与截图重建。如与原件有出入，请提供原报告，我可逐条重标。</div>
+<h3>p84 · 4 个 P1</h3>
+<table>
+<tr><th style="width:6%">#</th><th style="width:38%">p84 问题</th><th style="width:16%">本轮结论</th><th>本轮证据</th></tr>
+<tr><td>1</td><td>聊天关闭回大厅字号不回落（390 54px）</td><td><span class="tag tok">已修复</span></td><td>开聊前/开聊中/关闭后：<code>.mp-fn .fnt</code> 34px、<code>#mpLvNum</code> 34px、标题 42px、body 16px，完全一致（<a href="shots/chat390.png">chat390</a>）</td></tr>
+<tr><td>2</td><td>390 行囊装备名/属性行截断</td><td><span class="tag tok">已修复</span></td><td>2 列栅格生效；单件“轩辕（武器）”名称完整（304px 内），属性两行省略正常；多件 2 列因背包只有 1 件未直接测量（<a href="shots/bag390.png">bag390</a>）</td></tr>
+<tr><td>3</td><td>AI 队伍 PK 邀请队列重叠 / 锁 UI</td><td><span class="tag tno">未修复</span></td><td>仍为全屏模态，覆盖 390×844，底层摆摊输入不可点；无队列（<a href="shots/ai-challenge-fullscreen.png">截图</a>）→ 见 P1-4</td></tr>
+<tr><td>4</td><td>摆摊 Lv.5 门槛缺失</td><td><span class="tag tok">已修复</span></td><td>Lv.4 面板显示“摆摊开业需 Lv.5（当前 Lv.4）”，按钮禁用“需 Lv.5”（<a href="shots/stall-lv4-gate.png">截图</a>）</td></tr>
+</table>
+
+<h3>p84 · 8 个 P2（UI 裁切/换行族）</h3>
+<table>
+<tr><th style="width:6%">#</th><th style="width:38%">p84 问题</th><th style="width:16%">本轮结论</th><th>本轮证据</th></tr>
+<tr><td>1</td><td>1080 选角页底部按钮溢出</td><td><span class="tag tok">已修复</span></td><td>“踏入塔中”y=1728、h=128、bottom=1856 &lt; 1920（<a href="shots/pick1080.png">截图</a>）</td></tr>
+<tr><td>2</td><td>1080 排行榜裁切</td><td><span class="tag tok">复现失败</span></td><td>面板 960×1500，居中 60,210，无溢出（<a href="shots/rank1080.png">截图</a>）</td></tr>
+<tr><td>3</td><td>1080 邮箱裁切</td><td><span class="tag tok">复现失败</span></td><td>960×1500，附件/操作完整（<a href="shots/mail1080.png">截图</a>）</td></tr>
+<tr><td>4</td><td>1080 签到裁切</td><td><span class="tag tok">复现失败</span></td><td>960×1500，7 天卡片可见（<a href="shots/signin1080.png">截图</a>）</td></tr>
+<tr><td>5</td><td>1080 拍卖裁切</td><td><span class="tag tok">复现失败</span></td><td>960×1500，五个页签/筛选/分页完整（<a href="shots/auction1080.png">截图</a>）</td></tr>
+<tr><td>6</td><td>1080 家园裁切</td><td><span class="tag tok">复现失败</span></td><td>家园面板全屏 1080×1920，页签/编辑区完整（<a href="shots/home-templates.png">模板页</a>）</td></tr>
+<tr><td>7</td><td>390 大厅 6 卡/市集入口换行</td><td><span class="tag tok">已修复</span></td><td>5 卡（竞技场/排行榜/好友/大厅聊天/任务），无“市集”；390 为 3+2 换行，无重叠（<a href="shots/hall390-5cards.png">截图</a>）</td></tr>
+<tr><td>8</td><td>390 行囊 2 列横卡</td><td><span class="tag tok">已修复</span></td><td><code>.bag-grid</code> 计算值为两列、gap 14；单件按 <code>:only-child{grid-column:1/-1}</code> 通栏，符合设计（<a href="shots/bag390.png">截图</a>）</td></tr>
+</table>
+
+<h2>6. 服务端日志与控制台</h2>
+<h3>6.1 服务端（只读）</h3>
+<p class="small">路径 <code>/opt/qiminggame/logs/ws.log</code>，服务器时间为 UTC。以下为本轮关键片段：</p>
+<pre>hello p79live 打磨验收 mode click                      ← 无 token 首绑成功（P0-1）
+hello rejected p3ay0vb7cmqk 宅主乙1220 E_AUTH_REBIND_LIMIT   ← 同 IP 24h 配额（P1-1）
+hello rejected p48famxt5hqkw E_AUTH                    ← token 与 pid 错配，正确拒绝
+hello rejected p79live 打磨验收 E_AUTH_REBIND_LIMIT
+hello rejected p3ay0vb7cmqk 宅主乙1220 E_AUTH_REBIND_LIMIT
+[battle-integrity] reconcile sweep fixed=2 orphans=2   ← p99 战斗对账在跑
+（最新日志未见未捕获异常/堆栈）</pre>
+<p class="small">说明：测试后段 SSH 经 18080 代理出现限流，仅返回 <code>HTTP/1.1 200 OK</code>，未能继续追加日志；已获取的片段足以支撑 P0-1/P1-1 结论。未修改任何服务文件。</p>
+
+<h3>6.2 浏览器控制台 / 网络</h3>
+<ul>
+  <li>390×844、1080×1920 各做一次进大厅巡检：<b>console error 0、pageerror 0、requestfailed 0</b>。</li>
+  <li>测试过程中未出现 JS 异常；仅原始 WebSocket 越权用例产生预期的 <code>E_AUTH</code> / <code>E_AUTH_REBIND_LIMIT</code> 拒绝。</li>
+  <li>多端同时登录时出现一次“身份校验失败，请刷新页面使用最新客户端重试”提示，属互踢/首帧竞态，稳定后恢复；已记为 P2-6。</li>
+</ul>
+
+<h2>7. 测试账号与资产隔离</h2>
+<ul>
+  <li>使用服务端已有档案：<code>p79live（打磨验收 Lv.12）</code>、<code>P48好友甲/乙/洞窟/跟随（Lv.6）</code>、<code>练级乙1220（Lv.4）</code>；另用新号 <code>验收甲99/乙99</code> 做单机与对照。</li>
+  <li>未使用真实玩家账号进行交易；拍卖/摆摊的买卖双方均为上述测试档案。p3ay0（宅主乙1220）仅作为“受害者邮件”只读目标，未登录、未领取其 m2 奖励武器。</li>
+  <li>测试结束后已通过 token hello 恢复 P48好友甲/P48跟随/验收乙99 的昵称；p79live 认领产生的 auth 记录与测试消费（拍卖/摆摊/家园托管）属于测试档案，未触及真实玩家资产。</li>
+<li><b>需人工知悉：</b>P0-1 验证时用无 token 首绑认领了测试小号 <code>练级甲1220（p79bvexwioo7，Lv.2）</code>，该 hello 把昵称写成了“P99验收”；因随后触发 24h 重绑配额，未能在本轮自动改回。该号是测试档案，不涉及真实玩家，如需恢复原名请运维用管理侧处理。</li>
+</ul>
+
+<h2>8. 未覆盖 / 阻塞项（下一轮建议）</h2>
+<ul>
+  <li><b>真人 KOF / 2v2 / 3v3 / 4v4 团队战</b>：被 P1-2（分段匹配不列真人）阻塞；需先修复 mode 过滤或改用地图玩家“团队战”入口，并准备 4~8 个可同时在线账号。</li>
+  <li><b>团队战观战 / 重连重同步</b>：缺真人团队战对局；1v1 观战已通过。</li>
+  <li><b>家园 Lv.10 自建 11×11 / 霜庭迷阵 / 熔岩地窟</b>：p79live Lv.12 与 p3ay0 Lv.10 因 P1-1 配额被锁，无法登录；本轮只验证访客 11×11、模板锁定展示与 Lv.6 9×9 编辑。修复 P1-1 后可补。</li>
+  <li><b>拍卖关注 / 寄卖历史 / 放宽匹配</b>：本轮完成了竞价、一口价、求购供货；关注与寄卖历史未跑完整（背包仅 1 件可售装备），放宽匹配只见“严格匹配 100%”供货弹窗，未构造同品质不同模板的匹配样例。</li>
+  <li><b>单机结算面板</b>：实时战斗已实测；自动探索/连续进层会跳过结算展示，需关闭自动探索后单独补一条“战斗胜利→结算→下一层”的完整录屏。</li>
+  <li><b>跨版本老客户端</b>：需要保留一份 p84 的 HTML/JS 缓存镜像做真实混载测试；本轮仅做了缓存头与旧 query 取证。</li>
+</ul>
+
+<h2>9. 复现环境与命令</h2>
+<pre>浏览器：Playwright Chromium（headless，真实 mouse.click / CDP touch）
+档位：390×844、1080×1920，deviceScaleFactor=1
+入口：http://114.55.154.26:18081/
+版本：20261220p99 / v=20261220p99&amp;b=20261220g / 276ffcf
+日志：ssh root@114.55.154.26 → /opt/qiminggame/logs/ws.log（只读）
+接口：ws://114.55.154.26:18081/ws（原始 hello 用于越权/幂等验证）</pre>
+
+<p class="small" style="margin-top:26px">本报告仅测试与取证，未修改游戏代码或服务端配置。截图位于 <code>reports/p99-regression/shots/</code>，均为本轮真实浏览器截图。</p>
+
+</div>
+</body>
+</html>

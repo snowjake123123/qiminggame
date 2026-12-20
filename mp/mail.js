@@ -3,6 +3,8 @@
    - 离线私聊、离线好友申请补发；已读状态；容量上限
    - 附件领取走服务端钱包与掉落包，领取幂等，防重复领取 */
 const store = require('./store');
+/* p91：药水/卷轴/锻造材料附件领取时进入服务端账本（摆摊退回已即时入账的标 granted，不重复） */
+const stacks = require('./stacks');
 
 const CAP = Math.max(20, parseInt(process.env.QM_MAIL_CAP || '', 10) || 50);
 const TEXT_MAX = 300;
@@ -108,6 +110,9 @@ class Mail {
     for (const it of items) {
       if (!it) continue;
       if (it.kind === 'key') { this.hall.keys.add(pid, it.id, it.count || 1); continue; }
+      if ((it.kind === 'potion' || it.kind === 'scroll' || it.kind === 'forge') && !it.granted) {
+        try { stacks.grant(pid, it.kind, it.id, it.count || 1); } catch (e) {}
+      }
       if (it.kind === 'equip' && this.hall.items && this.hall.items.materializeFromAttachment) {
         const got = this.hall.items.materializeFromAttachment(pid, it);
         if (got) {

@@ -841,14 +841,19 @@ Net.on('hello', function (m) {
   MP.profile = m.profile || null;
   /* p102：登录即用服务端 me.stacks 校准行囊，刷新后已购药水仍在 */
   if (m.me && typeof P83 !== 'undefined' && P83.takeMe) { try { P83.takeMe(m.me); } catch (e) {} }
-  /* p103：认领后把老档案昵称写回本机存档，刷新与换浏览器都沿用原昵称 */
-  if (m.claimed && m.profile && m.profile.name) {
-    MP.name = String(m.profile.name);
-    if (typeof S !== 'undefined' && S) {
-      S.name = MP.name;
-      try { if (typeof save === 'function') save(); } catch (e) {}
+  /* p103：认领后把老档案昵称写回本机存档，刷新与换浏览器都沿用原昵称
+     p104：档案已有昵称即服务端权威值，普通令牌登录（换设备 / 无存档）也同步回本机，
+           避免本地临时昵称继续显示在大厅 */
+  if (m.profile && m.profile.name) {
+    const srvName = String(m.profile.name);
+    if (srvName !== MP.name) {
+      MP.name = srvName;
+      if (typeof S !== 'undefined' && S) {
+        S.name = MP.name;
+        try { if (typeof save === 'function') save(); } catch (e) {}
+      }
+      MP.saveIdentity();
     }
-    MP.saveIdentity();
   }
   /* p102：拿到服务端档案后才算等级就绪，首帧不再先显示 Lv.1 */
   MP.levelReady = true;

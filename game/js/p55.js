@@ -6,7 +6,7 @@
    说明：不改变寻路 / 战斗 / 组队 / 洞窟逻辑，仅替换绘制与面板样式。 */
 const P55 = {
   key: null, fg: [], promptEl: null, threatEl: null, promptTxt: '', threatTxt: '',
-  sold: {}, texReady: {}, version: '20261219p58'
+  sold: {}, texReady: {}, version: (typeof window !== 'undefined' && window.QM_BUILD) ? String(window.QM_BUILD) : '20261219p58'
 };
 
 /* ---------- 主题：四档样板（1/20/40/60 层）与其余六层 ---------- */

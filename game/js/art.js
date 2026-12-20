@@ -23,7 +23,8 @@ const HERO_DIR_ART = {};
 ['sheng','jin','wu','li'].forEach(function(h){
   HERO_DIR_ART[h] = { down:'hero_'+h+'_down', up:'hero_'+h+'_up', left:'hero_'+h+'_left', right:'hero_'+h+'_right' };
 });
-const ART_VER='20261218p26';
+/* p102：美术资源版本跟随构建版本，发版换 v/b 后图片也会重新请求 */
+const ART_VER=(typeof window!=='undefined'&&window.QM_BUILD)?String(window.QM_BUILD):'20261218p26';
 const ART_ICON_KEYS = []
   .concat(Array.from({length:6},(_,i)=>'icon_weapon_'+i))
   .concat(Array.from({length:6},(_,i)=>'icon_potion_'+i))

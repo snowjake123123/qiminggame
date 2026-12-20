@@ -2,28 +2,72 @@
 /* p72：窄屏字号下限
    舞台固定 1080×1920 后整体缩放，手机上 CSS 30px 只有约 10.8px。
    这里按“视觉 ≥12px”反推所需 CSS 字号，统一抬升所有仍偏小的文本节点，
-   避免逐个类打补丁时漏掉新界面。桌面缩放接近 1 时直接跳过。 */
-const P72 = { minVisual: 12.2, raf: 0, obs: null };
+   避免逐个类打补丁时漏掉新界面。桌面缩放接近 1 时直接跳过。
+   p84：只抬字号会把原本按 22/30 设计的盒子挤爆，所以抬字后必须联动
+   容器与换行——文本仍超出盒子时打 p84-wrap 允许折行，按钮则打 p84-grow
+   按最长文案撑开最小宽度；热区与列宽由 style.css 的 p84 窄屏包统一处理。 */
+const P72 = { minVisual: 12.2, raf: 0, obs: null, fixing: false };
 window.P72 = P72;
 P72.hasOwnText = function (e) {
   for (const n of e.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) return true;
   return false;
 };
+/* p84：从窄屏转回宽屏时撤掉内联字号，避免旋转/缩放后大字残留 */
+P72.reset = function () {
+  const stage = document.getElementById('stage');
+  if (!stage) return;
+  for (const e of stage.querySelectorAll('[data-p84-lift]')) {
+    e.style.removeProperty('font-size');
+    e.classList.remove('p84-wrap', 'p84-grow');
+    e.removeAttribute('data-p84-lift');
+  }
+};
 P72.apply = function () {
   /* 只对手机窄屏生效：桌面矮窗口缩放虽小，但布局仍是桌面版，不能整体放大字号 */
-  if (window.innerWidth > 560) return;
+  if (window.innerWidth > 560) { P72.reset(); return; }
   const stage = document.getElementById('stage');
   if (!stage) return;
   const m = new DOMMatrixReadOnly(getComputedStyle(stage).transform);
   const s = m.a || 1;
-  if (s > 0.9) return;
+  if (s > 0.9) { P72.reset(); return; }
   const min = Math.ceil(P72.minVisual / s);
   for (const e of stage.querySelectorAll('*')) {
     if (!P72.hasOwnText(e)) continue;
     const cs = getComputedStyle(e);
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
     const fs = parseFloat(cs.fontSize) || 0;
-    if (fs > 0 && fs < min - 0.5) e.style.setProperty('font-size', min + 'px', 'important');
+    if (fs > 0 && fs < min - 0.5) {
+      e.style.setProperty('font-size', min + 'px', 'important');
+      e.setAttribute('data-p84-lift', '');
+    }
+  }
+  P72.adapt();
+};
+/* p84：字号抬升后的二次适配。只处理真正溢出的文本节点，避免整站布局被无差别改写。 */
+P72.adapt = function () {
+  if (P72.fixing) return;
+  P72.fixing = true;
+  try {
+    const stage = document.getElementById('stage');
+    if (!stage) return;
+    for (const e of stage.querySelectorAll('[data-p84-lift]')) {
+      if (!e.isConnected) { e.removeAttribute('data-p84-lift'); continue; }
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      if (cs.display === 'inline' || cs.display === 'contents') continue;
+      e.classList.remove('p84-wrap', 'p84-grow');
+      if (e.clientWidth <= 0) continue;
+      if (e.scrollWidth <= e.clientWidth + 2) continue;
+      if (e.closest('button,.btn,[data-act],[role=button]') === e) {
+        /* 按钮本身的文案优先保持单行：按最长一行撑开最小宽度，行容器换行交给 CSS */
+        e.classList.add('p84-grow');
+      } else {
+        /* 普通文本：允许换行，按盒子宽度折行，不再溢出裁切 */
+        e.classList.add('p84-wrap');
+      }
+    }
+  } finally {
+    P72.fixing = false;
   }
 };
 P72.schedule = function () {

@@ -1081,6 +1081,12 @@ Homestead.updateFog = function () {
     y = v.oy + MapScreen.hy * v.z;
     r = Math.max(300, Math.round(Math.min(v.vw || 1080, v.vh || 1446) * 0.34));
   }
+  /* p84：390 档迷雾半径按真实视口高度取 34%，换算回设计 px；圆心仍跟随玩家 */
+  if (window.innerWidth <= 560) {
+    const sr0 = document.getElementById('stage');
+    const s0 = sr0 ? sr0.getBoundingClientRect().width / 1080 : 1;
+    r = Math.max(160, Math.round(window.innerHeight * 0.34 / (s0 || 1)));
+  }
   /* p78：迷雾是画布层，圆心/半径换算成迷雾自身 CSS 坐标（390 舞台缩放后仍对准玩家） */
   const sr = document.getElementById('stage').getBoundingClientRect();
   const fr = fow.getBoundingClientRect();

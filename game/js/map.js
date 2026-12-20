@@ -748,6 +748,7 @@ function showFloorIntro(){
   if(!MapScreen.root) return;
   const isD=!!MapScreen.fd.isDungeon;
   const div=document.createElement('div');
+  div.className='map-intro';
   div.style.cssText='position:absolute;left:0;right:0;top:44%;text-align:center;pointer-events:none;z-index:9;transition:opacity .6s,transform .6s;opacity:0;transform:scale(1.3)';
   div.innerHTML='<div style="font-size:88px;letter-spacing:.18em" class="gold-text">'+(isD?MapScreen.fd.name:(MapScreen.fd.name||('第 '+S.floor+' 层')))+'</div>'+
     '<div style="font-size:26px;color:#b69c78;letter-spacing:.3em;margin-top:16px">'+(isD?(MapScreen.fd.instIdx!=null?'囚笼 · 恶念':'精英洞窟 · 危机四伏'):(themeName(MapScreen.floorNum)+' · 第 '+MapScreen.floorNum+' 层'))+'</div>';

@@ -4230,3 +4230,247 @@ body.tb-open .p72b-match-fab{display:none!important}
 .tbx-layer.team-battle .tbx-order{gap:3px}
 .tbx-layer.team-battle .tbx-chip{height:46px;font-size:18px;padding:0 8px;gap:4px}
 .tbx-layer.team-battle .tbx-chip i{width:22px;height:22px;font-size:18px}
+
+/* ===== p84：390 窄屏溢出与尺寸修复包 =====
+   原则：抬字号必须同时给容器宽度 / 最小宽度 / 换行，不能只放大文本。
+   全部规则限定在 max-width:560px，1080 档视觉不变。
+   触控热区按 44 CSS px 反推：390 档舞台缩放 0.3611，44 / 0.3611 ≈ 122 设计 px。 */
+@media (max-width:560px){
+  /* —— 基础：热区与换行 —— */
+  #stage button,#stage .btn,#stage .iconbtn,#stage [role=button]{min-height:122px !important}
+  #stage input:not([type=checkbox]):not([type=radio]){min-height:122px !important}
+  #stage .iconbtn,#stage .modal-x,#stage .p55-close,#stage .rk-close,#stage .mail-close,
+  #stage .mp-tm-x,#stage .sc-chat-close,#stage .hs-close,#stage .pclose{width:122px !important;min-width:122px !important;
+    height:122px !important;flex:0 0 122px}
+  #stage .p84-wrap{white-space:normal !important;overflow:visible !important;text-overflow:clip !important;
+    overflow-wrap:anywhere;word-break:break-word;max-width:100%}
+  #stage .p84-grow{min-width:max-content !important;white-space:nowrap !important}
+  /* 常见按钮行允许换行，配合按钮按最长文案撑开 */
+  #stage .bag-actions,#stage .mfoot,#stage .guide-btns,#stage .pger,
+  #stage .hs-foot-btns,#stage .hs-cta,#stage .p55-pager,#stage .sr-actions{flex-wrap:wrap;row-gap:12px}
+
+  /* —— 标题页 —— */
+  #stage .logo-kicker{font-size:30px;letter-spacing:.12em;padding-left:.12em;white-space:normal;line-height:1.5}
+  #stage .title-menu.title-menu-p46{left:40px;right:40px;top:620px}
+  #stage .tm-ghead{flex-wrap:wrap;row-gap:8px}
+  #stage .tm-ghead b{margin-left:0;flex:1 1 100%;white-space:normal}
+  #stage .title-btn{height:auto;min-height:150px;padding:18px 24px;gap:16px;align-items:center}
+  #stage .title-btn.main{height:auto;min-height:176px}
+  #stage .title-btn.sub{height:auto;min-height:150px}
+  #stage .title-btn.mp{height:auto;min-height:210px}
+  #stage .title-btn .tb-tt{font-size:46px;letter-spacing:.08em}
+  #stage .title-btn .tb-ts{white-space:normal;line-height:1.35;letter-spacing:0}
+  #stage .title-btn .tb-tx{gap:6px}
+  #stage .tm-links{gap:12px}
+  #stage .tm-links button{min-height:122px;padding:0 26px}
+  #stage .tm-div{margin:22px 0 16px}
+  #stage .tm-hint{line-height:1.4;text-align:center}
+
+  /* —— 选角：4 列改 2×2，属性行不再竖排、百分比不再被切 —— */
+  #stage .pk-head{top:84px}
+  #stage .pk-title{font-size:54px}
+  #stage .pk-lead{font-size:30px;line-height:1.4;padding:0 48px}
+  #stage .pick-cards{left:40px;right:40px;top:286px;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  #stage .pk-card{padding:14px 16px 18px}
+  #stage .pk-frame{height:300px}
+  #stage .pk-cv{width:100%;height:300px}
+  #stage .pk-name{font-size:50px;margin-top:10px}
+  #stage .pk-sub,#stage .pk-tag{font-size:30px;line-height:1.3;min-height:0;margin-top:6px}
+  #stage .pk-bars{gap:10px;margin-top:12px}
+  #stage .pk-bar{font-size:30px;gap:10px}
+  #stage .pk-bar span{width:auto;min-width:68px;flex:0 0 auto;white-space:nowrap}
+  #stage .pk-bar b{width:auto;min-width:96px;flex:0 0 auto;white-space:nowrap;font-size:32px}
+  #stage .pk-bar i{min-width:40px}
+  #stage .pk-passive{font-size:28px;line-height:1.55}
+  #stage .pk-passive b{font-size:30px}
+  #stage .pick-foot{left:40px;right:40px;bottom:40px}
+  #stage .pk-quote{font-size:30px;line-height:1.4}
+  #stage .pick-foot .btn.wide{font-size:34px;min-height:150px}
+
+  /* —— 昵称 —— */
+  #stage .pn-btns{flex-wrap:wrap;row-gap:12px}
+  #stage .pn-btns .btn{flex:1 1 240px}
+
+  /* —— 单人主页 —— */
+  #stage .home-menu{gap:14px}
+  #stage .home-menu .btn{height:auto;min-height:122px;padding:14px 12px;font-size:32px;white-space:nowrap}
+  #stage .home-menu .btn .sub{font-size:30px;line-height:1.3;margin-top:6px;white-space:normal}
+  #stage .home-menu .btn[data-act="map"]{min-height:168px}
+  #stage .home-menu .btn[data-act="mp"]{min-height:168px}
+  #stage .progress-line,#stage .home-info{white-space:nowrap}
+
+  /* —— 行囊：槽位加高，标签与装备名不再竖排/裁切 —— */
+  #stage .bag-stage{grid-template-columns:250px minmax(0,1fr) 250px;gap:14px;padding:16px 18px;align-items:start}
+  #stage .bag-slot{height:190px;padding:8px 6px;gap:4px}
+  #stage .bag-slot .bs-label{font-size:30px;letter-spacing:.04em;white-space:nowrap;line-height:1.2}
+  #stage .bag-slot .bs-name{font-size:30px;max-width:100%;white-space:normal;line-height:1.35;text-align:center;overflow:visible}
+  #stage .bag-hero{height:470px;align-self:center}
+  #stage .bag-hero-name{font-size:32px;letter-spacing:.06em;white-space:nowrap}
+  #stage .bag-hero-sub{font-size:30px;letter-spacing:.04em;white-space:nowrap}
+  #stage .bag-actions{gap:10px}
+  #stage .bag-actions .btn{padding:0 20px;font-size:30px;white-space:nowrap}
+  #stage .bag-tools{gap:10px}
+  #stage .bag-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+
+  /* —— 商店：页签 / 购买 / 翻页 / 刷新都到 122 热区 —— */
+  #stage .p55-shop{left:20px;right:20px;width:auto;top:150px;height:calc(100% - 220px)}
+  #stage .p55-shop-head{padding:18px 24px 16px;gap:12px;flex-wrap:wrap}
+  #stage .p55-shop-tt h3{font-size:44px}
+  #stage .p55-tab{height:122px}
+  #stage .p55-task{height:auto;min-height:160px;padding:12px 18px;flex-wrap:wrap;row-gap:8px}
+  #stage .p55-task-btn{width:auto;min-width:150px;height:122px}
+  #stage .p55-srow{height:auto;min-height:190px;padding:12px 16px;flex-wrap:wrap;row-gap:8px}
+  #stage .p55-sbuy{width:auto;min-width:150px;height:122px}
+  #stage .p55-sprice{width:auto;min-width:130px}
+  #stage .p55-shop-foot{height:auto;min-height:170px;padding:10px 24px;flex-wrap:wrap;row-gap:8px}
+  #stage .p55-refresh{width:auto;min-width:210px;height:122px}
+  #stage .p55-pager{gap:12px}
+  #stage .p55-pbtn{height:122px;padding:0 24px}
+
+  /* —— 单人排行榜：顶部胶囊换行、行栅格加宽、翻页行独立 —— */
+  #stage .solo-rank-panel .phead{padding:18px 24px;gap:14px}
+  #stage .solo-rank-panel .phead h3{font-size:48px;letter-spacing:.08em;white-space:nowrap}
+  #stage .solo-rank-panel .phead .psub{font-size:30px;line-height:1.4}
+  #stage .solo-bar{flex-wrap:wrap;row-gap:10px;padding:14px 24px}
+  #stage .solo-bar .sp{display:none}
+  #stage .solo-bar .mine{flex-wrap:wrap;row-gap:4px;font-size:30px}
+  #stage .solo-bar .season,#stage .solo-bar .sr-total{font-size:30px;white-space:nowrap}
+  #stage .solo-rank-panel{height:calc(100% - 160px);max-height:none}
+  #stage .rhead,#stage .solo-rank-panel .rrow{grid-template-columns:150px minmax(0,1fr) 170px 176px 150px;gap:10px;padding:0 22px}
+  #stage .rhead{height:64px;font-size:28px;letter-spacing:0}
+  #stage .solo-rank-panel .rrow{height:auto;min-height:122px;padding-top:10px;padding-bottom:10px}
+  #stage .solo-rank-panel .rrow.me{margin:8px 12px 4px;padding:10px 12px}
+  #stage .solo-rank-panel .rrow .pn span{white-space:normal;line-height:1.45;overflow:visible}
+  #stage .pfoot{height:auto;min-height:170px;flex-direction:column;align-items:stretch;justify-content:center;
+    gap:10px;padding:16px 24px}
+  #stage .pfoot>span{font-size:30px;line-height:1.4;letter-spacing:0}
+  #stage .pger{justify-content:space-between;gap:12px}
+  #stage .pger .pg{min-width:210px;height:122px;font-size:34px;white-space:nowrap}
+  #stage .pger b{min-width:120px;text-align:center;font-size:34px;white-space:nowrap}
+
+  /* —— 联机大厅：顶栏按钮到 122 热区，功能卡 3+2，楼层 3 列 —— */
+  #stage .mp-topbar{height:600px}
+  #stage .mp-tb-row1{top:26px;left:24px;right:24px;height:auto;min-height:122px;gap:10px}
+  #stage .mp-tb-back{width:auto;min-width:170px;height:122px;font-size:30px;letter-spacing:0;padding:0 12px}
+  #stage .mp-tb-mail{height:122px;min-height:122px;min-width:122px;padding:0 12px;font-size:30px;justify-content:center}
+  #stage .mp-tb-right{gap:8px}
+  #stage .mp-tb-title b{font-size:34px;white-space:nowrap;letter-spacing:0}
+  #stage .mp-tb-title .k{display:none}
+  #stage .mp-tb-status{display:none}
+  #stage .mp-tb-row2.mp-tb-four{top:176px;height:360px;grid-template-rows:172px 172px;gap:16px}
+  #stage .mp-hall-card{top:570px;bottom:150px;height:auto}
+  #stage .mp-floor-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  #stage .mp-floor{height:122px;min-height:122px;grid-template-columns:52px minmax(0,1fr);padding:0 10px}
+  #stage .mp-floor b{font-size:34px}
+  #stage .mp-floor .nm,#stage .mp-floor .cnt{font-size:30px;white-space:nowrap}
+  #stage .mp-hall-foot{height:auto;min-height:84px;flex-wrap:wrap;row-gap:6px}
+  #stage .mp-hall-stats .mp-hs{min-height:96px}
+
+  /* —— 队伍 HUD：收起态真正 width:0，竖条 122×260，不再压住金币 —— */
+  #stage .mp-hud.collapsed,#stage .mp-hud-hall.collapsed{width:0;min-width:0;padding:0;border:0;background:none;
+    gap:0;overflow:visible;right:0;top:auto;bottom:calc(var(--sab,0px) + 500px)}
+  #stage .mp-hud.collapsed .mp-hud-tab{position:absolute;left:auto;right:0;top:auto;bottom:0;width:122px;min-width:122px;
+    height:260px;min-height:260px;padding:12px 0;flex-direction:column;justify-content:center;gap:10px;
+    writing-mode:vertical-rl;letter-spacing:.08em;font-size:34px;border-radius:16px 0 0 16px}
+  #stage .mp-hud.collapsed .mp-hud-tab i{writing-mode:horizontal-tb;transform:rotate(180deg)}
+
+  /* —— 地图：右上角工具 / 底部按钮 122 热区，芯片 3 列换行 —— */
+  #stage .map-top{padding:24px 24px 0}
+  #stage .p55-map .floor-tag{width:auto;max-width:calc(100% - 420px);min-height:122px;height:auto;padding:14px 18px}
+  #stage .p55-map .map-tools{gap:10px}
+  #stage .p55-map .tool{width:122px;height:122px;border-radius:16px}
+  #stage .p55-map .tool .ti{font-size:40px}
+  #stage .p55-map .tool i{font-size:30px;margin-top:2px}
+  #stage .p55-map .map-bottom{left:16px;right:16px}
+  #stage .p55-map .hud-panel{height:auto;min-height:360px;padding:18px 20px 16px}
+  #stage .p55-map .chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  #stage .p55-map .chip2{height:auto;min-height:74px;padding:0 6px;gap:5px;font-size:30px}
+  #stage .p55-map .chip2 b{font-size:30px}
+  #stage .p55-map .hbtn{height:122px;font-size:32px}
+
+  /* —— 新手引导：跳过 / 知道了到 122 热区 —— */
+  #stage .guide-tip{width:960px;max-width:calc(100% - 60px);padding:20px 24px 16px}
+  #stage .guide-tip .guide-btns{gap:14px;margin-top:14px}
+  #stage .guide-tip button{min-height:122px;padding:0 26px;font-size:32px}
+  #stage .guide-tip .guide-ok{min-width:180px}
+  #stage .guide-tip .guide-skip{position:static;min-width:200px;text-decoration:none}
+
+  /* —— 家园：头部允许换行、楼层牌完整、页签/工具/底部按钮到 122 —— */
+  #stage .hs-head{flex-wrap:wrap;padding:12px 20px;gap:10px 14px;min-height:0}
+  #stage .hs-title{flex:1 1 100%;gap:10px;min-width:0;flex-wrap:wrap}
+  #stage .hs-title b{font-size:42px;min-width:0}
+  #stage .hs-title .hs-name{max-width:none;flex:0 1 auto;font-size:30px}
+  #stage .hs-badge{max-width:none;flex:0 1 auto;font-size:30px;white-space:nowrap;overflow:visible}
+  #stage .hs-wallet{flex:1 1 auto;order:1;font-size:30px;gap:12px}
+  #stage .hs-close{order:2;margin-left:auto}
+  #stage .hs-tabs{flex-wrap:wrap;padding:10px 20px 0;gap:10px;justify-content:center}
+  #stage .hs-tab{flex:1 1 30%;min-width:0;height:auto;min-height:122px;font-size:30px;padding:6px 4px;line-height:1.15}
+  #stage .hs-mask .hs-panel{width:100%;height:100%;max-height:none;border-radius:0}
+  #stage .hs-plaque{height:auto;min-height:70px;padding:10px 18px;line-height:1.2;white-space:nowrap}
+  #stage .hs-edit .hs-grid9{width:min(100%,780px);margin:0 auto}
+  #stage .hs-palette{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,140px);gap:8px}
+  #stage .hs-palette .hs-tool{height:auto;min-height:140px;padding:6px 4px;gap:4px}
+  #stage .hs-status{height:auto;min-height:32px;line-height:1.4;white-space:normal;overflow:visible;text-overflow:clip}
+  #stage .hs-foot{min-height:140px;padding:8px 20px;flex-wrap:wrap;row-gap:8px}
+  #stage .hs-foot-btns{flex-wrap:wrap;row-gap:10px}
+  #stage .hs-foot-btns .btn{min-width:0;height:auto;min-height:122px;font-size:30px}
+  #stage .hs-foot-btns .btn.icon{width:122px;min-width:122px;height:122px;font-size:38px}
+  #stage .hs-ov-btns{flex-wrap:wrap;row-gap:10px}
+
+  /* —— 通用弹窗：底部按钮行换行、按钮单行完整 —— */
+  #stage .modal .mfoot{gap:12px}
+  #stage .modal .mfoot .btn{flex:1 1 240px;min-height:122px;font-size:32px;white-space:nowrap}
+  #stage .codex-tab{min-height:122px;font-size:32px}
+  #stage .flbtn{min-height:122px;font-size:32px}
+  #stage .arena-go{height:122px;min-width:150px}
+}
+@media (max-width:560px){
+  /* p84：进场楼层大标题按屏宽收字号，不再横向超出舞台 */
+  #stage .map-intro>div:first-child{font-size:64px !important;letter-spacing:.08em !important;line-height:1.2}
+  #stage .map-intro>div:last-child{font-size:30px !important;letter-spacing:.08em !important;white-space:normal}
+}
+@media (max-width:560px){
+  /* p84：390 舞台高于战斗画布 1920，底部空带用实心底兜住，避免地图 HUD 透出叠压操作区 */
+  #battleLayer{background:#080504}
+  /* 技能槽的副提示在 390 会折行，改为隐藏，主标签「手动 / 自动」保持单行 */
+  #stage .skill-auto i{display:none}
+  #stage .skill-auto span{white-space:nowrap}
+  /* 队伍 HUD 展开态整体上移，底边不再压住金币条 */
+  #stage .mp-hud-hall{width:760px;right:24px;top:auto;bottom:calc(var(--sab,0px) + 520px)}
+}
+@media (min-width:561px){
+  /* p84：1080 收起态保持 110×260 竖条，但整体抬到金币条上方，不再压住金币 */
+  #stage .mp-hud.collapsed,#stage .mp-hud-hall.collapsed{top:auto;bottom:calc(var(--sab,0px) + 620px)}
+  #stage .mp-hud.collapsed .mp-hud-tab{left:-110px;top:0;width:110px;min-width:110px;min-height:260px}
+}
+@media (max-width:560px){
+  /* p84：竞技场在 390 改为满高面板，行内信息换行，挑战/刷新保持 122 热区 */
+  #stage .arena-panel{width:calc(100% - 40px);max-width:none;height:calc(100% - 120px);max-height:none}
+  #stage .arena-head{flex-wrap:wrap;gap:10px 14px}
+  #stage .arena-head b{font-size:40px;white-space:nowrap}
+  #stage .arena-tip{flex:1 1 100%;font-size:30px;line-height:1.35;white-space:normal}
+  #stage .arena-note{font-size:30px;line-height:1.45}
+  #stage .arena-row{flex-wrap:wrap;min-height:0;padding:12px 14px;row-gap:8px}
+  #stage .arena-id{flex:1 1 100%}
+  #stage .arena-name{white-space:nowrap}
+  #stage .arena-sub{line-height:1.35;white-space:normal}
+  #stage .arena-pw{width:auto;min-width:96px;text-align:left;font-size:28px}
+  #stage .arena-state{width:auto;min-width:84px;text-align:left;font-size:28px}
+  #stage .arena-go{width:auto;min-width:150px;height:122px;font-size:32px}
+  #stage .arena-foot{flex-wrap:wrap;row-gap:10px}
+  #stage .arena-rule{flex:1 1 100%;font-size:28px;line-height:1.45}
+  #stage .arena-foot .btn{min-width:150px}
+}
+@media (max-width:560px){
+  /* p84：竞技场行内挑战按钮独立一行，避免与「你/可挑战」标签叠压 */
+  #stage .arena-row .arena-go{flex:1 1 100%;margin-top:2px}
+  #stage .tm-ghead b{text-align:center}
+}
+@media (max-width:560px){
+  #stage .arena-pw{min-width:132px}
+}
+@media (max-width:560px){
+  /* p84：交易所筛选胶囊与聊天频道页签补足 44 CSS 热区宽度 */
+  #stage .auction-chip{min-width:122px !important;padding-left:8px;padding-right:8px}
+  #stage .sc-tab{min-width:122px !important;padding-left:8px;padding-right:8px}
+}

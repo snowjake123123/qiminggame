@@ -4043,3 +4043,128 @@ canvas.hs-fow{position:fixed;inset:0;width:100%;height:100%;z-index:60;pointer-e
   #stage .mp-tb-four .mp-fn .fchev{display:none}
   .mp-hall-card{top:560px;height:auto;bottom:150px}
 }
+
+/* --- p82：家园 11×11 大宅邸 / 尺寸切换 / 守卫战模式 --- */
+.hs-grid11{grid-template-columns:repeat(11,1fr)}
+.hs-grid11 .hs-tile .gly{font-size:29px}
+.hs-grid11 .hs-tile .bdg{min-width:20px;height:20px;line-height:20px;font-size:14px;border-radius:10px}
+.hs-grid11 .hs-tile .hid{font-size:12px;padding:0 2px}
+.hs-size{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
+.hs-size em{font-style:normal;font-size:19px;color:#9c8a70;letter-spacing:.1em}
+.hs-sizebtn{position:relative;height:46px;min-width:92px;padding:0 10px;border-radius:10px;cursor:pointer;
+  border:1px solid rgba(232,193,122,.24);background:rgba(28,21,15,.85);color:#c9b48c;font-size:20px;letter-spacing:.06em}
+.hs-sizebtn.on{color:#1a120a;background:linear-gradient(180deg,#f4d79a,#d8ab5f);border-color:#f7dfae;font-weight:700}
+.hs-sizebtn.locked{opacity:.5}
+.hs-sizebtn.locked i{display:block;font-style:normal;font-size:12px;line-height:1;color:#e0a060}
+.hs-battlemode{display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.hs-battlemode em{font-style:normal;font-size:19px;color:#9c8a70;letter-spacing:.1em;margin-right:2px}
+.hs-battlemode .hs-chip{height:44px}
+.hs-battlemode .hs-chip.locked{opacity:.45}
+.hs-battlemode .hs-chip i{font-style:normal;font-size:13px;color:#e0a060;margin-left:4px}
+.hs-tplmini .mini.m11,.hs-tpl .thumb.m11,.hs-result .mapmini.m11{grid-template-columns:repeat(11,1fr);grid-template-rows:repeat(11,1fr)}
+.hs-tplmini .mini.m11 i,.hs-tpl .thumb.m11 i,.hs-result .mapmini.m11 i{font-size:8px}
+
+/* --- p82：行囊角色装备展示动画（展示态，无攻击轨迹） --- */
+.p82-baghero{--p82-idle-dur:4.2s;--p82-idle-amp:6px;--p82-idle-rot:1deg;--p82-power:.4}
+.bag-hero .p82-idle{animation:p82idle var(--p82-idle-dur) ease-in-out infinite;transform-origin:50% 92%;will-change:transform}
+@keyframes p82idle{
+  0%,100%{transform:translateY(0) rotate(0)}
+  24%{transform:translateY(calc(var(--p82-idle-amp) * -.55)) rotate(calc(var(--p82-idle-rot) * -1))}
+  52%{transform:translateY(calc(var(--p82-idle-amp) * -1)) rotate(var(--p82-idle-rot))}
+  78%{transform:translateY(calc(var(--p82-idle-amp) * -.35)) rotate(0)}
+}
+/* 四角色不同待机：焚心前倾、拾念漂浮、守拙沉稳 */
+.p82-h-jin .p82-idle{animation-name:p82lean}
+@keyframes p82lean{
+  0%,100%{transform:translateY(0) rotate(-.6deg)}
+  35%{transform:translateY(calc(var(--p82-idle-amp) * -.8)) rotate(1.2deg)}
+  68%{transform:translateY(calc(var(--p82-idle-amp) * -.3)) rotate(.4deg)}
+}
+.p82-h-wu .p82-idle{animation-name:p82float}
+@keyframes p82float{
+  0%,100%{transform:translateY(0) rotate(0) scale(1)}
+  30%{transform:translateY(calc(var(--p82-idle-amp) * -1.5)) rotate(-.8deg) scale(1.004)}
+  62%{transform:translateY(calc(var(--p82-idle-amp) * -.7)) rotate(.8deg) scale(1.002)}
+}
+.p82-h-li .p82-idle{animation-name:p82steady}
+@keyframes p82steady{
+  0%,100%{transform:translateY(0) scaleY(1)}
+  50%{transform:translateY(calc(var(--p82-idle-amp) * -.55)) scaleY(.997)}
+}
+.p82-aura{position:absolute;left:50%;bottom:24px;width:560px;height:560px;transform:translateX(-50%);
+  border-radius:50%;z-index:0;opacity:0;pointer-events:none;filter:blur(2px);
+  transition:opacity .42s ease,background .42s ease}
+.p82-baghero.p82-r3 .p82-aura{filter:blur(1px) saturate(1.1)}
+.p82-baghero.p82-r4 .p82-aura,.p82-baghero.p82-r5 .p82-aura{filter:blur(0) saturate(1.25)}
+.p82-baghero.p82-r4 .p82-aura{animation:p82aura 3.6s ease-in-out infinite}
+.p82-baghero.p82-r5 .p82-aura{animation:p82aura 2.8s ease-in-out infinite}
+@keyframes p82aura{0%,100%{transform:translateX(-50%) scale(.94);opacity:.72}50%{transform:translateX(-50%) scale(1.06);opacity:1}}
+.p82-setring{position:absolute;left:50%;bottom:70px;width:400px;height:130px;z-index:0;pointer-events:none;opacity:0;
+  border:2px solid var(--set-c,#8fd9c0);border-radius:50%;box-shadow:0 0 26px var(--set-c,#8fd9c0);
+  transform:translateX(-50%) rotateX(72deg);transition:opacity .45s ease;
+  animation:p82ring 14s linear infinite}
+@keyframes p82ring{from{transform:translateX(-50%) rotateX(72deg) rotateZ(0)}to{transform:translateX(-50%) rotateX(72deg) rotateZ(360deg)}}
+.p82-hex{position:absolute;left:50%;bottom:18px;width:360px;height:360px;z-index:0;transform:translateX(-50%);
+  opacity:0;pointer-events:none;transition:opacity .45s ease}
+.p82-hex svg{width:100%;height:100%;display:block;filter:drop-shadow(0 0 10px rgba(255,230,180,.25))}
+.p82-hexspin .p82-hex{animation:p82hex 24s linear infinite}
+@keyframes p82hex{from{transform:translateX(-50%) rotate(0)}to{transform:translateX(-50%) rotate(360deg)}}
+.p82-sparks{position:absolute;left:0;right:0;bottom:0;height:76%;z-index:2;pointer-events:none;overflow:hidden}
+.p82-sparks i{position:absolute;width:4px;height:4px;border-radius:50%;background:#ffe0a0;
+  box-shadow:0 0 9px #ffc76a;opacity:0;animation:p82spark 2.4s ease-out infinite}
+@keyframes p82spark{
+  0%{opacity:0;transform:translate(0,0) scale(.5)}
+  18%{opacity:.95}
+  100%{opacity:0;transform:translate(var(--sx,0),-150px) scale(.2)}
+}
+.p82-wpn{position:absolute;right:12px;bottom:158px;z-index:3;pointer-events:none;
+  transition:transform .42s cubic-bezier(.2,.9,.3,1.15),opacity .42s ease;transform-origin:50% 90%}
+.p82-wpbox{display:flex;flex-direction:column;align-items:center;gap:0;transform-origin:50% 92%}
+.p82-wpbox canvas{width:104px;height:104px;filter:drop-shadow(0 0 18px rgba(240,200,120,.4))}
+.p82-wpn .p63-wptag{font-size:22px}
+.p82-wpn .p63-wpnone{font-size:22px;color:#6a5a46;letter-spacing:.14em}
+.p82-trail{position:absolute;left:50%;bottom:26px;width:8px;height:0;margin-left:-4px;border-radius:6px;opacity:0;
+  background:linear-gradient(to top,transparent,var(--trail-c,rgba(255,220,160,.7)));
+  filter:blur(3px);transform:rotate(-16deg);transform-origin:50% 100%}
+.p82-trailon .p82-trail{height:120px;opacity:.75;animation:p82trail 2.2s ease-in-out infinite}
+@keyframes p82trail{0%,100%{transform:rotate(-16deg) scaleY(.7);opacity:.35}50%{transform:rotate(-10deg) scaleY(1.1);opacity:.85}}
+/* 不同武器的持握与微动作 */
+.p82-hold-blade .p82-wpn{right:18px;bottom:168px;transform:rotate(-15deg)}
+.p82-hold-blade .p82-wpbox{animation:p82swing 3.6s ease-in-out infinite}
+@keyframes p82swing{0%,100%{transform:rotate(-3deg) translateY(0)}50%{transform:rotate(4deg) translateY(-7px)}}
+.p82-hold-axe .p82-wpn{right:10px;bottom:172px;transform:rotate(-4deg)}
+.p82-hold-axe .p82-wpbox{animation:p82axe 4.6s ease-in-out infinite}
+@keyframes p82axe{0%,100%{transform:rotate(-2deg) translateY(0)}50%{transform:rotate(2deg) translateY(-5px)}}
+.p82-hold-spear .p82-wpn{right:4px;bottom:150px;transform:rotate(26deg)}
+.p82-hold-spear .p82-wpbox{animation:p82thrust 3.2s ease-in-out infinite}
+@keyframes p82thrust{0%,100%{transform:translateX(0)}45%{transform:translateX(8px)}70%{transform:translateX(2px)}}
+.p82-hold-bow .p82-wpn{left:78px;right:auto;bottom:156px;transform:rotate(-8deg)}
+.p82-hold-bow .p82-wpbox{animation:p82bow 3.8s ease-in-out infinite}
+@keyframes p82bow{0%,100%{transform:rotate(-2deg) scaleY(1)}50%{transform:rotate(2deg) scaleY(1.03)}}
+.p82-hold-staff .p82-wpn{right:30px;bottom:176px;transform:rotate(0)}
+.p82-hold-staff .p82-wpbox{animation:p82staff 3s ease-in-out infinite}
+@keyframes p82staff{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-9px) rotate(1.5deg)}}
+.p82-hold-none .p82-wpn{opacity:.6}
+.p82-settag{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:4;font-size:20px;letter-spacing:.12em;
+  padding:3px 12px;border-radius:999px;background:rgba(12,9,6,.55);border:1px solid rgba(255,220,160,.18);
+  opacity:0;transition:opacity .42s ease;white-space:nowrap;pointer-events:none}
+/* 换装 300–500ms 切换 + 闪一下 */
+.p82-swap .p82-aura{animation:p82swapA .46s ease-out}
+.p82-swap .p82-wpn{animation:p82swapW .44s cubic-bezier(.2,.9,.3,1.2)}
+.p82-swap .bag-hero-img{animation:p82swapImg .46s ease-out}
+@keyframes p82swapA{0%{opacity:1;transform:translateX(-50%) scale(1.18);filter:brightness(1.8)}100%{opacity:.85;transform:translateX(-50%) scale(1);filter:brightness(1)}}
+@keyframes p82swapW{0%{opacity:.2;transform:translateY(-16px) scale(.86)}60%{opacity:1;transform:translateY(3px) scale(1.04)}100%{transform:none}}
+@keyframes p82swapImg{0%{filter:drop-shadow(0 0 34px rgba(255,240,200,.95)) drop-shadow(0 18px 24px rgba(0,0,0,.72))}100%{filter:drop-shadow(0 18px 24px rgba(0,0,0,.72))}}
+/* 低画质：关掉火花/拖尾/六芒与旋转环，仅留基础待机与品质光 */
+.p82-baghero.p82-low .p82-sparks,.p82-baghero.p82-low .p82-trail,.p82-baghero.p82-low .p82-hex{display:none}
+.p82-baghero.p82-low .p82-setring{animation:none;box-shadow:none;border-style:dashed}
+.p82-baghero.p82-low .p82-aura{animation:none;filter:none}
+.p82-baghero.p82-low .p82-wpbox{animation-duration:6s}
+@media (max-width:520px){
+  .p82-wpn{right:2px;bottom:118px}
+  .p82-hold-blade .p82-wpn{bottom:124px}
+  .p82-hold-staff .p82-wpn{bottom:128px}
+  .p82-hold-bow .p82-wpn{left:46px}
+  .p82-wpbox canvas{width:78px;height:78px}
+  .p82-settag{font-size:16px;max-width:92%;overflow:hidden;text-overflow:ellipsis}
+}

@@ -1,5 +1,6 @@
 /* p76：迷宫家园客户端
-   - 960 弹窗：总览（牌坊/三宫格/访客/模板）· 布置（9×9 双层瓦片编辑器）· 模板 · 访客 · 奖励
+   p82：9×9 / 11×11 双尺寸（同一套瓦片与校验）、尺寸切换、3 回合快速结算开关
+   - 960 弹窗：总览（牌坊/三宫格/访客/模板）· 布置（双层瓦片编辑器）· 模板 · 访客 · 奖励
    - 编辑器：108 网格调色板、拖拽放置/拆除、移动起终点、撤销重做、自动保存、预算六项、试玩、发布
    - 隐形墙编辑态青色斜纹 + 虚线 + ◌；试玩/访客态按地面渲染，只靠碰撞涟漪提示
    - 访客：迷雾三态、草丛邻 1 格显形、隐形墙三环涟漪、四类陷阱、宝箱光柱、终点封印、通关镜头与路线回顾
@@ -11,7 +12,9 @@ const Homestead = {
   selected: null, saveState: 'saved', saveTimer: 0, dragging: false, dirty: false,
   undoStack: [], redoStack: [],
   visit: null, got: { gold: 0, diamond: 0 }, route: [],
-  busy: false, pendingPublish: false, locked: false, sealAt: 0, bumps: 0, bumpAt: 0
+  busy: false, pendingPublish: false, locked: false, sealAt: 0, bumps: 0, bumpAt: 0,
+  /* p82：11×11 大宅邸与守卫战结算方式 */
+  quickPref: false
 };
 
 /* 9 种瓦片元数据：编辑器/模板/预算共用 */
@@ -44,6 +47,37 @@ Homestead.level = function () {
 };
 Homestead.canPublish = function () { return Homestead.level() >= Homestead.publishNeed(); };
 Homestead.canVisit = function () { return Homestead.level() >= Homestead.visitNeed(); };
+Homestead.sizeNeed = function () { return Math.max(1, Number(Homestead.caps && Homestead.caps.sizeLevel) || 10); };
+Homestead.sizeUnlocked = function () { return !!(Homestead.caps && Homestead.caps.sizeUnlocked); };
+Homestead.quickUnlocked = function () { return !!(Homestead.caps && Homestead.caps.quickUnlocked); };
+Homestead.quickLevel = function () { return Number(Homestead.caps && Homestead.caps.quickLevel) || 5; };
+Homestead.loadQuickPref = function () {
+  try {
+    const v = localStorage.getItem('qm_home_quick');
+    if (v === '1' || v === '0') Homestead.quickPref = v === '1';
+  } catch (e) {}
+  if (typeof MP !== 'undefined') MP.homeQuick = !!Homestead.quickPref;
+};
+Homestead.setQuick = function (on) {
+  Homestead.quickPref = !!on;
+  if (typeof MP !== 'undefined') MP.homeQuick = !!on;
+  try { localStorage.setItem('qm_home_quick', on ? '1' : '0'); } catch (e) {}
+};
+Homestead.layerSize = function (lay) {
+  const n = Number(lay && (lay.size || lay.cols || lay.rows)) || 9;
+  return n === 11 ? 11 : 9;
+};
+/* 尺寸化预算：优先用服务端下发的 bySize，老服务端回退到 9×9 字段 */
+Homestead.capsOf = function (size) {
+  const c = Homestead.caps || {};
+  const by = c.bySize || {};
+  const pick = by[size] || null;
+  return pick || {
+    size: size, points: c.budget || 60, maxWalls: c.maxWalls || 35, maxSecrets: c.maxSecrets || 0,
+    maxGrass: c.maxGrass || 24, maxMonsters: c.maxMonsters || 1, maxTraps: c.maxTraps || 2,
+    maxChests: c.maxChests || 1
+  };
+};
 Homestead.lockTip = function () {
   return '布置家园需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '），先去单人模式升级';
 };
@@ -52,6 +86,7 @@ Homestead.lockTip = function () {
 Homestead.openPanel = function () {
   if (typeof Net === 'undefined' || !Net.connected) { toast('联机未连接，无法打开家园', '#ff8a6a'); return; }
   if (typeof S !== 'undefined' && (!S.started || !S.name)) { toast('先去单人模式创建角色', '#ffb08a'); return; }
+  Homestead.loadQuickPref();
   Homestead.open = true;
   Homestead.tab = 'overview';
   Homestead.home = null;
@@ -166,7 +201,7 @@ Homestead.gateHTML = function () {
     '</div>';
 };
 Homestead.themeName = function (id) {
-  const map = { bamboo: '竹林迷径', ruin: '残垣回廊', mist: '雾隐花园' };
+  const map = { bamboo: '竹林迷径', ruin: '残垣回廊', mist: '雾隐花园', stardust: '星屑地宫', mirror: '镜影回廊' };
   return map[id] || '竹林迷径';
 };
 Homestead.lvlHTML = function () {
@@ -175,8 +210,11 @@ Homestead.lvlHTML = function () {
   const lv = h.level || Homestead.level();
   const caps = Homestead.caps || {};
   const stats = h.stats || {};
+  const size = Homestead.layerSize(h.budget || h);
+  const sizeTxt = size === 11 ? '11×11' : '9×9';
+  const sizeNote = Homestead.sizeUnlocked() ? '已解锁 11×11 大宅邸' : ('11×11 需 Lv.' + Homestead.sizeNeed());
   return '<div class="hs-lvl">' +
-      '<div class="hs-lvl-hd"><b>Lv.' + lv + '</b><span>解锁：怪物 ' + (caps.maxMonsters || 1) + ' · 机关 ' + (caps.maxTraps || 2) + ' · 网格 9×9</span></div>' +
+      '<div class="hs-lvl-hd"><b>Lv.' + lv + '</b><span>解锁：怪物 ' + (caps.maxMonsters || 1) + ' · 机关 ' + (caps.maxTraps || 2) + ' · 网格 ' + sizeTxt + ' · ' + sizeNote + '</span></div>' +
       '<div class="hs-bar"><i style="right:' + Math.max(8, 100 - Math.min(100, lv * 8)) + '%"></i></div>' +
       '<div class="hs-esc">' +
         '<div class="it"><span>托管金币</span><b>' + fmt(esc.remainingGold || 0) + '<small>/ ' + fmt(esc.gold || 0) + '</small></b></div>' +
@@ -213,9 +251,10 @@ Homestead.overviewHTML = function () {
       '<span class="res ' + cls + '">' + res + '</span>' +
       '<span class="rw">' + (v.reward && v.reward.gold ? '+' + fmt(v.reward.gold) + ' 金' : v.reward && v.reward.diamond ? '+' + v.reward.diamond + ' 钻' : '—') + '</span></div>';
   }).join('') || '<div class="hs-empty small">还没有访客，发布后通关记录会出现在这里。</div>';
-  const tpls = (Homestead.templates.length ? Homestead.templates : (Homestead.caps && Homestead.caps.templates) || []).slice(0, 3).map(function (t) {
-    return '<div class="hs-tplmini" data-tpl="' + t.id + '"><div class="mini">' + Homestead.miniHTML(t) + '</div>' +
-      '<div class="nm">' + t.name + '</div><div class="mt">9×9 · 机关 ' + (t.traps || []).length + ' · 需 Lv.' + t.recommendedLevel + '</div></div>';
+  const tpls = (Homestead.templates.length ? Homestead.templates : (Homestead.caps && Homestead.caps.templates) || []).slice(0, 4).map(function (t) {
+    const size = Homestead.layerSize(t);
+    return '<div class="hs-tplmini" data-tpl="' + t.id + '"><div class="mini' + (size === 11 ? ' m11' : '') + '">' + Homestead.miniHTML(t) + '</div>' +
+      '<div class="nm">' + t.name + '</div><div class="mt">' + size + '×' + size + ' · 机关 ' + (t.traps || []).length + ' · 需 Lv.' + t.recommendedLevel + '</div></div>';
   }).join('');
   return Homestead.gateHTML() + Homestead.lvlHTML() + gate + Homestead.dailyHTML() +
     '<div class="hs-sect"><div class="hs-sect-title">访客记录 <em>近 24 小时</em></div><div class="hs-vlist">' + visitRows + '</div></div>' +
@@ -230,21 +269,23 @@ Homestead.overviewHTML = function () {
 Homestead.draftOf = function () {
   if (!Homestead.draft && Homestead.home) {
     const d = Homestead.home.draft || {};
+    const size = Homestead.layerSize(d.size ? d : Homestead.home);
     Homestead.draft = {
-      size: 9,
+      size: size,
       themeId: d.themeId || Homestead.home.themeId || 'bamboo',
       clearMode: d.clearMode || 'all',
       tiles: d.tiles ? JSON.parse(JSON.stringify(d.tiles)) : null,
-      spawn: d.spawn || { x: 1, y: 7 }, exit: d.exit || { x: 7, y: 1 },
+      spawn: d.spawn || (size === 11 ? { x: 1, y: 9 } : { x: 1, y: 7 }),
+      exit: d.exit || (size === 11 ? { x: 9, y: 1 } : { x: 7, y: 1 }),
       monsters: (d.monsters || []).map(function (m) { return Object.assign({}, m); }),
       traps: (d.traps || []).map(function (t) { return Object.assign({}, t); }),
       rewards: (d.rewards || []).map(function (r) { return Object.assign({}, r); })
     };
     if (!Homestead.draft.tiles) {
       Homestead.draft.tiles = [];
-      for (let y = 0; y < 9; y++) {
+      for (let y = 0; y < size; y++) {
         const row = [];
-        for (let x = 0; x < 9; x++) row.push((x === 0 || y === 0 || x === 8 || y === 8) ? 1 : 0);
+        for (let x = 0; x < size; x++) row.push((x === 0 || y === 0 || x === size - 1 || y === size - 1) ? 1 : 0);
         Homestead.draft.tiles.push(row);
       }
     }
@@ -276,9 +317,10 @@ Homestead.cellErrorMap = function () {
 Homestead.gridHTML = function (lay, mode) {
   const maps = Homestead.cellErrorMap();
   const sel = Homestead.selected;
+  const n = Homestead.layerSize(lay);
   let out = '';
-  for (let y = 0; y < 9; y++) {
-    for (let x = 0; x < 9; x++) {
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
       const base = Homestead.baseAt(lay, x, y);
       const obj = Homestead.objectAt(lay, x, y);
       let cls = 'hs-tile t-' + ['floor', 'wall', 'hidden', 'grass'][base];
@@ -322,9 +364,11 @@ Homestead.shortNum = function (n) {
 /* ---------- 编辑器 ---------- */
 Homestead.localBudget = function (lay) {
   const caps = Homestead.caps || {};
+  const n = Homestead.layerSize(lay);
+  const bySize = Homestead.capsOf(n);
   const costs = caps.costs || { wall: 1, secret: 2, grass: 1, trap: 2, monster: 4, chest: 3 };
   let walls = 0, secrets = 0, grass = 0;
-  for (let y = 1; y < 8; y++) for (let x = 1; x < 8; x++) {
+  for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
     const b = Homestead.baseAt(lay, x, y);
     if (b === 1) walls++; else if (b === 2) secrets++; else if (b === 3) grass++;
   }
@@ -333,11 +377,11 @@ Homestead.localBudget = function (lay) {
   const used = walls * (costs.wall || 1) + secrets * (costs.secret || 2) + grass * (costs.grass || 1) +
     (lay.traps || []).length * (costs.trap || 2) + (lay.monsters || []).length * (costs.monster || 4) + (lay.rewards || []).length * (costs.chest || 3);
   return {
-    used: used, points: caps.budget || 60, walls: walls, maxWalls: caps.maxWalls || 35,
-    secrets: secrets, maxSecrets: caps.maxSecrets || 0, grass: grass, maxGrass: caps.maxGrass || 24,
-    monsters: (lay.monsters || []).length, maxMonsters: caps.maxMonsters || 1,
-    traps: (lay.traps || []).length, maxTraps: caps.maxTraps || 2,
-    chests: (lay.rewards || []).length, maxChests: caps.maxChests || 1,
+    size: n, used: used, points: bySize.points, walls: walls, maxWalls: bySize.maxWalls,
+    secrets: secrets, maxSecrets: bySize.maxSecrets, grass: grass, maxGrass: bySize.maxGrass,
+    monsters: (lay.monsters || []).length, maxMonsters: bySize.maxMonsters,
+    traps: (lay.traps || []).length, maxTraps: bySize.maxTraps,
+    chests: (lay.rewards || []).length, maxChests: bySize.maxChests,
     gold: gold, diamond: dia
   };
 };
@@ -384,11 +428,27 @@ Homestead.editHTML = function () {
   }).join('');
   const chestOpts = '<button class="hs-chip' + (Homestead.chestKind === 'gold' ? ' on' : '') + '" data-chest="gold">金币</button>' +
     '<button class="hs-chip' + (Homestead.chestKind === 'diamond' ? ' on' : '') + '" data-chest="diamond">钻石</button>';
+  const size = Homestead.layerSize(lay);
+  const sizeBtn = function (n) {
+    const on = size === n ? ' on' : '';
+    const locked = n === 11 && !Homestead.sizeUnlocked();
+    return '<button class="hs-sizebtn' + on + (locked ? ' locked' : '') + '" data-size="' + n + '"' +
+      (locked ? ' title="11×11 需要 Lv.' + Homestead.sizeNeed() + '"' : '') + '>' + n + '×' + n +
+      (locked ? '<i>Lv.' + Homestead.sizeNeed() + '</i>' : '') + '</button>';
+  };
+  const quickOn = !!Homestead.quickPref && Homestead.quickUnlocked();
   return '<div class="hs-edit">' +
       '<div class="hs-edit-hd"><span class="hs-save ' + Homestead.saveState + '">' + saveText + '</span>' +
+        '<span class="hs-size"><em>尺寸</em>' + sizeBtn(9) + sizeBtn(11) + '</span>' +
         '<span class="hs-budgetchip">点数 <b class="' + (b.used > b.points ? 'bad' : '') + '">' + b.used + '</b> / ' + b.points + '</span></div>' +
+      '<div class="hs-battlemode"><em>守卫战</em>' +
+        '<button class="hs-chip' + (!quickOn ? ' on' : '') + '" data-battle="full">完整回合制</button>' +
+        '<button class="hs-chip' + (quickOn ? ' on' : '') + (Homestead.quickUnlocked() ? '' : ' locked') + '" data-battle="quick"' +
+          (Homestead.quickUnlocked() ? '' : ' title="快速结算仅 Lv.' + Homestead.quickLevel() + ' 及以下可用"') + '>快速结算 · 3 回合' +
+          (Homestead.quickUnlocked() ? '' : '<i>Lv.' + Homestead.quickLevel() + '</i>') + '</button>' +
+      '</div>' +
       gate +
-      '<div class="hs-grid9' + (locked ? ' locked' : '') + '" id="homeGrid">' + Homestead.gridHTML(lay, 'edit') + '</div>' +
+      '<div class="hs-grid9 hs-grid' + size + (locked ? ' locked' : '') + '" id="homeGrid">' + Homestead.gridHTML(lay, 'edit') + '</div>' +
       '<div class="hs-status">已选 <b>' + toolName + '</b> · 拖动可连续放置，点击已放置格可拆除' +
         (Homestead.tool === 'secret' ? ' · 访客看不到它' : '') + '</div>' +
       '<div class="hs-palette">' + Homestead.paletteHTML() + '</div>' +
@@ -416,12 +476,13 @@ Homestead.bdItem = function (label, v, max) {
 /* ---------- 模板 ---------- */
 Homestead.miniHTML = function (t) {
   if (!t || !t.tiles) return '';
+  const n = Homestead.layerSize(t.size ? t : { size: (t.tiles && t.tiles.length) || 9 });
   const marks = {};
   for (const m of (t.monsters || [])) marks[m.x + ',' + m.y] = '✦';
   for (const tr of (t.traps || [])) marks[tr.x + ',' + tr.y] = '▲';
   for (const r of (t.rewards || [])) marks[r.x + ',' + r.y] = '▣';
   let out = '';
-  for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const b = Number(t.tiles[y] && t.tiles[y][x]) || 0;
     let inner = marks[x + ',' + y] || '';
     if (t.spawn && t.spawn.x === x && t.spawn.y === y) inner = '⚑';
@@ -434,15 +495,16 @@ Homestead.templateHTML = function () {
   const rows = Homestead.templates.length ? Homestead.templates : ((Homestead.caps && Homestead.caps.templates) || []);
   const cards = rows.map(function (t) {
     const locked = !!t.locked;
+    const size = Homestead.layerSize(t);
     return '<div class="hs-tpl' + (locked ? ' locked' : '') + '">' +
-      '<div class="thumb">' + Homestead.miniHTML(t) + '</div>' +
+      '<div class="thumb' + (size === 11 ? ' m11' : '') + '">' + Homestead.miniHTML(t) + '</div>' +
       '<div class="info"><h5>' + t.name + '</h5><div class="ds">' + t.desc + '</div>' +
         '<div class="meta">' +
-          '<span class="tag">9×9</span><span class="tag">机关 ' + (t.traps || []).length + '</span>' +
-          '<span class="tag warn">需 Lv.' + t.recommendedLevel + '</span>' +
+          '<span class="tag">' + size + '×' + size + '</span><span class="tag">机关 ' + (t.traps || []).length + '</span>' +
+          '<span class="tag warn">' + (t.lockReason || ('需 Lv.' + t.recommendedLevel)) + '</span>' +
         '</div>' +
         '<div class="acts"><button class="btn ' + (locked ? 'ghost' : 'gold') + ' sm" data-apply="' + t.id + '"' + (locked ? ' disabled' : '') + '>' +
-          (locked ? '需 Lv.' + t.recommendedLevel : '套 用') + '</button></div>' +
+          (locked ? (t.lockReason || ('需 Lv.' + t.recommendedLevel)) : '套 用') + '</button></div>' +
       '</div></div>';
   }).join('') || '<div class="hs-empty">模板读取中…</div>';
   return '<div class="hs-tp page"><div class="hs-note">套用会覆盖当前草稿（可撤销），怪物与奖励按你的等级重算；超预算时自动裁剪 草丛 → 机关 → 可选怪 → 宝箱，不删起终点。</div>' +
@@ -555,6 +617,25 @@ Homestead.bind = function () {
       Audio2.click(); Homestead.chestKind = b.dataset.chest;
       Homestead.chestAmount = Homestead.chestKind === 'diamond' ? 5 : 300;
       Homestead.refresh();
+    };
+  });
+  mask.querySelectorAll('[data-size]').forEach(function (b) {
+    b.onclick = function () {
+      Audio2.click();
+      Homestead.resizeDraft(Number(b.dataset.size));
+    };
+  });
+  mask.querySelectorAll('[data-battle]').forEach(function (b) {
+    b.onclick = function () {
+      Audio2.click();
+      const wantQuick = b.dataset.battle === 'quick';
+      if (wantQuick && !Homestead.quickUnlocked()) {
+        toast('快速结算仅 Lv.' + Homestead.quickLevel() + ' 及以下可用，当前 Lv.' + Homestead.level(), '#ffb08a');
+        return;
+      }
+      Homestead.setQuick(wantQuick);
+      Homestead.refresh();
+      toast(wantQuick ? '守卫战改为 3 回合快速结算' : '守卫战改为完整回合制', '#ffe0a0');
     };
   });
   const ca = mask.querySelector('#homeChestAmt');
@@ -696,7 +777,8 @@ Homestead.clearObject = function (lay, x, y, keep) {
 Homestead.applyTool = function (x, y, fromDrag) {
   const lay = Homestead.draftOf();
   if (!lay) return;
-  if (x <= 0 || y <= 0 || x >= 8 || y >= 8) { if (!fromDrag) toast('外圈是墙，不能布置', '#ffb08a'); return; }
+  const n = Homestead.layerSize(lay);
+  if (x <= 0 || y <= 0 || x >= n - 1 || y >= n - 1) { if (!fromDrag) toast('外圈是墙，不能布置', '#ffb08a'); return; }
   const b = Homestead.localBudget(lay);
   const caps = Homestead.caps || {};
   const tool = Homestead.tool;
@@ -788,6 +870,52 @@ Homestead.touch = function () {
     if (!Homestead.draft) return;
     Net.send({ t: 'homeSaveDraft', layout: Homestead.draft });
   }, 1200);
+};
+/* p82：9×9 ↔ 11×11 拖拽编辑切换；共用瓦片与校验，越界物件按规格裁剪 */
+Homestead.resizeDraft = function (size) {
+  size = size === 11 ? 11 : 9;
+  const lay = Homestead.draftOf();
+  if (!lay) return;
+  if (lay.size === size) return;
+  if (size === 11 && !Homestead.sizeUnlocked()) {
+    toast('11×11 大宅邸需要家园 Lv.' + Homestead.sizeNeed() + '（当前 Lv.' + Homestead.level() + '）', '#ffb08a');
+    return;
+  }
+  Homestead.pushUndo();
+  const old = lay, oldN = Homestead.layerSize(old);
+  const tiles = [];
+  for (let y = 0; y < size; y++) {
+    const row = [];
+    for (let x = 0; x < size; x++) {
+      if (x === 0 || y === 0 || x === size - 1 || y === size - 1) row.push(1);
+      else if (x < oldN - 1 && y < oldN - 1 && old.tiles[y]) row.push(Number(old.tiles[y][x]) || 0);
+      else row.push(0);
+    }
+    tiles.push(row);
+  }
+  const fit = function (p) {
+    return p && p.x >= 1 && p.y >= 1 && p.x < size - 1 && p.y < size - 1 ? { x: p.x, y: p.y } : null;
+  };
+  const keep = function (arr) {
+    return (arr || []).filter(function (p) { return p && p.x >= 1 && p.y >= 1 && p.x < size - 1 && p.y < size - 1; });
+  };
+  const spawn = fit(old.spawn) || (size === 11 ? { x: 1, y: 9 } : { x: 1, y: 7 });
+  const exit = fit(old.exit) || (size === 11 ? { x: 9, y: 1 } : { x: 7, y: 1 });
+  lay.size = size;
+  lay.tiles = tiles;
+  lay.spawn = spawn;
+  lay.exit = exit;
+  lay.monsters = keep(old.monsters);
+  lay.traps = keep(old.traps);
+  lay.rewards = keep(old.rewards);
+  lay.tiles[spawn.y][spawn.x] = 0;
+  lay.tiles[exit.y][exit.x] = 0;
+  Homestead.selected = null;
+  Homestead.errors = [];
+  Homestead.draft = lay;
+  Homestead.refresh();
+  Homestead.touch();
+  toast('已切换到 ' + size + '×' + size + ' 网格' + (size === 9 ? ' · 越界物件已裁剪' : ''), '#ffe0a0');
 };
 
 /* ---------- 模板 / 试玩 / 校验 / 发布 ---------- */
@@ -936,10 +1064,11 @@ Homestead.applyFloorTag = function () {
   if (!MP.home) return;
   const tag = document.querySelector('.map-top .floor-tag');
   if (!tag) return;
-  const n = tag.querySelector('.fl-n') || tag.querySelector('.fn');
-  const t = tag.querySelector('.fl-t') || tag.querySelector('.ft');
-  if (n) n.textContent = '家 园';
-  if (t) t.textContent = '迷宫家园 · ' + Homestead.themeName(MP.home.themeId) + ' · 访客模式';
+  const nodeN = tag.querySelector('.fl-n') || tag.querySelector('.fn');
+  const nodeT = tag.querySelector('.fl-t') || tag.querySelector('.ft');
+  const n = Homestead.layerSize(MP.layout || {});
+  if (nodeN) nodeN.textContent = '家 园';
+  if (nodeT) nodeT.textContent = '迷宫家园 · ' + Homestead.themeName(MP.home.themeId) + ' · ' + n + '×' + n + ' 访客模式';
 };
 /* p78：迷雾圆心跟随玩家，半径按地图视口高度自适应；圆外用实心底色遮死 */
 Homestead.updateFog = function () {
@@ -1042,8 +1171,10 @@ Homestead.visitHud = function () {
   Homestead.applyFloorTag();
   const fow = el('canvas', 'hs-fow');
   document.getElementById('ui').appendChild(fow);
+  const vn = Homestead.layerSize(MP.layout || {});
   const hint = el('div', 'hs-vhint');
-  hint.innerHTML = '靠近草丛 1 格 → <b>显形</b>　·　撞到隐形墙 → <b>涟漪</b>　·　宝箱有<b>光柱</b>';
+  hint.innerHTML = vn + '×' + vn + ' 大宅邸　·　靠近草丛 1 格 → <b>显形</b>　·　撞到隐形墙 → <b>涟漪</b>　·　宝箱有<b>光柱</b>' +
+    (Homestead.quickPref && Homestead.quickUnlocked() ? '　·　守卫战 <b>3 回合快速结算</b>' : '　·　守卫战 <b>完整回合制</b>');
   document.getElementById('ui').appendChild(hint);
   hud.querySelector('#hhExit').onclick = function (e) { e.stopPropagation(); Audio2.click(); Homestead.leaveVisit(); };
   Homestead.lastLayout = MP.layout || null;
@@ -1077,14 +1208,15 @@ Homestead.updateHud = function () {
 };
 Homestead.miniRouteHTML = function () {
   const lay = Homestead.lastLayout || null;
+  const n = Homestead.layerSize(lay || { size: (MP.layout && MP.layout.cols) || 9 });
   const marks = {}, route = {};
   const rewards = (lay && lay.entities ? lay.entities.filter(function (e) { return e.kind === 'homeReward'; }) : (lay && lay.rewards) || []);
   for (const r of rewards) marks[r.x + ',' + r.y] = '▣';
   for (const p of (Homestead.route || [])) route[p.x + ',' + p.y] = 1;
   let out = '';
-  for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     let b = 0;
-    if (y === 0 || x === 0 || x === 8 || y === 8) b = 1;
+    if (y === 0 || x === 0 || x === n - 1 || y === n - 1) b = 1;
     const k = x + ',' + y;
     out += '<i class="m' + b + (route[k] && b === 0 ? ' rt' : '') + '">' + (marks[k] || '') + '</i>';
   }
@@ -1144,7 +1276,7 @@ Homestead.settle = function (progress, result) {
         '<div class="rw"><span>钻石</span><b class="hs-roll" data-roll="diamond">0</b></div>' +
         '<div class="rw"><span>' + (cleared ? '结果' : '进度') + '</span><b>' + (cleared ? '通关' : (p.killed || 0) + '/' + (p.total || 0)) + '</b></div>' +
       '</div>' +
-      '<div class="recap"><div class="mapmini">' + Homestead.miniRouteHTML() + '</div>' +
+      '<div class="recap"><div class="mapmini' + (Homestead.layerSize(Homestead.lastLayout || {}) === 11 ? ' m11' : '') + '">' + Homestead.miniRouteHTML() + '</div>' +
         '<div class="rc-info"><div class="kt">本 次 路 线</div>' +
           '<div class="row3"><div><span>击杀</span><b>' + (p.killed || 0) + '</b></div>' +
             '<div><span>开箱</span><b>' + claimed.length + '</b></div>' +

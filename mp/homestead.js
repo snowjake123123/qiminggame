@@ -11,6 +11,9 @@ const G = require('./gamedata');
 const leveling = require('./leveling');
 
 const COLS = 9, ROWS = 9;
+/* p82：家园 P1 大宅邸 —— 9×9 与 11×11 共用同一套瓦片与校验，仅尺寸与上限不同 */
+const SIZE_SMALL = 9, SIZE_LARGE = 11;
+const SIZES = [SIZE_SMALL, SIZE_LARGE];
 const SPAWN = { x: 1, y: 7 };
 const EXIT = { x: 7, y: 1 };
 /* 底层瓦片编码：与前端 tiles 二维数组一致 */
@@ -41,6 +44,25 @@ function envInt(name, def) {
 /* p73：新号 Lv1 也能体验家园，默认门槛发布 Lv3 / 访问 Lv1（环境变量仍可覆盖） */
 const PUBLISH_LEVEL = envInt('QM_HOME_PUBLISH_LEVEL', 3);
 const VISIT_LEVEL = envInt('QM_HOME_VISIT_LEVEL', 1);
+/* p82：11×11 大宅邸解锁等级与放大上限（QM_HOME_* 可配；规格：Lv10 解锁、预算 +30%） */
+const SIZE_LEVEL = envInt('QM_HOME_SIZE_LEVEL', 10);
+const SIZE_BUDGET_PCT = envInt('QM_HOME_11_BUDGET_PCT', 30);
+const QUICK_LEVEL = envInt('QM_HOME_QUICK_LEVEL', 5);
+const P1_BONUS = {
+  budgetPct: SIZE_BUDGET_PCT,
+  walls: envInt('QM_HOME_11_WALLS', 12),
+  grass: envInt('QM_HOME_11_GRASS', 12),
+  secrets: envInt('QM_HOME_11_SECRETS', 4),
+  monsters: envInt('QM_HOME_11_MONSTERS', 2),
+  traps: envInt('QM_HOME_11_TRAPS', 3),
+  chests: envInt('QM_HOME_11_CHESTS', 2)
+};
+const NO_BONUS = { budgetPct: 0, walls: 0, grass: 0, secrets: 0, monsters: 0, traps: 0, chests: 0 };
+function normSize(size) { return int(size) === SIZE_LARGE ? SIZE_LARGE : SIZE_SMALL; }
+function bonusOf(size) { return normSize(size) === SIZE_LARGE ? P1_BONUS : NO_BONUS; }
+function sizeUnlocked(level) { return Math.max(1, int(level)) >= SIZE_LEVEL; }
+function defaultSpawn(size) { return normSize(size) === SIZE_LARGE ? { x: 1, y: 9 } : { x: SPAWN.x, y: SPAWN.y }; }
+function defaultExit(size) { return normSize(size) === SIZE_LARGE ? { x: 9, y: 1 } : { x: EXIT.x, y: EXIT.y }; }
 
 function int(v) { return Math.round(Number(v) || 0); }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -89,25 +111,27 @@ function monsterLevel(ownerLevel, tier) {
 const COST = { wall: 1, secret: 2, grass: 1, trap: 2, monster: 4, chest: 3 };
 
 /* ---------- 默认布局 ---------- */
-function defaultTiles() {
+function defaultTiles(size) {
+  const n = normSize(size);
   const rows = [];
-  for (let y = 0; y < ROWS; y++) {
+  for (let y = 0; y < n; y++) {
     const row = [];
-    for (let x = 0; x < COLS; x++) {
-      row.push((x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1) ? BASE.WALL : BASE.FLOOR);
+    for (let x = 0; x < n; x++) {
+      row.push((x === 0 || y === 0 || x === n - 1 || y === n - 1) ? BASE.WALL : BASE.FLOOR);
     }
     rows.push(row);
   }
   return rows;
 }
-function defaultLayout() {
+function defaultLayout(size) {
+  const n = normSize(size);
   return {
-    size: 9,
+    size: n,
     themeId: 'bamboo',
     clearMode: 'all',
-    tiles: defaultTiles(),
-    spawn: { x: SPAWN.x, y: SPAWN.y },
-    exit: { x: EXIT.x, y: EXIT.y },
+    tiles: defaultTiles(n),
+    spawn: defaultSpawn(n),
+    exit: defaultExit(n),
     monsters: [], traps: [], rewards: []
   };
 }
@@ -163,6 +187,34 @@ const TPL_ROWS = {
     '#.g.g.g.#',
     '#.......#',
     '#########'
+  ],
+  /* p82：11×11 大宅邸模板 —— 星屑地宫（环形回廊 + 星屑祭坛） */
+  stardust: [
+    '###########',
+    '#.........#',
+    '#.g..s..g.#',
+    '#..#####..#',
+    '#.g#...#.g#',
+    '#..#.#.#..#',
+    '#.g#...#.g#',
+    '#..#####..#',
+    '#.g..s..g.#',
+    '#.........#',
+    '###########'
+  ],
+  /* p82：11×11 大宅邸模板 —— 镜影回廊（对称长廊 + 镜面隐形墙） */
+  mirror: [
+    '###########',
+    '#.........#',
+    '#.##.#.##.#',
+    '#....#....#',
+    '#.##.#.##.#',
+    '#....s....#',
+    '#.##.#.##.#',
+    '#....#....#',
+    '#.##.#.##.#',
+    '#.........#',
+    '###########'
   ]
 };
 const TPL_OBJECTS = {
@@ -183,23 +235,38 @@ const TPL_OBJECTS = {
     monsters: [{ x: 4, y: 2, tplId: 'n54' }, { x: 2, y: 2, tplId: 'n18' }, { x: 6, y: 6, tplId: 'n36' }],
     traps: [{ x: 3, y: 3, kind: 'poison' }, { x: 5, y: 5, kind: 'warp' }, { x: 3, y: 6, kind: 'alarm' }, { x: 5, y: 2, kind: 'poison' }, { x: 7, y: 4, kind: 'spike' }],
     rewards: [{ x: 4, y: 6, kind: 'gold', amount: 800 }, { x: 2, y: 7, kind: 'diamond', amount: 8 }]
+  },
+  stardust: {
+    spawn: { x: 1, y: 9 }, exit: { x: 9, y: 1 },
+    monsters: [{ x: 2, y: 2, tplId: 'n54' }, { x: 8, y: 2, tplId: 'n36' }, { x: 2, y: 8, tplId: 'n18' }, { x: 8, y: 8, tplId: 'n54' }, { x: 4, y: 1, tplId: 'n36' }],
+    traps: [{ x: 5, y: 1, kind: 'poison' }, { x: 1, y: 5, kind: 'spike' }, { x: 9, y: 5, kind: 'warp' }, { x: 5, y: 9, kind: 'alarm' }, { x: 4, y: 8, kind: 'spike' }, { x: 2, y: 5, kind: 'poison' }, { x: 8, y: 5, kind: 'spike' }, { x: 6, y: 8, kind: 'warp' }],
+    rewards: [{ x: 3, y: 1, kind: 'gold', amount: 600 }, { x: 7, y: 9, kind: 'gold', amount: 900 }, { x: 9, y: 2, kind: 'diamond', amount: 5 }]
+  },
+  mirror: {
+    spawn: { x: 1, y: 9 }, exit: { x: 9, y: 1 },
+    monsters: [{ x: 2, y: 3, tplId: 'n36' }, { x: 8, y: 3, tplId: 'n54' }, { x: 2, y: 7, tplId: 'n18' }, { x: 8, y: 7, tplId: 'n36' }],
+    traps: [{ x: 4, y: 2, kind: 'spike' }, { x: 6, y: 2, kind: 'poison' }, { x: 4, y: 4, kind: 'warp' }, { x: 6, y: 4, kind: 'alarm' }, { x: 3, y: 7, kind: 'poison' }, { x: 7, y: 7, kind: 'spike' }],
+    rewards: [{ x: 1, y: 1, kind: 'gold', amount: 700 }, { x: 9, y: 9, kind: 'gold', amount: 1000 }, { x: 6, y: 9, kind: 'diamond', amount: 6 }]
   }
 };
 const TPL_META = [
-  { id: 'bamboo', name: '竹林迷径', theme: 'bamboo', recommendedLevel: 1, desc: '青竹遮径，草丛多、视野碎，适合初学布局', tags: ['草丛多', '绕路', '低视野'] },
-  { id: 'ruin', name: '残垣回廊', theme: 'ruin', recommendedLevel: 3, desc: '断墙夹道，隐形墙密集，走廊狭窄', tags: ['隐形墙', '窄走廊', '地刺'] },
-  { id: 'mist', name: '雾隐花园', theme: 'mist', recommendedLevel: 5, desc: '浓雾低视野，草丛藏怪，传送陷阱', tags: ['大雾', '藏怪', '传送'] }
+  { id: 'bamboo', name: '竹林迷径', theme: 'bamboo', size: 9, recommendedLevel: 1, desc: '青竹遮径，草丛多、视野碎，适合初学布局', tags: ['草丛多', '绕路', '低视野'] },
+  { id: 'ruin', name: '残垣回廊', theme: 'ruin', size: 9, recommendedLevel: 3, desc: '断墙夹道，隐形墙密集，走廊狭窄', tags: ['隐形墙', '窄走廊', '地刺'] },
+  { id: 'mist', name: '雾隐花园', theme: 'mist', size: 9, recommendedLevel: 5, desc: '浓雾低视野，草丛藏怪，传送陷阱', tags: ['大雾', '藏怪', '传送'] },
+  { id: 'stardust', name: '星屑地宫', theme: 'stardust', size: 11, recommendedLevel: 10, desc: '星屑铺满回廊，祭坛藏在环形墙后，机关与守卫更密', tags: ['11×11', '环形回廊', '星屑'] },
+  { id: 'mirror', name: '镜影回廊', theme: 'mirror', size: 11, recommendedLevel: 10, desc: '左右镜像的长廊，镜面隐形墙把直路折成迷宫', tags: ['11×11', '镜面', '对称'] }
 ];
 const TPL_CODE = { '#': BASE.WALL, '.': BASE.FLOOR, 's': BASE.SECRET, 'g': BASE.GRASS };
 
 function expandTemplate(meta) {
   const rows = TPL_ROWS[meta.id] || TPL_ROWS.bamboo;
   const obj = TPL_OBJECTS[meta.id] || TPL_OBJECTS.bamboo;
+  const size = normSize(meta.size || rows.length);
   const tiles = rows.map(function (row) {
     return row.split('').map(function (ch) { return TPL_CODE[ch] == null ? BASE.FLOOR : TPL_CODE[ch]; });
   });
   const layout = {
-    size: 9, themeId: meta.theme, clearMode: 'all', tiles: tiles,
+    size: size, themeId: meta.theme, clearMode: 'all', tiles: tiles,
     spawn: { x: obj.spawn.x, y: obj.spawn.y }, exit: { x: obj.exit.x, y: obj.exit.y },
     monsters: obj.monsters.map(function (m, i) {
       const tpl = G.homeTemplate(m.tplId) || G.HOME_TPL[0];
@@ -211,12 +278,16 @@ function expandTemplate(meta) {
   return layout;
 }
 function templateList(ownerLevel) {
+  const lv = Math.max(1, int(ownerLevel));
   return TPL_META.map(function (meta) {
     const layout = expandTemplate(meta);
     return {
-      id: meta.id, name: meta.name, theme: meta.theme, recommendedLevel: meta.recommendedLevel,
+      id: meta.id, name: meta.name, theme: meta.theme, size: layout.size,
+      recommendedLevel: meta.recommendedLevel,
       desc: meta.desc, tags: meta.tags.slice(),
-      locked: Math.max(1, int(ownerLevel)) < meta.recommendedLevel,
+      locked: lv < meta.recommendedLevel || !sizeUnlocked(lv) && layout.size === SIZE_LARGE,
+      lockReason: lv < meta.recommendedLevel ? ('需家园 Lv.' + meta.recommendedLevel)
+        : (!sizeUnlocked(lv) && layout.size === SIZE_LARGE ? ('11×11 需家园 Lv.' + SIZE_LEVEL) : ''),
       tiles: layout.tiles, spawn: layout.spawn, exit: layout.exit,
       monsters: layout.monsters, traps: layout.traps, rewards: layout.rewards,
       counts: {
@@ -229,7 +300,9 @@ function templateList(ownerLevel) {
 }
 function countBase(tiles, code) {
   let n = 0;
-  for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) if (tiles[y] && tiles[y][x] === code) n++;
+  const rows = (tiles && tiles.length) || 0;
+  const cols = (tiles && tiles[0] && tiles[0].length) || 0;
+  for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) if (tiles[y] && tiles[y][x] === code) n++;
   return n;
 }
 function tileCost(tiles, layout) {
@@ -246,8 +319,29 @@ function pointOf(v, fallback) {
   if (!v || typeof v !== 'object') return { x: fallback.x, y: fallback.y };
   return { x: int(v.x), y: int(v.y) };
 }
-function inBoard(x, y) { return x >= 0 && y >= 0 && x < COLS && y < ROWS; }
-function inInner(x, y) { return x >= 1 && y >= 1 && x <= COLS - 2 && y <= ROWS - 2; }
+function inBoard(x, y, size) {
+  const n = normSize(size);
+  return x >= 0 && y >= 0 && x < n && y < n;
+}
+function inInner(x, y, size) {
+  const n = normSize(size);
+  return x >= 1 && y >= 1 && x <= n - 2 && y <= n - 2;
+}
+/* p82：同一等级下按尺寸取预算与上限（11×11 放大，环境变量可配） */
+function capsFor(level, size) {
+  const lv = Math.max(1, int(level));
+  const b = bonusOf(size);
+  const secretBase = maxSecrets(lv);
+  return {
+    points: budgetFor(lv) + Math.round(budgetFor(lv) * b.budgetPct / 100),
+    maxWalls: MAX_WALL + b.walls,
+    maxSecrets: secretBase > 0 ? secretBase + b.secrets : 0,
+    maxGrass: MAX_GRASS + b.grass,
+    maxMonsters: maxMonsters(lv) + b.monsters,
+    maxTraps: maxTraps(lv) + b.traps,
+    maxChests: maxChests(lv) + b.chests
+  };
+}
 
 /* 归一化：任何输入都返回可渲染的 layout + 错误/警告清单；publish=true 时附加发布门槛 */
 function normalize(raw, ownerLevel, opt) {
@@ -256,18 +350,21 @@ function normalize(raw, ownerLevel, opt) {
   const src = (raw && typeof raw === 'object') ? raw : {};
   const errors = [];
   const warnings = [];
-  const layout = defaultLayout();
-  const budgetMax = budgetFor(lv);
-  const caps = {
-    points: budgetMax, maxWalls: MAX_WALL, maxSecrets: maxSecrets(lv), maxGrass: MAX_GRASS,
-    maxMonsters: maxMonsters(lv), maxTraps: maxTraps(lv), maxChests: maxChests(lv)
-  };
 
-  /* 1. 尺寸 */
-  if (src.size != null && int(src.size) !== 9) {
-    errors.push({ field: 'size', code: 'SIZE_INVALID', msg: 'P0 仅支持 9×9 家园（当前 ' + int(src.size) + '×' + int(src.size) + '）' });
+  /* 1. 尺寸：9×9 / 11×11 共用同一套瓦片与校验 */
+  let size = normSize(src.size);
+  if (src.size != null && SIZES.indexOf(int(src.size)) < 0) {
+    errors.push({ field: 'size', code: 'SIZE_INVALID', msg: '家园仅支持 9×9 或 11×11（当前 ' + int(src.size) + '）' });
+    size = SIZE_SMALL;
   }
-  layout.size = 9;
+  if (size === SIZE_LARGE && !sizeUnlocked(lv)) {
+    errors.push({ field: 'size', code: 'SIZE_LOCKED', msg: '11×11 大宅邸需要家园 Lv.' + SIZE_LEVEL + '（当前 Lv.' + lv + '）' });
+  }
+  const n = size;
+  const layout = defaultLayout(n);
+  const budgetMax = capsFor(lv, n).points;
+  const caps = capsFor(lv, n);
+  layout.size = n;
   layout.themeId = (typeof src.themeId === 'string' && src.themeId) ? src.themeId.slice(0, 12) : 'bamboo';
   layout.clearMode = CLEAR_MODES.indexOf(src.clearMode) >= 0 ? src.clearMode : 'all';
 
@@ -275,11 +372,11 @@ function normalize(raw, ownerLevel, opt) {
   let tiles = null;
   if (Array.isArray(src.tiles) && src.tiles.length) {
     tiles = [];
-    for (let y = 0; y < ROWS; y++) {
+    for (let y = 0; y < n; y++) {
       const rowSrc = Array.isArray(src.tiles[y]) ? src.tiles[y] : null;
-      if (!rowSrc || rowSrc.length !== COLS) { tiles = null; break; }
+      if (!rowSrc || rowSrc.length !== n) { tiles = null; break; }
       const row = [];
-      for (let x = 0; x < COLS; x++) {
+      for (let x = 0; x < n; x++) {
         const v = int(rowSrc[x]);
         if (v !== BASE.FLOOR && v !== BASE.WALL && v !== BASE.SECRET && v !== BASE.GRASS) { tiles = null; break; }
         row.push(v);
@@ -290,22 +387,22 @@ function normalize(raw, ownerLevel, opt) {
   }
   if (!tiles) {
     if (src.tiles) errors.push({ field: 'tiles', code: 'TILE_INVALID', msg: '地形数据不合法，已回退默认空地' });
-    tiles = defaultTiles();
+    tiles = defaultTiles(n);
   }
   /* 外圈永远是墙 */
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    if (!inInner(x, y)) tiles[y][x] = BASE.WALL;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    if (!inInner(x, y, n)) tiles[y][x] = BASE.WALL;
   }
   layout.tiles = tiles;
-  const baseAt = (x, y) => (inBoard(x, y) ? tiles[y][x] : BASE.WALL);
+  const baseAt = (x, y) => (inBoard(x, y, n) ? tiles[y][x] : BASE.WALL);
 
   /* 3. 起点 / 终点 */
-  const spawn = pointOf(src.spawn || src.start, SPAWN);
-  const exit = pointOf(src.exit || src.end, EXIT);
+  const spawn = pointOf(src.spawn || src.start, defaultSpawn(n));
+  const exit = pointOf(src.exit || src.end, defaultExit(n));
   layout.spawn = spawn; layout.exit = exit;
   const checkPoint = function (p, label, code, field) {
-    if (!inInner(p.x, p.y)) {
-      errors.push({ field: field, code: code, msg: label + '必须放在 9×9 外圈以内', cells: [p] });
+    if (!inInner(p.x, p.y, n)) {
+      errors.push({ field: field, code: code, msg: label + '必须放在 ' + n + '×' + n + ' 外圈以内', cells: [p] });
       return;
     }
     const b = baseAt(p.x, p.y);
@@ -325,7 +422,7 @@ function normalize(raw, ownerLevel, opt) {
   const used = {};
   const reserved = { [key(spawn.x, spawn.y)]: 1, [key(exit.x, exit.y)]: 1 };
   const takeCell = function (x, y, field, label) {
-    if (!inInner(x, y)) {
+    if (!inInner(x, y, n)) {
       errors.push({ field: field, code: 'TILE_INVALID', msg: label + '位置超出家园范围', cells: [{ x: x, y: y }] });
       return false;
     }
@@ -429,13 +526,13 @@ function normalize(raw, ownerLevel, opt) {
   const reach = new Set();
   const dist = new Map();
   const q = [[spawn.x, spawn.y]];
-  if (inBoard(spawn.x, spawn.y)) { reach.add(key(spawn.x, spawn.y)); dist.set(key(spawn.x, spawn.y), 0); }
+  if (inBoard(spawn.x, spawn.y, n)) { reach.add(key(spawn.x, spawn.y)); dist.set(key(spawn.x, spawn.y), 0); }
   while (q.length) {
     const cur = q.shift();
     const d0 = dist.get(key(cur[0], cur[1])) || 0;
     for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = cur[0] + d[0], ny = cur[1] + d[1];
-      if (!inBoard(nx, ny)) continue;
+      if (!inBoard(nx, ny, n)) continue;
       const b = baseAt(nx, ny);
       if (b === BASE.WALL || b === BASE.SECRET) continue;
       const k = key(nx, ny);
@@ -446,7 +543,7 @@ function normalize(raw, ownerLevel, opt) {
   }
   /* 封死提示：紧贴已探索区域的墙 / 隐形墙，就是「打通这里」的候选 */
   const sealedCells = [];
-  for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) {
+  for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
     const b = baseAt(x, y);
     if (b !== BASE.WALL && b !== BASE.SECRET) continue;
     if (reach.has(key(x + 1, y)) || reach.has(key(x - 1, y)) || reach.has(key(x, y + 1)) || reach.has(key(x, y - 1))) {
@@ -483,16 +580,16 @@ function normalize(raw, ownerLevel, opt) {
   }
 
   /* 7. 死路只警告不拦截 */
-  for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) {
+  for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
     const b = baseAt(x, y);
     if (b === BASE.WALL || b === BASE.SECRET) continue;
     if ((x === spawn.x && y === spawn.y) || (x === exit.x && y === exit.y)) continue;
-    let n = 0;
+    let nb = 0;
     for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nb = baseAt(x + d[0], y + d[1]);
-      if (nb !== BASE.WALL && nb !== BASE.SECRET) n++;
+      const v = baseAt(x + d[0], y + d[1]);
+      if (v !== BASE.WALL && v !== BASE.SECRET) nb++;
     }
-    if (n <= 1) {
+    if (nb <= 1) {
       warnings.push({ code: 'DEAD_END', msg: '死路：位置 ' + (x + 1) + ',' + (y + 1) + ' 只有一条通路', cells: [{ x: x, y: y }] });
     }
   }
@@ -504,6 +601,7 @@ function normalize(raw, ownerLevel, opt) {
     warnings: warnings,
     pathLen: reach.has(key(exit.x, exit.y)) ? (dist.get(key(exit.x, exit.y)) || 0) : 0,
     budget: {
+      size: n,
       points: budgetMax, used: usedPoints,
       walls: counts.walls, maxWalls: caps.maxWalls,
       secrets: counts.secrets, maxSecrets: caps.maxSecrets,
@@ -520,7 +618,9 @@ function normalize(raw, ownerLevel, opt) {
 }
 function secretCells(tiles) {
   const out = [];
-  for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) if (tiles[y][x] === BASE.SECRET) out.push({ x: x, y: y });
+  const rows = (tiles && tiles.length) || 0;
+  const cols = (tiles && tiles[0] && tiles[0].length) || 0;
+  for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) if (tiles[y][x] === BASE.SECRET) out.push({ x: x, y: y });
   return out;
 }
 
@@ -534,16 +634,21 @@ function applyTemplateLayout(tplId, ownerLevel) {
   if (lv < meta.recommendedLevel) {
     return err('LEVEL_LOCKED', '该模板需要家园 Lv.' + meta.recommendedLevel + '（当前 Lv.' + lv + '）', { needLevel: meta.recommendedLevel });
   }
-  const budgetMax = budgetFor(lv);
-  const trim = function (type, n) {
-    if (!n) return;
+  if (layout.size === SIZE_LARGE && !sizeUnlocked(lv)) {
+    return err('SIZE_LOCKED', '11×11 大宅邸需要家园 Lv.' + SIZE_LEVEL + '（当前 Lv.' + lv + '）', { needLevel: SIZE_LEVEL });
+  }
+  const n = layout.size;
+  const budgetMax = capsFor(lv, n).points;
+  const caps = capsFor(lv, n);
+  const trim = function (type, n2) {
+    if (!n2) return;
     const hit = trimmed.find(function (t) { return t.type === type; });
-    if (hit) hit.count += n; else trimmed.push({ type: type, count: n });
+    if (hit) hit.count += n2; else trimmed.push({ type: type, count: n2 });
   };
   /* 先算地形超量（模板自带数量通常不超，但保留通用裁剪） */
-  const maxG = MAX_GRASS, maxS = maxSecrets(lv);
+  const maxG = caps.maxGrass, maxS = caps.maxSecrets;
   let grassExtra = Math.max(0, countBase(layout.tiles, BASE.GRASS) - maxG);
-  for (let y = 1; y < ROWS - 1 && grassExtra > 0; y++) for (let x = 1; x < COLS - 1 && grassExtra > 0; x++) {
+  for (let y = 1; y < n - 1 && grassExtra > 0; y++) for (let x = 1; x < n - 1 && grassExtra > 0; x++) {
     if (!(x === layout.spawn.x && y === layout.spawn.y) && !(x === layout.exit.x && y === layout.exit.y) && layout.tiles[y][x] === BASE.GRASS) {
       layout.tiles[y][x] = BASE.FLOOR; grassExtra--;
     }
@@ -551,7 +656,7 @@ function applyTemplateLayout(tplId, ownerLevel) {
   if (grassExtra) trim('grass', grassExtra);
   let secretExtra = Math.max(0, countBase(layout.tiles, BASE.SECRET) - maxS);
   if (secretExtra > 0) {
-    for (let y = 1; y < ROWS - 1 && secretExtra > 0; y++) for (let x = 1; x < COLS - 1 && secretExtra > 0; x++) {
+    for (let y = 1; y < n - 1 && secretExtra > 0; y++) for (let x = 1; x < n - 1 && secretExtra > 0; x++) {
       if (layout.tiles[y][x] === BASE.SECRET) { layout.tiles[y][x] = BASE.FLOOR; secretExtra--; }
     }
     if (secretExtra) trim('secret', secretExtra);
@@ -560,7 +665,7 @@ function applyTemplateLayout(tplId, ownerLevel) {
   let guard = 0;
   while (tileCost(layout.tiles, layout) > budgetMax && guard++ < 200) {
     let done = false;
-    for (let y = 1; y < ROWS - 1 && !done; y++) for (let x = 1; x < COLS - 1 && !done; x++) {
+    for (let y = 1; y < n - 1 && !done; y++) for (let x = 1; x < n - 1 && !done; x++) {
       if (layout.tiles[y][x] === BASE.GRASS && (x !== layout.spawn.x || y !== layout.spawn.y) && (x !== layout.exit.x || y !== layout.exit.y)) {
         layout.tiles[y][x] = BASE.FLOOR; trim('grass', 1); done = true;
       }
@@ -568,17 +673,17 @@ function applyTemplateLayout(tplId, ownerLevel) {
     if (!done) break;
   }
   /* 陷阱超数量或预算 */
-  while (layout.traps.length > maxTraps(lv) || (tileCost(layout.tiles, layout) > budgetMax && layout.traps.length)) {
+  while (layout.traps.length > caps.maxTraps || (tileCost(layout.tiles, layout) > budgetMax && layout.traps.length)) {
     layout.traps.pop(); trim('trap', 1);
     if (layout.traps.length === 0) break;
   }
   /* 可选怪：至少留 1 只，超预算时逐只裁剪 */
-  while (layout.monsters.length > maxMonsters(lv) || (tileCost(layout.tiles, layout) > budgetMax && layout.monsters.length > 1)) {
+  while (layout.monsters.length > caps.maxMonsters || (tileCost(layout.tiles, layout) > budgetMax && layout.monsters.length > 1)) {
     layout.monsters.pop(); trim('monster', 1);
     if (layout.monsters.length <= 1 && tileCost(layout.tiles, layout) <= budgetMax) break;
   }
   /* 宝箱：至少留 1 个 */
-  while (layout.rewards.length > maxChests(lv) || (tileCost(layout.tiles, layout) > budgetMax && layout.rewards.length > 1)) {
+  while (layout.rewards.length > caps.maxChests || (tileCost(layout.tiles, layout) > budgetMax && layout.rewards.length > 1)) {
     layout.rewards.pop(); trim('chest', 1);
     if (layout.rewards.length <= 1 && tileCost(layout.tiles, layout) <= budgetMax) break;
   }
@@ -600,7 +705,9 @@ function revealedAt(tiles, x, y, px, py) {
 }
 function visibilityAt(tiles, pos) {
   const out = {};
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+  const rows = (tiles && tiles.length) || 0;
+  const cols = (tiles && tiles[0] && tiles[0].length) || 0;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     out[key(x, y)] = revealedAt(tiles, x, y, pos.x, pos.y);
   }
   return out;
@@ -653,6 +760,8 @@ class HomeManager {
       ownerName: prof.name || '旅人', level: lv,
       themeId: shown.themeId || home.themeId || 'bamboo',
       clearMode: shown.clearMode || 'all',
+      size: r.layout.size, cols: r.layout.size, rows: r.layout.size,
+      sizeLevel: SIZE_LEVEL, sizeUnlocked: sizeUnlocked(lv),
       budgetPoints: r.budget.points, budget: r.budget,
       maxMonsters: r.budget.maxMonsters, maxTraps: r.budget.maxTraps,
       escrow: {
@@ -674,19 +783,24 @@ class HomeManager {
     const lv = this.ownerLevel(viewerPid);
     const day = today();
     const same = prof.homeDay === day;
+    const small = capsFor(lv, SIZE_SMALL), large = capsFor(lv, SIZE_LARGE);
     return {
       publishLevel: PUBLISH_LEVEL, visitLevel: VISIT_LEVEL, level: lv,
+      sizeLevel: SIZE_LEVEL, sizeUnlocked: sizeUnlocked(lv),
+      quickLevel: QUICK_LEVEL, quickUnlocked: lv <= QUICK_LEVEL,
+      sizes: SIZES.slice(),
+      bySize: { 9: Object.assign({ size: SIZE_SMALL }, small), 11: Object.assign({ size: SIZE_LARGE }, large) },
       chestGoldMax: CHEST_GOLD_MAX, chestDiamondMax: CHEST_DIAMOND_MAX,
       poolGoldMax: POOL_GOLD_MAX, poolDiamondMax: POOL_DIAMOND_MAX,
       visitsPerDay: VISITS_PER_DAY,
       dailyGold: DAILY_GOLD, dailyDiamond: DAILY_DIAMOND,
       cols: COLS, rows: ROWS,
-      budget: budgetFor(lv),
-      maxWalls: MAX_WALL, maxSecrets: maxSecrets(lv), maxGrass: MAX_GRASS,
-      maxMonsters: maxMonsters(lv), maxTraps: maxTraps(lv), maxChests: maxChests(lv),
+      budget: small.points,
+      maxWalls: small.maxWalls, maxSecrets: small.maxSecrets, maxGrass: small.maxGrass,
+      maxMonsters: small.maxMonsters, maxTraps: small.maxTraps, maxChests: small.maxChests,
       costs: Object.assign({}, COST),
       trapKinds: TRAP_KINDS.slice(),
-      themes: TPL_META.map(function (t) { return { id: t.id, name: t.name }; }),
+      themes: TPL_META.map(function (t) { return { id: t.id, name: t.name, size: t.size }; }),
       templates: templateList(lv),
       used: {
         visits: same ? Object.keys(prof.homeVisitHomes || {}).length : 0,
@@ -938,7 +1052,7 @@ class HomeManager {
       ended: (visit.killed || []).length >= total,
       rewards: rewards, claimed: claimedCount, preview: !!visit.preview,
       clearMode: layout.clearMode || 'all',
-      exit: layout.exit || EXIT, spawn: layout.spawn || SPAWN,
+      exit: layout.exit || defaultExit(layout.size), spawn: layout.spawn || defaultSpawn(layout.size),
       elapsed: Math.max(0, (visit.leftAt || Date.now()) - (visit.enteredAt || Date.now()))
     };
   }
@@ -1047,7 +1161,7 @@ class HomeManager {
     const floor = this.floors.get(visit && visit.id);
     if (!floor) return;
     const layout = visit.snapshot && visit.snapshot.layout;
-    const exit = (layout && layout.exit) || EXIT;
+    const exit = (layout && layout.exit) || defaultExit(layout && layout.size);
     if (floor.mons) {
       for (const m of floor.mons.values()) if (m.dead && m.x === exit.x && m.y === exit.y) m.dead = true;
     }
@@ -1194,7 +1308,8 @@ class HomeManager {
 
 module.exports = {
   HomeManager, normalize, templateList, applyTemplateLayout, expandTemplate,
-  visibilityAt, revealedAt, grassHidden, tileCost,
+  visibilityAt, revealedAt, grassHidden, tileCost, capsFor, sizeUnlocked,
   budgetFor, maxMonsters, maxTraps, maxChests, maxSecrets, monsterLevel,
-  PUBLISH_LEVEL, VISIT_LEVEL, SPAWN, EXIT, COLS, ROWS, BASE, TRAP_KINDS, COST, VISIT_EXPIRE_MS
+  PUBLISH_LEVEL, VISIT_LEVEL, SIZE_LEVEL, QUICK_LEVEL, SIZES, SIZE_SMALL, SIZE_LARGE,
+  SPAWN, EXIT, COLS, ROWS, BASE, TRAP_KINDS, COST, VISIT_EXPIRE_MS
 };

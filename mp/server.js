@@ -20,6 +20,7 @@ const { Daily } = require('./daily');
 const { Moderation } = require('./moderation');
 const { Auth } = require('./auth');
 const stacks = require('./stacks');
+const ops = require('./ops');
 const G = require('./gamedata');
 
 const PORT = parseInt(process.env.QM_PORT || '18082', 10);
@@ -136,8 +137,11 @@ function broadcastHall() {
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
   if (url === '/health' || url === '/') {
+    /* p92：在原有字段后追加运维快照（store 可读性 / 最近备份 / 内存 / ws / 关键计数 / 告警） */
+    const extra = ops.health();
     const body = JSON.stringify({
-      ok: true, uptime: Math.round((Date.now() - startedAt) / 1000),
+      ok: extra.ok, status: extra.status, problems: extra.problems,
+      uptime: Math.round((Date.now() - startedAt) / 1000),
       mode: LEGACY_ROOMS ? 'legacy' : 'hall',
       rooms: rooms.size, sessions: sessions.size,
       players: LEGACY_ROOMS
@@ -152,7 +156,13 @@ const server = http.createServer((req, res) => {
       store: store.stats(),
       wallet: store.walletTotals(),
       ai: aiProfiles.stats(),
-      llm: llm.status()
+      llm: llm.status(),
+      memory: extra.memory,
+      ws: extra.ws,
+      counts: extra.counts,
+      storeHealth: extra.storeHealth,
+      backup: extra.backup,
+      alerts: extra.alerts
     });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(body);
@@ -1352,6 +1362,13 @@ try { auction.recover(); } catch (e) { console.error('[auction] recover failed',
 try { hall.home.recover(); } catch (e) { console.error('[home] recover failed', e.message); }
 /* p83：摆摊恢复（超时摊位自动收摊 / 退回重试 / 装备托管锁重建） */
 try { hall.stalls.recover(); } catch (e) { console.error('[stall] recover failed', e.message); }
+/* p92：运维巡检（只读 store / 备份状态 / 内存 / ws 连接；不改玩法与协议） */
+ops.init({
+  store: store, hall: hall, auction: auction, sessions: sessions,
+  getConns: function () { return conns; },
+  startedAt: startedAt, legacy: LEGACY_ROOMS
+});
+ops.start();
 server.listen(PORT, HOST, () => {
   log('千层魔塔联机服务启动 ws://' + HOST + ':' + PORT + '/ws');
   log('模式', LEGACY_ROOMS ? 'LEGACY_ROOMS 房间制' : '共享大厅（每层上限 ' + hall.cap + ' 人）');

@@ -845,6 +845,42 @@ function flush() {
   clearDirty();
   return { ok: true, id: id, files: rows.length };
 }
+/* p92：健康检查用的文件可读性快照（2 秒缓存，避免高频 /health 反复 stat）
+   只校验可打开与可读首字节，不在这里解析 JSON，避免大档案拖慢健康接口。 */
+let fileStatusCache = { at: 0, data: null };
+function fileStatus(force) {
+  const now = Date.now();
+  if (!force && fileStatusCache.data && now - fileStatusCache.at < 2000) return fileStatusCache.data;
+  const files = {};
+  const unreadable = [];
+  const missing = [];
+  for (const key of Object.keys(FILES)) {
+    const file = FILES[key];
+    const row = { path: file, exists: false, readable: false, size: 0, mtimeMs: 0, error: '' };
+    try {
+      const st = fs.statSync(file);
+      row.exists = true;
+      row.size = st.size;
+      row.mtimeMs = st.mtimeMs;
+      const fd = fs.openSync(file, 'r');
+      try {
+        const buf = Buffer.alloc(1);
+        fs.readSync(fd, buf, 0, 1, 0);
+        row.readable = true;
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch (e) {
+      row.error = e.code || e.message;
+      if (row.exists || e.code !== 'ENOENT') unreadable.push(key);
+      else missing.push(key);
+    }
+    files[key] = row;
+  }
+  const data = { ok: unreadable.length === 0, dir: DATA_DIR, files: files, unreadable: unreadable, missing: missing, at: now };
+  fileStatusCache = { at: now, data: data };
+  return data;
+}
 function stats() {
   return {
     dataDir: DATA_DIR, profiles: Object.keys(profiles).length, rooms: Object.keys(rooms).length,
@@ -864,7 +900,7 @@ function stats() {
 }
 
 module.exports = {
-  load, profile, updateProfile, raiseMaxFloor, saveRoom, removeRoom, addLedger, flush, stats,
+  load, profile, updateProfile, raiseMaxFloor, saveRoom, removeRoom, addLedger, flush, stats, fileStatus,
   DATA_DIR, markFirstKill, takeEquipQuota, gearUsed, addTradeJournal, addReport, saveChat, readChat,
   setBlocks, blocksOf, allProfiles, addWalletTx, walletTxOf, walletTotals,
   mailbox, mailAdd, mailList, mailOf, mailUpdate, mailDelete, mailCount,

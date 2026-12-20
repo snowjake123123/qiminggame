@@ -837,15 +837,18 @@ updateHUD = function () {
   }
   const st = playerStats();
   const hp = hpNow();
+  const cache = MapScreen.hudCache || (MapScreen.hudCache = {});
   const pct = clamp(st.hpMax ? hp / st.hpMax : 0, 0, 1);
   const fill = MapScreen.root.querySelector('#hpFill');
   const txt = MapScreen.root.querySelector('#hpTxt');
-  if (fill) fill.style.width = (pct * 100) + '%';
-  if (txt) txt.textContent = fmt(hp) + ' / ' + fmt(st.hpMax);
+  const w = (pct * 100).toFixed(1) + '%';
+  if (fill && fill.style.width !== w) fill.style.width = w;
+  const hpText = fmt(hp) + ' / ' + fmt(st.hpMax);
+  if (txt && txt.textContent !== hpText) txt.textContent = hpText;
   const hpBox = MapScreen.root.querySelector('.p55-hp');
   if (hpBox) hpBox.classList.toggle('low', pct < 0.3);
   const gold = MapScreen.root.querySelector('#p55Gold');
-  if (gold) gold.textContent = fmt(S.gold);
+  if (gold && gold.textContent !== fmt(S.gold)) gold.textContent = fmt(S.gold);
   const stats = MapScreen.root.querySelector('#hudStats');
   if (stats) {
     const c = S.sys && S.sys.contract;
@@ -862,20 +865,27 @@ updateHUD = function () {
         : (countTablets() > 0 ? ['石板', countTablets() + '/10', '#e8d8bd', ''] : ['蓝钥', String(keyCountNow(3)), '#bcd8ff', 'ic b']),
       ['战力', fmt(power()), '#e8d8bd', '']
     ]);
-    stats.innerHTML = chips.map(function (x) {
+    /* p92：10Hz 快照不再无条件重建 HUD；chips 内容不变就不写 DOM */
+    const chipsHtml = chips.map(function (x) {
       return '<div class="chip2"><i class="' + x[3] + '" style="display:' + (x[3] ? 'inline-block' : 'none') + '"></i>' + x[0] + ' <b style="color:' + x[2] + '">' + x[1] + '</b></div>';
     }).join('');
+    if (cache.p55Chips !== chipsHtml) {
+      stats.innerHTML = chipsHtml;
+      cache.p55Chips = chipsHtml;
+    }
   }
   const explore = p55Explore();
   const ex = MapScreen.root.querySelector('#p55Explore');
   const eb = MapScreen.root.querySelector('#p55ExploreBar');
-  if (ex) ex.textContent = explore + '%';
-  if (eb) eb.style.width = explore + '%';
+  if (ex && ex.textContent !== explore + '%') ex.textContent = explore + '%';
+  if (eb && eb.style.width !== explore + '%') eb.style.width = explore + '%';
   const ab = MapScreen.root.querySelector('#autoBtn');
   if (ab) {
-    ab.classList.toggle('auto-on', MapScreen.auto);
+    const on = !!MapScreen.auto;
+    if (ab.classList.contains('auto-on') !== on) ab.classList.toggle('auto-on', on);
     const md = AUTO_MODES[MapScreen.autoMode || S.autoMode || 'steady'];
-    ab.textContent = MapScreen.auto ? ('自动中 · ' + md.name.replace(/\s/g, '')) : ('自动探索 · ' + md.name.replace(/\s/g, ''));
+    const label = on ? ('自动中 · ' + md.name.replace(/\s/g, '')) : ('自动探索 · ' + md.name.replace(/\s/g, ''));
+    if (ab.textContent !== label) ab.textContent = label;
   }
 };
 

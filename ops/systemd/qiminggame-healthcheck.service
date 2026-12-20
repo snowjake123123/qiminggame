@@ -1,0 +1,13 @@
+[Unit]
+Description=千层魔塔 /health 探针（连续失败告警）
+After=network.target qiminggame-ws.service
+
+[Service]
+Type=oneshot
+Environment=QM_HEALTH_URL=http://127.0.0.1:18082/health
+Environment=QM_ALERT_LOG=/opt/qiminggame/data/alerts.log
+Environment=QM_CHECK_STATE=/opt/qiminggame/backups/.healthcheck.json
+Environment=QM_FAIL_THRESHOLD=3
+# 配置告警地址时取消注释并填入自己的 webhook（仓库内不写任何真实地址）
+#Environment=QM_ALERT_WEBHOOK=<你的 webhook 地址>
+ExecStart=/usr/bin/env node /opt/qiminggame/ops/healthcheck.js

@@ -1,7 +1,8 @@
 /* p83：摆摊（竞技场 / 大厅小额即时交易 · 服务端托管）
    - 开业：信誉 / 等级 / 每日次数校验；摊位落在竞技场地图的固定空位
    - 上架：装备走 items 托管（新 uid 交割），钥匙走服务端钥匙账本，
-           药水 / 卷轴 / 精铁魂屑走摆摊栈账本（客户端上报，服务端记账并锁定）
+           药水 / 卷轴 / 精铁魂屑走 p91 服务端堆叠账本（上架冻结，成交扣减，撤销返还；
+           客户端上报的数量只允许调低，不能凭空增加）
    - 购买：服务端原子结算，5% 成交税与拍卖行一致，写三方钱包流水，写摊位流水
    - 收摊 / 超时：商品走邮件退回；邮件满则标 returnPending 定时重试
    - 防复制：装备 originUid 托管索引 + 新 uid；栈商品按 key 记账，托管量不可重复上架 */
@@ -12,6 +13,8 @@ const leveling = require('./leveling');
 const inventory = require('./inventory');
 const items = require('./items');
 const auction = require('./auction');
+/* p91：药水 / 卷轴 / 锻造材料改由服务端账本保管（上架冻结、成交扣减、撤销返还） */
+const stacks = require('./stacks');
 
 const GAME_DATA = process.env.QM_GAME_DATA || path.join(__dirname, '..', 'game', 'data');
 const MAX_ITEMS = 6;
@@ -261,33 +264,18 @@ class StallManager {
     return n;
   }
   stackAvailable(pid, kind, id) {
-    const p = store.profile(pid);
-    const map = (p.stallStacks && typeof p.stallStacks === 'object') ? p.stallStacks : {};
-    return Math.max(0, int(map[stackKey(kind, id)]));
+    try { return stacks.available(pid, kind, id); }
+    catch (e) { return 0; }
   }
-  setStackAvailable(pid, kind, id, n) {
-    const p = store.profile(pid);
-    const map = Object.assign({}, (p.stallStacks && typeof p.stallStacks === 'object') ? p.stallStacks : {});
-    const key = stackKey(kind, id);
-    const v = clamp(int(n), 0, STACK_CAP);
-    if (v > 0) map[key] = v; else delete map[key];
-    store.updateProfile(pid, { stallStacks: map });
-    return v;
-  }
-  /* 客户端在开业前上报背包堆叠总量；服务端裁剪并落档案 */
-  syncStacks(pid, stacks) {
-    if (!pid || !stacks || typeof stacks !== 'object') return;
-    const map = {};
-    const keys = Object.keys(stacks).slice(0, 200);
-    for (const raw of keys) {
-      const parts = String(raw).split(':');
-      const kind = parts[0];
-      const id = int(parts[1]);
-      if (!STACK_KINDS[kind] || !stackAllowed(kind, id)) continue;
-      const v = clamp(int(stacks[raw]), 0, STACK_CAP);
-      if (v > 0) map[stackKey(kind, id)] = v;
+  /* p91：不再接受客户端覆盖服务端档案；只在首次迁移时导入一次，之后只减不增 */
+  syncStacks(pid, reported) {
+    try {
+      stacks.importOnce(pid, reported);
+      return stacks.syncClient(pid, reported);
+    } catch (e) {
+      console.error('[stall] stack sync failed', e.message);
+      return { ok: false, lowered: {} };
     }
-    store.updateProfile(pid, { stallStacks: map, stallStacksAt: this.now() });
   }
 
   /* ---------- 地图 / 视图 ---------- */
@@ -367,6 +355,8 @@ class StallManager {
       maxItems: MAX_ITEMS, taxRate: TAX_RATE,
       stall: stall ? this.stallView(stall, pid) : null,
       wallet: { gold: state.gold, diamond: state.diamond, imported: state.imported },
+      /* p91：服务端权威堆叠数量，客户端只做展示 */
+      stacks: stacks.summary(pid),
       serverTs: this.now()
     };
   }
@@ -578,7 +568,9 @@ class StallManager {
     if (price > cap) { this.err(session, reqId, 'E_PRICE_RANGE', { min: MIN_PRICE, max: cap }); return null; }
     const have = this.stackAvailable(pid, kind, id);
     if (have < count) { this.err(session, reqId, 'E_STACK_SHORT', { itemId: id, have: have }); return null; }
-    this.setStackAvailable(pid, kind, id, have - count);
+    /* 上架冻结：服务端账本 a -> f，客户端无法再重复上架同一批数量 */
+    const frozen = stacks.freeze(pid, kind, id, count);
+    if (!frozen.ok) { this.err(session, reqId, frozen.code || 'E_STACK_SHORT', { itemId: id, have: frozen.have }); return null; }
     return { kind: kind, itemId: id, count: count, price: price };
   }
 
@@ -618,6 +610,9 @@ class StallManager {
       ? [Object.assign({ kind: 'equip' }, entry.snapshot)]
       : [{ kind: entry.kind, id: int(entry.itemId), count: count }];
     if (entry.kind === 'forge') attachItems[0] = { kind: 'forge', id: int(entry.itemId), count: count };
+    /* p91：药水/卷轴/锻造材料在收摊时已即时退回服务端账本，邮件附件只做展示，
+       领取时不再入账（granted=true），避免双发；钥匙仍由 Mail.claim 写钥匙账本 */
+    if (entry.kind === 'potion' || entry.kind === 'scroll' || entry.kind === 'forge') attachItems[0].granted = true;
     /* 钥匙附件由 Mail.claim 写入钥匙账本，这里不能再 add，避免双发 */
     const mr = this.hall.mail.system(stall.ownerPid, {
       title: title,
@@ -646,8 +641,8 @@ class StallManager {
       try { items.markReturned(entry.escrowId, stall.ownerPid); } catch (e) {}
       this.releaseLock(stall.ownerPid, entry.originUid, stall.id);
     } else if (entry.kind === 'potion' || entry.kind === 'scroll' || entry.kind === 'forge') {
-      this.setStackAvailable(stall.ownerPid, entry.kind, entry.itemId,
-        this.stackAvailable(stall.ownerPid, entry.kind, entry.itemId) + count);
+      /* 撤销/收摊：冻结量退回可用账本 */
+      stacks.release(stall.ownerPid, entry.kind, entry.itemId, count);
     }
     this.journal({
       kind: 'return', state: 'returned', ownerPid: stall.ownerPid, stallId: stall.id,
@@ -731,7 +726,8 @@ class StallManager {
           const mr = this.hall.mail.system(pid, {
             title: '摆摊成交',
             body: '你购买的「' + stackName(entry.kind, entry.itemId) + ' ×' + int(entry.count || 1) + '」已送达。',
-            attach: { items: [loot] },
+            /* p91：成交时服务端已给买家账本入账，邮件附件只展示，避免重复入账 */
+            attach: { items: [Object.assign({ granted: true }, loot)] },
             refId: stall.id + ':' + entry.id
           });
           if (!mr.ok) throw new Error('MAIL_FULL');
@@ -756,6 +752,11 @@ class StallManager {
     entry.buyerPid = pid;
     entry.buyerName = this.profileName(pid);
     entry.delivery = { channel: channel, mailId: mailId || '' };
+    /* p91：栈商品成交 —— 卖家冻结量扣减，买家可用量入账（服务端权威） */
+    if (entry.kind === 'potion' || entry.kind === 'scroll' || entry.kind === 'forge') {
+      stacks.settle(stall.ownerPid, entry.kind, entry.itemId, int(entry.count || 1));
+      stacks.grant(pid, entry.kind, entry.itemId, int(entry.count || 1));
+    }
     if (entry.kind === 'equip') {
       try { items.markSold(entry.escrowId, pid); } catch (e) {}
       this.releaseLock(stall.ownerPid, entry.originUid, stall.id);

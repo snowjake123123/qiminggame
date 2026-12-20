@@ -1,0 +1,188 @@
+/* p91：身份绑定（服务端权威）
+   - 登录/建档时下发不可猜测的会话令牌（crypto.randomBytes），只把 sha256 落盘
+   - 后续 hello 必须带令牌，且令牌与 pid 绑定；公开快照只暴露不透明 publicId
+   - 老客户端（无令牌）只在“该 pid 当前没有已认证在线会话”时允许一次安全重绑，
+     重绑会轮换令牌、写入审计，且 24 小时内次数受限；其余情况一律拒绝
+   - 协议兼容：仍接受旧客户端把 pid 放在 msg.pid；令牌字段可放 msg.token 或 msg.authToken */
+const crypto = require('crypto');
+const store = require('./store');
+
+const TOKEN_BYTES = 32;
+const PID_MAX = 64;
+const REBIND_MAX_PER_DAY = 5;
+const REBIND_WINDOW_MS = 24 * 3600 * 1000;
+const PUBLIC_RE = /^u[0-9a-f]{24}$/;
+
+function sha256(s) {
+  return crypto.createHash('sha256').update(String(s)).digest('hex');
+}
+function newToken() {
+  return crypto.randomBytes(TOKEN_BYTES).toString('hex');
+}
+function newPublicId() {
+  return 'u' + crypto.randomBytes(12).toString('hex');
+}
+function safeEq(a, b) {
+  const x = Buffer.from(String(a || ''), 'utf8');
+  const y = Buffer.from(String(b || ''), 'utf8');
+  if (x.length !== y.length || x.length === 0) return false;
+  try { return crypto.timingSafeEqual(x, y); } catch (e) { return false; }
+}
+
+class Auth {
+  constructor(opts) {
+    opts = opts || {};
+    this.sessionsFn = opts.sessions || function () { return []; };
+    this.onAudit = opts.audit || function () {};
+    this.data = null;
+    this.rev = -1;
+    this.byPublic = new Map();
+    this.pidToPublic = new Map();
+  }
+  ensure() {
+    const d = store.authAll();
+    const rev = typeof store.authRev === 'function' ? store.authRev() : 0;
+    if (this.data !== d || this.rev !== rev) {
+      this.data = d;
+      this.rev = rev;
+      this.rebuild();
+    }
+    return this.data;
+  }
+  rebuild() {
+    this.byPublic = new Map();
+    this.pidToPublic = new Map();
+    const accounts = (this.data && this.data.accounts) || {};
+    for (const pid of Object.keys(accounts)) {
+      const rec = accounts[pid];
+      if (!rec || !rec.publicId) continue;
+      this.byPublic.set(rec.publicId, pid);
+      this.pidToPublic.set(pid, rec.publicId);
+    }
+  }
+  account(pid) {
+    this.ensure();
+    return (this.data.accounts || {})[String(pid || '')] || null;
+  }
+  publicIdOf(pid) {
+    const key = String(pid || '');
+    if (!key) return '';
+    this.ensure();
+    return this.pidToPublic.get(key) || key;
+  }
+  /* 客户端回传的 peer id 可能是 publicId，也可能是自己的真实 pid；统一还原为内部 pid */
+  resolveId(value) {
+    const key = String(value == null ? '' : value);
+    if (!key) return key;
+    this.ensure();
+    return this.byPublic.get(key) || key;
+  }
+  verify(pid, token) {
+    const rec = this.account(pid);
+    if (!rec || !rec.tokenHash || !token) return false;
+    return safeEq(rec.tokenHash, sha256(token));
+  }
+  liveAuthed(pid) {
+    const list = this.sessionsFn() || [];
+    for (const s of list) {
+      if (s && s !== null && s.pid === pid && s.authed) return s;
+    }
+    return null;
+  }
+  persist(pid, rec) {
+    store.authSave(pid, rec);
+    this.rebuild();
+    /* 令牌绑定必须立刻持久化：崩溃后重新绑定会把老客户端锁在门外 */
+    try { store.flush(); } catch (e) { console.error('[auth] persist failed', e.message); }
+  }
+  issue(pid, opts) {
+    opts = opts || {};
+    this.ensure();
+    const now = Date.now();
+    let rec = this.account(pid);
+    const token = newToken();
+    if (!rec) {
+      let publicId = newPublicId();
+      let guard = 0;
+      while (this.byPublic.has(publicId) && guard < 20) { publicId = newPublicId(); guard++; }
+      rec = {
+        publicId: publicId, tokenHash: sha256(token), createdAt: now, updatedAt: now,
+        legacy: false, rebindCount: 0, lastRebindAt: 0, lastLoginAt: now
+      };
+    } else {
+      if (!rec.publicId) rec.publicId = newPublicId();
+      rec.tokenHash = sha256(token);
+      rec.updatedAt = now;
+      rec.lastLoginAt = now;
+      if (opts.legacyRebind) {
+        rec.legacy = true;
+        rec.rebindCount = Math.max(0, Number(rec.rebindCount) || 0) + 1;
+        rec.lastRebindAt = now;
+      }
+    }
+    this.persist(pid, rec);
+    return { token: token, rec: rec, publicId: rec.publicId };
+  }
+  /* 返回 { ok, pid, token, publicId, created, rebound, code }
+     - 同一条连接重复 hello：幂等放行（测试与客户端重试都需要）
+     - 带令牌：校验绑定
+     - 无令牌且从未绑定：首次建档/老账号迁移，签发令牌
+     - 无令牌且已绑定：仅当该 pid 无已认证在线会话时允许一次安全重绑（限额） */
+  authenticate(session, msg) {
+    this.ensure();
+    const raw = String((msg && msg.pid) || '').slice(0, PID_MAX);
+    const pid = this.resolveId(raw);
+    const token = String((msg && (msg.token || msg.authToken)) || '').slice(0, 256);
+    if (raw && !pid) return { ok: false, code: 'E_AUTH' };
+    /* 未知的 publicId 形状不允许新建账号，避免抢占不透明标识 */
+    if (PUBLIC_RE.test(String(pid)) && !this.account(pid)) return { ok: false, code: 'E_AUTH' };
+    if (session && session.pid && session.pid === pid && session.authed) {
+      return {
+        ok: true, pid: pid, token: session.token || '', publicId: this.publicIdOf(pid),
+        created: false, rebound: false, repeat: true
+      };
+    }
+    if (token) {
+      if (!this.verify(pid, token)) {
+        this.onAudit({ kind: 'auth_reject', pid: pid, why: 'token_mismatch', at: Date.now() });
+        return { ok: false, code: 'E_AUTH' };
+      }
+      const rec = this.account(pid);
+      rec.lastLoginAt = Date.now();
+      rec.updatedAt = Date.now();
+      this.persist(pid, rec);
+      return { ok: true, pid: pid, token: token, publicId: rec.publicId, created: false, rebound: false };
+    }
+    const rec = this.account(pid);
+    if (!rec) {
+      const out = this.issue(pid, {});
+      this.onAudit({ kind: 'auth_bind', pid: pid, why: 'first_bind', at: Date.now() });
+      return { ok: true, pid: pid, token: out.token, publicId: out.publicId, created: true, rebound: false };
+    }
+    /* 已绑定但本次没带令牌：不能静默信任 */
+    const live = this.liveAuthed(pid);
+    if (live) {
+      this.onAudit({ kind: 'auth_reject', pid: pid, why: 'token_required_live', at: Date.now() });
+      return { ok: false, code: 'E_AUTH' };
+    }
+    const now = Date.now();
+    const last = Number(rec.lastRebindAt) || 0;
+    if (last && now - last < REBIND_WINDOW_MS && (Number(rec.rebindCount) || 0) >= REBIND_MAX_PER_DAY) {
+      this.onAudit({ kind: 'auth_reject', pid: pid, why: 'rebind_quota', at: Date.now() });
+      return { ok: false, code: 'E_AUTH_REQUIRED' };
+    }
+    const out = this.issue(pid, { legacyRebind: true });
+    this.onAudit({ kind: 'auth_rebind', pid: pid, why: 'legacy_no_token', at: now });
+    return { ok: true, pid: pid, token: out.token, publicId: out.publicId, created: false, rebound: true };
+  }
+}
+
+const shared = new Auth();
+
+module.exports = {
+  Auth, REBIND_MAX_PER_DAY, PID_MAX,
+  sha256, newToken, newPublicId, safeEq,
+  /* 只读辅助：hall 等模块用共享实例把内部 pid 映射成公开标识 */
+  publicIdOf: function (pid) { return shared.publicIdOf(pid); },
+  resolveId: function (v) { return shared.resolveId(v); }
+};

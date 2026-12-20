@@ -19,10 +19,13 @@ const MP = {
   // p49 G2：服务端钱包展示缓存（金币/钻石的唯一来源）
   wallet: { gold: 0, diamond: 0, version: 0, imported: false, ready: false },
   /* p70：家园访客状态（进入后由 layout.home 填充） */
-  home: null, _homeReconnect: false
+  home: null, _homeReconnect: false,
+  /* p91：服务端会话令牌；登录时下发，重连必须带回，公开 id 仅用于展示 */
+  token: '', publicId: ''
 };
 
 MP.storageKey = 'qianceng_mota_mp_v1';
+MP.authKey = 'qianceng_mota_mp_auth_v1';
 MP.sessionKey = 'qianceng_mota_mp_room_v1';
 /* p55：刷新前最后一帧的血量（sessionStorage，仅本标签页），用于重连时上报残血 */
 MP.hpKey = 'qianceng_mota_mp_hp_v1';
@@ -93,6 +96,12 @@ MP.loadIdentity = function () {
   try { d = JSON.parse(localStorage.getItem(MP.storageKey) || 'null'); } catch (e) {}
   if (!d || !d.pid) d = { pid: 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3), name: '' };
   MP.pid = d.pid;
+  /* p91：读取服务端会话令牌；pid 变更（换号/清档）时旧令牌作废，走一次安全重绑 */
+  try {
+    const a = JSON.parse(localStorage.getItem(MP.authKey) || 'null');
+    if (a && a.pid === MP.pid && a.token) { MP.token = String(a.token); MP.publicId = String(a.publicId || ''); }
+    else { MP.token = ''; MP.publicId = ''; }
+  } catch (e) { MP.token = ''; MP.publicId = ''; }
   /* p69：联机昵称以单人存档为准，存档里没有才退回本地联机身份 */
   const soloName = (typeof S !== 'undefined' && typeof sanitizeNickname === 'function')
     ? sanitizeNickname(S.name).name : '';
@@ -119,6 +128,13 @@ MP.saveIdentity = function () {
   try {
     localStorage.setItem(MP.storageKey, JSON.stringify({ pid: MP.pid, name: MP.name, hero: MP.hero, combat: MP.combatMode, level: MP.level || 1, exp: MP.exp || 0 }));
   } catch (e) {}
+};
+/* p91：令牌只存本机，用于重连时证明身份；服务端只保存哈希 */
+MP.saveToken = function (token, publicId) {
+  if (!token) return;
+  MP.token = String(token);
+  if (publicId) MP.publicId = String(publicId);
+  try { localStorage.setItem(MP.authKey, JSON.stringify({ pid: MP.pid, token: MP.token, publicId: MP.publicId })); } catch (e) {}
 };
 /* p49 G1：等级曲线与服务端一致（round(80*lv^1.6+120*lv)，上限 60） */
 MP.MAX_LEVEL = 60;
@@ -728,7 +744,7 @@ MP.queueAction = function (fn) {
 MP.hello = function () {
   /* p69：联机必须建立在单人存档之上，握手不再伪造「已开局」存档 */
   Net.send({
-    t: 'hello', pid: MP.pid, name: MP.name, hero: MP.hero,
+    t: 'hello', pid: MP.pid, token: MP.token || undefined, name: MP.name, hero: MP.hero,
     level: MP.level || 1, exp: MP.exp || 0, maxFloor: S.maxFloor || 1, stats: MP.stats(), build: MP.build(), card: MP.cardInfo()
   });
 };
@@ -743,7 +759,17 @@ Net.on('status', function (s) {
   if (MP.inLobby) MP.renderLobbyStatus(s);
 });
 
+Net.on('helloErr', function (m) {
+  /* p91：令牌与 pid 不匹配时服务端拒绝绑定，不能静默继续 */
+  MP.helloDone = false;
+  MP.pending = null;
+  try { toast((m && m.msg) || '身份校验失败，请刷新页面重试', '#e06060'); } catch (e) {}
+});
+
 Net.on('hello', function (m) {
+  /* p91：保存服务端下发的会话令牌；后续重连必须携带 */
+  if (m.token) MP.saveToken(m.token, m.publicId);
+  else if (m.publicId) MP.publicId = String(m.publicId);
   MP.profile = m.profile || null;
   MP.mode = m.mode === 'legacy' ? 'legacy' : 'hall';
   MP.helloDone = true;

@@ -21,7 +21,11 @@ const { HomeManager } = require('./homestead');
 /* p83：摆摊与观战（服务端权威；观战延迟帧与人数上限在 Spectate 内） */
 const { StallManager } = require('./stalls');
 const { Spectate } = require('./spectate');
+/* p91：药水/卷轴/锻造材料服务端账本（掉落、商店、邮件统一入账） */
+const stacks = require('./stacks');
 const aiProfiles = require('./aiprofiles');
+/* p91：公开快照里的身份脱敏（内部 pid -> 不透明 publicId） */
+const authIds = require('./auth');
 /* p85：竞技场常驻 AI 的段位分布与战力校准 */
 const arenaMatch = require('./arena-match');
 const llm = require('./llm');
@@ -966,9 +970,13 @@ class Floor {
       p.send(obj);
     }
   }
-  playerPublic(p) {
+  /* p91：公开快照只暴露 publicId；自己的条目与 AI 保留内部 pid，兼容现有客户端自识别 */
+  playerPublic(p, viewerPid) {
+    const self = !!viewerPid && p.pid === viewerPid;
+    const wirePid = (self || p.bot) ? p.pid : authIds.publicIdOf(p.pid);
     return {
-      pid: p.pid, name: p.name, hero: p.hero, host: false, team: p.teamId || null,
+      pid: wirePid, publicId: authIds.publicIdOf(p.pid),
+      name: p.name, hero: p.hero, host: false, team: p.teamId || null,
       hp: Math.round(p.hp), hpMax: Math.round(p.hpMax), down: !!p.down, battle: !!p.battleId,
       x: p.x, y: p.y, dir: p.dir, maxFloor: p.maxFloor || 1,
       bot: !!p.bot, level: p.level || p.maxFloor || 1,
@@ -1393,6 +1401,9 @@ class Floor {
       if (it.kind === 'gold') { gold += Math.max(0, Math.round(Number(it.count) || 0)); continue; }
       if (it.kind === 'diamond') { diamond += Math.max(0, Math.round(Number(it.count) || 0)); continue; }
       if (it.kind === 'chest') this.hall.wallet.addChestEnt(p.pid, it.level || 1, it.count || 1);
+      if (it.kind === 'potion' || it.kind === 'scroll' || it.kind === 'forge') {
+        try { stacks.grant(p.pid, it.kind, it.id, it.count || 1); } catch (e) {}
+      }
       rest.push(it);
     }
     if (gold || diamond) {
@@ -1853,17 +1864,19 @@ class Floor {
     if (team) this.hall.moveTeamToFloor(team, next, this.mode, p.pid);
   }
 
-  snapshot() {
+  snapshot(viewerPid) {
     this.seq++;
     return {
       t: 'snap', seq: this.seq, ts: Date.now(), floor: this.floor, mode: this.mode,
       scene: this.home ? 'home' : 'floor',
       home: this.home ? {
-        visitId: this.home.visitId, ownerPid: this.home.ownerPid, ownerName: this.home.ownerName,
+        visitId: this.home.visitId,
+        ownerPid: (viewerPid && viewerPid === this.home.ownerPid) ? this.home.ownerPid : authIds.publicIdOf(this.home.ownerPid),
+        ownerName: this.home.ownerName,
         name: this.home.name, preview: !!this.home.preview, progress: this.home.progress || null,
         themeId: (this.layout && this.layout.homeTheme) || 'bamboo'
       } : null,
-      players: [...this.players.values()].map(p => this.playerPublic(p)),
+      players: [...this.players.values()].map(p => this.playerPublic(p, viewerPid)),
       mons: [...this.mons.values()].map(m => ({
         id: m.id, x: m.x, y: m.y, hp: m.hp, maxHp: m.maxHp, dead: m.dead,
         below: m.hp / m.maxHp <= 0.25, dmg: m.damage, inBattle: !!m.inBattle,
@@ -1906,7 +1919,7 @@ class Floor {
     /* p70：家园实例不回收离线玩家（断线重连要回到原进度），只推进倒地恢复与快照 */
     if (this.home) {
       this.downTick(now);
-      if (this.players.size) this.broadcast(this.snapshot());
+      if (this.players.size) this.broadcastSnapshot();
       return;
     }
     // 兜底清理：即使 onclose 未触发或计时器被吞，也能按离线时长释放名额并补位
@@ -1930,7 +1943,13 @@ class Floor {
         this.broadcast({ t: 'dropGone', id: d.id });
       }
     }
-    this.broadcast(this.snapshot());
+    this.broadcastSnapshot();
+  }
+  /* p91：快照按接收者脱敏（自己的条目保留内部 pid，方便客户端识别自身） */
+  broadcastSnapshot() {
+    for (const p of this.players.values()) {
+      if (p && p.send) p.send(this.snapshot(p.pid));
+    }
   }
   destroy() {
     this.hall.battles.leaveAllOnFloor(this);
@@ -2716,21 +2735,23 @@ class Hall {
     this.teams.set(team.id, team);
     return team;
   }
-  teamState(team) {
+  teamState(team, viewerPid) {
     const members = [];
+    const wire = (pid, bot) => ((pid === viewerPid || bot) ? pid : authIds.publicIdOf(pid));
     for (const pid of team.members) {
       const p = this.players.get(pid);
       if (!p) continue;
       members.push({
-        pid: p.pid, name: p.name, hero: p.hero, leader: p.pid === team.leader,
+        pid: wire(p.pid, p.bot), name: p.name, hero: p.hero, leader: p.pid === team.leader,
         floor: p.floor ? p.floor.floor : 0, hp: Math.round(p.hp), hpMax: Math.round(p.hpMax),
         down: !!p.down, online: !!p.ws || !!p.bot, bot: !!p.bot,
         kind: p.bot ? 'bot' : 'human', ai: !!(p.bot || !p.ws),
         follow: !!p.follow
       });
     }
+    const leaderPlayer = this.players.get(team.leader);
     return {
-      id: team.id, leader: team.leader, members: members,
+      id: team.id, leader: wire(team.leader, !!(leaderPlayer && leaderPlayer.bot)), members: members,
       state: team.state || 'idle', revision: team.revision || 0, maxSize: TEAM_MAX
     };
   }
@@ -2738,10 +2759,9 @@ class Hall {
     if (!teamId) return;
     const team = this.teams.get(teamId);
     if (!team) return;
-    const state = this.teamState(team);
     for (const pid of team.members) {
       const p = this.players.get(pid);
-      if (p) p.send({ t: 'team', team: state });
+      if (p) p.send({ t: 'team', team: this.teamState(team, pid) });
     }
   }
   invite(session, targetPid) {
@@ -2798,7 +2818,7 @@ class Hall {
       if (this.daily) this.daily.onTeam(from.pid);
       /* p63：AI 队友入队立即站到队长身后，不等下一次移动 */
       this.clusterBehind(from, to);
-      if (to.floor) { to.floor.updatedAt = Date.now(); to.floor.sendLayout(to); to.floor.broadcast(to.floor.snapshot()); }
+      if (to.floor) { to.floor.updatedAt = Date.now(); to.floor.sendLayout(to); to.floor.broadcastSnapshot(); }
       from.send({ t: 'teamInviteResult', ok: true, name: to.name, pid: to.pid });
       from.send({ t: 'notice', msg: to.name + ' 接受了组队邀请' });
       // p34：被邀请时由 LLM 生成一句队伍发言
@@ -2853,7 +2873,7 @@ class Hall {
     if (this.daily) { this.daily.onTeam(from.pid); this.daily.onTeam(to.pid); }
     /* p63：真人接受邀请后立即到队长身后，并立刻广播一次快照，画面不用等下一步 */
     const moved = this.clusterBehind(from, to);
-    if (to.floor) { to.floor.updatedAt = Date.now(); to.floor.sendLayout(to); to.floor.broadcast(to.floor.snapshot()); }
+    if (to.floor) { to.floor.updatedAt = Date.now(); to.floor.sendLayout(to); to.floor.broadcastSnapshot(); }
     if (moved) to.send({ t: 'correct', x: to.x, y: to.y });
     this.notify();
   }
@@ -2920,15 +2940,17 @@ class Hall {
     // 排队中踢人：整队票据取消
     this.battles.cancelWaitByTeam(team.id, 'kick');
     if (team.members.size <= 1) team.state = 'solo';
-    const payload = {
-      t: 'teamKicked', teamId: team.id, byPid: from.pid, targetPid: tid,
+    const payloadFor = (viewer) => ({
+      t: 'teamKicked', teamId: team.id,
+      byPid: viewer === from.pid ? from.pid : authIds.publicIdOf(from.pid),
+      targetPid: viewer === tid ? tid : authIds.publicIdOf(tid),
       targetName: target ? target.name : '', targetKind: target && target.bot ? 'bot' : 'human',
-      reason: 'kick', team: this.teamState(team)
-    };
-    if (target && typeof target.send === 'function') target.send(payload);
+      reason: 'kick', team: this.teamState(team, viewer)
+    });
+    if (target && typeof target.send === 'function') target.send(payloadFor(tid));
     for (const pid of team.members) {
       const q = this.players.get(pid);
-      if (q) q.send(payload);
+      if (q) q.send(payloadFor(pid));
     }
     from.send({ t: 'teamKickResult', ok: true, targetPid: tid, name: target ? target.name : '', msg: '已请离队伍' });
     // 审计日志

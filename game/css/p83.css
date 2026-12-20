@@ -5,19 +5,6 @@
 #ui>.p83-spec-list-mask{z-index:62}
 #ui>.p83-spec-mask{z-index:65}
 
-/* 大厅功能带入口：复用 mp-fn 卡位 */
-.p83-hallfn .fni.red{color:#ffd0a0;border-color:rgba(240,160,110,.5)}
-.p83-hall-menu{width:900px;max-width:94%;padding:34px 38px 24px;position:relative}
-.p83-hall-menu .modal-x{position:absolute;left:auto;right:18px;top:16px}
-.p83-hm-row{display:flex;gap:16px;padding:10px 0 18px}
-.p83-hm-opt{flex:1;min-height:190px;border-radius:16px;border:1px solid rgba(236,190,120,.4);
-  background:linear-gradient(180deg,rgba(58,39,24,.94),rgba(20,13,9,.96));color:#ffe0a0;
-  font-family:var(--serif);cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;padding:22px 26px;text-align:left}
-.p83-hm-opt b{font-size:44px;font-weight:500;letter-spacing:.14em}
-.p83-hm-opt span{font-size:24px;color:#b69c78;line-height:1.45}
-.p83-hm-opt.spec{border-color:rgba(140,200,255,.45);background:linear-gradient(180deg,rgba(30,48,72,.94),rgba(14,22,34,.96));color:#d8ecff}
-.p83-hm-opt.spec span{color:#8fa8c4}
-.p83-hall-menu-mask{z-index:63}
 /* 地图右下角入口 */
 .p83-fab{position:absolute;left:24px;top:44%;z-index:46;display:none;flex-direction:column;gap:12px;pointer-events:auto}
 .p83-fabbtn{width:150px;height:86px;border-radius:16px;border:1px solid rgba(240,196,128,.55);
@@ -232,9 +219,6 @@
   .p83-fabbtn b{font-size:27px}
   .p83-fabbtn span{font-size:18px}
   .p83-log{max-height:300px}
-  .p83-hm-row{flex-direction:column}
-  .p83-hm-opt{min-height:150px;padding:18px 20px}
-  .p83-hm-opt b{font-size:38px}
 }
 
 /* 战斗内观战人数 */

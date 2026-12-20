@@ -56,6 +56,7 @@ body{font-family:var(--serif);color:var(--text);user-select:none;}
 .btn.sm{font-size:30px;padding:13px 20px;border-radius:11px;letter-spacing:.06em}
 .btn.sm:before,.btn.sm:after{width:7px;height:7px}
 .btn[disabled]{opacity:.38;pointer-events:none;filter:grayscale(.5)}
+.btn.wide{width:100%;box-sizing:border-box}
 .btn .sub{display:block;font-size:22px;letter-spacing:.08em;color:rgba(255,232,192,.6);margin-top:4px}
 .iconbtn{width:86px;height:86px;border-radius:50%;display:flex;align-items:center;justify-content:center;
   border:1px solid var(--line);background:radial-gradient(circle at 50% 32%,rgba(84,56,32,.95),rgba(22,15,10,.95));
@@ -111,7 +112,7 @@ body{font-family:var(--serif);color:var(--text);user-select:none;}
 .stat-cell .v{font-size:30px;color:var(--text)}
 .home-menu{position:absolute;left:60px;right:60px;bottom:90px;display:grid;grid-template-columns:1fr 1fr;gap:22px}
 .home-menu .btn{width:100%;height:126px;font-size:38px}
-.home-menu .wide{grid-column:span 2}
+.home-menu .wide{grid-column:span 3}
 .progress-line{position:absolute;left:60px;right:60px;top:832px;display:flex;justify-content:space-between;align-items:center;font-size:30px;color:#b69c78;
   background:rgba(8,5,4,.66);border:1px solid rgba(206,154,80,.2);border-radius:11px;padding:8px 18px}
 .progress-bar{height:12px;border-radius:99px;background:rgba(0,0,0,.5);border:1px solid var(--line2);flex:1;margin:0 20px;overflow:hidden}
@@ -4009,8 +4010,11 @@ canvas.hs-fow{position:fixed;inset:0;width:100%;height:100%;z-index:60;pointer-e
 /* 1) 1080 大厅顶部 5 张快捷卡：3+2 两行，标题/副标题/身份提示都不再裁切 */
 @media (min-width:900px){
   .mp-topbar{height:392px}
-  .mp-tb-row2.mp-tb-four{top:150px;height:226px;display:grid;grid-template-columns:repeat(3,1fr);
+  .mp-tb-row2.mp-tb-four{top:150px;height:226px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
     grid-template-rows:104px 104px;gap:16px 18px}
+  /* p87：去掉大厅「市集」卡后 5 张卡按 3+2 重排，后两张各占半行，末行不留空洞 */
+  .mp-tb-four .mp-fn{grid-column:span 2}
+  .mp-tb-four .mp-fn:nth-last-child(-n+2){grid-column:span 3}
   .mp-tb-four .mp-fn{height:104px;padding:0 18px;gap:12px}
   .mp-tb-four .mp-fn .fni{width:48px;height:48px;flex:0 0 48px;font-size:28px}
   .mp-tb-four .mp-fn .fnt{flex:1 1 auto;min-width:0;gap:4px;font-size:30px;letter-spacing:.04em;
@@ -4033,7 +4037,9 @@ canvas.hs-fow{position:fixed;inset:0;width:100%;height:100%;z-index:60;pointer-e
 @media (max-width:560px){
   .mp-topbar{height:540px}
   #stage .mp-tb-row2.mp-tb-four{top:150px;height:360px;display:grid;
-    grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:172px 172px;gap:16px 18px}
+    grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:172px 172px;gap:16px 18px}
+  #stage .mp-tb-four .mp-fn{grid-column:span 2}
+  #stage .mp-tb-four .mp-fn:nth-last-child(-n+2){grid-column:span 3}
   #stage .mp-tb-four .mp-fn{height:172px;padding:0 14px;gap:10px;align-items:center}
   #stage .mp-tb-four .mp-fn .fni{width:52px;height:52px;flex:0 0 52px;font-size:34px}
   #stage .mp-tb-four .mp-fn .fnt{flex:1 1 auto;min-width:0;font-size:34px;letter-spacing:0;

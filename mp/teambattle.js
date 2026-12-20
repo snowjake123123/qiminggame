@@ -18,6 +18,8 @@ const { BuffEngine } = require('./buff');
 const Rng = require('./rng');
 const Claim = require('./claim');
 const TBC = require('./tbconfig');
+/* p99：观战关键帧签名（回合开始 / 全员倒地状态变化） */
+const { frameKeySig } = require('./spectate');
 
 const TURN_MS = TBC.TURN_MS;
 const ACT_DELAY = TBC.ACT_DELAY;
@@ -1238,8 +1240,14 @@ class TeamBattle {
       const p = this.hall.players.get(mm.pid);
       if (p) p.send(this.statePayload(mm.pid));
     }
-    /* p83：观战帧（延迟 + 只读公开字段） */
-    if (this.hall.spectate) this.hall.spectate.push(this.id, () => this.spectatorFrame());
+    /* p83：观战帧（延迟 + 只读公开字段）；p99：回合开始 / 全员状态变化标记关键帧必发 */
+    if (this.hall.spectate) {
+      const flags = this.members.map(mm => !!(mm.down || mm.left)).concat([this.hp <= 0]);
+      const sig = frameKeySig(this.round, flags);
+      const key = sig !== this._specKey;
+      this._specKey = sig;
+      this.hall.spectate.push(this.id, () => this.spectatorFrame(), { key: key });
+    }
   }
   /* 观战公开快照：血量 / 战力 / 行动条 / 技能名 / 公开日志，不含背包、金币、经验、精确攻防 */
   spectatorFrame() {
@@ -1253,7 +1261,9 @@ class TeamBattle {
     });
     if (this.hall.spectate) {
       this.hall.spectate.updateMeta(this.id, {
-        round: this.round, phase: this.phase || 'turn',
+        round: this.round, maxRounds: this.maxRounds || 20, phase: this.phase || 'turn',
+        /* p99：PvE 组队战展示模式与队伍存活人数 */
+        mode: 'pve', alive: [this.members.filter(mm => !mm.down && !mm.left).length, this.hp > 0 ? 1 : 0],
         title: '组队战斗 · ' + this.mon.name + ' · 第 ' + Math.max(1, this.round || 1) + ' 回合'
       });
     }
@@ -1474,6 +1484,7 @@ class BattleManager {
       this.hall.spectate.attach('teambattle', battle.id, battle, {
         title: '组队战斗 · ' + m.mon.name + ' · 第 ' + Math.max(1, battle.round || 1) + ' 回合',
         round: 1, maxRounds: battle.maxRounds || 20,
+        mode: 'pve', alive: [battle.members.length, 1],
         participants: battle.members.map(mm => ({ pid: mm.pid, name: mm.name, hero: mm.hero, level: mm.level, power: mm.power }))
       });
     }

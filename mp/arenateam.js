@@ -11,6 +11,8 @@ const { BuffEngine } = require('./buff');
 const { PASSIVES } = require('./room');
 const Rng = require('./rng');
 const TBC = require('./tbconfig');
+/* p99：观战关键帧签名（回合开始 / 全员倒地状态变化） */
+const { frameKeySig } = require('./spectate');
 
 const TURN_MS = TBC.TURN_MS;
 const ACT_DELAY = TBC.ACT_DELAY;
@@ -188,6 +190,8 @@ class ArenaTeamBattle {
     now = now || nowMs();
     this.round = 1;
     this.phase = 'turn';
+    /* p99：同屏团队战登记观战（列表可见 2v2/3v3/4v4，首帧为关键帧） */
+    this.specAttach();
     this.buildOrder();
     this.logLine(null, this.teamName(0) + '（' + this.teams[0].size + ' 人）对阵 ' + this.teamName(1) + '（' + this.teams[1].size + ' 人）');
     this.logLine(null, '规则：' + START_RANGE_TEXT + ' 同屏 · 速度序行动 · 倒地可由队友救起 · 全队倒地判负');
@@ -644,6 +648,10 @@ class ArenaTeamBattle {
     const now = nowMs();
     const downBeforeEnd = {};
     for (const mm of this.members) downBeforeEnd[mm.pid] = !!mm.down;
+    /* p99：结算前先快照双方存活人数，避免扶起规则把战果抹平 */
+    const aliveBeforeEnd = [this.aliveCount(0), this.aliveCount(1)];
+    this._specDownAtEnd = downBeforeEnd;
+    this._specAliveAtEnd = aliveBeforeEnd;
     const stats = this.statPayload();
     const teams = this.teams.map(t => ({ teamId: t.teamId, leader: t.leader, name: t.name, side: t.side, size: t.size }));
     const winnerName = winnerSide >= 0 ? this.teamName(winnerSide) : '';
@@ -742,6 +750,8 @@ class ArenaTeamBattle {
     }
     /* p85：临时拼出来的纯 AI 队打完即拆，释放回竞技场自由池 */
     try { if (this.arena.releaseAiAssemblyTeams) this.arena.releaseAiAssemblyTeams(); } catch (e) {}
+    /* p99：团队战结束关闭观战（列表移除 + 观战者收到公开战果） */
+    this.specEnd(winnerSide, reason, reasonText);
     try { this.arena.hall.notify(); } catch (e) {}
     this.cur = null;
   }
@@ -757,6 +767,8 @@ class ArenaTeamBattle {
         if (p) { p.pkBusy = false; p.pkKind = null; p.battleId = null; }
       }
       if (this.arena.teamBattles) this.arena.teamBattles.delete(this.id);
+      /* 异常路径同样关闭观战，避免观战列表残留 */
+      this.specEnd(-1, reason || 'internal', '团队战异常结束');
     }
   }
 
@@ -860,6 +872,95 @@ class ArenaTeamBattle {
   broadcast() {
     if (this.ended) return;
     for (const mm of this.members) this.send(mm.pid, this.stateFor(mm.pid));
+    this.specPush();
+  }
+
+  /* ---------- p99：观战（只读 · 3.5 秒延迟 · 团队战 2v2/3v3/4v4） ---------- */
+  specMode() { return this.teams[0].size + 'v' + this.teams[1].size; }
+  aliveCount(side) {
+    return this.members.filter(mm => mm.side === side && !mm.left && !mm.down && mm.hp > 0).length;
+  }
+  specTitle() {
+    return '同屏团队战 ' + this.specMode() + ' · ' + this.teamName(0) + ' 对阵 ' + this.teamName(1);
+  }
+  specAttach() {
+    const spec = this.arena.hall && this.arena.hall.spectate;
+    if (!spec) return;
+    spec.attach('arena-team', this.id, this, {
+      title: this.specTitle(), mode: this.specMode(),
+      round: 1, maxRounds: this.maxRounds,
+      alive: [this.aliveCount(0), this.aliveCount(1)],
+      participants: this.members.map(mm => ({
+        pid: mm.pid, name: mm.name, hero: mm.hero, level: mm.level, power: mm.power, side: mm.side
+      }))
+    });
+  }
+  specPush() {
+    const spec = this.arena.hall && this.arena.hall.spectate;
+    if (!spec || this.ended) return;
+    spec.updateMeta(this.id, {
+      title: this.specTitle(), mode: this.specMode(),
+      round: this.round, maxRounds: this.maxRounds, phase: this.phase,
+      alive: [this.aliveCount(0), this.aliveCount(1)]
+    });
+    /* 关键帧：回合开始 / 全员倒地状态变化（失败、救起） */
+    const sig = frameKeySig(this.round, this.members.map(mm => !!(mm.down || mm.left)));
+    const key = sig !== this._specKey;
+    this._specKey = sig;
+    spec.push(this.id, () => this.spectatorFrame(), { key: key });
+  }
+  /* 观战公开快照：血量 / 战力 / 行动条 / 技能名 / 公开日志，不含背包、金币、经验、精确攻防 */
+  spectatorFrame() {
+    const unit = (mm) => ({
+      pid: mm.pid, name: mm.name, hero: mm.hero, level: mm.level || 1, power: mm.power,
+      hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax), down: !!mm.down, guard: !!mm.guard,
+      row: mm.row, col: mm.col, slot: mm.slot, spd: mm.spd, side: mm.side, leader: !!mm.leader,
+      skillName: mm.skillName,
+      skills: (mm.skills || []).map(s => s ? ({ name: s.name, cd: s.cd, ready: s.cd <= 0 }) : null),
+      buffs: BuffEngine.snapshot(mm.buffs, this.tSec)
+    });
+    return {
+      arena: true, pvp: true, teamBattle: true, kind: 'arena-team', mode: this.specMode(),
+      title: this.specTitle(),
+      round: this.round, maxRounds: this.maxRounds, phase: this.phase,
+      teams: this.teams.map(t => ({ teamId: t.teamId, name: t.name, side: t.side, size: t.size, alive: this.aliveCount(t.side) })),
+      teamSizes: [this.teams[0].size, this.teams[1].size],
+      alive: [this.aliveCount(0), this.aliveCount(1)],
+      teamA: this.members.filter(mm => mm.side === 0).map(unit),
+      teamB: this.members.filter(mm => mm.side === 1).map(unit),
+      order: this.order.map(a => ({ pid: a.pid, name: a.name, hero: a.hero, spd: a.spd, side: a.side, alive: true })),
+      turn: this.cur ? { pid: this.cur.pid, name: this.cur.name, index: this.turnIdx, total: this.order.length, seq: this.turnSeq, side: this.cur.side } : null,
+      remain: this.deadline ? Math.max(0, this.deadline - nowMs()) : 0,
+      turnMs: TURN_MS,
+      log: this.log.slice(-12).map(l => ({ n: l.n, text: l.text })),
+      kof: null
+    };
+  }
+  spectatorEnd(winnerSide, reason, reasonText) {
+    const sideName = (side) => this.teamName(side);
+    const alive = this._specAliveAtEnd || [this.aliveCount(0), this.aliveCount(1)];
+    const downAt = this._specDownAtEnd || {};
+    return {
+      arena: true, pvp: true, teamBattle: true, kind: 'arena-team', mode: this.specMode(),
+      result: winnerSide >= 0 ? 'win' : 'draw', reason: reason || '', reasonText: reasonText || '',
+      round: this.round,
+      winner: winnerSide >= 0 ? { name: sideName(winnerSide), side: winnerSide } : null,
+      teams: this.teams.map(t => ({ name: t.name, side: t.side, size: t.size, alive: alive[t.side] })),
+      alive: alive,
+      durationMs: Math.max(0, nowMs() - (this.startedAt || nowMs())),
+      teamA: this.members.filter(mm => mm.side === 0).map(mm => ({ name: mm.name, hero: mm.hero, hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax), down: !!downAt[mm.pid] })),
+      teamB: this.members.filter(mm => mm.side === 1).map(mm => ({ name: mm.name, hero: mm.hero, hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax), down: !!downAt[mm.pid] })),
+      log: this.log.slice(-6).map(l => ({ n: l.n, text: l.text })),
+      kof: null
+    };
+  }
+  /* 结束 / 异常结束都要正确关闭观战，避免列表残留幽灵场次 */
+  specEnd(winnerSide, reason, reasonText) {
+    const spec = this.arena.hall && this.arena.hall.spectate;
+    if (!spec) return;
+    try { spec.end(this.id, this.spectatorEnd(winnerSide, reason, reasonText)); } catch (e) {
+      console.error('[arena-team] spectate end failed', e && e.message);
+    }
   }
 
   /* ---------- 断线 / 离场 ---------- */

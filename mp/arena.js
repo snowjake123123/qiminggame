@@ -15,6 +15,8 @@ const BuffEngine = require('./buff').BuffEngine;
 const arenaMatch = require('./arena-match');
 /* p80：竞技场同屏组队对战（2v2 / 3v3 / 4v4） */
 const { ArenaTeamBattle } = require('./arenateam');
+/* p99：观战关键帧签名（回合开始 / 全员倒地状态变化） */
+const { frameKeySig } = require('./spectate');
 
 /* p65：竞技场战技槽与服务端逐槽对齐，空槽保留 null，至少补一个「全力一击」 */
 function arenaSkills(skill) {
@@ -790,6 +792,9 @@ class Arena {
         title: (kof ? '队伍 PK · 第 ' + (battle.kofRound || 1) + ' 场 · ' : '竞技场 1v1 · ') +
           battle.members[0].name + ' 对阵 ' + battle.members[1].name,
         round: 1, maxRounds: MAX_ROUNDS,
+        mode: '1v1', kof: !!kof,
+        score: kof ? (kof.scores || []).slice() : null,
+        alive: [1, 1],
         participants: battle.members.map(mm => ({ pid: mm.pid, name: mm.name, hero: mm.hero, level: mm.level, power: mm.power }))
       });
     }
@@ -1285,8 +1290,13 @@ class Arena {
   setFx(battle, obj) { battle.fx = Object.assign({ seq: ++battle.fxSeq }, obj); }
   broadcast(battle) {
     for (const mm of battle.members) this.send(mm.pid, this.state(battle, mm.pid));
-    /* p83：观战帧延迟下发 */
-    if (this.hall.spectate) this.hall.spectate.push(battle.id, () => this.spectatorFrame(battle));
+    /* p83：观战帧延迟下发；p99：回合开始 / 全员状态变化标记关键帧必发 */
+    if (this.hall.spectate) {
+      const sig = frameKeySig(battle.round, battle.members.map(mm => !!(mm.down || mm.left)));
+      const key = sig !== battle._specKey;
+      battle._specKey = sig;
+      this.hall.spectate.push(battle.id, () => this.spectatorFrame(battle), { key: key });
+    }
   }
   /* 观战只读快照：不含金币 / 背包 / 精确攻防，只有血量、战力、行动条、技能名与日志 */
   spectatorFrame(battle) {
@@ -1298,7 +1308,11 @@ class Arena {
     });
     if (this.hall.spectate) {
       this.hall.spectate.updateMeta(battle.id, {
-        round: battle.round, phase: battle.phase || 'turn',
+        round: battle.round, maxRounds: MAX_ROUNDS, phase: battle.phase || 'turn',
+        /* p99：模式 / KOF 双方胜场 / 双方存活人数 */
+        mode: '1v1', kof: !!battle.kof,
+        score: battle.kof ? (battle.kof.scores || []).slice() : null,
+        alive: [battle.members[0] && !battle.members[0].down ? 1 : 0, battle.members[1] && !battle.members[1].down ? 1 : 0],
         title: (battle.kof ? '队伍 PK · 第 ' + (battle.kofRound || 1) + ' 场 · ' : '竞技场 1v1 · ') +
           battle.members[0].name + ' 对阵 ' + battle.members[1].name
       });

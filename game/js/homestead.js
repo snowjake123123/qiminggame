@@ -47,7 +47,7 @@ Homestead.level = function () {
 };
 Homestead.canPublish = function () { return Homestead.level() >= Homestead.publishNeed(); };
 Homestead.canVisit = function () { return Homestead.level() >= Homestead.visitNeed(); };
-Homestead.sizeNeed = function () { return Math.max(1, Number(Homestead.caps && Homestead.caps.sizeLevel) || 6); };
+Homestead.sizeNeed = function () { return Math.max(1, Number(Homestead.caps && Homestead.caps.sizeLevel) || 10); };
 Homestead.sizeUnlocked = function () { return !!(Homestead.caps && Homestead.caps.sizeUnlocked); };
 Homestead.quickUnlocked = function () { return !!(Homestead.caps && Homestead.caps.quickUnlocked); };
 Homestead.quickLevel = function () { return Number(Homestead.caps && Homestead.caps.quickLevel) || 5; };

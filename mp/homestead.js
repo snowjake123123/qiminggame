@@ -44,11 +44,12 @@ function envInt(name, def) {
 /* p73：新号 Lv1 也能体验家园，默认门槛发布 Lv3 / 访问 Lv1（环境变量仍可覆盖） */
 const PUBLISH_LEVEL = envInt('QM_HOME_PUBLISH_LEVEL', 3);
 const VISIT_LEVEL = envInt('QM_HOME_VISIT_LEVEL', 1);
-/* p82：11×11 大宅邸解锁等级与放大上限（QM_HOME_* 可配） */
-const SIZE_LEVEL = envInt('QM_HOME_SIZE_LEVEL', 6);
+/* p82：11×11 大宅邸解锁等级与放大上限（QM_HOME_* 可配；规格：Lv10 解锁、预算 +30%） */
+const SIZE_LEVEL = envInt('QM_HOME_SIZE_LEVEL', 10);
+const SIZE_BUDGET_PCT = envInt('QM_HOME_11_BUDGET_PCT', 30);
 const QUICK_LEVEL = envInt('QM_HOME_QUICK_LEVEL', 5);
 const P1_BONUS = {
-  budget: envInt('QM_HOME_11_BUDGET', 40),
+  budgetPct: SIZE_BUDGET_PCT,
   walls: envInt('QM_HOME_11_WALLS', 12),
   grass: envInt('QM_HOME_11_GRASS', 12),
   secrets: envInt('QM_HOME_11_SECRETS', 4),
@@ -56,7 +57,7 @@ const P1_BONUS = {
   traps: envInt('QM_HOME_11_TRAPS', 3),
   chests: envInt('QM_HOME_11_CHESTS', 2)
 };
-const NO_BONUS = { budget: 0, walls: 0, grass: 0, secrets: 0, monsters: 0, traps: 0, chests: 0 };
+const NO_BONUS = { budgetPct: 0, walls: 0, grass: 0, secrets: 0, monsters: 0, traps: 0, chests: 0 };
 function normSize(size) { return int(size) === SIZE_LARGE ? SIZE_LARGE : SIZE_SMALL; }
 function bonusOf(size) { return normSize(size) === SIZE_LARGE ? P1_BONUS : NO_BONUS; }
 function sizeUnlocked(level) { return Math.max(1, int(level)) >= SIZE_LEVEL; }
@@ -237,13 +238,13 @@ const TPL_OBJECTS = {
   },
   stardust: {
     spawn: { x: 1, y: 9 }, exit: { x: 9, y: 1 },
-    monsters: [{ x: 2, y: 2, tplId: 'n54' }, { x: 8, y: 2, tplId: 'n36' }, { x: 2, y: 8, tplId: 'n18' }, { x: 8, y: 8, tplId: 'n54' }],
-    traps: [{ x: 5, y: 1, kind: 'poison' }, { x: 1, y: 5, kind: 'spike' }, { x: 9, y: 5, kind: 'warp' }, { x: 5, y: 9, kind: 'alarm' }, { x: 4, y: 8, kind: 'spike' }],
+    monsters: [{ x: 2, y: 2, tplId: 'n54' }, { x: 8, y: 2, tplId: 'n36' }, { x: 2, y: 8, tplId: 'n18' }, { x: 8, y: 8, tplId: 'n54' }, { x: 4, y: 1, tplId: 'n36' }],
+    traps: [{ x: 5, y: 1, kind: 'poison' }, { x: 1, y: 5, kind: 'spike' }, { x: 9, y: 5, kind: 'warp' }, { x: 5, y: 9, kind: 'alarm' }, { x: 4, y: 8, kind: 'spike' }, { x: 2, y: 5, kind: 'poison' }, { x: 8, y: 5, kind: 'spike' }, { x: 6, y: 8, kind: 'warp' }],
     rewards: [{ x: 3, y: 1, kind: 'gold', amount: 600 }, { x: 7, y: 9, kind: 'gold', amount: 900 }, { x: 9, y: 2, kind: 'diamond', amount: 5 }]
   },
   mirror: {
     spawn: { x: 1, y: 9 }, exit: { x: 9, y: 1 },
-    monsters: [{ x: 2, y: 3, tplId: 'n36' }, { x: 8, y: 3, tplId: 'n54' }, { x: 2, y: 7, tplId: 'n18' }, { x: 8, y: 7, tplId: 'n36' }, { x: 5, y: 1, tplId: 'n54' }],
+    monsters: [{ x: 2, y: 3, tplId: 'n36' }, { x: 8, y: 3, tplId: 'n54' }, { x: 2, y: 7, tplId: 'n18' }, { x: 8, y: 7, tplId: 'n36' }],
     traps: [{ x: 4, y: 2, kind: 'spike' }, { x: 6, y: 2, kind: 'poison' }, { x: 4, y: 4, kind: 'warp' }, { x: 6, y: 4, kind: 'alarm' }, { x: 3, y: 7, kind: 'poison' }, { x: 7, y: 7, kind: 'spike' }],
     rewards: [{ x: 1, y: 1, kind: 'gold', amount: 700 }, { x: 9, y: 9, kind: 'gold', amount: 1000 }, { x: 6, y: 9, kind: 'diamond', amount: 6 }]
   }
@@ -252,7 +253,7 @@ const TPL_META = [
   { id: 'bamboo', name: '竹林迷径', theme: 'bamboo', size: 9, recommendedLevel: 1, desc: '青竹遮径，草丛多、视野碎，适合初学布局', tags: ['草丛多', '绕路', '低视野'] },
   { id: 'ruin', name: '残垣回廊', theme: 'ruin', size: 9, recommendedLevel: 3, desc: '断墙夹道，隐形墙密集，走廊狭窄', tags: ['隐形墙', '窄走廊', '地刺'] },
   { id: 'mist', name: '雾隐花园', theme: 'mist', size: 9, recommendedLevel: 5, desc: '浓雾低视野，草丛藏怪，传送陷阱', tags: ['大雾', '藏怪', '传送'] },
-  { id: 'stardust', name: '星屑地宫', theme: 'stardust', size: 11, recommendedLevel: 8, desc: '星屑铺满回廊，祭坛藏在环形墙后，机关与守卫更密', tags: ['11×11', '环形回廊', '星屑'] },
+  { id: 'stardust', name: '星屑地宫', theme: 'stardust', size: 11, recommendedLevel: 10, desc: '星屑铺满回廊，祭坛藏在环形墙后，机关与守卫更密', tags: ['11×11', '环形回廊', '星屑'] },
   { id: 'mirror', name: '镜影回廊', theme: 'mirror', size: 11, recommendedLevel: 10, desc: '左右镜像的长廊，镜面隐形墙把直路折成迷宫', tags: ['11×11', '镜面', '对称'] }
 ];
 const TPL_CODE = { '#': BASE.WALL, '.': BASE.FLOOR, 's': BASE.SECRET, 'g': BASE.GRASS };
@@ -332,7 +333,7 @@ function capsFor(level, size) {
   const b = bonusOf(size);
   const secretBase = maxSecrets(lv);
   return {
-    points: budgetFor(lv) + b.budget,
+    points: budgetFor(lv) + Math.round(budgetFor(lv) * b.budgetPct / 100),
     maxWalls: MAX_WALL + b.walls,
     maxSecrets: secretBase > 0 ? secretBase + b.secrets : 0,
     maxGrass: MAX_GRASS + b.grass,

@@ -27,7 +27,7 @@ function codes(r) { return (r.errors || []).map(function (e) { return e.code; })
   ok(large.maxTraps > small.maxTraps, '11×11 机关上限放大');
   ok(large.maxChests > small.maxChests, '11×11 宝箱上限放大');
   eq(small.points, 100, 'Lv10 9×9 预算 100');
-  eq(large.points, H.budgetFor(10) + 40, 'Lv10 11×11 预算按规格放大');
+  eq(large.points, Math.round(H.budgetFor(10) * 1.3), 'Lv10 11×11 预算 +30%');
 }
 {
   const lay = H.applyTemplateLayout('bamboo', 10).layout;
@@ -36,13 +36,13 @@ function codes(r) { return (r.errors || []).map(function (e) { return e.code; })
   ok(codes(r).indexOf('SIZE_INVALID') >= 0, '10×10 非法尺寸被拦截');
 }
 {
-  const l = H.normalize(H.applyTemplateLayout('stardust', 10).layout, 5, { publish: true });
-  ok(codes(l).indexOf('SIZE_LOCKED') >= 0, 'Lv5 不能使用 11×11');
+  const l = H.normalize(H.applyTemplateLayout('stardust', 10).layout, 9, { publish: true });
+  ok(codes(l).indexOf('SIZE_LOCKED') >= 0, 'Lv9 不能使用 11×11');
   eq(l.layout.size, 11, '锁定后仍保留 11×11 渲染尺寸');
 }
 {
-  const l = H.normalize(H.applyTemplateLayout('stardust', 10).layout, 6, { publish: true });
-  eq(codes(l).filter(function (c) { return c === 'SIZE_LOCKED'; }).length, 0, 'Lv6 解锁 11×11');
+  const l = H.normalize(H.applyTemplateLayout('stardust', 10).layout, 10, { publish: true });
+  eq(codes(l).filter(function (c) { return c === 'SIZE_LOCKED'; }).length, 0, 'Lv10 解锁 11×11');
 }
 
 /* ---------- 2. 两套 11×11 新模板 ---------- */
@@ -52,9 +52,10 @@ for (const id of ['stardust', 'mirror']) {
   eq(r.layout.size, 11, id + ' 为 11×11');
   const v = H.normalize(r.layout, 10, { publish: true });
   ok(v.ok, id + ' 套用后通过发布校验：' + JSON.stringify(codes(v)));
-  ok(r.layout.monsters.length >= 4, id + ' 守卫数量符合大宅邸规模');
-  ok(r.layout.traps.length >= 4, id + ' 机关数量符合大宅邸规模');
-  ok(r.layout.rewards.length >= 3, id + ' 通关宝箱不少于 3');
+  const spec = id === 'stardust' ? { m: 5, t: 8 } : { m: 4, t: 6 };
+  eq(r.layout.monsters.length, spec.m, id + ' 守卫数量符合规格');
+  eq(r.layout.traps.length, spec.t, id + ' 机关数量符合规格');
+  eq(r.layout.rewards.length, 3, id + ' 通关宝箱为 3');
   eq(r.trimmed.length, 0, id + ' 满级套用不需要裁剪');
 }
 ok(!H.applyTemplateLayout('mirror', 8).ok, '镜影回廊 Lv8 未解锁（需 Lv10）');

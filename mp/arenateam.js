@@ -11,6 +11,8 @@ const { BuffEngine } = require('./buff');
 const { PASSIVES } = require('./room');
 const Rng = require('./rng');
 const TBC = require('./tbconfig');
+/* p98：团队战结算幂等（battleId + arena-team） */
+const { KINDS } = require('./battle-integrity');
 
 const TURN_MS = TBC.TURN_MS;
 const ACT_DELAY = TBC.ACT_DELAY;
@@ -641,6 +643,9 @@ class ArenaTeamBattle {
     if (this.ended) return;
     this.ended = true;
     this.phase = 'finished';
+    /* p98：同一团队战只结算一次，重复 tbEnd / 强制结束不会重复结算 */
+    const integrity = this.hall && this.hall.integrity;
+    if (integrity && !integrity.claim(KINDS.ARENA_TEAM, this.id).ok) return;
     const now = nowMs();
     const downBeforeEnd = {};
     for (const mm of this.members) downBeforeEnd[mm.pid] = !!mm.down;
@@ -742,6 +747,8 @@ class ArenaTeamBattle {
     }
     /* p85：临时拼出来的纯 AI 队打完即拆，释放回竞技场自由池 */
     try { if (this.arena.releaseAiAssemblyTeams) this.arena.releaseAiAssemblyTeams(); } catch (e) {}
+    /* p98：战斗结束时机对账 —— 清理队友残留的 pkBusy / battleId / teamBattles 引用 */
+    try { if (integrity) integrity.reconcile('battleEnd:' + this.id, { battleId: this.id }); } catch (e) { /* 对账异常不影响结算 */ }
     try { this.arena.hall.notify(); } catch (e) {}
     this.cur = null;
   }

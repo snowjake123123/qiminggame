@@ -18,6 +18,7 @@ const { BuffEngine } = require('./buff');
 const Rng = require('./rng');
 const Claim = require('./claim');
 const TBC = require('./tbconfig');
+const { KINDS } = require('./battle-integrity');
 
 const TURN_MS = TBC.TURN_MS;
 const ACT_DELAY = TBC.ACT_DELAY;
@@ -906,9 +907,23 @@ class TeamBattle {
       this.cur = null;
       this.fx = null;
       this.mgr.remove(this);
+      /* p98：战斗结束时机对账 —— 清理本场遗留的 battleId / pkBusy / 结算缓存引用 */
+      try {
+        if (this.hall && this.hall.integrity) this.hall.integrity.reconcile('battleEnd:' + this.id, { battleId: this.id });
+      } catch (e) { /* 对账异常不影响结算结果 */ }
     }
   }
   settle(result, reason) {
+    /* p98：结算幂等 —— 按「类型 + battleId」领取一次性令牌，重复 settle / 重复 tbEnd 只结算一次 */
+    const integrity = this.hall && this.hall.integrity;
+    if (integrity) {
+      const kind = this.floorRef && this.floorRef.home ? KINDS.HOME : KINDS.PVE;
+      const claim = integrity.claim(kind, this.id);
+      if (!claim.ok) {
+        this.phase = 'settled';
+        return;
+      }
+    }
     BuffEngine.clear(this.monBuffs);
     for (const mm of this.members) BuffEngine.clear(mm.buffs);
     const now = nowMs();

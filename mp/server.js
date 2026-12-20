@@ -1191,6 +1191,8 @@ function handleMessage(session, msg) {
           /* p54：重连后由服务端下发权威血量；残血保留，只有 0/1 血才在 reviveIfIdle 中回满 */
           hall.pushHp(ap);
           hall.arena.onOnline(ap);
+          /* p98：登录时机对账 —— 清理 battleId / pkBusy / 团队战残留等孤儿引用 */
+          if (hall.integrity) hall.integrity.reconcile('login:' + pid, {});
         }
         /* p83：观战断线重连 —— 补发最新延迟帧或观战结算 */
         if (hall.spectate) hall.spectate.onOnline(pid, conn);

@@ -32,6 +32,8 @@ const llm = require('./llm');
 const Claim = require('./claim');
 const TBC = require('./tbconfig');
 const HPState = require('./hpstate');
+/* p98：战斗结算幂等 + 三时机对账 + 5 秒巡检 */
+const { BattleIntegrity } = require('./battle-integrity');
 
 /* 装备词条覆盖的 Buff 种类由客户端 build 上报，服务端只接受白名单值 */
 const BUFF_IDS = ['poison', 'stealth', 'shield'];
@@ -1997,6 +1999,8 @@ class Hall {
     /* p70：家园（个人实例 / 托管 / 每日上限） */
     this.FloorCtor = Floor;
     this.home = new HomeManager(this);
+    /* p98：必须在 battles / arena 之后创建；只做引用对账，不启动独立定时器（由 tick 驱动） */
+    this.integrity = new BattleIntegrity(this);
   }
   cycleNow() { return Math.floor(Date.now() / this.cycleMs); }
   cycleEndsAt() { return (this.cycleNow() + 1) * this.cycleMs; }
@@ -2096,6 +2100,8 @@ class Hall {
   enterFloor(session, floor, msg, opts) {
     opts = opts || {};
     if (!session || !session.pid) return;
+    /* p98：切层时机对账 —— 先清孤儿 battleId / pkBusy，避免幽灵引用把玩家永久挡在层外 */
+    try { this.integrity.reconcile('enterFloor', {}); } catch (e) { console.error('[hall] integrity enterFloor error', e && e.message); }
     if (this.arena && this.arena.inBattle(session.pid)) {
       return session.conn.send({ t: 'notice', msg: '竞技场战斗中不能进入楼层' });
     }
@@ -2602,6 +2608,8 @@ class Hall {
   }
   leaveFloor(session) {
     if (!session || !session.pid) return;
+    /* p98：退出时机对账 —— 战斗已结束但引用未清的玩家不应被判定为「战斗中无法离开」 */
+    try { this.integrity.reconcile('leaveFloor', {}); } catch (e) { console.error('[hall] integrity leaveFloor error', e && e.message); }
     this.cancelQueue(session, true);
     const inst = session.floorRef;
     const p = this.players.get(session.pid);
@@ -3287,6 +3295,8 @@ class Hall {
     try { this.home.tick(now); } catch (e) { console.error('[hall] home tick error', e && e.message); }
     try { this.battles.tick(now); } catch (e) { console.error('[hall] battles tick error', e && e.message); }
     try { this.arena.tick(now); } catch (e) { console.error('[hall] arena tick error', e && e.message); }
+    /* p98：5 秒低频巡检，清理团队战 / KOF / pkBusy 残留（QM_BATTLE_SWEEP=0 可关闭） */
+    try { this.integrity.tick(now); } catch (e) { console.error('[hall] battle integrity tick error', e && e.message); }
     try { this.spectate.tick(now); } catch (e) { console.error('[hall] spectate tick error', e && e.message); }
     try { this.stalls.tick(now); } catch (e) { console.error('[hall] stalls tick error', e && e.message); }
     try { this.social.tick(now); } catch (e) { console.error('[hall] social tick error', e && e.message); }

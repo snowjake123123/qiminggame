@@ -69,7 +69,7 @@ function instName(id) {
 
 const ERR_MSG = {
   E_NO_WALLET: '请先完成资产迁移',
-  E_LEVEL: LEVEL_MIN + ' 级开放摆摊',
+  E_LEVEL: '摆摊需 Lv.' + LEVEL_MIN,
   E_REP: '信誉不足，暂时无法摆摊',
   E_DAY: '今日摆摊次数已用完',
   E_EXISTS: '你已有正在营业的摊位',
@@ -216,7 +216,7 @@ class StallManager {
       return false;
     }
     if ((prof.level || 1) < this.levelMin) {
-      this.err(session, reqId, 'E_LEVEL', { msg: this.levelMin + ' 级开放摆摊' });
+      this.err(session, reqId, 'E_LEVEL', { msg: '摆摊需 Lv.' + this.levelMin + '（开业 / 上架 / 购买）' });
       return false;
     }
     return true;

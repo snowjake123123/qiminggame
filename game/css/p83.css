@@ -41,6 +41,9 @@
 .p83-empty{padding:64px 10px;text-align:center;font-size:30px;color:#a08b6c;line-height:1.7}
 .p83-empty span{font-size:24px;color:#7d6a50}
 .p83-tip{font-size:24px;color:#8f7a5c;line-height:1.5;padding:8px 2px}
+/* p90：等级门槛提示，与按钮置灰同一文案 */
+.p83-lock{font-size:26px;line-height:1.45;color:#ffcf8a;padding:10px 14px;margin:2px 0 12px;border-radius:10px;
+  border:1px solid rgba(255,190,110,.36);background:rgba(96,54,20,.28)}
 .p83-big{width:100%;height:78px;font-size:34px;letter-spacing:.16em;margin-top:16px}
 .btn[disabled],.p83-tab[disabled]{opacity:.45;pointer-events:none}
 

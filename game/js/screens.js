@@ -1367,6 +1367,7 @@ Screens.settings=function(fromHome){
     '<button class="btn" id="setSound">音效：'+(soundOn?'开启':'关闭')+'</button>'+
     '<button class="btn" id="setMusic">音乐：'+(musicOn?'开启':'关闭')+'</button>'+
     '<button class="btn ghost" id="setQuality">画质：'+(highQ?'高（完整特效）':'低（省电流畅）')+'</button>'+
+    '<button class="btn ghost" id="setAiInvite">AI 队伍邀请：'+(S.aiInviteOff?'关闭':'开启')+'</button>'+
     '<button class="btn ghost" id="setTitle">返回主页</button>'+
     '<button class="btn red" id="setExit">退出游戏</button>'+
     '</div>'+
@@ -1386,6 +1387,13 @@ Screens.settings=function(fromHome){
     S.quality=S.quality==='low'?'high':'low'; save(); Audio2.click();
     wrap.querySelector('#setQuality').textContent='画质：'+(S.quality==='low'?'低（省电流畅）':'高（完整特效）');
     toast(S.quality==='low'?'已切换低画质 · 雾与粒子减半':'已切换高画质 · 完整雾效与粒子','#f0c478');
+  };
+  /* p90：AI 队伍 PK 邀请开关。关闭后 AI / 陪练邀请直接拒绝，真人邀请不受影响 */
+  wrap.querySelector('#setAiInvite').onclick=()=>{
+    S.aiInviteOff=!S.aiInviteOff; save(); Audio2.click();
+    wrap.querySelector('#setAiInvite').textContent='AI 队伍邀请：'+(S.aiInviteOff?'关闭':'开启');
+    if(typeof MP!=='undefined'&&MP.setAiInviteOff) MP.setAiInviteOff(S.aiInviteOff);
+    toast(S.aiInviteOff?'已关闭 AI 队伍邀请 · 真人邀请不受影响':'已开启 AI 队伍邀请','#f0c478');
   };
   /* p57：联机楼层内返回主页必须先退出联机并停掉地图，
      否则 0.4 秒内会被快照/重连拉回原楼层 */

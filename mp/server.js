@@ -138,6 +138,8 @@ const server = http.createServer((req, res) => {
       auction: LEGACY_ROOMS ? null : auction.stats(),
       daily: LEGACY_ROOMS ? null : daily.stats(),
       moderation: LEGACY_ROOMS ? null : moderation.stats(),
+      stalls: LEGACY_ROOMS ? null : hall.stalls.stats(),
+      spectate: LEGACY_ROOMS ? null : hall.spectate.stats(),
       store: store.stats(),
       wallet: store.walletTotals(),
       ai: aiProfiles.stats(),
@@ -579,6 +581,47 @@ function handleMessage(session, msg) {
       case 'auctionWantedCancel':
         auction.wantedCancel(session, msg);
         return;
+      /* ---- p83：摆摊（竞技场 / 大厅即时小额交易） ---- */
+      case 'stallOpen':
+        hall.stalls.open(session, msg);
+        return;
+      case 'stallClose':
+        hall.stalls.close(session, msg);
+        return;
+      case 'stallAdd':
+        hall.stalls.add(session, msg);
+        return;
+      case 'stallRemove':
+        hall.stalls.remove(session, msg);
+        return;
+      case 'stallBuy':
+        hall.stalls.buy(session, msg);
+        return;
+      case 'stallBrowse':
+        hall.stalls.browse(session, msg);
+        return;
+      case 'stallGet':
+        hall.stalls.get(session, msg);
+        return;
+      case 'stallMine':
+        hall.stalls.mine(session, msg);
+        return;
+      case 'stallLedger':
+        hall.stalls.ledger(session, msg);
+        return;
+      case 'stallMap':
+        hall.stalls.map(session);
+        return;
+      /* ---- p83：观战（只读 / 3.5 秒延迟 / 每场 20 人） ---- */
+      case 'spectateList':
+        hall.spectate.list(session, msg);
+        return;
+      case 'spectateJoin':
+        hall.spectate.join(session, msg);
+        return;
+      case 'spectateLeave':
+        hall.spectate.leave(session, msg);
+        return;
       case 'talentBuy':
         handleTalentBuy(session, msg);
         return;
@@ -657,6 +700,11 @@ function handleMessage(session, msg) {
         return;
       }
       case 'tbAct':
+        /* p83：观战只读 —— 观战者不能对战局下指令 */
+        if (hall.spectate && hall.spectate.isViewer(session.pid)) {
+          conn.send({ t: 'tbDenied', code: 'SPECTATOR_READONLY', msg: '观战中不能操作' });
+          return;
+        }
         if (hall.arena && hall.arena.inBattle(session.pid)) hall.arena.act(session, msg);
         else hall.battles.act(session, msg);
         return;
@@ -749,6 +797,11 @@ function handleMessage(session, msg) {
         hall.social.notice(session, '交易已取消');
         return;
       case 'chatSend':
+        /* p83：观战者只能在世界 / 队伍频道发言，禁止私聊打扰对战双方 */
+        if (hall.spectate && hall.spectate.isViewer(session.pid) && msg.ch === 'dm') {
+          conn.send({ t: 'chatErr', code: 'SPECTATE_DM_BLOCK', msg: '观战中不能私聊对战双方，请在世界或队伍频道交流' });
+          return;
+        }
         if (moderation.checkChat(session, msg)) return;
         hall.social.chatSend(session, msg);
         return;
@@ -978,6 +1031,8 @@ function handleMessage(session, msg) {
           hall.pushHp(ap);
           hall.arena.onOnline(ap);
         }
+        /* p83：观战断线重连 —— 补发最新延迟帧或观战结算 */
+        if (hall.spectate) hall.spectate.onOnline(pid, conn);
       }
       break;
     }
@@ -1125,6 +1180,7 @@ const conns = attach(server, '/ws', (conn) => {
   conn.onclose = () => {
     sessions.delete(session);
     if (!LEGACY_ROOMS) {
+      if (session.pid && hall.spectate) hall.spectate.onOffline(session.pid);
       hall.markOffline(session);
       scheduleHallBroadcast();
     } else {
@@ -1193,6 +1249,8 @@ store.load();
 try { auction.recover(); } catch (e) { console.error('[auction] recover failed', e.message); }
 /* p70：家园恢复（负托管修正 / 超时实例过期 / 旧实例清理） */
 try { hall.home.recover(); } catch (e) { console.error('[home] recover failed', e.message); }
+/* p83：摆摊恢复（超时摊位自动收摊 / 退回重试 / 装备托管锁重建） */
+try { hall.stalls.recover(); } catch (e) { console.error('[stall] recover failed', e.message); }
 server.listen(PORT, HOST, () => {
   log('千层魔塔联机服务启动 ws://' + HOST + ':' + PORT + '/ws');
   log('模式', LEGACY_ROOMS ? 'LEGACY_ROOMS 房间制' : '共享大厅（每层上限 ' + hall.cap + ' 人）');

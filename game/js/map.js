@@ -1393,6 +1393,11 @@ function drawEntity(ctx,e){
     }
     return;
   }
+  // p83：摆摊招牌（竞技场共享地图）
+  if(e.kind==='stall'){
+    if(typeof P83!=='undefined'&&P83.drawStall) P83.drawStall(ctx,px,py,e,t);
+    return;
+  }
   // 共享掉落袋：队伍保护期内其他队伍不可拾取
   if(e.kind==='mpdrop'){
     const cx=px+60, cy=py+58+Math.sin(t*2.4+e.uid)*3;
@@ -2031,6 +2036,7 @@ function onWorldTap(e){
       if(ent.kind==='instDoor'){ MP.walkToInstDoor(ent); return; }
       if(ent.kind==='monster'||ent.kind==='warden'){ MP.walkAndEngage(ent); return; }
       if(ent.kind==='mpdrop'){ MP.walkToDrop(ent); return; }
+      if(ent.kind==='stall'){ if(typeof P83!=='undefined') P83.walkToStall(ent); return; }
       if(ent.kind==='homeReward'){ walkTo(tx,ty,()=>arriveAt(tx,ty)); return; }
       if(['gold','diamond','potion','key','equip','chest','tablet','scroll'].includes(ent.kind)){ walkTo(tx,ty,()=>arriveAt(tx,ty)); return; }
       if(ent.kind==='door'||ent.kind==='instDoor'||ent.kind==='npc'||ent.kind==='storyNpc') return;

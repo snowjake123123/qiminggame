@@ -22,7 +22,10 @@ const FILES = {
   /* p70：家园 / 访客实例 / 家园流水 */
   homes: path.join(DATA_DIR, 'homes.json'),
   homeVisits: path.join(DATA_DIR, 'home-visits.json'),
-  homeJournal: path.join(DATA_DIR, 'home-journal.json')
+  homeJournal: path.join(DATA_DIR, 'home-journal.json'),
+  /* p83：摆摊（摊位 / 成交流水） */
+  stalls: path.join(DATA_DIR, 'stalls.json'),
+  stallJournal: path.join(DATA_DIR, 'stall-journal.json')
 };
 
 let profiles = {};
@@ -42,6 +45,9 @@ let wanted = { seq: 0, orders: {} };
 let homes = { seq: 0, homes: {} };
 let homeVisits = { seq: 0, visits: {}, byPid: {} };
 let homeJournal = { entries: [] };
+/* p83：摆摊 */
+let stalls = { seq: 0, list: {} };
+let stallJournal = { entries: [] };
 let ledgerDirty = false;
 let roomsDirty = false;
 let tradesDirty = false;
@@ -56,6 +62,8 @@ let wantedDirty = false;
 let homesDirty = false;
 let homeVisitsDirty = false;
 let homeJournalDirty = false;
+let stallsDirty = false;
+let stallJournalDirty = false;
 let saveTimer = null;
 
 function ensureDir() {
@@ -117,6 +125,13 @@ function load() {
   if (!homeVisits.byPid || typeof homeVisits.byPid !== 'object') homeVisits.byPid = {};
   homeJournal = readJSON(FILES.homeJournal, { entries: [] }) || { entries: [] };
   if (!homeJournal || !Array.isArray(homeJournal.entries)) homeJournal = { entries: [] };
+  stalls = readJSON(FILES.stalls, { seq: 0, list: {} }) || { seq: 0, list: {} };
+  if (!stalls || typeof stalls !== 'object' || typeof stalls.list !== 'object' || Array.isArray(stalls.list)) {
+    stalls = { seq: 0, list: {} };
+  }
+  if (!Number.isFinite(Number(stalls.seq))) stalls.seq = 0;
+  stallJournal = readJSON(FILES.stallJournal, { entries: [] }) || { entries: [] };
+  if (!stallJournal || !Array.isArray(stallJournal.entries)) stallJournal = { entries: [] };
 }
 
 function profile(pid) {
@@ -517,6 +532,50 @@ function escrowPrune(now) {
   escrow.items = map;
   escrowDirty = true;
 }
+/* ---------- p83：摆摊持久化 ----------
+   stalls.json        摊位与摊位内商品（含托管快照 / 退还重试标记）
+   stall-journal.json 摆摊审计流水（开业 / 上架 / 成交 / 收摊 / 退还） */
+function stallSeqNext() {
+  stalls.seq = Math.max(0, Number(stalls.seq) || 0) + 1;
+  stallsDirty = true;
+  scheduleSave();
+  return 'st_' + String(stalls.seq).padStart(6, '0');
+}
+function stallsAll() {
+  return Object.keys(stalls.list).map(function (k) { return stalls.list[k]; }).filter(Boolean);
+}
+function stallOf(id) { return stalls.list[String(id || '')] || null; }
+function stallSave(stall) {
+  if (!stall || !stall.id) return null;
+  stalls.list[stall.id] = stall;
+  stalls.seq = Math.max(Number(stalls.seq) || 0, parseInt(String(stall.id).replace(/\D/g, ''), 10) || 0);
+  stallsDirty = true;
+  scheduleSave();
+  return stall;
+}
+function stallJournalAdd(entry) {
+  const e = Object.assign({ at: Date.now() }, entry || {});
+  stallJournal.entries.push(e);
+  if (stallJournal.entries.length > 10000) stallJournal.entries = stallJournal.entries.slice(-9000);
+  stallJournalDirty = true;
+  scheduleSave();
+  return e;
+}
+function stallJournalAll() { return stallJournal.entries; }
+function stallPrune(now) {
+  const ts = Number(now) || Date.now();
+  const list = stallsAll();
+  if (list.length <= 2000) return;
+  const keep = list.filter(function (s) {
+    if (s.status === 'open') return true;
+    if ((s.items || []).some(function (it) { return it && it.returnPending; })) return true;
+    return ts - (s.closedAt || s.createdAt || 0) < 7 * 86400000;
+  }).sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).slice(-1500);
+  const map = {};
+  for (const s of keep) map[s.id] = s;
+  stalls.list = map;
+  stallsDirty = true;
+}
 /* p34：排行榜需要遍历账号档案（只读） */
 function allProfiles() { return profiles; }
 function scheduleSave() {
@@ -538,6 +597,8 @@ function flush() {
   if (homesDirty) { writeJSON(FILES.homes, homes); homesDirty = false; }
   if (homeVisitsDirty) { writeJSON(FILES.homeVisits, homeVisits); homeVisitsDirty = false; }
   if (homeJournalDirty) { writeJSON(FILES.homeJournal, homeJournal); homeJournalDirty = false; }
+  if (stallsDirty) { writeJSON(FILES.stalls, stalls); stallsDirty = false; }
+  if (stallJournalDirty) { writeJSON(FILES.stallJournal, stallJournal); stallJournalDirty = false; }
   writeJSON(FILES.profiles, profiles);
 }
 function stats() {
@@ -551,7 +612,9 @@ function stats() {
     wanted: Object.keys(wanted.orders).length,
     homes: Object.keys(homes.homes).length,
     homeVisits: Object.keys(homeVisits.visits).length,
-    homeJournal: homeJournal.entries.length
+    homeJournal: homeJournal.entries.length,
+    stalls: Object.keys(stalls.list).length,
+    stallJournal: stallJournal.entries.length
   };
 }
 
@@ -566,5 +629,6 @@ module.exports = {
   wantedSeqNext, wantedAll, wantedOf, wantedSave, wantedPrune,
   homesAll, homeOf, homeSave, homeSeqNext,
   homeVisitOf, homeVisitAdd, homeVisitUpdate, homeVisitsOf, homeVisitsAll, homeVisitsPrune,
-  homeJournalAdd, homeJournalAll
+  homeJournalAdd, homeJournalAll,
+  stallSeqNext, stallsAll, stallOf, stallSave, stallPrune, stallJournalAdd, stallJournalAll
 };

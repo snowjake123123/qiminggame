@@ -602,6 +602,15 @@ class Arena {
     this.battles.set(battle.id, battle);
     battle.log.push({ n: 1, text: '竞技场开战：' + battle.members[0].name + ' 对阵 ' + battle.members[1].name, at: Date.now() });
     battle.log.push({ n: 2, text: '最多 20 回合 · 每人 1 瓶药水 · 认输即判负', at: Date.now() });
+    /* p83：登记观战（延迟帧在 Spectate 内缓冲，开战首帧不泄漏实时指令） */
+    if (this.hall.spectate) {
+      this.hall.spectate.attach('arena', battle.id, battle, {
+        title: (kof ? '队伍 PK · 第 ' + (battle.kofRound || 1) + ' 场 · ' : '竞技场 1v1 · ') +
+          battle.members[0].name + ' 对阵 ' + battle.members[1].name,
+        round: 1, maxRounds: MAX_ROUNDS,
+        participants: battle.members.map(mm => ({ pid: mm.pid, name: mm.name, hero: mm.hero, level: mm.level, power: mm.power }))
+      });
+    }
     this.begin(battle, Date.now());
   }
   makeMember(p) {
@@ -1006,6 +1015,8 @@ class Arena {
       this.send(mm.pid, payload(mm.pid));
       this.byPid.delete(mm.pid);
     }
+    /* p83：观战结算（只含公开战果） */
+    if (this.hall.spectate) this.hall.spectate.end(battle.id, this.spectatorEnd(battle, winnerPid, reason, reasonText));
     this.battles.delete(battle.id);
     if (battle.kof) {
       this.kofAfterDuel(battle, winnerPid);
@@ -1056,6 +1067,50 @@ class Arena {
   setFx(battle, obj) { battle.fx = Object.assign({ seq: ++battle.fxSeq }, obj); }
   broadcast(battle) {
     for (const mm of battle.members) this.send(mm.pid, this.state(battle, mm.pid));
+    /* p83：观战帧延迟下发 */
+    if (this.hall.spectate) this.hall.spectate.push(battle.id, () => this.spectatorFrame(battle));
+  }
+  /* 观战只读快照：不含金币 / 背包 / 精确攻防，只有血量、战力、行动条、技能名与日志 */
+  spectatorFrame(battle) {
+    const unit = (mm) => ({
+      pid: mm.pid, name: mm.name, hero: mm.hero, level: mm.level, power: mm.power,
+      hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax), down: !!mm.down, guard: !!mm.guard,
+      potions: mm.potions, skillName: mm.skillName,
+      skills: (mm.skills || []).map(s => s ? ({ name: s.name, cd: s.cd, ready: s.cd <= 0 }) : null)
+    });
+    if (this.hall.spectate) {
+      this.hall.spectate.updateMeta(battle.id, {
+        round: battle.round, phase: battle.phase || 'turn',
+        title: (battle.kof ? '队伍 PK · 第 ' + (battle.kofRound || 1) + ' 场 · ' : '竞技场 1v1 · ') +
+          battle.members[0].name + ' 对阵 ' + battle.members[1].name
+      });
+    }
+    return {
+      arena: true, pvp: true, kind: 'arena',
+      title: (battle.kof ? '队伍 PK · 第 ' + (battle.kofRound || 1) + ' 场 · ' : '竞技场 1v1 · ') +
+        battle.members[0].name + ' 对阵 ' + battle.members[1].name,
+      round: battle.round, maxRounds: MAX_ROUNDS, phase: battle.phase || 'turn',
+      teamA: [unit(battle.members[0])], teamB: [unit(battle.members[1])],
+      order: battle.order.map(a => ({ pid: a.pid, name: a.name, hero: a.hero, spd: a.spd, alive: true })),
+      turn: battle.cur ? { pid: battle.cur.pid, name: battle.cur.name, index: battle.turnIdx, total: battle.order.length, seq: battle.turnSeq || 0 } : null,
+      remain: battle.deadline ? Math.max(0, battle.deadline - Date.now()) : 0,
+      turnMs: TURN_MS,
+      log: battle.log.slice(-12).map(l => ({ n: l.n, text: l.text })),
+      kof: battle.kof ? { round: battle.kof.round, scores: battle.kof.scores.slice() } : null
+    };
+  }
+  spectatorEnd(battle, winnerPid, reason, reasonText) {
+    const winner = battle.members.find(mm => mm.pid === winnerPid) || null;
+    return {
+      arena: true, pvp: true, result: winner ? 'win' : 'draw', reason: reason || '',
+      reasonText: reasonText || '', round: battle.round,
+      winner: winner ? { pid: winner.pid, name: winner.name, hero: winner.hero } : null,
+      durationMs: Math.max(0, Date.now() - (battle.startedAt || Date.now())),
+      teamA: battle.members.slice(0, 1).map(mm => ({ name: mm.name, hero: mm.hero, hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax) })),
+      teamB: battle.members.slice(1).map(mm => ({ name: mm.name, hero: mm.hero, hp: Math.round(mm.hp), hpMax: Math.round(mm.hpMax) })),
+      log: battle.log.slice(-6).map(l => ({ n: l.n, text: l.text })),
+      kof: battle.kof ? { round: battle.kof.round, scores: battle.kof.scores.slice() } : null
+    };
   }
   state(battle, pid) {
     const me = this.member(battle, pid);
@@ -1084,6 +1139,7 @@ class Arena {
         fx: battle.fx,
         remain: battle.deadline ? Math.max(0, battle.deadline - now) : 0,
         turnMs: TURN_MS,
+        spectators: this.hall.spectate ? this.hall.spectate.count(battle.id) : 0,
         me: me ? { potions: me.potions, guard: me.guard, canAct: !!(battle.cur && battle.cur.pid === pid && !me.down && !me.left), skills: (me.skills || []).map(s => s ? ({ id: s.id, name: s.name, cat: s.cat, cd: s.cd, ready: s.cd <= 0 }) : null) } : null,
         offlineLeft: battle.offlineSince[pid] ? Math.max(0, RECONNECT_MS - (now - battle.offlineSince[pid])) : 0
       }

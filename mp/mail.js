@@ -97,6 +97,11 @@ class Mail {
     // 先标记已领，再入账；钱包异常时回滚标记，保证下次还能领
     const marked = store.mailUpdate(pid, m.id, { claimed: true, claimedAt: Date.now(), read: true });
     if (!marked) return { ok: false, code: 'NOT_FOUND' };
+    /* p95：赛季限定称号附件（幂等写入档案，重复领取不会重复发） */
+    if (a.title && a.title.id && a.title.name) {
+      try { require('./season').grantTitle(pid, a.title, Date.now()); }
+      catch (e) { console.error('[mail] grant title failed', e && e.message); }
+    }
     const r = this.hall.wallet.credit(pid, { gold: gold, diamond: diamond }, 'mail', m.id);
     if (!r.ok) {
       // 钱包异常时回滚领取标记，保证下次还能领

@@ -647,6 +647,40 @@ class ArenaTeamBattle {
     const stats = this.statPayload();
     const teams = this.teams.map(t => ({ teamId: t.teamId, leader: t.leader, name: t.name, side: t.side, size: t.size }));
     const winnerName = winnerSide >= 0 ? this.teamName(winnerSide) : '';
+    /* p95：同屏团队战计入排位（队伍胜负 + MVP 个人表现）；对手全为 AI 时按练习赛极低分 */
+    const seasonRes = {};
+    const season = this.arena.hall && this.arena.hall.season;
+    if (season) {
+      const humanOf = (side) => this.sideMembers(side).filter((x) => {
+        const p = this.arena.player(x.pid);
+        return p && !p.bot;
+      });
+      const ratingOf = (side) => {
+        const list = humanOf(side);
+        if (!list.length) return 0;
+        let sum = 0;
+        for (const x of list) {
+          try { sum += season.ratingOf(x.pid); } catch (e) { sum += 0; }
+        }
+        return Math.round(sum / list.length);
+      };
+      const ratingBySide = [ratingOf(0), ratingOf(1)];
+      const humanBySide = [humanOf(0).length, humanOf(1).length];
+      for (const mm of this.members) {
+        const p = this.arena.player(mm.pid);
+        if (!p || p.bot) continue;
+        const opp = this.otherSide(mm.side);
+        try {
+          seasonRes[mm.pid] = season.recordTeam({
+            pid: mm.pid, name: mm.name,
+            win: winnerSide === mm.side, draw: winnerSide < 0,
+            mvp: stats.mvp === mm.pid,
+            ai: humanBySide[opp] === 0,
+            oppRating: ratingBySide[opp] || 0
+          });
+        } catch (e) { console.error('[season] team record failed', e && e.message); }
+      }
+    }
 
     for (const mm of this.members) {
       const p = this.arena.player(mm.pid);
@@ -688,6 +722,7 @@ class ArenaTeamBattle {
         },
         hpAfter: p.hp, hpMaxAfter: p.hpMax,
         rewards: { gold: 0, diamond: 0, exp: 0, items: [], daily: 0, decayed: false },
+        season: seasonRes[mm.pid] || null,
         members: resultMembers,
         stats: stats,
         mvp: stats.mvp,

@@ -1,0 +1,158 @@
+/* p95：竞技场段位 / 赛季面板样式
+   只新增 p95- 前缀类，不覆盖既有 arena / rank / tbx 规则 */
+
+/* 段位徽章 */
+.p95-tier{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:64px;padding:2px 10px;border-radius:6px;
+  border:1px solid var(--p95tc,#c8b89a);color:var(--p95tc,#c8b89a);
+  background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(0,0,0,.28));
+  font-style:normal;font-size:20px;letter-spacing:1px;white-space:nowrap
+}
+.p95-tier.big{min-width:96px;font-size:30px;padding:4px 16px;border-radius:8px}
+
+/* 大厅入口角标 */
+.p95-lobby-badge{
+  position:absolute;right:12px;top:9px;
+  padding:1px 7px;border-radius:4px;
+  border:1px solid rgba(255,216,138,.45);color:#ffd88a;font-size:16px;font-style:normal;
+  background:rgba(255,216,138,.08);white-space:nowrap
+}
+
+/* 竞技场页签 */
+.p95-arena-tabs{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex:0 0 auto}
+.p95-arena-tabs button{
+  padding:6px 22px;border:1px solid #4a3a28;border-radius:18px;background:transparent;
+  color:#c8b89a;font-size:20px;letter-spacing:2px;cursor:pointer
+}
+.p95-arena-tabs button.on{border-color:#ffd88a;background:#ffd88a;color:#1a130d;font-weight:700}
+.p95-tabs-tip{margin-left:auto;font-size:18px;color:#8a7356}
+.p95-hidden{display:none!important}
+
+/* 竞技场顶部段位条 */
+.p95-arena-strip{
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  margin-bottom:8px;padding:8px 12px;border:1px solid rgba(200,170,120,.28);
+  border-radius:8px;background:linear-gradient(180deg,rgba(60,40,22,.45),rgba(14,10,8,.55));
+  font-size:19px;color:#c8b89a;flex:0 0 auto
+}
+.p95-arena-strip .p95-strip-tier{display:flex;align-items:center;gap:8px}
+.p95-arena-strip .p95-strip-tier b{color:#ffd88a;font-size:24px}
+.p95-arena-strip .p95-strip-tier em{font-style:normal;color:#8a7356;font-size:17px}
+.p95-arena-strip .p95-strip-bar{flex:1;min-width:240px;display:flex;align-items:center;gap:10px}
+.p95-arena-strip .p95-strip-bar i{position:relative;flex:1;height:10px;border-radius:5px;background:rgba(0,0,0,.55);overflow:hidden;border:1px solid rgba(255,216,138,.18)}
+.p95-arena-strip .p95-strip-bar i em{display:block;height:100%;background:linear-gradient(90deg,#8a6a2a,#ffd88a)}
+.p95-arena-strip .p95-strip-bar u{text-decoration:none;font-size:17px;color:#8a7356;white-space:nowrap}
+.p95-arena-strip .p95-strip-season b{color:#ffd88a}
+.p95-arena-strip .p95-strip-shield b{color:#7fe0b0}
+
+/* 赛季视图 */
+.p95-season-view{flex:1 1 auto;min-height:0;overflow:auto;padding-right:4px}
+.p95-loading{padding:36px 0;text-align:center;color:#8a7356;font-size:22px}
+.p95-season-hero{
+  display:flex;align-items:stretch;gap:14px;margin-bottom:10px;
+  padding:14px 16px;border:1px solid rgba(255,216,138,.26);border-radius:10px;
+  background:linear-gradient(120deg,rgba(90,58,26,.34),rgba(18,12,10,.72))
+}
+.p95-hero-badge{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:0 0 auto}
+.p95-hero-badge>span{font-size:19px;color:#c8b89a}
+.p95-hero-badge>span b{color:#ffd88a;font-size:24px}
+.p95-hero-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.p95-hero-meta>b{font-size:28px;color:#ffe6bd;letter-spacing:1px}
+.p95-hero-meta>span{font-size:19px;color:#a89070}
+.p95-hero-meta>span em{font-style:normal;color:#ffd88a}
+.p95-hero-title{color:#c78bff!important}
+.p95-hero-shield{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:4px}
+.p95-hero-shield b{font-size:32px;color:#7fe0b0}
+.p95-hero-shield span{font-size:16px;color:#8a7356;max-width:190px;text-align:right;line-height:1.35}
+
+.p95-bar{position:relative;flex:0 0 auto;height:26px;border-radius:13px;border:1px solid rgba(255,216,138,.22);background:rgba(0,0,0,.5);overflow:hidden;margin-bottom:8px}
+.p95-bar i{position:absolute;inset:0}
+.p95-bar i em{display:block;height:100%;background:linear-gradient(90deg,#6a4a1c,#ffd88a)}
+.p95-bar span{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;height:100%;font-size:17px;color:#ffe6bd;font-weight:700;text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.9)}
+.p95-daycap{font-size:18px;color:#8a7356;margin-bottom:10px}
+.p95-daycap b{color:#ffd88a;font-weight:400}
+.p95-subtabs{display:flex;gap:8px;margin-bottom:10px}
+.p95-subtabs button{padding:5px 20px;border:1px solid #4a3a28;border-radius:16px;background:transparent;color:#c8b89a;font-size:19px;letter-spacing:2px;cursor:pointer}
+.p95-subtabs button.on{border-color:#ffd88a;color:#1a130d;background:#ffd88a;font-weight:700}
+.p95-subbody{padding-bottom:8px}
+.p95-subtitle{margin:4px 0 8px;font-size:20px;color:#ffd88a;letter-spacing:1px}
+
+/* 规则 */
+.p95-rules{display:flex;flex-direction:column;gap:8px}
+.p95-rule{display:flex;gap:12px;padding:9px 12px;border:1px solid rgba(200,170,120,.18);border-radius:8px;background:rgba(0,0,0,.26)}
+.p95-rule>b{flex:0 0 120px;color:#ffd88a;font-size:20px;font-weight:400}
+.p95-rule>span{flex:1;color:#c8b89a;font-size:19px;line-height:1.5}
+.p95-ranges{display:flex;flex-wrap:wrap;gap:6px 14px}
+.p95-range{display:inline-flex;align-items:center;gap:6px;font-size:17px;color:#a89070}
+.p95-range b{font-weight:400}
+
+/* 奖励 */
+.p95-rewards{display:flex;flex-direction:column;gap:6px}
+.p95-reward-row{display:flex;align-items:center;gap:14px;padding:9px 12px;border:1px solid rgba(200,170,120,.18);border-radius:8px;background:rgba(0,0,0,.26)}
+.p95-reward-row.me{border-color:rgba(255,216,138,.55);background:rgba(90,58,26,.3)}
+.p95-reward-row>b{flex:0 0 96px;font-weight:400}
+.p95-reward-min{flex:0 0 86px;color:#8a7356;font-size:18px}
+.p95-reward-items{flex:1;color:#e8d8bd;font-size:19px}
+.p95-mine{font-style:normal;font-size:16px;color:#1a130d;background:#ffd88a;border-radius:4px;padding:2px 8px}
+.p95-reward-tip{margin-top:8px;font-size:17px;color:#8a7356;line-height:1.5}
+.p95-arch{margin-bottom:12px}
+.p95-arch-row{display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid rgba(127,224,176,.3);border-radius:8px;background:rgba(20,60,44,.24);margin-bottom:6px}
+.p95-arch-row>b{flex:0 0 108px;color:#ffe6bd;font-size:19px;font-weight:400}
+.p95-arch-row>span{font-size:18px;color:#c8b89a}
+.p95-arch-row>span:nth-child(3){flex:1}
+.p95-claimed{font-style:normal;font-size:17px;color:#8a7356;padding:4px 10px;border:1px solid rgba(200,170,120,.2);border-radius:12px}
+
+/* 排名 */
+.p95-rank-tabs{display:flex;gap:8px;margin-bottom:8px}
+.p95-rank-tabs button{padding:4px 18px;border:1px solid #4a3a28;border-radius:14px;background:transparent;color:#c8b89a;font-size:18px;cursor:pointer}
+.p95-rank-tabs button.on{border-color:#ffd88a;color:#1a130d;background:#ffd88a;font-weight:700}
+.p95-rank-me{margin-bottom:8px;padding:7px 12px;border-radius:8px;border:1px solid rgba(255,216,138,.4);background:rgba(90,58,26,.3);font-size:19px;color:#c8b89a}
+.p95-rank-me b{color:#ffd88a;font-size:22px}
+.p95-rank-list{display:flex;flex-direction:column;gap:5px}
+.p95-rank-row{display:flex;align-items:center;gap:12px;padding:7px 12px;border:1px solid rgba(200,170,120,.16);border-radius:7px;background:rgba(0,0,0,.24);font-size:18px;color:#c8b89a}
+.p95-rank-row.me{border-color:rgba(255,216,138,.5);background:rgba(90,58,26,.26)}
+.p95-rank-row .no{flex:0 0 44px;text-align:center;color:#ffd88a;font-size:20px}
+.p95-rank-row .nm{flex:1;min-width:0;color:#e8d8bd;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p95-rank-row .tr{flex:0 0 92px}
+.p95-rank-row .rt{flex:0 0 100px;text-align:right;color:#ffd88a}
+.p95-rank-row .wl{flex:0 0 130px;text-align:right;color:#8a7356;font-size:17px}
+.p95-rank-tip{margin-top:8px;font-size:17px;color:#8a7356;line-height:1.5}
+
+/* 资料卡段位 */
+.p95-card-se{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 2px;padding:6px 10px;border:1px solid rgba(200,170,120,.26);border-radius:7px;background:rgba(0,0,0,.26)}
+.p95-card-tier{display:inline-flex;align-items:center;gap:6px}
+.p95-card-tier b{color:#ffd88a;font-size:27px}
+.p95-card-tier em{font-style:normal;font-size:21px;color:#8a7356}
+.p95-card-rec,.p95-card-season{font-size:22px;color:#a89070}
+.p95-card-title{font-size:22px;color:#c78bff}
+.p95-card-bar{flex:1 1 100%;display:flex;align-items:center;gap:10px}
+.p95-card-bar i{position:relative;flex:1;height:8px;border-radius:4px;background:rgba(0,0,0,.55);border:1px solid rgba(255,216,138,.16);overflow:hidden}
+.p95-card-bar i em{display:block;height:100%;background:linear-gradient(90deg,#8a6a2a,#ffd88a)}
+.p95-card-bar u{text-decoration:none;font-size:18px;color:#8a7356;white-space:nowrap}
+
+/* 结算面板排位加减分 */
+.tbx-rrew .p95-rating-row{padding:6px 0;border-bottom:1px dashed rgba(255,216,138,.2);margin-bottom:4px}
+.tbx-rrew .p95-rating-row b{font-size:26px}
+.tbx-rrew .p95-rating-row b.up{color:#7fe0b0}
+.tbx-rrew .p95-rating-row b.down{color:#ff9b6a}
+.tbx-rrew .p95-rating-note{padding:2px 0 8px;font-size:18px;color:#c8b89a;text-align:right}
+
+/* 窄屏适配 */
+@media (max-width:900px){
+  .p95-tier{font-size:22px}
+  .p95-tier.big{font-size:32px}
+  .p95-arena-strip{font-size:22px}
+  .p95-arena-strip .p95-strip-bar{min-width:200px}
+  .p95-season-hero{flex-wrap:wrap}
+  .p95-hero-shield{align-items:flex-start}
+  .p95-hero-shield span{text-align:left;max-width:none}
+  .p95-rule{flex-direction:column;gap:4px}
+  .p95-rule>b{flex:none}
+  .p95-rank-row .wl{display:none}
+  .p95-reward-row{flex-wrap:wrap}
+  .p95-reward-min{flex:0 0 auto}
+}
+@media (max-height:900px){
+  .p95-season-view{max-height:58vh}
+}

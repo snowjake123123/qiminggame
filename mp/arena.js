@@ -1106,11 +1106,27 @@ class Arena {
     const rewards = { gold: 0, diamond: 0, decayed: false, daily: 0 };
     const dailyByPid = {};
     const levelRes = {};
+    /* p95：排位分结算结果（按 pid），随 tbEnd 下发给客户端展示本局加减分 */
+    const seasonRes = {};
     for (const mm of battle.members) {
       /* p75：陪练只作为对手，不发奖励、不写档案、不进排行榜 */
       if (mm.rookie) continue;
       const prof = arenaProfile(mm.pid);
       const patch = {};
+      /* p95：真人之间的 1v1 / KOF 单场计入排位；对手是 AI / 陪练时按练习赛极低分 */
+      if (!mm.ai && this.hall && this.hall.season) {
+        try {
+          const op = this.opponent(battle, mm.pid);
+          const practice = !op || !!op.ai || !!op.rookie;
+          seasonRes[mm.pid] = this.hall.season.recordArena({
+            pid: mm.pid, name: mm.name,
+            win: winnerPid === mm.pid, draw: !winnerPid,
+            ai: practice,
+            oppRating: (op && !practice) ? this.hall.season.ratingOf(op.pid) : 0,
+            mode: battle.kof ? 'kof' : 'solo'
+          });
+        } catch (e) { console.error('[season] arena record failed', e && e.message); }
+      }
       /* p64：每个玩家都计算「今日第 N 场」，失败方也能看到正确场次 */
       const used = prof.arenaDay === day ? Math.max(0, Number(prof.arenaDayCount) || 0) : 0;
       dailyByPid[mm.pid] = used + 1;
@@ -1156,10 +1172,15 @@ class Arena {
           const gold = win ? rewards.gold : 0;
           const diamond = win ? rewards.diamond : 0;
           const gain = levelRes[mm.pid] && levelRes[mm.pid].gain ? levelRes[mm.pid].gain : 0;
+          const sr = seasonRes[mm.pid];
+          const seasonText = sr
+            ? ' · 排位 ' + (sr.delta >= 0 ? '+' : '') + sr.delta + '（' + sr.after + ' 分 · ' + sr.tier.name + '）' +
+              (sr.promoted ? ' · 升段！' : '') + (sr.protected ? ' · 段位保护触发' : '')
+            : '';
           this.hall.mail.system(mm.pid, {
             title: '竞技场战报 · ' + resText,
             body: '对手 ' + (op ? op.name : '未知') + ' · ' + resText + ' · 金币 +' + gold + ' · 钻石 +' + diamond + ' · 经验 +' + gain +
-              (rewards.decayed ? ' · 今日超额场次奖励已衰减' : ''),
+              (rewards.decayed ? ' · 今日超额场次奖励已衰减' : '') + seasonText,
             refId: 'arena:' + battle.id
           });
         } catch (e) { console.error('[mail] arena report failed', e && e.message); }
@@ -1197,6 +1218,7 @@ class Arena {
         me: levelRes[pid] || null,
         hpAfter: pp ? pp.hp : 0,
         hpMaxAfter: pp ? pp.hpMax : 0,
+        season: seasonRes[pid] || null,
         rewards: result === 'win' ? rewards : { gold: 0, diamond: 0, decayed: false, daily: dailyByPid[pid] || rewards.daily },
         members: battle.members.map(x => ({ pid: x.pid, name: x.name, hero: x.hero, hp: x.hp, hpMax: x.hpMax, power: x.power, level: x.level })),
         op: op ? { name: op.name, power: op.power, level: op.level } : null,

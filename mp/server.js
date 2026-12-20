@@ -563,6 +563,22 @@ function handleMessage(session, msg) {
       case 'auctionCancel':
         auction.cancel(session, msg);
         return;
+      /* p81：竞价 / 求购 / 关注 */
+      case 'auctionBid':
+        auction.bid(session, msg);
+        return;
+      case 'auctionWatch':
+        auction.watch(session, msg);
+        return;
+      case 'auctionWantedCreate':
+        auction.wantedCreate(session, msg);
+        return;
+      case 'auctionWantedSupply':
+        auction.wantedSupply(session, msg);
+        return;
+      case 'auctionWantedCancel':
+        auction.wantedCancel(session, msg);
+        return;
       case 'talentBuy':
         handleTalentBuy(session, msg);
         return;

@@ -16,7 +16,9 @@ P83.stall = {
 };
 P83.picker = {
   open: false, kind: 'equip', sel: [], count: 1, price: 0,
-  priceMode: 'unit', unitPrice: 100, multiplier: 1, mergeSame: true
+  priceMode: 'unit', unitPrice: 100, multiplier: 1, mergeSame: true,
+  /* p100：堆叠物按 key 记录本次上架数量（默认整栈，可手动改小） */
+  qty: {}
 };
 P83.spec = {
   open: false, listOpen: false, rows: [], data: null, ended: null, meta: null, waiting: false, spectators: 0,
@@ -299,6 +301,80 @@ P83.applyStackRemoval = function (kind, id, count) {
   }
   try { save(); } catch (e) {}
   if (typeof updateHUD === 'function') updateHUD();
+};
+/* p100：背包堆叠以服务端账本为准。
+   买到 / 卖出 / 刷新后，本地旧快照可能还停在 10，而服务端 me.stacks.available 已是 4；
+   这里按服务端可用量校准显示，不再用本地快照反向覆盖服务端。
+   ready=true（首次迁移已完成）才全量校准；未迁移前保留本地背包，避免把 p96 的迁移种子清零。 */
+P83.applyServerStacks = function (summary, ready) {
+  if (!summary || typeof summary !== 'object') return false;
+  if (!summary.available || typeof summary.available !== 'object') return false;
+  if (!ready) return false;
+  if (typeof S === 'undefined' || !Array.isArray(S.bag)) return false;
+  const avail = summary.available;
+  const frozen = (summary.frozen && typeof summary.frozen === 'object') ? summary.frozen : {};
+  const keys = {};
+  const collect = function (k) { if (/^(potion|scroll):/.test(k)) keys[k] = true; };
+  Object.keys(avail).forEach(collect);
+  Object.keys(frozen).forEach(collect);
+  for (const b of S.bag) {
+    if (b && (b.kind === 'potion' || b.kind === 'scroll')) keys[b.kind + ':' + (b.id || 0)] = true;
+  }
+  let changed = false;
+  for (const key of Object.keys(keys)) {
+    const parts = key.split(':');
+    const kind = parts[0];
+    const id = Math.round(Number(parts[1]) || 0);
+    const want = Math.max(0, Math.round(Number(avail[key]) || 0));
+    let have = 0;
+    for (const b of S.bag) {
+      if (b && b.kind === kind && Math.round(Number(b.id) || 0) === id) have += Math.max(0, Math.round(Number(b.count) || 0));
+    }
+    const diff = want - have;
+    if (!diff) continue;
+    if (diff < 0) {
+      let left = -diff;
+      for (let i = S.bag.length - 1; i >= 0 && left > 0; i--) {
+        const b = S.bag[i];
+        if (!b || b.kind !== kind || Math.round(Number(b.id) || 0) !== id) continue;
+        const take = Math.min(left, Math.max(0, Math.round(Number(b.count) || 0)));
+        b.count = Math.max(0, Math.round(Number(b.count) || 0) - take);
+        left -= take;
+        if (b.count <= 0) S.bag.splice(i, 1);
+      }
+    } else {
+      let target = null;
+      for (const b of S.bag) {
+        if (b && b.kind === kind && Math.round(Number(b.id) || 0) === id) { target = b; break; }
+      }
+      if (target) target.count = Math.max(0, Math.round(Number(target.count) || 0)) + diff;
+      else S.bag.push({ kind: kind, id: id, count: diff });
+    }
+    changed = true;
+  }
+  if (typeof Forge !== 'undefined' && Forge.ensure) {
+    const f = Forge.ensure();
+    if (f) {
+      for (const pair of [['forge:1', 'iron'], ['forge:2', 'soul']]) {
+        const key = pair[0], field = pair[1];
+        const want = Math.max(0, Math.round(Number(avail[key]) || 0));
+        const have = Math.max(0, Math.round(Number(f[field]) || 0));
+        if (have !== want) { f[field] = want; changed = true; }
+      }
+      if (changed) { try { Forge.touch(); } catch (e) {} }
+    }
+  }
+  if (changed) {
+    try { save(); } catch (e) {}
+    if (typeof updateHUD === 'function') updateHUD();
+  }
+  return changed;
+};
+/* p100：所有服务端回包统一接住 me，顺带校准背包显示 */
+P83.takeMe = function (me) {
+  if (!me || typeof me !== 'object') return;
+  P83.stall.me = me;
+  P83.applyServerStacks(me.stacks, !!me.stacksReady);
 };
 P83.remainText = function (ms) {
   const s = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
@@ -789,6 +865,7 @@ P83.openPicker = function () {
   P83.picker.open = true;
   P83.picker.kind = 'equip';
   P83.picker.sel = [];
+  P83.picker.qty = {};
   P83.picker.priceMode = 'unit';
   P83.picker.unitPrice = 100;
   P83.picker.multiplier = 1;
@@ -808,7 +885,17 @@ P83.pickerAll = function () {
   return out;
 };
 /* 倍率模式的服务端基准价：100 金币 / 件（服务端仍会逐件夹到品类上限） */
-P83.pickerBase = function (it) { return 100 * Math.max(1, Number(it.count) || 1); };
+P83.pickerBase = function (it, count) {
+  const n = count == null ? (it && it.count) : count;
+  return 100 * Math.max(1, Math.round(Number(n) || 1));
+};
+/* p100：堆叠物上架数量，默认整栈，允许从 10 瓶里只上架 3 瓶 */
+P83.pickerQty = function (it) {
+  const max = Math.max(1, Math.round(Number(it && it.count) || 1));
+  const raw = P83.picker.qty && P83.picker.qty[it && it.key];
+  const n = Math.round(Number(raw));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : max;
+};
 P83.renderPicker = function () {
   if (!P83.picker.open) return;
   const old = document.querySelector('.p83-picker-mask');
@@ -826,7 +913,12 @@ P83.renderPicker = function () {
   }).join('') : '<div class="p83-empty">背包里没有可上架的' + ({ equip: '装备', potion: '药水', scroll: '卷轴', forge: '材料', key: '钥匙' }[kind] || '物品') + '</div>';
   const all = P83.pickerAll();
   const chosen = all.filter(function (it) { return sel.indexOf(it.key) >= 0; });
-  const totalCount = chosen.reduce(function (a, it) { return a + Math.max(1, Number(it.count) || 1); }, 0);
+  const pickerCount = function (it) { return it.kind === 'equip' ? 1 : P83.pickerQty(it); };
+  const totalCount = chosen.reduce(function (a, it) { return a + pickerCount(it); }, 0);
+  const qtyRows = chosen.filter(function (it) { return it.kind !== 'equip'; }).map(function (it) {
+    return '<label class="p83-field p83-qty"><span>' + P83.esc(it.name) + ' · 上架数量（持有 ' + it.count + '）</span>' +
+      '<input data-qty="' + P83.esc(it.key) + '" type="number" min="1" max="' + it.count + '" step="1" value="' + P83.pickerQty(it) + '"></label>';
+  }).join('');
   const unit = Math.max(0, Number(P83.picker.unitPrice) || 0);
   const mult = Math.max(0.1, Number(P83.picker.multiplier) || 1);
   const form = chosen.length ? '<div class="p83-pickform">' +
@@ -836,10 +928,11 @@ P83.renderPicker = function () {
         '<button class="p83-pmerge' + (P83.picker.mergeSame ? ' on' : '') + '" id="p83PickMerge">' +
           (P83.picker.mergeSame ? '同类合并' : '逐件上架') + '</button>' +
       '</div>' +
+      qtyRows +
       (P83.picker.priceMode === 'unit'
         ? '<label class="p83-field"><span>单价（金币 / 件）</span><input id="p83PickPrice" type="number" min="10" max="5000000" value="' + (unit || 100) + '"></label>'
         : '<label class="p83-field"><span>倍率（× 参考价 100）</span><input id="p83PickMult" type="number" min="0.1" max="10" step="0.1" value="' + mult + '"></label>') +
-      '<div class="p83-tip">已选 ' + chosen.length + ' 项 · 共 ' + totalCount + ' 件 · 服务端逐件校验数量与价格，超出部分自动裁剪 / 跳过；' +
+      '<div class="p83-tip">已选 ' + chosen.length + ' 项 · 共 <b id="p83PickTotal">' + totalCount + '</b> 件 · 服务端逐件校验数量与价格，超出部分自动裁剪 / 跳过；' +
         '同一装备不会重复上架。最低 10 金币。</div>' +
     '</div>' : '<div class="p83-tip">先多选要上架的物品（可跨分类，已选 ' + chosen.length + ' 项）</div>';
   const mask = el('div', 'modal-mask p83-picker-mask');
@@ -874,6 +967,7 @@ P83.renderPicker = function () {
       const k = b.dataset.key;
       const i = P83.picker.sel.indexOf(k);
       if (i >= 0) P83.picker.sel.splice(i, 1); else P83.picker.sel.push(k);
+      if (i >= 0 && P83.picker.qty) delete P83.picker.qty[k];
       P83.renderPicker();
     };
   });
@@ -886,6 +980,21 @@ P83.renderPicker = function () {
   if (priceEl) priceEl.oninput = function () { P83.picker.unitPrice = Math.max(0, Math.round(Number(priceEl.value) || 0)); };
   const multEl = mask.querySelector('#p83PickMult');
   if (multEl) multEl.oninput = function () { P83.picker.multiplier = Math.max(0.1, Math.min(10, Number(multEl.value) || 1)); };
+  /* p100：改数量只更新状态与合计，不重绘面板，避免输入框失焦 */
+  mask.querySelectorAll('[data-qty]').forEach(function (inp) {
+    inp.oninput = function () {
+      const key = inp.dataset.qty;
+      const it = P83.pickerAll().find(function (x) { return x.key === key; });
+      const max = Math.max(1, Math.round(Number(it && it.count) || 1));
+      const n = Math.round(Number(inp.value) || 1);
+      P83.picker.qty[key] = Math.max(1, Math.min(max, n || 1));
+      const totalEl = mask.querySelector('#p83PickTotal');
+      if (totalEl) {
+        const chosenNow = P83.pickerAll().filter(function (x) { return P83.picker.sel.indexOf(x.key) >= 0; });
+        totalEl.textContent = chosenNow.reduce(function (a, x) { return a + (x.kind === 'equip' ? 1 : P83.pickerQty(x)); }, 0);
+      }
+    };
+  });
   const okBtn = mask.querySelector('#p83PickOk');
   if (okBtn) okBtn.onclick = function () {
     const st = P83.stall.my;
@@ -893,8 +1002,9 @@ P83.renderPicker = function () {
     const chosenNow = P83.pickerAll().filter(function (it) { return P83.picker.sel.indexOf(it.key) >= 0; });
     if (!chosenNow.length) return;
     const list = chosenNow.map(function (it) {
-      if (it.kind === 'equip') return { kind: 'equip', uid: it.uid, base: P83.pickerBase(it) };
-      return { kind: it.kind, itemId: it.itemId, count: Math.max(1, Number(it.count) || 1), base: P83.pickerBase(it) };
+      if (it.kind === 'equip') return { kind: 'equip', uid: it.uid, base: P83.pickerBase(it, 1) };
+      const count = P83.pickerQty(it);
+      return { kind: it.kind, itemId: it.itemId, count: count, base: P83.pickerBase(it, count) };
     });
     const mode = P83.picker.priceMode;
     if (mode === 'unit' && Math.round(Number(P83.picker.unitPrice) || 0) < 10) {
@@ -1093,7 +1203,7 @@ P83.renderSpec = function () {
    ============================================================ */
 Net.on('stallState', function (m) {
   if (!m || !m.ok) return;
-  if (m.me) P83.stall.me = m.me;
+  if (m.me) P83.takeMe(m.me);
   if (m.stall) {
     if (P83.stall.my && m.stall.id === P83.stall.my.id) P83.stall.my = m.stall;
     else if (P83.stall.view && m.stall.id === P83.stall.view.id) {
@@ -1116,7 +1226,7 @@ Net.on('stallBrowse', function (m) {
   P83.stall.browse.pages = m.pages || 1;
   P83.stall.browse.total = m.total || 0;
   P83.stall.browse.loading = false;
-  if (m.me) P83.stall.me = m.me;
+  if (m.me) P83.takeMe(m.me);
   if (P83.stall.open) P83.renderStall();
 });
 Net.on('stallAck', function (m) {
@@ -1124,7 +1234,7 @@ Net.on('stallAck', function (m) {
   if (m.op === 'open') {
     P83.stall.pending = false;
     P83.stall.my = m.stall || null;
-    if (m.me) P83.stall.me = m.me;
+    if (m.me) P83.takeMe(m.me);
     toast('摊位已开业 · 头顶招牌已出现在竞技场', '#7fe0b0');
     P83.syncStallMap(P83.stalls);
   } else if (m.op === 'add') {
@@ -1150,7 +1260,7 @@ Net.on('stallAck', function (m) {
     const added = m.added || [];
     if (!m.ok) {
       if (m.stall) P83.stall.my = m.stall;
-      if (m.me) P83.stall.me = m.me;
+      if (m.me) P83.takeMe(m.me);
       toast(m.msg || '没有可上架的商品', '#ffb08a');
     } else {
       for (const it of added) {
@@ -1168,22 +1278,22 @@ Net.on('stallAck', function (m) {
       if (typeof updateHUD === 'function') updateHUD();
       if (typeof MP !== 'undefined' && MP.syncInventory) MP.syncInventory();
       P83.stall.my = m.stall || P83.stall.my;
-      if (m.me) P83.stall.me = m.me;
+      if (m.me) P83.takeMe(m.me);
       const skip = (m.skipped || []).length;
       toast('批量上架 ' + added.length + ' 条' + (m.clipped ? ' · 裁剪 ' + m.clipped + ' 条' : '') +
         (skip ? ' · 跳过 ' + skip + ' 条' : '') + ' · 服务端已托管', '#7fe0b0');
     }
   } else if (m.op === 'offer') {
-    if (m.me) P83.stall.me = m.me;
+    if (m.me) P83.takeMe(m.me);
     if (m.stall && P83.stall.view && m.stall.id === P83.stall.view.id) P83.stall.view = m.stall;
     toast('议价已发出 · 等待摊主 60 秒内回应', '#ffe0a0');
   } else if (m.op === 'offerAccept') {
-    if (m.me) P83.stall.me = m.me;
+    if (m.me) P83.takeMe(m.me);
     P83.stall.my = m.stall || P83.stall.my;
     toast('已接受议价 · 「' + P83.esc(m.itemName || '商品') + '」按 ' + P83.fmt(m.price || 0) +
       ' 金币成交，实收 ' + P83.fmt(m.net || 0), '#7fe0b0');
   } else if (m.op === 'offerReject') {
-    if (m.me) P83.stall.me = m.me;
+    if (m.me) P83.takeMe(m.me);
     P83.stall.my = m.stall || P83.stall.my;
     toast('已拒绝该议价', '#ffe0a0');
   } else if (m.op === 'remove') {
@@ -1191,7 +1301,7 @@ Net.on('stallAck', function (m) {
     toast(m.msg || '已下架', '#ffe0a0');
   } else if (m.op === 'close') {
     P83.stall.my = null;
-    if (m.me) P83.stall.me = m.me;
+    if (m.me) P83.takeMe(m.me);
     toast(m.msg || '已收摊', '#ffe0a0');
   }
   if (P83.stall.open) P83.renderStall();
@@ -1199,6 +1309,8 @@ Net.on('stallAck', function (m) {
 Net.on('stallBuyAck', function (m) {
   P83.stall.pending = false;
   if (!m || !m.ok) return;
+  /* p100：购买后按服务端 me.stacks 校准背包，避免本地旧快照（10）盖住账本（4） */
+  if (m.me) P83.takeMe(m.me);
   if (m.channel === 'bag' && m.item && m.item.tplId != null) {
     const ex = { uid: m.item.uid, enh: m.item.enh || 0, affixes: m.item.affixes || [] };
     addEquip(m.item.tplId, m.item.stats || undefined, ex);

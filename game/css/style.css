@@ -4612,3 +4612,15 @@ body.tb-open .p72b-match-fab{display:none!important}
 }
 /* p88：页签内标题行的小按钮（刷新 / 全部），与 30 号正文同一视觉节奏 */
 .hs-sect-title .btn.sm{height:52px;min-height:0;min-width:0;padding:0 18px;font-size:26px;letter-spacing:.04em;border-radius:10px}
+
+/* ===== p100 线上 p99 回归修复 ===== */
+/* p100-1：1080 大厅顶栏标题完整显示
+   实测「联 机 · 千 层 大 厅」36px 宽 291px，标题容器 269px，被省略成「联 机 · 千 层 …」。
+   这里只收紧右侧功能组并缩小标题字号（291 × 32/36 ≈ 259px < 269px），
+   390 档仍走 p73-6 的短文案规则，不受本次修改影响。 */
+@media (min-width:561px){
+  .mp-tb-row1{gap:12px}
+  .mp-tb-right{gap:6px}
+  .mp-tb-mail{padding:0 6px}
+  .mp-tb-title b{font-size:32px;letter-spacing:0;white-space:nowrap}
+}

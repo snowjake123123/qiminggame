@@ -85,7 +85,7 @@ Homestead.capsOf = function (size) {
   };
 };
 Homestead.lockTip = function () {
-  return '布置家园需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '），先去单人模式升级';
+  return '布置家园需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '），可通过联机击杀 / 每日任务 / 竞技场获取经验升级';
 };
 
 /* ---------- 面板 ---------- */
@@ -264,7 +264,7 @@ Homestead.overviewHTML = function () {
   const gate = '<div class="hs-gatebar ' + (canPublish ? 'ok' : 'bad') + '">' +
     (canPublish
       ? '布置已解锁 · 发布需 Lv.' + Homestead.publishNeed() + ' · 进入他人家园需 Lv.' + Homestead.visitNeed()
-      : '布置与发布需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '）· 先去单人模式升级') +
+      : '布置与发布需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '）· 联机击杀 / 每日任务 / 竞技场均可获得经验') +
     '</div>';
   const visitRows = (Homestead.visits || []).slice(0, 5).map(function (v) {
     const ok = v.result === 'cleared';
@@ -447,7 +447,7 @@ Homestead.editHTML = function () {
   const b = Homestead.localBudget(lay);
   const locked = !Homestead.canPublish();
   const gate = '<div class="hs-gatebar ' + (locked ? 'bad' : 'ok') + '">' +
-    (locked ? '布置需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '）· 去单人模式升级后再来布置'
+    (locked ? '布置需要 Lv.' + Homestead.publishNeed() + '（当前 Lv.' + Homestead.level() + '）· 通过联机击杀 / 每日任务 / 竞技场升级后再来布置'
       : '已解锁布置 · 发布需 Lv.' + Homestead.publishNeed() + ' · 发布后布局锁定，访客按快照挑战') +
     '</div>';
   const errs = (Homestead.errors || []).slice(0, 6).map(function (e) {

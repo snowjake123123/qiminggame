@@ -1,12 +1,13 @@
 # p92：无 systemd 环境的 cron 兜底（安装到 /etc/cron.d/qiminggame-ops）
 # 备份每小时第 17 分；健康探针每 2 分钟。日志追加到 logs/ops.log。
+# p100：服务器 node 在 /opt/qiminggame/node/bin，cron 里必须写绝对路径（否则 127 失败）。
 SHELL=/bin/bash
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+PATH=/opt/qiminggame/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 QM_DATA_DIR=/opt/qiminggame/data
 QM_BACKUP_DIR=/opt/qiminggame/backups
 QM_BACKUP_KEEP=24
 QM_HEALTH_URL=http://127.0.0.1:18082/health
 QM_ALERT_LOG=/opt/qiminggame/data/alerts.log
 
-17 * * * * root node /opt/qiminggame/ops/backup.js >> /opt/qiminggame/logs/ops.log 2>&1
-*/2 * * * * root node /opt/qiminggame/ops/healthcheck.js >> /opt/qiminggame/logs/ops.log 2>&1
+17 * * * * root /opt/qiminggame/node/bin/node /opt/qiminggame/ops/backup.js >> /opt/qiminggame/logs/ops.log 2>&1
+*/2 * * * * root /opt/qiminggame/node/bin/node /opt/qiminggame/ops/healthcheck.js >> /opt/qiminggame/logs/ops.log 2>&1

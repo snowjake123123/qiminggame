@@ -4,10 +4,10 @@ After=network.target
 
 [Service]
 Type=oneshot
-Environment=QM_DATA_DIR=/opt/qiminggame/data
-Environment=QM_BACKUP_DIR=/opt/qiminggame/backups
+Environment=QM_DATA_DIR=@APP_DIR@/data
+Environment=QM_BACKUP_DIR=@APP_DIR@/backups
 Environment=QM_BACKUP_KEEP=24
-ExecStart=/usr/bin/env node /opt/qiminggame/ops/backup.js
+ExecStart=@NODE_BIN@ @APP_DIR@/ops/backup.js
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7

@@ -298,3 +298,7 @@
 
 /* 战斗内观战人数 */
 .tbx-round .tbx-spec{font-style:normal;font-size:22px;color:#9fd7ff;margin-left:10px;border:1px solid rgba(120,190,255,.4);border-radius:10px;padding:1px 8px;vertical-align:middle}
+
+/* p100：堆叠物上架数量选择（默认整栈，可改小），标签给足宽度、输入框不挤压 */
+.p83-qty span{width:auto;flex:1 1 auto;min-width:0}
+.p83-qty input{flex:0 0 180px;text-align:right}

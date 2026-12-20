@@ -52,7 +52,7 @@ const HISTORY_PER_PAGE = 10;
 
 const ERR_MSG = {
   E_NO_WALLET: '请先完成资产迁移',
-  E_LEVEL: '15 级开放交易所',
+  E_LEVEL: '当前等级不足，暂未开放交易所',
   E_ITEM_NOT_FOUND: '装备已变化，请刷新',
   E_ITEM_EQUIPPED: '请先卸下装备',
   E_ITEM_LOCKED: '装备正在其他交易中',

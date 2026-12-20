@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>03 · 跨层组队与招募板 — 千层魔塔 UI 设计稿</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<link rel="stylesheet" href="assets/game.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>UI SPEC</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-rank-season.html">01 段位与赛季</a>
+    <a href="02-achievement-title.html">02 成就与称号</a>
+    <a href="03-team-recruit.html">03 组队与招募</a>
+    <a href="04-spectate-plus.html">04 观战增强</a>
+  </nav>
+  <div class="ver">MODULE 03</div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <div class="kick">MODULE 03 · CROSS-FLOOR PARTY</div>
+    <h1>跨层组队与招募板</h1>
+    <p>把「喊话找人」变成可扫读的列表：左侧层数方块是唯一的大色块锚点，中间队伍名 + 备注 + 队长信息解决「跟谁、去哪、缺什么」，右侧职业需求用缺口色直接标红缺失位。发布表单与队伍状态共用同一套段位/职业语汇。</p>
+    <div class="meta">
+      <span>列表行 <b>880 × 120</b></span>
+      <span>层数块 <b>92 × 92</b></span>
+      <span>表单 <b>800 宽</b></span>
+      <span>队伍槽位 <b>5 × 156</b></span>
+    </div>
+  </section>
+
+  <!-- ========== 3.1 招募大厅 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.1</span>
+      <h2>招募大厅 · 列表</h2>
+      <div class="desc">入口：主页「组队」／大厅功能带「招募板」</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920</b><i>缩放 46%</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+
+                <div class="p90-head">
+                  <div class="p90-head-tx">
+                    <div class="p90-kicker">PARTY · 128 支队伍招募中</div>
+                    <h2 class="p90-title">招募大厅</h2>
+                    <div class="p90-title-sub">跨层通行已开启 · 可加入高于自身 10 层的队伍</div>
+                  </div>
+                </div>
+
+                <!-- 筛选 -->
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+                  <div class="p90-chips" data-tabs=".p90-chip" style="flex:1;gap:8px">
+                    <span class="p90-chip on">全部</span>
+                    <span class="p90-chip">1–20</span>
+                    <span class="p90-chip">21–40</span>
+                    <span class="p90-chip">41–60</span>
+                    <span class="p90-chip">61+</span>
+                    <span class="p90-chip">只看缺人</span>
+                  </div>
+                  <button class="p90-btn gold sm">发布招募</button>
+                </div>
+
+                <!-- 表头 -->
+                <div style="display:grid;grid-template-columns:92px 1fr 150px 88px 124px;gap:16px;
+                  padding:0 16px 10px;font-size:20px;color:#8a7356;letter-spacing:.14em;border-bottom:1px solid rgba(214,164,96,.14)">
+                  <span>层数</span><span>队伍 / 备注</span><span>职业需求</span><span style="text-align:center">人数</span><span style="text-align:right">操作</span>
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:10px;padding-top:12px">
+                  <!-- 行 1 -->
+                  <div class="p90-tmrow">
+                    <div class="p90-floor"><b>42</b><span>层</span></div>
+                    <div class="p90-tminfo">
+                      <div class="tline"><span class="nm">屠塔七人</span><span class="p90-tag green">招募中</span></div>
+                      <div class="memo">直上 42 层补斥候，半途可退</div>
+                      <div class="meta"><span>队长 <b>墨白</b></span><span>战力 <b>12,480</b></span><span>剩余 <b>18 分</b></span></div>
+                    </div>
+                    <div class="p90-need">
+                      <span class="p90-nc"><i>剑</i>输出</span>
+                      <span class="p90-nc"><i>牧</i>治疗</span>
+                      <span class="p90-nc miss"><i>斥</i>缺 1</span>
+                    </div>
+                    <div class="p90-count">
+                      <b>4<em>/5</em></b>
+                      <div class="dots"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i></div>
+                      <small>缺 1</small>
+                    </div>
+                    <div class="act"><button class="p90-btn sm gold">加入</button></div>
+                  </div>
+
+                  <!-- 行 2 -->
+                  <div class="p90-tmrow">
+                    <div class="p90-floor"><b>38</b><span>层</span></div>
+                    <div class="p90-tminfo">
+                      <div class="tline"><span class="nm">夜行僧的队</span><span class="p90-tag">稳定</span></div>
+                      <div class="memo">刷遗物碎片，三连局，来能语音的</div>
+                      <div class="meta"><span>队长 <b>夜行僧</b></span><span>战力 <b>10,206</b></span><span>剩余 <b>42 分</b></span></div>
+                    </div>
+                    <div class="p90-need">
+                      <span class="p90-nc"><i>法</i>法术</span>
+                      <span class="p90-nc miss"><i>牧</i>缺 1</span>
+                    </div>
+                    <div class="p90-count">
+                      <b>3<em>/5</em></b>
+                      <div class="dots"><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i></div>
+                      <small>缺 2</small>
+                    </div>
+                    <div class="act"><button class="p90-btn sm">加入</button></div>
+                  </div>
+
+                  <!-- 行 3 满员 -->
+                  <div class="p90-tmrow full">
+                    <div class="p90-floor high"><b>60</b><span>层</span></div>
+                    <div class="p90-tminfo">
+                      <div class="tline"><span class="nm">三十三天</span><span class="p90-tag dim">已满员</span></div>
+                      <div class="memo">冲 60 层首领，需战力 9,000 以上</div>
+                      <div class="meta"><span>队长 <b>十方</b></span><span>战力 <b>14,120</b></span><span>剩余 <b>06 分</b></span></div>
+                    </div>
+                    <div class="p90-need">
+                      <span class="p90-nc"><i>剑</i>输出</span>
+                      <span class="p90-nc"><i>法</i>法术</span>
+                    </div>
+                    <div class="p90-count">
+                      <b>5<em>/5</em></b>
+                      <div class="dots"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></div>
+                      <small>已满</small>
+                    </div>
+                    <div class="act"><button class="p90-btn sm" disabled>已满员</button></div>
+                  </div>
+
+                  <!-- 行 4 -->
+                  <div class="p90-tmrow">
+                    <div class="p90-floor"><b>12</b><span>层</span></div>
+                    <div class="p90-tminfo">
+                      <div class="tline"><span class="nm">新芽</span><span class="p90-tag blue">带新</span></div>
+                      <div class="memo">带新人过 10 层，全程讲解，欢迎萌新</div>
+                      <div class="meta"><span>队长 <b>阿箬</b></span><span>战力 <b>8,640</b></span><span>剩余 <b>55 分</b></span></div>
+                    </div>
+                    <div class="p90-need">
+                      <span class="p90-nc"><i>任</i>任意职业</span>
+                    </div>
+                    <div class="p90-count">
+                      <b>2<em>/5</em></b>
+                      <div class="dots"><i class="f"></i><i class="f"></i><i></i><i></i><i></i></div>
+                      <small>缺 3</small>
+                    </div>
+                    <div class="act"><button class="p90-btn sm">加入</button></div>
+                  </div>
+
+                  <!-- 行 5 -->
+                  <div class="p90-tmrow">
+                    <div class="p90-floor high"><b>47</b><span>层</span></div>
+                    <div class="p90-tminfo">
+                      <div class="tline"><span class="nm">无声</span><span class="p90-tag red">限时</span></div>
+                      <div class="memo">长线爬塔缺一名治疗，今晚只差这一位</div>
+                      <div class="meta"><span>队长 <b>石头</b></span><span>战力 <b>11,308</b></span><span>剩余 <b>09 分</b></span></div>
+                    </div>
+                    <div class="p90-need">
+                      <span class="p90-nc miss"><i>牧</i>缺 1</span>
+                    </div>
+                    <div class="p90-count">
+                      <b>1<em>/5</em></b>
+                      <div class="dots"><i class="f"></i><i></i><i></i><i></i><i></i></div>
+                      <small>缺 4</small>
+                    </div>
+                    <div class="act"><button class="p90-btn sm">加入</button></div>
+                  </div>
+                </div>
+
+                <div class="p90-foot">
+                  <div class="note">每 60 秒自动刷新 1 次 · 手动刷新今日剩 3 次</div>
+                  <button class="p90-btn ghost sm" style="margin-left:auto">刷新</button>
+                  <button class="p90-btn sm" disabled>我的队伍 4/5</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 390 -->
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>单列 · 2 行信息压缩</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="p90-panel">
+              <div class="p90-x">✕</div>
+              <div class="p90-head" style="padding-right:76px">
+                <div class="p90-head-tx">
+                  <div class="p90-kicker">PARTY · 128 队</div>
+                  <h2 class="p90-title">招募大厅</h2>
+                  <div class="p90-title-sub">跨层通行已开启</div>
+                </div>
+              </div>
+
+              <div class="p90-chips" data-tabs=".p90-chip" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;
+                -webkit-mask-image:linear-gradient(90deg,#000 90%,transparent);mask-image:linear-gradient(90deg,#000 90%,transparent)">
+                <span class="p90-chip on" style="flex:none">全部</span>
+                <span class="p90-chip" style="flex:none">1–20</span>
+                <span class="p90-chip" style="flex:none">21–40</span>
+                <span class="p90-chip" style="flex:none">41–60</span>
+                <span class="p90-chip" style="flex:none">只看缺人</span>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+                <div class="p90-tmrow">
+                  <div class="p90-floor"><b>42</b><span>层</span></div>
+                  <div class="p90-tminfo">
+                    <div class="tline"><span class="nm">屠塔七人</span><span class="p90-tag green">招募中</span></div>
+                    <div class="memo">直上 42 层补斥候，半途可退</div>
+                    <div class="meta"><span>队长 <b>墨白</b></span><span>剩 <b>18 分</b></span></div>
+                  </div>
+                  <div class="p90-need">
+                    <span class="p90-nc"><i>剑</i>输出</span>
+                    <span class="p90-nc"><i>牧</i>治疗</span>
+                    <span class="p90-nc miss"><i>斥</i>缺 1</span>
+                  </div>
+                  <div class="p90-count"><b>4<em>/5</em></b></div>
+                  <div class="act"><button class="p90-btn sm gold">加入</button></div>
+                </div>
+
+                <div class="p90-tmrow">
+                  <div class="p90-floor"><b>38</b><span>层</span></div>
+                  <div class="p90-tminfo">
+                    <div class="tline"><span class="nm">夜行僧的队</span><span class="p90-tag">稳定</span></div>
+                    <div class="memo">刷遗物碎片，三连局</div>
+                    <div class="meta"><span>队长 <b>夜行僧</b></span><span>剩 <b>42 分</b></span></div>
+                  </div>
+                  <div class="p90-need">
+                    <span class="p90-nc"><i>法</i>法术</span>
+                    <span class="p90-nc miss"><i>牧</i>缺 1</span>
+                  </div>
+                  <div class="p90-count"><b>3<em>/5</em></b></div>
+                  <div class="act"><button class="p90-btn sm">加入</button></div>
+                </div>
+
+                <div class="p90-tmrow full">
+                  <div class="p90-floor high"><b>60</b><span>层</span></div>
+                  <div class="p90-tminfo">
+                    <div class="tline"><span class="nm">三十三天</span><span class="p90-tag dim">已满员</span></div>
+                    <div class="memo">冲 60 层首领，需战力 9,000+</div>
+                    <div class="meta"><span>队长 <b>十方</b></span><span>剩 <b>06 分</b></span></div>
+                  </div>
+                  <div class="p90-need">
+                    <span class="p90-nc"><i>剑</i>输出</span>
+                    <span class="p90-nc"><i>法</i>法术</span>
+                  </div>
+                  <div class="p90-count"><b>5<em>/5</em></b></div>
+                  <div class="act"><button class="p90-btn sm" disabled>已满</button></div>
+                </div>
+              </div>
+
+              <div class="p90-foot">
+                <button class="p90-btn ghost sm">我的队伍</button>
+                <button class="p90-btn gold sm" style="flex:1">发布招募</button>
+              </div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>行结构（横向 5 段）</h4>
+          <p><b>层数块</b> 92×92｜<b>队伍信息</b> 名称 + 状态标 + 备注 + 元信息（队长/战力/剩余）｜<b>职业需求</b> 最多 3 个 chip｜<b>人数</b> 4/5 + 圆点阵｜<b>操作</b> 加入 / 已满。</p>
+        </div>
+        <div class="note">
+          <h4>尺寸</h4>
+          <dl class="kv">
+            <dt>列表行</dt><dd>880 × 120 · padding 14 16 · 圆角 14 · 行距 10</dd>
+            <dt>层数块</dt><dd>92 × 92 · 圆角 12 · 数字 38 / 单位 18</dd>
+            <dt>职业 chip</dt><dd>h 36 · 内距 0 10 · 圆标 18</dd>
+            <dt>人数</dt><dd>30 / 24 · 圆点 9px / gap 3</dd>
+            <dt>加入按钮</dt><dd>130 × 62</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>色彩语义</h4>
+          <p>层数块默认 <b>金</b>；≥ 41 层转 <b>赤铜</b>（#87 40 26 系）提示高危。<b>缺口职业 chip 用赤色</b>，已满足职业用金色，避免玩家逐字比对。满员行整体 opacity .62 且按钮禁用。</p>
+        </div>
+        <div class="note">
+          <h4>刷新与限额</h4>
+          <p>60s 自动刷新（列表顶部 2px 进度细线）；手动刷新按钮显示剩余次数，用完置灰。列表为空时给「发布招募」引导，而不是空白。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 3.2 发布招募 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.2</span>
+      <h2>发布招募表单</h2>
+      <div class="desc">单列表单 · 5 个必填项 + 1 个开关</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920 · 发布</b><i>缩放 42%</i></div>
+        <div class="stage-shell" style="--s:.42">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel" style="width:800px;left:140px;padding:34px 36px 30px">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+
+                <div class="p90-head">
+                  <div class="p90-head-tx">
+                    <div class="p90-kicker">RECRUIT · 全服可见</div>
+                    <h2 class="p90-title" style="font-size:44px">发布招募</h2>
+                    <div class="p90-title-sub">30 分钟后自动下架 · 可随时手动撤下</div>
+                  </div>
+                </div>
+
+                <div class="p90-form">
+                  <div class="p90-field">
+                    <label>目标层数</label>
+                    <div class="ctl">
+                      <div class="p90-stepper">
+                        <button>−</button><div class="val">42<em>层</em></div><button>＋</button>
+                      </div>
+                      <span style="font-size:21px;color:#8a7356">当前可挑战 1–52 层</span>
+                    </div>
+                  </div>
+
+                  <div class="p90-field">
+                    <label>队伍人数</label>
+                    <div class="ctl">
+                      <div class="p90-seg">
+                        <button>2 人</button><button>3 人</button><button>4 人</button><button class="on">5 人</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="p90-field">
+                    <label>职业需求</label>
+                    <div class="ctl">
+                      <div class="p90-chips" data-tabs=".p90-chip">
+                        <span class="p90-chip on">剑士 · 输出 2</span>
+                        <span class="p90-chip">法师 · 法术 1</span>
+                        <span class="p90-chip on">牧师 · 治疗 1</span>
+                        <span class="p90-chip on">斥候 · 缺 1</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="p90-field">
+                    <label>入队门槛</label>
+                    <div class="ctl">
+                      <div class="p90-seg">
+                        <button>无门槛</button><button class="on">黄金 +</button><button>钻石 +</button>
+                      </div>
+                      <span class="p90-switch on"><i></i>要求语音</span>
+                    </div>
+                  </div>
+
+                  <div class="p90-field" style="align-items:flex-start">
+                    <label style="padding-top:18px">备注</label>
+                    <div class="ctl" style="flex-direction:column;align-items:stretch">
+                      <input class="p90-input" value="直上 42 层补斥候，半途可退，先到先组">
+                      <div style="display:flex;justify-content:space-between;width:100%;font-size:20px;color:#8a7356">
+                        <span>最多 24 字 · 禁止外部联系方式</span><span>21/24</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="p90-field">
+                    <label>跨层许可</label>
+                    <div class="ctl">
+                      <span class="p90-switch on"><i></i>允许低于目标层 10 层内的玩家跨层加入</span>
+                      <span class="p90-tag blue">消耗跨界符 ×1</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="p90-rule"><i></i></div>
+
+                <div style="font-size:20px;color:#8a7356;letter-spacing:.16em;margin-bottom:10px">发布后将在招募板显示为</div>
+                <div class="p90-tmrow" style="grid-template-columns:92px 1fr 156px 88px;cursor:default">
+                  <div class="p90-floor"><b>42</b><span>层</span></div>
+                  <div class="p90-tminfo">
+                    <div class="tline"><span class="nm">墨白的队伍</span><span class="p90-tag green">招募中</span></div>
+                    <div class="memo">直上 42 层补斥候，半途可退，先到先组</div>
+                    <div class="meta"><span>队长 <b>墨白</b></span><span>战力 <b>12,480</b></span><span>剩余 <b>30 分</b></span></div>
+                  </div>
+                  <div class="p90-need">
+                    <span class="p90-nc"><i>剑</i>输出</span>
+                    <span class="p90-nc"><i>牧</i>治疗</span>
+                    <span class="p90-nc miss"><i>斥</i>缺 1</span>
+                  </div>
+                  <div class="p90-count"><b>1<em>/5</em></b>
+                    <div class="dots"><i class="f"></i><i></i><i></i><i></i><i></i></div>
+                    <small>缺 4</small>
+                  </div>
+                </div>
+
+                <div class="p90-rule"><i></i></div>
+
+                <div style="display:flex;gap:18px;font-size:21px;color:#8a7356;line-height:1.6">
+                  <div style="flex:1">发布后队伍自动进入「招募中」，满员即刻开塔；<br>被邀请者需在 30 秒内确认，超时自动失效。</div>
+                  <div style="text-align:right">发布消耗 <b style="color:#e0aa54">灵石 ×10</b><br>当前 <b style="color:#f8dc9c">2,840</b></div>
+                </div>
+
+                <div class="p90-foot">
+                  <button class="p90-btn ghost sm">取消</button>
+                  <button class="p90-btn gold" style="flex:1">发布招募</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>表单规格</h4>
+          <dl class="kv">
+            <dt>面板</dt><dd>800 宽 · padding 34 36 30</dd>
+            <dt>标签列</dt><dd>150 宽 / 24 号 / #B69C78</dd>
+            <dt>控件高</dt><dd>64（输入 / 步进 / 分段）</dd>
+            <dt>行距</dt><dd>16</dd>
+            <dt>主按钮</dt><dd>h 84 · flex 1</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>交互细节</h4>
+          <p>层数步进长按连续加减（每 100ms 一层）；人数选择 <b>不能小于已入队人数</b>，不足时该段禁用；职业需求可多选，超出人数上限时自动取消最早选择并飘字提示。</p>
+        </div>
+        <div class="note">
+          <h4>校验与禁用态</h4>
+          <p>备注超 24 字即时截断；灵石不足时「发布」置灰并显示「灵石不足」。跨层许可默认关闭，开启后若没有跨界符则弹出购买确认（二级弹窗 z=65）。</p>
+        </div>
+        <div class="note">
+          <h4>390 适配</h4>
+          <p>标签列改为<b>上方标签</b>，控件占满 358 宽；分段按钮 2 列换行；备注与开关纵向堆叠。键盘弹出时面板上推，主按钮吸底。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 3.3 队伍状态 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.3</span>
+      <h2>队伍状态与跨层邀请</h2>
+      <div class="desc">队长视角 · 4/5 缺一</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920 · 我的队伍</b><i>缩放 42%</i></div>
+        <div class="stage-shell" style="--s:.42">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel" style="width:900px;left:90px;padding:32px 34px 28px">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+
+                <div class="p90-head">
+                  <div class="p90-head-tx">
+                    <div class="p90-kicker">PARTY · 招募中</div>
+                    <h2 class="p90-title" style="font-size:44px">屠塔七人</h2>
+                    <div class="p90-title-sub">目标 42 层 · 创建于 12:40 · 队长 墨白</div>
+                  </div>
+                </div>
+
+                <div class="p90-team">
+                  <div class="p90-team-hd">
+                    <div class="nm">队伍状态 <b>招募中</b> · 4 / 5</div>
+                    <div style="display:flex;gap:10px;align-items:center">
+                      <span class="p90-tag green">跨层已开启</span>
+                      <span class="p90-tag">剩余 18:24</span>
+                    </div>
+                  </div>
+
+                  <div class="p90-slots">
+                    <div class="p90-slot">
+                      <span class="lead">队长</span>
+                      <div class="ava">墨</div>
+                      <div class="nm">墨白</div>
+                      <div class="role">剑士 · 12,480</div>
+                    </div>
+                    <div class="p90-slot">
+                      <div class="ava">箬</div>
+                      <div class="nm">阿箬</div>
+                      <div class="role">法师 · 10,306</div>
+                    </div>
+                    <div class="p90-slot">
+                      <div class="ava">僧</div>
+                      <div class="nm">夜行僧</div>
+                      <div class="role">牧师 · 10,206</div>
+                    </div>
+                    <div class="p90-slot">
+                      <div class="ava">石</div>
+                      <div class="nm">石头</div>
+                      <div class="role">剑士 · 11,308</div>
+                    </div>
+                    <div class="p90-slot inviting">
+                      <div class="ava">云</div>
+                      <div class="nm">云归</div>
+                      <div class="role">斥候 · 邀请中</div>
+                      <span class="cancel">取消邀请</span>
+                    </div>
+                  </div>
+
+                  <div style="display:flex;gap:12px;margin-top:2px">
+                    <div style="flex:1;padding:14px 18px;border-radius:12px;border:1px dashed rgba(214,164,96,.28);
+                      background:rgba(0,0,0,.24);font-size:21px;color:#8a7356;display:flex;align-items:center;gap:10px">
+                      <span style="font-size:26px;color:#b69c78">＋</span>还缺 1 名斥候 · 邀请可跨 10 层
+                    </div>
+                    <button class="p90-btn sm" style="flex:none;width:220px">邀请好友</button>
+                    <button class="p90-btn sm" style="flex:none;width:200px">发布到招募板</button>
+                  </div>
+
+                  <div class="p90-rule"><i></i></div>
+
+                  <!-- 跨层邀请卡（被邀请者视角） -->
+                  <div style="font-size:21px;color:#8a7356;letter-spacing:.16em;margin-bottom:8px">跨层邀请 · 消息卡片</div>
+                  <div class="p90-invite">
+                    <div class="iv-ico">邀</div>
+                    <div class="iv-tx">
+                      <b>墨白 邀请你加入 42 层「屠塔七人」</b>
+                      <span>你的当前层数 31 · 跨层加入需消耗跨界符 ×1 · 28 秒后失效</span>
+                    </div>
+                    <div class="iv-act">
+                      <button class="p90-btn sm ghost">拒绝</button>
+                      <button class="p90-btn sm gold">接受</button>
+                    </div>
+                  </div>
+
+                  <div style="display:flex;gap:10px;margin-top:12px">
+                    <span class="p90-tag">队友已就位 4/5</span>
+                    <span class="p90-tag blue">跨层 +10 层内</span>
+                    <span class="p90-tag dim">满员自动开塔</span>
+                  </div>
+                </div>
+
+                <div class="p90-foot">
+                  <div class="note">队伍聊天与语音入口固定在右上角，不随面板滚动</div>
+                  <button class="p90-btn ghost sm" style="margin-left:auto">解散队伍</button>
+                  <button class="p90-btn gold" style="flex:none;width:280px" disabled>开始爬塔 · 还缺 1 人</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>槽位规格</h4>
+          <dl class="kv">
+            <dt>槽位</dt><dd>156 × 168 · 圆角 12 · padding 14 12</dd>
+            <dt>头像</dt><dd>66 × 66 · 圆角 10</dd>
+            <dt>队标</dt><dd>左上 6,6 · 15 号 · 金底黑字</dd>
+            <dt>空位</dt><dd>虚线描边 + 30 号「＋」</dd>
+            <dt>邀请中</dt><dd>蓝边 #8CC0FF 50% + 虚线头像</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>状态机</h4>
+          <p><b>招募中</b>（绿）→ 满员自动转 <b>待开塔</b>（金）→ 进入战斗 <b>战斗中</b>（赤）。队长离线 5 分钟自动移交，队伍 30 分钟无操作自动解散并飘字提示。</p>
+        </div>
+        <div class="note">
+          <h4>邀请卡</h4>
+          <p>出现在私聊/队伍频道，行内高 96，金边 + 左侧「邀」印；倒计时数字每 5 秒更新一次颜色阈值（&gt;10s 蓝，≤10s 赤）。接受后原地替换为「已加入」态，不跳转。</p>
+        </div>
+        <div class="note">
+          <h4>禁用逻辑</h4>
+          <p>「开始爬塔」在人未满时禁用并写明原因（还缺 1 人），而非静默置灰；满员后按钮转金并闪烁一次 600ms 引导。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 3.4 状态 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.4</span>
+      <h2>关键状态</h2>
+      <div class="desc">1:1 组件</div>
+    </div>
+
+    <div class="states">
+      <div class="state-card" style="grid-column:1/-1">
+        <span class="state-tag">列表行 · 默认 / 悬停 / 满员 / 跨层高危</span>
+        <div class="inner" style="width:100%">
+          <div class="g" style="width:100%;height:auto;background:none;display:flex;flex-direction:column;gap:10px">
+            <div class="p90-tmrow" style="grid-template-columns:92px 1fr 150px 88px 124px">
+              <div class="p90-floor"><b>42</b><span>层</span></div>
+              <div class="p90-tminfo">
+                <div class="tline"><span class="nm">屠塔七人</span><span class="p90-tag green">招募中</span></div>
+                <div class="memo">默认态 · 金线 16%</div>
+              </div>
+              <div class="p90-need"><span class="p90-nc"><i>剑</i>输出</span><span class="p90-nc miss"><i>斥</i>缺 1</span></div>
+              <div class="p90-count"><b>4<em>/5</em></b></div>
+              <div class="act"><button class="p90-btn sm gold">加入</button></div>
+            </div>
+            <div class="p90-tmrow" style="grid-template-columns:92px 1fr 150px 88px 124px;transform:translateY(-1px);
+              border-color:rgba(240,196,128,.55);box-shadow:0 14px 28px rgba(0,0,0,.45)">
+              <div class="p90-floor"><b>42</b><span>层</span></div>
+              <div class="p90-tminfo">
+                <div class="tline"><span class="nm">屠塔七人</span><span class="p90-tag green">招募中</span></div>
+                <div class="memo">悬停态 · 金线 55% + 上移 1px</div>
+              </div>
+              <div class="p90-need"><span class="p90-nc"><i>剑</i>输出</span><span class="p90-nc miss"><i>斥</i>缺 1</span></div>
+              <div class="p90-count"><b>4<em>/5</em></b></div>
+              <div class="act"><button class="p90-btn sm gold">加入</button></div>
+            </div>
+            <div class="p90-tmrow full" style="grid-template-columns:92px 1fr 150px 88px 124px">
+              <div class="p90-floor high"><b>60</b><span>层</span></div>
+              <div class="p90-tminfo">
+                <div class="tline"><span class="nm">三十三天</span><span class="p90-tag dim">已满员</span></div>
+                <div class="memo">满员态 · opacity .62</div>
+              </div>
+              <div class="p90-need"><span class="p90-nc"><i>剑</i>输出</span></div>
+              <div class="p90-count"><b>5<em>/5</em></b></div>
+              <div class="act"><button class="p90-btn sm" disabled>已满员</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="hint">层数 ≥41 层转赤铜色；hover 只作用于桌面端，移动端改为按下 0.98 缩放</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">职业 chip · 已满足 / 缺口 / 任意</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none;display:flex;gap:10px;flex-wrap:wrap">
+            <span class="p90-nc"><i>剑</i>输出</span>
+            <span class="p90-nc"><i>牧</i>治疗</span>
+            <span class="p90-nc miss"><i>斥</i>缺 1</span>
+            <span class="p90-nc"><i>任</i>任意职业</span>
+          </div>
+        </div>
+        <div class="hint">缺口色 #FFB08A 文字 + rgba(255,140,100,.45) 边</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">人数 · 缺 1 / 已满 / 单人</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none;display:flex;gap:26px;align-items:flex-end">
+            <div class="p90-count"><b>4<em>/5</em></b><div class="dots"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i></div><small>缺 1</small></div>
+            <div class="p90-count"><b>5<em>/5</em></b><div class="dots"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></div><small>已满</small></div>
+            <div class="p90-count"><b>1<em>/5</em></b><div class="dots"><i class="f"></i><i></i><i></i><i></i><i></i></div><small>缺 4</small></div>
+          </div>
+        </div>
+        <div class="hint">圆点 9px、间距 3、已入队金色发光</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">按钮 · 加入 / 申请中 / 已满</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none;display:flex;gap:10px;flex-wrap:wrap">
+            <button class="p90-btn sm gold">加入</button>
+            <button class="p90-btn sm">申请中…</button>
+            <button class="p90-btn sm" disabled>已满员</button>
+          </div>
+        </div>
+        <div class="hint">申请中：按钮转灰底 + 省略号动画，可点击取消</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">空态 · 无招募</span>
+        <div class="inner" style="width:100%">
+          <div class="g" style="width:100%;height:auto;background:none">
+            <div class="p90-empty">
+              <div class="ico">招</div>
+              <b>当前没有符合条件的队伍</b>
+              <span>换一个层数区间，或自己发布一条招募</span>
+              <button class="p90-btn sm gold" style="margin-top:8px">发布招募</button>
+            </div>
+          </div>
+        </div>
+        <div class="hint">空态必须带主行动，不留死胡同</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">表单 · 灵石不足</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none;display:flex;gap:10px;align-items:center">
+            <button class="p90-btn gold" style="height:70px;font-size:26px" disabled>灵石不足（需 10）</button>
+            <span class="p90-tag red">去获取</span>
+          </div>
+        </div>
+        <div class="hint">禁用按钮直接写明原因，右侧给获取入口</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 3.5 规格 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">3.5</span>
+      <h2>布局规格表</h2>
+      <div class="desc">可直接抄进实现的数值</div>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>元素</th><th>1080 尺寸 / 间距</th><th>字号 / 颜色</th><th>390 适配</th></tr></thead>
+      <tbody>
+        <tr><td><b>列表行</b></td><td>880 × 120 · padding 14 16 · 圆角 14 · 行距 10</td><td>底 #1A120C→#0E0906（82/86%）</td><td>两行网格 · 高自适应 96</td></tr>
+        <tr><td><b>层数块</b></td><td>92 × 92 · 圆角 12</td><td>数字 38 金 / 单位 18 · 高危 #FFBFA2</td><td>56 × 56 · 数字 24</td></tr>
+        <tr><td><b>队伍名</b></td><td>与状态标间距 10</td><td>28 / #F6E6C6 / 单行省略</td><td>21 / 最大宽 170</td></tr>
+        <tr><td><b>备注</b></td><td>单行省略 · 最大宽 360</td><td>21 / #8A7356</td><td>16 / 最大宽 190</td></tr>
+        <tr><td><b>元信息</b></td><td>间距 14</td><td>19 / 标签 #8A7356 · 值 #C8B89A</td><td>15 / 间距 10</td></tr>
+        <tr><td><b>职业 chip</b></td><td>h 36 · 内距 0 10 · 圆标 18</td><td>19 · 满足金 / 缺口 #FFB08A</td><td>h 30 · 圆标 15 · 15 号</td></tr>
+        <tr><td><b>人数</b></td><td>96 宽 · 圆点 9 / gap 3</td><td>30 + 24 · 已入队 #F8DC9C</td><td>22 + 18</td></tr>
+        <tr><td><b>操作列</b></td><td>130 宽 · 按钮 h 62</td><td>24 / 金底黑字</td><td>104 × 52</td></tr>
+        <tr><td><b>表单控件</b></td><td>h 64 · 圆角 12 · 标签列 150</td><td>24 · 占位 #6B5A44</td><td>标签上移 · 控件满宽</td></tr>
+        <tr><td><b>队伍槽位</b></td><td>156 × 168 · 头像 66 · 圆角 12</td><td>名 21 / 职业 17</td><td>3 列 · 头像 48</td></tr>
+        <tr><td><b>邀请卡</b></td><td>h 96 · padding 16 18 · 圆角 14</td><td>标题 28 / 说明 21 · 金边 40%</td><td>换行堆叠 · 按钮整行右对齐</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="foot">
+    <span>MODULE 03 · 跨层组队与招募板</span>
+    <span>下一页 → <a href="04-spectate-plus.html" style="color:#cf9c4e">04 观战增强</a></span>
+  </div>
+</main>
+
+</body>
+</html>

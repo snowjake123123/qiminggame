@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>02 · 成就与称号 — 千层魔塔 UI 设计稿</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<link rel="stylesheet" href="assets/game.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>UI SPEC</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-rank-season.html">01 段位与赛季</a>
+    <a href="02-achievement-title.html">02 成就与称号</a>
+    <a href="03-team-recruit.html">03 组队与招募</a>
+    <a href="04-spectate-plus.html">04 观战增强</a>
+  </nav>
+  <div class="ver">MODULE 02</div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <div class="kick">MODULE 02 · ACHIEVEMENT &amp; TITLE</div>
+    <h1>成就与称号</h1>
+    <p>成就墙用「铜牌 + 印章」承载仪式感：三列网格、统一卡高，已达成卡片转金底并盖朱印；称号是低占位的社交货币，用 4 档稀有度色区分，并在资料卡、聊天、排行榜三处复用同一枚 <b>.p90-ti</b> 胶囊。</p>
+    <div class="meta">
+      <span>成就卡 <b>284 × 200</b></span>
+      <span>网格 <b>3 列 / gap 14</b></span>
+      <span>称号胶囊 <b>h 46 / 38</b></span>
+      <span>弹窗 <b>760 × 560</b></span>
+    </div>
+  </section>
+
+  <!-- ========== 2.1 成就墙 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.1</span>
+      <h2>成就墙 · 默认态</h2>
+      <div class="desc">入口：主页「成就」／角色页「称号 · 成就」</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920</b><i>缩放 46%</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+
+                <div class="p90-head">
+                  <div class="p90-head-tx">
+                    <div class="p90-kicker">ACHIEVEMENT · 34 / 86</div>
+                    <h2 class="p90-title">成就</h2>
+                    <div class="p90-title-sub">已达成 34 项 · 完成度 39%</div>
+                  </div>
+                </div>
+
+                <!-- 总览 -->
+                <div class="p90-ac-top">
+                  <div class="ac-ring" style="--p:39%"><b>39%</b></div>
+                  <div class="ac-sum">
+                    <b>铜牌 34 · 银牌 9 · 金牌 2</b>
+                    <span>本月新增 5 项 · 最近达成「拾遗者」</span>
+                  </div>
+                  <div class="ac-pts"><b>1,240</b><span>成就点</span></div>
+                </div>
+
+                <div class="p90-tabs" data-tabs=".p90-tab" style="margin-top:18px">
+                  <button class="p90-tab on">全部</button>
+                  <button class="p90-tab">战斗</button>
+                  <button class="p90-tab">探索</button>
+                  <button class="p90-tab">收集</button>
+                  <button class="p90-tab">社交</button>
+                  <button class="p90-tab">隐藏</button>
+                </div>
+
+                <div class="p90-ac-grid">
+                  <!-- 已领取 -->
+                  <div class="p90-ac done">
+                    <div class="ac-stamp">已<br>达<br>成</div>
+                    <div class="ac-hd">
+                      <span class="ac-ico">剑</span>
+                      <span class="ac-nm">初入塔门<i>战斗 · 铜牌</i></span>
+                    </div>
+                    <div class="ac-desc">击败第一层守卫，正式踏入恶念之塔。</div>
+                    <div class="ac-prog"><div class="p90-bar thin"><i style="width:100%"></i></div><span>1/1</span></div>
+                    <span class="ac-claimed">已领取</span>
+                  </div>
+
+                  <!-- 进行中 -->
+                  <div class="p90-ac">
+                    <div class="ac-hd">
+                      <span class="ac-ico">塔</span>
+                      <span class="ac-nm">百层孤行<i>探索 · 金牌</i></span>
+                    </div>
+                    <div class="ac-desc">单人抵达第 100 层，不与任何队友同行。</div>
+                    <div class="ac-prog"><div class="p90-bar thin"><i style="width:62%"></i></div><span>62/100</span></div>
+                    <div class="ac-rew"><i>称号 · 千层孤行者</i><i>灵石 ×800</i></div>
+                  </div>
+
+                  <!-- 已达成待领取 -->
+                  <div class="p90-ac done">
+                    <div class="ac-hd">
+                      <span class="ac-ico">拾</span>
+                      <span class="ac-nm">拾遗者<i>收集 · 银牌</i></span>
+                    </div>
+                    <div class="ac-desc">集齐十块石板中的任意三块。</div>
+                    <div class="ac-prog"><div class="p90-bar thin"><i style="width:100%"></i></div><span>3/3</span></div>
+                    <span class="ac-claim">领取</span>
+                  </div>
+
+                  <!-- 进行中 -->
+                  <div class="p90-ac">
+                    <div class="ac-hd">
+                      <span class="ac-ico">念</span>
+                      <span class="ac-nm">善恶一念<i>剧情 · 银牌</i></span>
+                    </div>
+                    <div class="ac-desc">在关键抉择中 5 次选择「善念」。</div>
+                    <div class="ac-prog"><div class="p90-bar thin"><i style="width:60%"></i></div><span>3/5</span></div>
+                    <div class="ac-rew"><i>头像框 · 一念</i></div>
+                  </div>
+
+                  <!-- 隐藏 -->
+                  <div class="p90-ac secret locked">
+                    <div class="ac-hd">
+                      <span class="ac-ico">？</span>
+                      <span class="ac-nm">？？？？<i>隐藏 · 未知</i></span>
+                    </div>
+                    <div class="ac-desc">达成条件不明，或许与「不可杀」有关。</div>
+                    <div class="ac-prog"><div class="p90-bar thin"><i style="width:0"></i></div><span>—</span></div>
+                  </div>
+
+                  <!-- 进行中 -->
+                  <div class="p90-ac">
+                    <div class="ac-hd">
+                      <span class="ac-ico">众</span>
+                      <span class="ac-nm">屠塔七人<i>社交 · 铜牌</i></span>
+                    </div>
+                    <div class="ac-desc">与 7 名不同玩家组队通关任意层。</div>
+                    <div class="ac-prog"><div class="p90-bar thin"><i style="width:57%"></i></div><span>4/7</span></div>
+                    <div class="ac-rew"><i>灵石 ×200</i></div>
+                  </div>
+
+                  <!-- 已领取 -->
+                  <div class="p90-ac done">
+                    <div class="ac-stamp">已<br>达<br>成</div>
+                    <div class="ac-hd">
+                      <span class="ac-ico">盾</span>
+                      <span class="ac-nm">无伤十层<i>战斗 · 银牌</i></span>
+                    </div>
+                    <div class="ac-desc">连续通过 10 层且未损失生命。</div>
+                    <div class="ac-prog"><div class="p90-bar thin"><i style="width:100%"></i></div><span>10/10</span></div>
+                    <span class="ac-claimed">已领取</span>
+                  </div>
+
+                  <!-- 进行中 -->
+                  <div class="p90-ac">
+                    <div class="ac-hd">
+                      <span class="ac-ico">石</span>
+                      <span class="ac-nm">金石为开<i>收集 · 铜牌</i></span>
+                    </div>
+                    <div class="ac-desc">累计开凿 30 个宝箱。</div>
+                    <div class="ac-prog"><div class="p90-bar thin"><i style="width:40%"></i></div><span>12/30</span></div>
+                    <div class="ac-rew"><i>灵石 ×120</i></div>
+                  </div>
+
+                  <!-- 未解锁 -->
+                  <div class="p90-ac locked">
+                    <div class="ac-hd">
+                      <span class="ac-ico">战</span>
+                      <span class="ac-nm">连胜之姿<i>战斗 · 铜牌</i></span>
+                    </div>
+                    <div class="ac-desc">在竞技场取得 5 连胜后解锁。</div>
+                    <div class="ac-prog"><div class="p90-bar thin"><i style="width:20%"></i></div><span>1/5</span></div>
+                  </div>
+                </div>
+
+                <div class="p90-foot">
+                  <button class="p90-btn ghost sm">成就点兑换</button>
+                  <div class="note">成就点可在「兑换所」换取称号与头像框</div>
+                  <button class="p90-btn sm" style="margin-left:auto">领取全部</button>
+                  <button class="p90-btn gold sm">称号库</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 390 -->
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>2 列网格</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="p90-panel">
+              <div class="p90-x">✕</div>
+              <div class="p90-head">
+                <div class="p90-head-tx">
+                  <div class="p90-kicker">ACHIEVEMENT</div>
+                  <h2 class="p90-title">成就</h2>
+                  <div class="p90-title-sub">34 / 86 · 完成度 39%</div>
+                </div>
+              </div>
+
+              <div class="p90-ac-top">
+                <div class="ac-ring" style="--p:39%"><b>39%</b></div>
+                <div class="ac-sum"><b>铜牌 34 · 银 9 · 金 2</b><span>成就点 1,240</span></div>
+              </div>
+
+              <div class="p90-tabs" data-tabs=".p90-tab" style="margin-top:10px">
+                <button class="p90-tab on">全部</button>
+                <button class="p90-tab">战斗</button>
+                <button class="p90-tab">探索</button>
+                <button class="p90-tab">收集</button>
+              </div>
+
+              <div class="p90-ac-grid">
+                <div class="p90-ac done">
+                  <div class="ac-stamp">已<br>达成</div>
+                  <div class="ac-hd"><span class="ac-ico">剑</span><span class="ac-nm">初入塔门<i>战斗 · 铜</i></span></div>
+                  <div class="ac-desc">击败第一层守卫。</div>
+                  <div class="ac-prog"><div class="p90-bar thin"><i style="width:100%"></i></div><span>1/1</span></div>
+                </div>
+                <div class="p90-ac">
+                  <div class="ac-hd"><span class="ac-ico">塔</span><span class="ac-nm">百层孤行<i>探索 · 金</i></span></div>
+                  <div class="ac-desc">单人抵达第 100 层。</div>
+                  <div class="ac-prog"><div class="p90-bar thin"><i style="width:62%"></i></div><span>62/100</span></div>
+                </div>
+                <div class="p90-ac done">
+                  <div class="ac-hd"><span class="ac-ico">拾</span><span class="ac-nm">拾遗者<i>收集 · 银</i></span></div>
+                  <div class="ac-desc">集齐任意三块石板。</div>
+                  <div class="ac-prog"><div class="p90-bar thin"><i style="width:100%"></i></div><span>3/3</span></div>
+                  <span class="ac-claim">领取</span>
+                </div>
+                <div class="p90-ac">
+                  <div class="ac-hd"><span class="ac-ico">念</span><span class="ac-nm">善恶一念<i>剧情 · 银</i></span></div>
+                  <div class="ac-desc">5 次选择善念。</div>
+                  <div class="ac-prog"><div class="p90-bar thin"><i style="width:60%"></i></div><span>3/5</span></div>
+                </div>
+                <div class="p90-ac secret locked">
+                  <div class="ac-hd"><span class="ac-ico">？</span><span class="ac-nm">？？？？<i>隐藏</i></span></div>
+                  <div class="ac-desc">条件不明。</div>
+                  <div class="ac-prog"><div class="p90-bar thin"><i style="width:0"></i></div><span>—</span></div>
+                </div>
+                <div class="p90-ac">
+                  <div class="ac-hd"><span class="ac-ico">众</span><span class="ac-nm">屠塔七人<i>社交 · 铜</i></span></div>
+                  <div class="ac-desc">与 7 名玩家组队。</div>
+                  <div class="ac-prog"><div class="p90-bar thin"><i style="width:57%"></i></div><span>4/7</span></div>
+                </div>
+              </div>
+
+              <div class="p90-foot">
+                <button class="p90-btn ghost sm">兑换所</button>
+                <button class="p90-btn gold sm" style="flex:1">称号库</button>
+              </div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>成就卡结构</h4>
+          <p>固定四层：<b>图标 + 名称（副行分类·品阶）</b> → <b>条件描述（最多 2 行）</b> → <b>进度条 + 数值</b> → <b>奖励 chip</b>。已达成卡片把图标翻转为金底黑字，并在右上盖朱印；待领取时右下出现金色「领取」。</p>
+        </div>
+        <div class="note">
+          <h4>尺寸</h4>
+          <dl class="kv">
+            <dt>卡片</dt><dd>284 × 200（min-height，内容可撑高）</dd>
+            <dt>图标</dt><dd>56 × 56 / 圆角 12 / 字 28</dd>
+            <dt>名称</dt><dd>28 / 副行 21</dd>
+            <dt>描述</dt><dd>21 / 行高 1.5 / 2 行截断</dd>
+            <dt>进度条</dt><dd>h 12 / 圆角 99</dd>
+            <dt>印章</dt><dd>70 × 70 / 旋转 −14° / 2px 朱红</dd>
+            <dt>总览环</dt><dd>84 圆 / 环宽 7 / 中心 26</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>视觉节奏</h4>
+          <p>默认卡片是暗木底 + 20% 金线；已达成转 <b>金棕渐变 + 62% 金线 + 外发光 30px</b>，形成「奖牌墙」的疏密对比。隐藏成就统一灰度 70%，名称用「？」占位，避免剧透。</p>
+        </div>
+        <div class="note">
+          <h4>交互</h4>
+          <p>点卡片 → 底部抽屉显示获取条件全文、达成时间、分享按钮；长按 → 复制成就文案。分类切换用 180ms 交叉淡入，列表保持滚动位置。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 2.2 称号面板 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.2</span>
+      <h2>称号佩戴</h2>
+      <div class="desc">佩戴后立刻同步到资料卡 / 聊天 / 排行榜</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920 · 称号库</b><i>缩放 42%</i></div>
+        <div class="stage-shell" style="--s:.42">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel" style="width:960px;padding:34px 40px 30px">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+
+                <div class="p90-head">
+                  <div class="p90-head-tx">
+                    <div class="p90-kicker">TITLE · 6 / 28</div>
+                    <h2 class="p90-title">称号</h2>
+                    <div class="p90-title-sub">佩戴中的称号会展示在资料卡、聊天与排行榜</div>
+                  </div>
+                </div>
+
+                <!-- 当前佩戴 -->
+                <div class="p90-profile" style="padding:20px 22px;gap:20px">
+                  <div class="ava" style="width:104px;height:104px;font-size:40px">墨</div>
+                  <div class="pinfo">
+                    <div class="pn" style="font-size:36px">墨白</div>
+                    <div style="margin-top:8px">
+                      <span class="p90-ti jue" data-rarity="4">千层孤行者<span class="lv">· 绝</span></span>
+                    </div>
+                    <div class="pm" style="margin-top:8px">战力 <b>12,480</b> · 黄金二星 · 第 42 层</div>
+                  </div>
+                  <div style="text-align:right">
+                    <div style="font-size:21px;color:#8a7356;letter-spacing:.1em">佩戴效果</div>
+                    <div style="font-size:24px;color:#ffe6b8;margin-top:4px">战力 +1.5%</div>
+                  </div>
+                </div>
+
+                <div class="p90-rule"><i></i></div>
+
+                <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px">
+                  <div style="font-size:30px;color:#ffe6b8;letter-spacing:.1em">称号库</div>
+                  <div class="p90-chips">
+                    <span class="p90-chip on">全部 6</span>
+                    <span class="p90-chip">已佩戴</span>
+                    <span class="p90-chip">未获得</span>
+                  </div>
+                </div>
+
+                <div class="p90-tilist">
+                  <div class="p90-trow on">
+                    <span class="p90-ti jue" data-rarity="4">千层孤行者</span>
+                    <div class="tx"><b>独自抵达第 100 层</b><span>绝 · 全服仅 37 人持有 · 佩戴效果 战力 +1.5%</span></div>
+                    <div class="stat ok">佩戴中</div>
+                  </div>
+                  <div class="p90-trow">
+                    <span class="p90-ti" data-rarity="3">恶念之敌</span>
+                    <div class="tx"><b>首次封印恶念本体</b><span>秘 · 剧情成就奖励 · 佩戴效果 生命 +2%</span></div>
+                    <button class="p90-btn sm">佩戴</button>
+                  </div>
+                  <div class="p90-trow">
+                    <span class="p90-ti" data-rarity="2">执金者</span>
+                    <div class="tx"><b>第 7 赛季达到黄金</b><span>珍 · 赛季奖励 · 佩戴效果 积分获取 +1%</span></div>
+                    <button class="p90-btn sm">佩戴</button>
+                  </div>
+                  <div class="p90-trow">
+                    <span class="p90-ti" data-rarity="2">屠塔七人</span>
+                    <div class="tx"><b>与 7 名玩家组队通关</b><span>珍 · 社交成就奖励 · 佩戴效果 无</span></div>
+                    <button class="p90-btn sm">佩戴</button>
+                  </div>
+                  <div class="p90-trow" style="opacity:.55">
+                    <span class="p90-ti" data-rarity="1">初入塔门</span>
+                    <div class="tx"><b>击败第一层守卫</b><span>凡 · 已获得 · 佩戴效果 无</span></div>
+                    <button class="p90-btn sm ghost">佩戴</button>
+                  </div>
+                  <div class="p90-trow" style="opacity:.45">
+                    <span class="p90-ti" data-rarity="4" style="filter:grayscale(1)">？？？？</span>
+                    <div class="tx"><b>未解锁</b><span>完成「善恶一念」全部抉择后解锁</span></div>
+                    <button class="p90-btn sm" disabled>未获得</button>
+                  </div>
+                </div>
+
+                <div class="p90-foot">
+                  <div class="note" style="max-width:520px">称号槽位 1 个 · 更换后立即同步到聊天与榜单，<br>历史消息中的称号不追溯修改</div>
+                  <button class="p90-btn ghost sm" style="margin-left:auto">获取途径</button>
+                  <button class="p90-btn gold sm">确定佩戴</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>稀有度与表现</h4>
+          <p><b>凡</b> #B69C78 素色；<b>珍</b> #8CC0FF 冷蓝；<b>秘</b> #C58CFF 紫；<b>绝</b> #FFB257 橙金 + 3.6s 循环流光。稀有度只作用于 1px 描边、菱形记号和文字色，背景统一 14% 同色，保证在暗金面板上不刺眼。</p>
+        </div>
+        <div class="note">
+          <h4>佩戴规则</h4>
+          <p>单槽位，切换即生效；「绝」级称号佩戴后，资料卡头像外框同步换成对应描边色。未获得的称号也列出（灰化 + 解锁条件），承担收集引导。</p>
+        </div>
+        <div class="note">
+          <h4>尺寸</h4>
+          <dl class="kv">
+            <dt>胶囊</dt><dd>h 46 / 内距 0 16 / 圆角 10 / 字号 24</dd>
+            <dt>小胶囊</dt><dd>h 38 / 内距 0 12 / 字号 21</dd>
+            <dt>列表行</dt><dd>h 88 / 内距 12 16 / 圆角 12</dd>
+            <dt>当前行</dt><dd>金边 50% + 左金渐变底</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>落地点</h4>
+          <p>称号是<b>单一数据源</b>：接口返回 <code>title:{id,name,rarity}</code>，三处展示位共用同一渲染函数 <code>renderTitlePill(title, size)</code>，禁止各界面自行拼字符串。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 2.3 展示位 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.3</span>
+      <h2>三处展示位（1:1）</h2>
+      <div class="desc">同一枚胶囊，三种密度</div>
+    </div>
+
+    <div class="g" style="width:960px;padding:26px 28px;border:1px solid rgba(214,164,96,.14);border-radius:14px;background:#0b0705">
+      <div class="p90-showcase">
+        <div class="p90-demo">
+          <div class="demo-cap">资料卡 · 完整版</div>
+          <div class="p90-profile">
+            <div class="ava">墨</div>
+            <div class="pinfo">
+              <div class="pn">墨白</div>
+              <div style="margin-top:6px"><span class="p90-ti sm" data-rarity="4">千层孤行者</span></div>
+              <div class="pm">战力 <b>12,480</b></div>
+            </div>
+          </div>
+          <div style="font-size:21px;color:#8a7356;line-height:1.6">头像右下角叠加称号稀有度描边；名字下方紧跟胶囊，与战队名同一行时胶囊优先换行。</div>
+        </div>
+
+        <div class="p90-demo">
+          <div class="demo-cap">聊天 · 紧凑版</div>
+          <div class="p90-chat">
+            <div class="p90-msg">
+              <div class="ava"></div>
+              <div>
+                <div class="who"><b>墨白</b><span class="p90-ti sm" data-rarity="4">千层孤行者</span></div>
+                <div class="bub">四十二层缺个斥候，有人来吗？</div>
+              </div>
+            </div>
+            <div class="p90-msg">
+              <div class="ava"></div>
+              <div>
+                <div class="who"><b>阿箬</b><span class="p90-ti sm" data-rarity="2">执金者</span></div>
+                <div class="bub">来，组我。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p90-demo">
+          <div class="demo-cap">排行榜 · 双行版</div>
+          <div class="p90-lbrow me">
+            <div class="rk">1</div>
+            <div class="nm"><b>墨白</b><span class="p90-ti sm" data-rarity="4">千层孤行者</span></div>
+            <div class="sc">12,480</div>
+          </div>
+          <div class="p90-lbrow">
+            <div class="rk">2</div>
+            <div class="nm"><b>阿箬</b><span class="p90-ti sm" data-rarity="2">执金者</span></div>
+            <div class="sc">11,906</div>
+          </div>
+          <div class="p90-lbrow">
+            <div class="rk">3</div>
+            <div class="nm"><b>夜行僧</b><span class="p90-ti sm" data-rarity="3">恶念之敌</span></div>
+            <div class="sc">11,204</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes" style="max-width:900px;margin-top:18px">
+      <div class="note">
+        <h4>密度规则</h4>
+        <p>资料卡用 24 号胶囊（h46），聊天与榜单用 21 号（h38）。行内版超出容器时<b>截断称号文字并保留首尾</b>（如「千层…行者」），不换行挤压名次与分数；名次固定 38px 宽。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 2.4 达成弹窗 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.4</span>
+      <h2>达成弹窗 · 动效</h2>
+      <div class="desc">战斗结算后 0.8s 弹出，不打断操作</div>
+    </div>
+
+    <div class="toolrow">
+      <button class="ghostbtn" data-play="#stg-unlock">▶ 重播动效</button>
+      <span class="hint">总时长 1.6s；放射光 24s 循环、徽记 pop 620ms、内容 3 段错峰 80ms</span>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920 · 达成弹窗</b><i>缩放 40%</i></div>
+        <div class="stage-shell s40">
+          <div class="stage" id="stg-unlock">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim" style="background:radial-gradient(ellipse at 50% 44%,rgba(0,0,0,.52),rgba(0,0,0,.88) 76%)"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-unlock">
+                <div class="rays"></div>
+                <div class="uk-kick">ACHIEVEMENT UNLOCKED</div>
+                <div class="uk-ico">拾</div>
+                <div class="uk-name">拾遗者</div>
+                <div class="uk-desc">集齐十块石板中的任意三块<br>你已经听见塔的低语。</div>
+                <div class="uk-rew">
+                  <div><b>银牌</b><span>成就品阶</span></div>
+                  <div><b>×200</b><span>成就点</span></div>
+                  <div><b>头像框</b><span>拾遗</span></div>
+                </div>
+                <div class="uk-actions">
+                  <button class="p90-btn ghost">稍后</button>
+                  <button class="p90-btn ghost">分享</button>
+                  <button class="p90-btn gold">领取</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>触发条件</h4>
+          <p>战斗结算面板收起后 800ms 弹出；若同时达成多项，改为<b>队列</b>逐个展示（间隔 1.2s，最多连推 3 个，其余进「成就 · 新」红点）。</p>
+        </div>
+        <div class="note">
+          <h4>结构</h4>
+          <p>760 宽 · 内距 46 40 34 · 圆角 20；放射光用 <code>repeating-conic-gradient</code> + 径向遮罩，60fps 无重绘压力。徽记 132 圆，金底黑字，与成就卡图标同源切图。</p>
+        </div>
+        <div class="note">
+          <h4>动效参数</h4>
+          <dl class="kv">
+            <dt>0ms</dt><dd>遮罩 0→0.88，220ms</dd>
+            <dt>120ms</dt><dd>徽记 scale .62→1.06→1，620ms，ease-back</dd>
+            <dt>160ms</dt><dd>放射光淡入 0→.5，24s 匀速旋转</dd>
+            <dt>+80ms×3</dt><dd>标题 / 描述 / 奖励依次上浮 16px</dd>
+            <dt>1.6s</dt><dd>按钮解禁</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>音效建议</h4>
+          <p>铜锣闷击 + 纸张翻页（0.9s），音量低于战斗音效 6dB；「绝」级成就追加一声编钟。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 2.5 状态 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.5</span>
+      <h2>关键状态</h2>
+      <div class="desc">1:1 组件</div>
+    </div>
+
+    <div class="states">
+      <div class="state-card">
+        <span class="state-tag">成就卡 · 进行中</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none">
+            <div class="p90-ac" style="width:284px">
+              <div class="ac-hd"><span class="ac-ico">塔</span><span class="ac-nm">百层孤行<i>探索 · 金牌</i></span></div>
+              <div class="ac-desc">单人抵达第 100 层。</div>
+              <div class="ac-prog"><div class="p90-bar thin"><i style="width:62%"></i></div><span>62/100</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="hint">暗木底 + 20% 金线；进度条金色</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">成就卡 · 悬停</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none">
+            <div class="p90-ac" style="width:284px;transform:translateY(-2px);border-color:rgba(240,196,128,.55);box-shadow:0 14px 30px rgba(0,0,0,.5)">
+              <div class="ac-hd"><span class="ac-ico">塔</span><span class="ac-nm">百层孤行<i>探索 · 金牌</i></span></div>
+              <div class="ac-desc">单人抵达第 100 层。</div>
+              <div class="ac-prog"><div class="p90-bar thin"><i style="width:62%"></i></div><span>62/100</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="hint">上移 2px + 金边 55% + 投影，180ms</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">成就卡 · 已达成待领取</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none">
+            <div class="p90-ac done" style="width:284px">
+              <div class="ac-hd"><span class="ac-ico">拾</span><span class="ac-nm">拾遗者<i>收集 · 银牌</i></span></div>
+              <div class="ac-desc">集齐任意三块石板。</div>
+              <div class="ac-prog"><div class="p90-bar thin"><i style="width:100%"></i></div><span>3/3</span></div>
+              <span class="ac-claim">领取</span>
+            </div>
+          </div>
+        </div>
+        <div class="hint">金棕底 + 图标翻金；领取按钮 h42</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">成就卡 · 隐藏 / 未解锁</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none">
+            <div class="p90-ac secret locked" style="width:284px">
+              <div class="ac-hd"><span class="ac-ico">？</span><span class="ac-nm">？？？？<i>隐藏 · 未知</i></span></div>
+              <div class="ac-desc">达成条件不明。</div>
+              <div class="ac-prog"><div class="p90-bar thin"><i style="width:0"></i></div><span>—</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="hint">灰度 70% + 亮度 78%；名称用全角问号</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">称号胶囊 · 四档稀有度</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none;display:flex;gap:10px;flex-wrap:wrap">
+            <span class="p90-ti" data-rarity="1">初入塔门</span>
+            <span class="p90-ti" data-rarity="2">执金者</span>
+            <span class="p90-ti" data-rarity="3">恶念之敌</span>
+            <span class="p90-ti jue" data-rarity="4">千层孤行者</span>
+          </div>
+        </div>
+        <div class="hint">仅「绝」级带流光，其余保持静态</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">空态 · 分类无成就</span>
+        <div class="inner" style="width:100%">
+          <div class="g" style="width:100%;height:auto;background:none">
+            <div class="p90-empty">
+              <div class="ico">空</div>
+              <b>该分类下暂无成就</b>
+              <span>继续探索塔层即可解锁</span>
+            </div>
+          </div>
+        </div>
+        <div class="hint">分类切换后若为空，保留 tab 与底部操作条</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">按钮 · 领取 / 已领取 / 未达成</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <button class="p90-btn sm gold" style="height:46px;font-size:21px;padding:0 16px">领取</button>
+            <button class="p90-btn sm" disabled style="height:46px;font-size:21px;padding:0 16px;opacity:.55">已领取</button>
+            <button class="p90-btn sm" disabled style="height:46px;font-size:21px;padding:0 16px">未达成</button>
+          </div>
+        </div>
+        <div class="hint">「领取」与「已领取」同位置切换，宽度不变避免跳动</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 2.6 规格 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">2.6</span>
+      <h2>布局规格表</h2>
+      <div class="desc">可直接抄进实现的数值</div>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>元素</th><th>1080 尺寸 / 间距</th><th>字号 / 颜色</th><th>390 适配</th></tr></thead>
+      <tbody>
+        <tr><td><b>成就卡</b></td><td>284 × 200 · padding 16 16 14 · 圆角 14 · 列 gap 14</td><td>底 #22170F→#0E0906（86%→90% 不透明）</td><td>2 列 · 卡高 ≥ 158 · 图标 42</td></tr>
+        <tr><td><b>图标</b></td><td>56 × 56 · 圆角 12</td><td>字 28 / 已达成金底 #F8DC9C→#C98F3E / 字 #2A1A08</td><td>42 × 42 · 字 21</td></tr>
+        <tr><td><b>名称 / 副行</b></td><td>名称与图标间距 12</td><td>28 / 21（颜色 #F6E6C6 / #8A7356）</td><td>20 / 15</td></tr>
+        <tr><td><b>条件描述</b></td><td>min-height 48 · 2 行</td><td>21 / #B69C78 / 行高 1.5</td><td>16 / min-height 38</td></tr>
+        <tr><td><b>进度条</b></td><td>h 12 · 与数值间距 10</td><td>数值 21 tabular-nums</td><td>h 10 · 数值 16</td></tr>
+        <tr><td><b>印章</b></td><td>70 × 70 · 右 10 上 10 · 旋转 −14°</td><td>2px #D4543C / 字 #F07860 18px</td><td>52 × 52 · 字 14</td></tr>
+        <tr><td><b>总览环</b></td><td>84 圆 · 环宽 7 · 与文字间距 22</td><td>环色 #E0AA54 / 底 rgba(0,0,0,.55)</td><td>64 圆 · 中心 20</td></tr>
+        <tr><td><b>称号胶囊</b></td><td>h 46 · 内距 0 16 · 圆角 10 · 菱形 6</td><td>24 / 色 = 稀有度色 / 底 14% 同色</td><td>h 38 · 内距 0 10 · 字 20</td></tr>
+        <tr><td><b>称号行</b></td><td>h 88 · padding 12 16 · 圆角 12</td><td>主行 28 / 副行 21</td><td>h 64 · 换行布局</td></tr>
+        <tr><td><b>弹窗</b></td><td>760 · padding 46 40 34 · 圆角 20</td><td>徽记 132 / 标题 52 / 描述 24</td><td>342 · padding 28 18 22</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="foot">
+    <span>MODULE 02 · 成就与称号</span>
+    <span>下一页 → <a href="03-team-recruit.html" style="color:#cf9c4e">03 组队与招募</a></span>
+  </div>
+</main>
+
+</body>
+</html>

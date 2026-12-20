@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>01 · 段位与赛季 — 千层魔塔 UI 设计稿</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<link rel="stylesheet" href="assets/game.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>UI SPEC</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-rank-season.html">01 段位与赛季</a>
+    <a href="02-achievement-title.html">02 成就与称号</a>
+    <a href="03-team-recruit.html">03 组队与招募</a>
+    <a href="04-spectate-plus.html">04 观战增强</a>
+  </nav>
+  <div class="ver">MODULE 01</div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <div class="kick">MODULE 01 · RANK &amp; SEASON</div>
+    <h1>段位与赛季</h1>
+    <p>在现有竞技场面板（960 宽 / 金线体系）内插入「赛季 · 段位 · 奖励 · 排名」四层信息：徽章用八边形铜镜承载段位单字，进度条承载升段节奏，底部以奖励表与排名形成回流动力；结算面板用「金币落袋」式加减分动效收束一局。</p>
+    <div class="meta">
+      <span>主面板 <b>960 × 1310</b></span>
+      <span>徽章 <b>212 / 72 / 52</b></span>
+      <span>段位 <b>8 段 × 3 星</b></span>
+      <span>结算面板 <b>800 × 640</b></span>
+    </div>
+  </section>
+
+  <!-- ========== 1. 竞技场主面板 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.1</span>
+      <h2>竞技场面板 · 默认态</h2>
+      <div class="desc">入口：地图右下 FAB「竞技场」／主页「竞技」按钮</div>
+    </div>
+
+    <div class="frames">
+      <!-- 1080 -->
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920</b><i>缩放 46% · 实机 1:1</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+
+                <div class="p90-head">
+                  <div class="p90-head-tx">
+                    <div class="p90-kicker">ARENA · SEASON 07</div>
+                    <h2 class="p90-title">竞技场</h2>
+                    <div class="p90-title-sub">恶念之潮 · 排位赛</div>
+                  </div>
+                </div>
+
+                <!-- 赛季条 -->
+                <div class="p90-season">
+                  <div class="se-info">
+                    <div class="se-name">第 <b>7</b> 赛季 · <b>恶念之潮</b></div>
+                    <div class="se-note">段位每周一 05:00 结算 · 本赛季共 28 天</div>
+                  </div>
+                  <div class="se-cd">
+                    <span>赛季剩余</span>
+                    <b>12</b><i>天</i><b>06</b><i>时</i><b>14</b><i>分</i>
+                  </div>
+                </div>
+
+                <!-- 段位主区 -->
+                <div class="p90-rk-hero">
+                  <div class="p90-crest" data-tier="4">
+                    <span class="halo"></span>
+                    <span class="plate"></span>
+                    <span class="inner"><span class="glyph">金</span></span>
+                    <span class="starline"><i class="on"></i><i class="on"></i><i></i></span>
+                  </div>
+                  <div class="p90-rk-info">
+                    <div class="p90-rk-name"><b>黄金 · 二星</b><span>TIER 4 / 8</span></div>
+                    <div class="p90-rk-score"><b>1240</b><span>积分</span><em>距升段 360 分</em></div>
+                    <div class="p90-rk-track">
+                      <div class="lbl"><span>黄金 II</span><b>1240 / 1600 → 铂金</b></div>
+                      <div class="p90-bar lg"><i style="width:77.5%"></i><span class="tick" style="left:25%"></span><span class="tick" style="left:50%"></span><span class="tick" style="left:75%"></span><span class="sheen"></span></div>
+                      <div class="p90-rk-hint">
+                        <span>近 10 场 <b>7 胜 3 负</b></span>
+                        <span>胜率 <b>63%</b></span>
+                        <span>预计 <b>3 场</b>升段</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 八段轨道 -->
+                <div class="p90-tiers">
+                  <div class="p90-tier past"><div class="p90-crest xs" data-tier="1"><span class="plate"></span><span class="inner"><span class="glyph">铁</span></span></div><span class="nm">凡铁</span></div>
+                  <div class="p90-tier past"><div class="p90-crest xs" data-tier="2"><span class="plate"></span><span class="inner"><span class="glyph">铜</span></span></div><span class="nm">青铜</span></div>
+                  <div class="p90-tier past"><div class="p90-crest xs" data-tier="3"><span class="plate"></span><span class="inner"><span class="glyph">银</span></span></div><span class="nm">白银</span></div>
+                  <div class="p90-tier on"><div class="p90-crest xs" data-tier="4"><span class="plate"></span><span class="inner"><span class="glyph">金</span></span></div><span class="nm">黄金</span></div>
+                  <div class="p90-tier future"><div class="p90-crest xs" data-tier="5"><span class="plate"></span><span class="inner"><span class="glyph">铂</span></span></div><span class="nm">铂金</span></div>
+                  <div class="p90-tier future"><div class="p90-crest xs" data-tier="6"><span class="plate"></span><span class="inner"><span class="glyph">钻</span></span></div><span class="nm">钻石</span></div>
+                  <div class="p90-tier future"><div class="p90-crest xs" data-tier="7"><span class="plate"></span><span class="inner"><span class="glyph">师</span></span></div><span class="nm">大师</span></div>
+                  <div class="p90-tier future"><div class="p90-crest xs" data-tier="8"><span class="plate"></span><span class="inner"><span class="glyph">王</span></span></div><span class="nm">王者</span></div>
+                </div>
+
+                <div class="p90-rule"><i></i></div>
+
+                <!-- 排名 -->
+                <div class="p90-ranks">
+                  <div class="p90-rcard watermark">
+                    <div class="rc-hd"><span>我的排名</span><span class="p90-tag dim">全服</span></div>
+                    <div class="rc-num"><b>#1284</b><span>／ 61,204 人</span></div>
+                    <div class="rc-sub">昨日 <b>#1296</b> <span class="p90-delta up">▲ 12</span></div>
+                  </div>
+                  <div class="p90-rcard watermark">
+                    <div class="rc-hd"><span>队伍排名</span><span class="p90-tag blue">屠塔七人</span></div>
+                    <div class="rc-num"><b>#37</b><span>／ 2,140 队</span></div>
+                    <div class="rc-sub">队内第 <b>2</b> 位 <span class="p90-delta up">▲ 3</span></div>
+                  </div>
+                </div>
+
+                <!-- 奖励表 -->
+                <div class="p90-rule"><i></i></div>
+                <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px">
+                  <div style="font-size:30px;color:#ffe6b8;letter-spacing:.1em">赛季奖励</div>
+                  <div style="font-size:21px;color:#8a7356">按赛季最高段位发放 · 剩余 12 天</div>
+                </div>
+                <div class="p90-rtable">
+                  <div class="p90-rrow">
+                    <div class="p90-crest xs" data-tier="8"><span class="plate"></span><span class="inner"><span class="glyph">王</span></span></div>
+                    <div class="rq"><b>王者</b><span>赛季最高段位达 王者</span></div>
+                    <div class="reward"><span class="rew">称号 <b>塔巅</b></span><span class="rew">遗物碎片 <b>×3</b></span><span class="rew">头像框 <b>恶念金纹</b></span></div>
+                    <div class="st locked">未达成</div>
+                  </div>
+                  <div class="p90-rrow">
+                    <div class="p90-crest xs" data-tier="7"><span class="plate"></span><span class="inner"><span class="glyph">师</span></span></div>
+                    <div class="rq"><b>大师</b><span>赛季最高段位达 大师</span></div>
+                    <div class="reward"><span class="rew">灵石 <b>×1200</b></span><span class="rew">称号 <b>千层孤行者</b></span></div>
+                    <div class="st locked">未达成</div>
+                  </div>
+                  <div class="p90-rrow cur">
+                    <div class="p90-crest xs" data-tier="4"><span class="plate"></span><span class="inner"><span class="glyph">金</span></span></div>
+                    <div class="rq"><b>黄金</b><span>当前段位 · 已达成本档</span></div>
+                    <div class="reward"><span class="rew">灵石 <b>×300</b></span><span class="rew">称号 <b>执金者</b></span></div>
+                    <div class="st can">可领取</div>
+                  </div>
+                  <div class="p90-rrow">
+                    <div class="p90-crest xs" data-tier="3"><span class="plate"></span><span class="inner"><span class="glyph">银</span></span></div>
+                    <div class="rq"><b>白银</b><span>赛季最高段位达 白银</span></div>
+                    <div class="reward"><span class="rew">灵石 <b>×150</b></span></div>
+                    <div class="st ok">已领取</div>
+                  </div>
+                </div>
+
+                <div class="p90-foot">
+                  <button class="p90-btn gold">开始匹配<span class="sub">预计等待 12 秒</span></button>
+                  <button class="p90-btn ghost sm">赛季规则</button>
+                  <div class="note">每日首胜额外 +10 分<br>三连胜起每局 +6 分</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 390 -->
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>1:1 · 内容宽 358</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="p90-panel">
+              <div class="p90-x">✕</div>
+              <div class="p90-head">
+                <div class="p90-head-tx">
+                  <div class="p90-kicker">ARENA · S07</div>
+                  <h2 class="p90-title">竞技场</h2>
+                  <div class="p90-title-sub">恶念之潮 · 剩余 12 天 06:14</div>
+                </div>
+              </div>
+
+              <div class="p90-rk-hero">
+                <div class="p90-crest" data-tier="4">
+                  <span class="halo"></span><span class="plate"></span>
+                  <span class="inner"><span class="glyph">金</span></span>
+                  <span class="starline"><i class="on"></i><i class="on"></i><i></i></span>
+                </div>
+                <div class="p90-rk-info">
+                  <div class="p90-rk-name"><b>黄金 · 二星</b><span>TIER 4/8</span></div>
+                  <div class="p90-rk-score"><b>1240</b><span>积分</span></div>
+                  <div class="p90-rk-track">
+                    <div class="lbl"><span>黄金 II</span><b>1240 / 1600</b></div>
+                    <div class="p90-bar lg"><i style="width:77.5%"></i><span class="tick" style="left:25%"></span><span class="tick" style="left:50%"></span><span class="tick" style="left:75%"></span></div>
+                    <div class="p90-rk-hint"><span>距升段 <b>360</b></span><span>约 <b>3 场</b></span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p90-tiers">
+                <div class="p90-tier past"><div class="p90-crest xs" data-tier="1"><span class="plate"></span><span class="inner"><span class="glyph">铁</span></span></div><span class="nm">凡铁</span></div>
+                <div class="p90-tier past"><div class="p90-crest xs" data-tier="2"><span class="plate"></span><span class="inner"><span class="glyph">铜</span></span></div><span class="nm">青铜</span></div>
+                <div class="p90-tier past"><div class="p90-crest xs" data-tier="3"><span class="plate"></span><span class="inner"><span class="glyph">银</span></span></div><span class="nm">白银</span></div>
+                <div class="p90-tier on"><div class="p90-crest xs" data-tier="4"><span class="plate"></span><span class="inner"><span class="glyph">金</span></span></div><span class="nm">黄金</span></div>
+                <div class="p90-tier future"><div class="p90-crest xs" data-tier="5"><span class="plate"></span><span class="inner"><span class="glyph">铂</span></span></div><span class="nm">铂金</span></div>
+                <div class="p90-tier future"><div class="p90-crest xs" data-tier="6"><span class="plate"></span><span class="inner"><span class="glyph">钻</span></span></div><span class="nm">钻石</span></div>
+                <div class="p90-tier future"><div class="p90-crest xs" data-tier="7"><span class="plate"></span><span class="inner"><span class="glyph">师</span></span></div><span class="nm">大师</span></div>
+                <div class="p90-tier future"><div class="p90-crest xs" data-tier="8"><span class="plate"></span><span class="inner"><span class="glyph">王</span></span></div><span class="nm">王者</span></div>
+              </div>
+
+              <div class="p90-ranks" style="margin-top:12px">
+                <div class="p90-rcard">
+                  <div class="rc-hd"><span>我的排名</span><span class="p90-tag dim">全服</span></div>
+                  <div class="rc-num"><b>#1284</b><span>／61,204</span></div>
+                </div>
+                <div class="p90-rcard">
+                  <div class="rc-hd"><span>队伍排名</span><span class="p90-tag blue">屠塔七人</span></div>
+                  <div class="rc-num"><b>#37</b><span>／2,140</span></div>
+                </div>
+              </div>
+
+              <div style="display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 6px">
+                <div style="font-size:20px;color:#ffe6b8;letter-spacing:.08em">赛季奖励</div>
+                <div style="font-size:15px;color:#8a7356">按最高段位发放</div>
+              </div>
+              <div class="p90-rtable">
+                <div class="p90-rrow">
+                  <div class="p90-crest xs" data-tier="8"><span class="plate"></span><span class="inner"><span class="glyph">王</span></span></div>
+                  <div class="rq"><b>王者</b><span>称号「塔巅」·碎片 ×3</span></div>
+                  <div class="st locked">未达成</div>
+                </div>
+                <div class="p90-rrow cur">
+                  <div class="p90-crest xs" data-tier="4"><span class="plate"></span><span class="inner"><span class="glyph">金</span></span></div>
+                  <div class="rq"><b>黄金</b><span>灵石 ×300 · 称号「执金者」</span></div>
+                  <div class="st can">领取</div>
+                </div>
+              </div>
+              <div style="text-align:center;font-size:17px;color:#8a7356;padding:10px 0 2px;letter-spacing:.06em">查看全部段位奖励 ›</div>
+
+              <div class="p90-foot">
+                <button class="p90-btn gold">开始匹配</button>
+                <button class="p90-btn ghost sm">规则</button>
+              </div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <!-- 标注 -->
+      <div class="notes">
+        <div class="note">
+          <h4>区块顺序（自上而下）</h4>
+          <p>① 标题区 ② 赛季条 ③ 段位主区（徽章 + 积分 + 进度）④ 八段轨道 ⑤ 排名双卡 ⑥ 赛季奖励表 ⑦ 操作条。信息密度从上到下递减，奖励表允许面板内滚动。</p>
+        </div>
+        <div class="note">
+          <h4>尺寸</h4>
+          <dl class="kv">
+            <dt>面板</dt><dd>960 宽 / 内边距 36·40 / 圆角 20</dd>
+            <dt>徽章</dt><dd>212（主）/ 72（列表）/ 52（轨道）</dd>
+            <dt>赛季条</dt><dd>高 92 / 圆角 14 / 内距 16·22</dd>
+            <dt>段位主区</dt><dd>高 264 / 内距 26·28 / 间距 36</dd>
+            <dt>轨道</dt><dd>8 等分 / 间隔 8 / 单项高 108</dd>
+            <dt>进度条</dt><dd>高 26 / 圆角 99 / 刻度 1px</dd>
+            <dt>奖励行</dt><dd>高 76 / 列 64·1fr·200·132</dd>
+            <dt>操作条</dt><dd>高 84 / 主按钮 flex:1</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>配色规则</h4>
+          <p>段位色只出现在徽章、轨道、奖励行首列；<b>面板底与文字始终是墨金</b>，避免八色打架。当前段位轨道加 1px 金色描边 + 顶部菱形指示；未达段位统一 <b>grayscale(.85) brightness(.6)</b>。</p>
+        </div>
+        <div class="note">
+          <h4>层级</h4>
+          <p>遮罩 10 → 面板 20 → 面板内浮层（规则/奖励详情）60 → 结算 65 → 飘字 70。面板打开时地图输入全部屏蔽，仅 ✕ 与主按钮可点。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 2. 结算 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.2</span>
+      <h2>结算面板 · 加减分动效</h2>
+      <div class="desc">点击「重播动效」查看完整节奏</div>
+    </div>
+
+    <div class="toolrow">
+      <button class="ghostbtn" data-play="#stg-result">▶ 重播动效</button>
+      <span class="hint">动效总时长 1.9s；数字滚动 900ms / 进度条 1.1s / 段位徽章 pop 620ms</span>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920 · 胜利</b><i>缩放 40%</i></div>
+        <div class="stage-shell s40">
+          <div class="stage" id="stg-result">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim" style="background:radial-gradient(ellipse at 50% 42%,rgba(0,0,0,.42),rgba(0,0,0,.86) 78%)"></div>
+              <div class="g-vig"></div>
+
+              <!-- 场景底：对手残影 -->
+              <div style="position:absolute;left:120px;top:520px;width:340px;height:340px;border-radius:50%;
+                background:radial-gradient(circle,rgba(224,170,84,.22),transparent 68%);filter:blur(12px)"></div>
+              <div style="position:absolute;right:120px;top:520px;width:340px;height:340px;border-radius:50%;
+                background:radial-gradient(circle,rgba(200,60,44,.16),transparent 68%);filter:blur(12px)"></div>
+
+              <div class="p90-float">+24</div>
+
+              <div class="p90-result win">
+                <span class="p90-res-corner tl"></span><span class="p90-res-corner tr"></span>
+                <span class="p90-res-corner bl"></span><span class="p90-res-corner br"></span>
+
+                <div class="p90-res-verdict">胜 利</div>
+                <div class="p90-res-mode">排位赛 · 第 7 赛季 · 第 3 回合</div>
+
+                <div class="p90-res-score"><span>你</span><b>2</b><span>:</span><b>1</b><span>「夜行僧」</span></div>
+
+                <div class="p90-res-delta">
+                  <b data-count-from="0" data-count-to="24" data-count-fmt="+{v}">+24</b>
+                  <span>积分</span>
+                </div>
+
+                <div class="p90-res-prog">
+                  <div class="cap"><span>黄金 II</span><b>1264 / 1600</b></div>
+                  <div class="p90-bar lg"><i style="width:79%"></i><span class="tick" style="left:25%"></span><span class="tick" style="left:50%"></span><span class="tick" style="left:75%"></span><span class="sheen"></span></div>
+                </div>
+
+                <div class="p90-res-extra">
+                  <span class="p90-tag green">首胜 +10</span>
+                  <span class="p90-tag">连胜 ×3 +6</span>
+                  <span class="p90-tag blue">表现分 +8</span>
+                  <span class="p90-tag dim">本局 03:12</span>
+                </div>
+
+                <div class="p90-tup">升段进度 <em>+24</em> · 再胜 <em>3</em> 场升入铂金</div>
+
+                <div class="p90-res-actions">
+                  <button class="p90-btn ghost">返回大厅</button>
+                  <button class="p90-btn gold">再战一局<span class="sub">消耗 1 张挑战令</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 失败态（静态） -->
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920 · 失败</b><i>对比态</i></div>
+        <div class="stage-shell" style="--s:.30">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim" style="background:radial-gradient(ellipse at 50% 42%,rgba(0,0,0,.5),rgba(0,0,0,.9) 78%)"></div>
+              <div class="p90-result lose" style="width:800px">
+                <div class="p90-res-verdict">败 北</div>
+                <div class="p90-res-mode">排位赛 · 第 7 赛季 · 第 2 回合</div>
+                <div class="p90-res-score"><span>你</span><b>0</b><span>:</span><b>2</b><span>「夜行僧」</span></div>
+                <div class="p90-res-delta"><b>-16</b><span>积分</span></div>
+                <div class="p90-res-prog">
+                  <div class="cap"><span>黄金 II</span><b>1224 / 1600</b></div>
+                  <div class="p90-bar lg"><i style="width:72%"></i><span class="tick" style="left:25%"></span><span class="tick" style="left:50%"></span><span class="tick" style="left:75%"></span></div>
+                </div>
+                <div class="p90-res-extra">
+                  <span class="p90-tag red">连败 ×1 保护</span>
+                  <span class="p90-tag dim">掉段保护 2/3</span>
+                </div>
+                <div class="p90-res-actions">
+                  <button class="p90-btn ghost">返回大厅</button>
+                  <button class="p90-btn">再战一局</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sub">动效时间轴</div>
+    <div class="timeline">
+      <div class="tl-row"><div class="t">0 – 120ms</div><div class="d"><b>底板压暗</b>：radial 遮罩 opacity 0→1，同时场上残影光斑 blur 12→18，0.3s 后停止</div></div>
+      <div class="tl-row"><div class="t">120 – 540ms</div><div class="d"><b>面板入场</b>：translateY(40px)+scale(.96) → 归位，<code>cubic-bezier(.22,.9,.28,1)</code>；四角描边 0→1 依次 40ms 延迟</div></div>
+      <div class="tl-row"><div class="t">300ms</div><div class="d"><b>裁定字</b>「胜利」：金色渐变扫光，从 0.18 透明度淡入 + 字距 .34em→.28em 收拢</div></div>
+      <div class="tl-row"><div class="t">350 – 1750ms</div><div class="d"><b>+24 飘字</b>：从面板中线向上浮 86px，scale .85→1.08→1，1.4s 后消失；同步数字滚动 0→24（900ms，easeOutCubic）</div></div>
+      <div class="tl-row"><div class="t">420 – 1520ms</div><div class="d"><b>进度条</b>：宽度 77.5%→79%，1.1s；条内高光 sheen 从左扫到右（1.1s，延迟 250ms）</div></div>
+      <div class="tl-row"><div class="t">600 – 1200ms</div><div class="d"><b>加成标签</b>：首胜/连胜/表现分依次 60ms 间隔弹入（opacity + translateY 8px）</div></div>
+      <div class="tl-row"><div class="t">900 – 1800ms</div><div class="d"><b>升段横幅</b>：底色流光 sheen 单次扫过；<em>+24</em> 数字轻脉冲 1.05</div></div>
+      <div class="tl-row"><div class="t">1800ms+</div><div class="d"><b>可操作</b>：按钮由 opacity .5/pointer-events:none 解禁，间隔 80ms 依次亮起</div></div>
+    </div>
+
+    <div class="sub">与「升段 / 掉段」两种边界的差异</div>
+    <table class="tbl">
+      <thead><tr><th>场景</th><th>徽章</th><th>进度条</th><th>文案</th><th>额外动效</th></tr></thead>
+      <tbody>
+        <tr><td><b>普通加分</b></td><td>不动</td><td>当前段内右移</td><td>再胜 3 场升入铂金</td><td>飘字 +24</td></tr>
+        <tr><td><b>升段</b></td><td>旧徽章碎裂淡出 → 新徽章 pop（620ms，overshoot 1.06）</td><td>先满格，再清空并按新段位色重填 0→18%</td><td>「升入铂金」金色印章</td><td>全屏金色粒子 24 粒 + 屏震 3px</td></tr>
+        <tr><td><b>掉段</b></td><td>徽章降饱和 0.7 后回落（无碎裂）</td><td>先清空，再回填至 72%</td><td>「掉回黄金 · 保护 2/3」</td><td>红色下坠飘字 −16</td></tr>
+        <tr><td><b>连胜 ≥3</b></td><td>不动</td><td>额外 +6 分在数字前插入小火焰徽记</td><td>连胜 ×N</td><td>火焰粒子沿底部横移</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ========== 3. 状态 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.3</span>
+      <h2>关键状态</h2>
+      <div class="desc">1:1 实机尺寸，可直接量取</div>
+    </div>
+
+    <div class="states">
+      <div class="state-card">
+        <span class="state-tag">徽章 · 三种段位</span>
+        <div class="inner" style="flex-direction:row;align-items:center;gap:22px">
+          <div class="g" style="width:auto;height:auto;background:none">
+            <div class="p90-crest" data-tier="1" style="width:108px;height:108px"><span class="halo"></span><span class="plate"></span><span class="inner" style="inset:8px"><span class="glyph" style="font-size:44px">铁</span></span></div>
+          </div>
+          <div class="g" style="width:auto;height:auto;background:none">
+            <div class="p90-crest" data-tier="6" style="width:108px;height:108px"><span class="halo"></span><span class="plate"></span><span class="inner" style="inset:8px"><span class="glyph" style="font-size:44px">钻</span></span><span class="starline" style="bottom:-18px"><i class="on"></i><i class="on"></i><i class="on"></i></span></div>
+          </div>
+          <div class="g" style="width:auto;height:auto;background:none">
+            <div class="p90-crest" data-tier="8" style="width:108px;height:108px"><span class="halo"></span><span class="plate"></span><span class="inner" style="inset:8px"><span class="glyph" style="font-size:44px">王</span></span></div>
+          </div>
+        </div>
+        <div class="hint">段位色 → <code>data-tier</code>；星星 12×12 / 间隔 8 / 距徽章 26</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">轨道 · 已过 / 当前 / 未达</span>
+        <div class="inner">
+          <div class="demo-shell" style="--ds:.62;width:calc(520px * .62);height:calc(112px * .62)">
+          <div class="g" style="width:520px;height:auto;background:none">
+            <div class="p90-tiers" style="grid-template-columns:repeat(4,1fr)">
+              <div class="p90-tier past"><div class="p90-crest xs" data-tier="2"><span class="plate"></span><span class="inner"><span class="glyph">铜</span></span></div><span class="nm">青铜</span></div>
+              <div class="p90-tier on"><div class="p90-crest xs" data-tier="3"><span class="plate"></span><span class="inner"><span class="glyph">银</span></span></div><span class="nm">白银</span></div>
+              <div class="p90-tier future"><div class="p90-crest xs" data-tier="4"><span class="plate"></span><span class="inner"><span class="glyph">金</span></span></div><span class="nm">黄金</span></div>
+              <div class="p90-tier future"><div class="p90-crest xs" data-tier="5"><span class="plate"></span><span class="inner"><span class="glyph">铂</span></span></div><span class="nm">铂金</span></div>
+            </div>
+          </div>
+          </div>
+        </div>
+        <div class="hint">已过：正常彩度 · 当前：金框+菱形 · 未达：灰度 85%（演示缩放 62%）</div>
+      </div>
+
+      <div class="state-card" style="grid-column:span 2">
+        <span class="state-tag">奖励行 · 可领取 / 已领取 / 未达成</span>
+        <div class="inner" style="width:100%">
+          <div class="g" style="width:100%;height:auto;background:none">
+            <div class="p90-rtable" style="width:100%">
+              <div class="p90-rrow cur" style="grid-template-columns:52px 1fr 110px">
+                <div class="p90-crest xs" data-tier="4"><span class="plate"></span><span class="inner"><span class="glyph">金</span></span></div>
+                <div class="rq"><b>黄金</b><span>灵石 ×300</span></div>
+                <div class="st can">可领取</div>
+              </div>
+              <div class="p90-rrow" style="grid-template-columns:52px 1fr 110px">
+                <div class="p90-crest xs" data-tier="3"><span class="plate"></span><span class="inner"><span class="glyph">银</span></span></div>
+                <div class="rq"><b>白银</b><span>灵石 ×150</span></div>
+                <div class="st ok">已领取</div>
+              </div>
+              <div class="p90-rrow" style="grid-template-columns:52px 1fr 110px">
+                <div class="p90-crest xs" data-tier="8"><span class="plate"></span><span class="inner"><span class="glyph">王</span></span></div>
+                <div class="rq"><b>王者</b><span>称号「塔巅」</span></div>
+                <div class="st locked">未达成</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">按钮 · 匹配中 / 禁用 / 冷却</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none;display:flex;gap:12px;flex-wrap:wrap">
+            <button class="p90-btn gold" style="height:76px;font-size:28px">匹配中 00:12</button>
+            <button class="p90-btn" style="height:76px;font-size:28px" disabled>今日已满</button>
+            <button class="p90-btn sm" style="height:56px;font-size:24px">取消匹配</button>
+          </div>
+        </div>
+        <div class="hint">匹配中：按钮文字替换为倒计时，长按 1s 取消；禁用：opacity .4 + 灰度</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">空态 · 暂无排名</span>
+        <div class="inner" style="width:100%">
+          <div class="g" style="width:100%;height:auto;background:none">
+            <div class="p90-empty">
+              <div class="ico">塔</div>
+              <b>本赛季尚未上榜</b>
+              <span>完成 5 场排位赛后进入全服榜单</span>
+            </div>
+          </div>
+        </div>
+        <div class="hint">空态同时出现在「我的排名」卡片与奖励表区域</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">赛季结束 · 结算中</span>
+        <div class="inner" style="width:100%">
+          <div class="g" style="width:100%;height:auto;background:none">
+            <div style="padding:22px;border-radius:14px;border:1px solid rgba(214,164,96,.3);
+              background:linear-gradient(100deg,rgba(96,62,24,.45),rgba(18,12,8,.6))">
+              <div style="font-size:28px;color:#ffe6b8;letter-spacing:.08em">第 7 赛季已结束</div>
+              <div style="font-size:22px;color:#b69c78;margin-top:6px">正在结算名次与奖励，预计 10 秒 · 第 8 赛季 05:00 开启</div>
+              <div class="p90-bar thin" style="margin-top:14px"><i style="width:42%"></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="hint">结算期间禁止匹配，奖励表按钮全部置灰</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 4. 规格 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">1.4</span>
+      <h2>布局规格表</h2>
+      <div class="desc">可直接抄进实现的数值</div>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>元素</th><th>1080 尺寸 / 间距</th><th>字号 / 颜色</th><th>390 适配</th></tr></thead>
+      <tbody>
+        <tr><td><b>面板</b></td><td>w 960 · padding 36 40 · 圆角 20 · 内描边 inset 7</td><td>底 rgba(42,28,18,.97)→rgba(15,10,7,.99)</td><td>width 100%，左右 16，padding 18 16</td></tr>
+        <tr><td><b>标题「竞技场」</b></td><td>与 kicker 间距 8</td><td>52 / 金渐变（#FFF6DC→#D59A44）· 字距 .14em</td><td>34 / 字距 .1em</td></tr>
+        <tr><td><b>赛季条</b></td><td>h 92 · padding 16 22 · 圆角 14 · 倒计时与左区距 20（分隔线 1px）</td><td>名 28 金 · 注 21 #8A7356 · 数字 34 金高光</td><td>h 76 · 倒计时改两行右对齐</td></tr>
+        <tr><td><b>段位主区</b></td><td>h 264 · padding 26 28 · 圆角 18 · 徽章与文字间 36</td><td>段位名 40 · 分数 56 高光金 · 提示 21</td><td>竖排居中 · 徽章 132</td></tr>
+        <tr><td><b>进度条</b></td><td>h 26 · 圆角 99 · 刻度线 1px ×3（25/50/75%）</td><td>填充 #8A5A24→#D9A457→#F8DC9C</td><td>h 20 · 刻度改为只显示 50%</td></tr>
+        <tr><td><b>八段轨道</b></td><td>8 等分 · gap 8 · 单项 h 108 · 内距 12 4</td><td>段名 21；当前项金框 + 顶菱形 9px</td><td>4×2 网格 · 徽章 40</td></tr>
+        <tr><td><b>排名卡</b></td><td>2 列 gap 16 · padding 18 20 · 圆角 14</td><td>标签 21 · 名次 44 高光金 · 涨幅 24 绿/红</td><td>单列堆叠 · 名次 32</td></tr>
+        <tr><td><b>奖励表</b></td><td>5 行 · 行高 76 · 列 64 / 1fr / 200 / 132</td><td>段位名 24 · 条件 21 · 奖励 chip 21</td><td>3 行可见后滚动 · 奖励 chip 换行到第二行</td></tr>
+        <tr><td><b>主按钮</b></td><td>h 84 · flex 1 · 圆角 14</td><td>30 / 字距 .16em / 副文案 19</td><td>h 68 · 底部 sticky</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="foot">
+    <span>MODULE 01 · 段位与赛季</span>
+    <span>下一页 → <a href="02-achievement-title.html" style="color:#cf9c4e">02 成就与称号</a></span>
+  </div>
+</main>
+
+</body>
+</html>

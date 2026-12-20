@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>04 · 观战增强 — 千层魔塔 UI 设计稿</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<link rel="stylesheet" href="assets/game.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>UI SPEC</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-rank-season.html">01 段位与赛季</a>
+    <a href="02-achievement-title.html">02 成就与称号</a>
+    <a href="03-team-recruit.html">03 组队与招募</a>
+    <a href="04-spectate-plus.html">04 观战增强</a>
+  </nav>
+  <div class="ver">MODULE 04</div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <div class="kick">MODULE 04 · SPECTATE PLUS</div>
+    <p>在现有 p83 观战面板上做「增强」而非重做：列表补齐比分与回合，观战内加一条可收起的控制条（倍速 / 暂停 / 切视角），回放结束面板承接分享与复盘。所有控件都不遮挡战斗主体，竖屏下自动折叠为两行。</p>
+    <h1 style="margin-top:14px">观战增强</h1>
+    <div class="meta">
+      <span>列表行 <b>880 × 112</b></span>
+      <span>控制条 <b>1000 × 104</b></span>
+      <span>按钮 <b>72 / 86</b></span>
+      <span>回放结束 <b>840 宽</b></span>
+    </div>
+  </section>
+
+  <!-- ========== 4.1 观战列表 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">4.1</span>
+      <h2>观战列表</h2>
+      <div class="desc">入口：大厅「观战」／好友头像菜单「观战」</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920</b><i>缩放 46%</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="g-bg"></div>
+              <div class="g-scrim"></div>
+              <div class="g-vig"></div>
+
+              <div class="p90-panel">
+                <span class="p90-cnr tl"></span><span class="p90-cnr tr"></span>
+                <span class="p90-cnr bl"></span><span class="p90-cnr br"></span>
+                <div class="p90-x">✕</div>
+
+                <div class="p90-head">
+                  <div class="p90-head-tx">
+                    <div class="p90-kicker">SPECTATE · 128 场进行中</div>
+                    <h2 class="p90-title">观战</h2>
+                    <div class="p90-title-sub">今日 4,206 人围观 · 延迟 3 秒</div>
+                  </div>
+                </div>
+
+                <div class="p90-tabs" data-tabs=".p90-tab">
+                  <button class="p90-tab on">热门</button>
+                  <button class="p90-tab">最新</button>
+                  <button class="p90-tab">好友</button>
+                  <button class="p90-tab">回放</button>
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <!-- 1v1 进行中 -->
+                  <div class="p90-sprow live">
+                    <div class="m">
+                      <div class="tline">
+                        <span class="nm">墨白 vs 夜行僧</span>
+                        <span class="p90-tag red">直播</span>
+                        <span class="p90-hot">热门</span>
+                      </div>
+                      <div class="sub"><span>1v1 排位</span><span>黄金 II · 铂金 I</span><span>第 3 回合</span></div>
+                    </div>
+                    <div class="p90-score">
+                      <div class="sc"><b class="win">2</b><i>:</i><b>1</b></div>
+                      <div class="p90-pips"><i class="a"></i><i class="a"></i><i class="b"></i><i></i><i></i></div>
+                      <span style="font-size:18px;color:#8a7356">回合 3 / 5</span>
+                    </div>
+                    <div class="act">
+                      <span class="p90-viewers">◉ 128 人</span>
+                      <button class="p90-btn sm gold">观战</button>
+                    </div>
+                  </div>
+
+                  <!-- 5v5 -->
+                  <div class="p90-sprow live">
+                    <div class="m">
+                      <div class="tline">
+                        <span class="nm">屠塔七人 vs 三十三天</span>
+                        <span class="p90-tag red">直播</span>
+                      </div>
+                      <div class="sub"><span>5v5 团战</span><span>42 层</span><span>第 2 回合</span></div>
+                    </div>
+                    <div class="p90-score">
+                      <div class="sc"><b>1</b><i>:</i><b class="win">2</b></div>
+                      <div class="p90-pips"><i class="a"></i><i class="b"></i><i class="b"></i></div>
+                      <span style="font-size:18px;color:#8a7356">回合 2 / 3</span>
+                    </div>
+                    <div class="act">
+                      <span class="p90-viewers">◉ 96 人</span>
+                      <button class="p90-btn sm">观战</button>
+                    </div>
+                  </div>
+
+                  <!-- 单人爬塔 -->
+                  <div class="p90-sprow live">
+                    <div class="m">
+                      <div class="tline">
+                        <span class="nm">十方 · 第 61 层冲刺</span>
+                        <span class="p90-tag">速通</span>
+                      </div>
+                      <div class="sub"><span>单人爬塔</span><span>用时 12:40</span><span>首领战</span></div>
+                    </div>
+                    <div class="p90-score">
+                      <div class="sc"><b class="win">61</b><i>层</i></div>
+                      <div class="p90-bar thin" style="width:120px"><i style="width:61%"></i></div>
+                      <span style="font-size:18px;color:#8a7356">本层 61 / 100</span>
+                    </div>
+                    <div class="act">
+                      <span class="p90-viewers">◉ 47 人</span>
+                      <button class="p90-btn sm">观战</button>
+                    </div>
+                  </div>
+
+                  <!-- 回放 -->
+                  <div class="p90-sprow">
+                    <div class="m">
+                      <div class="tline">
+                        <span class="nm">第 6 赛季 · 决赛</span>
+                        <span class="p90-tag dim">回放</span>
+                      </div>
+                      <div class="sub"><span>3v3 排位</span><span>3 天前</span><span>时长 08:24</span></div>
+                    </div>
+                    <div class="p90-score">
+                      <div class="sc"><b class="win">3</b><i>:</i><b>2</b></div>
+                      <div class="p90-pips"><i class="a"></i><i class="a"></i><i class="a"></i><i class="b"></i><i class="b"></i></div>
+                      <span style="font-size:18px;color:#8a7356">已结束</span>
+                    </div>
+                    <div class="act">
+                      <span class="p90-viewers" style="color:#8a7356">◉ 2.1 万</span>
+                      <button class="p90-btn sm">回放</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="p90-foot">
+                  <div class="note">观战延迟 3 秒 · 不显示双方手牌与技能冷却</div>
+                  <button class="p90-btn ghost sm" style="margin-left:auto">观战历史</button>
+                  <button class="p90-btn sm">设置</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 390 -->
+      <div class="frame-col">
+        <div class="cap"><b>390 × 844</b><i>比分右对齐</i></div>
+        <div class="phone-shell">
+          <div class="notch"></div>
+          <div class="g narrow">
+            <div class="g-bg"></div>
+            <div class="g-scrim"></div>
+            <div class="p90-panel">
+              <div class="p90-x">✕</div>
+              <div class="p90-head" style="padding-right:64px">
+                <div class="p90-head-tx">
+                  <div class="p90-kicker">SPECTATE · 128 场</div>
+                  <h2 class="p90-title">观战</h2>
+                  <div class="p90-title-sub">今日 4,206 人围观</div>
+                </div>
+              </div>
+
+              <div class="p90-tabs" data-tabs=".p90-tab" style="margin-bottom:10px">
+                <button class="p90-tab on">热门</button>
+                <button class="p90-tab">最新</button>
+                <button class="p90-tab">好友</button>
+                <button class="p90-tab">回放</button>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <div class="p90-sprow live">
+                  <div class="m">
+                    <div class="tline"><span class="nm">墨白 vs 夜行僧</span></div>
+                    <div class="sub"><span>1v1 排位</span><span>第 3 回合</span></div>
+                  </div>
+                  <div class="p90-score">
+                    <div class="sc"><b class="win">2</b><i>:</i><b>1</b></div>
+                    <div class="p90-pips"><i class="a"></i><i class="a"></i><i class="b"></i><i></i><i></i></div>
+                  </div>
+                  <div class="act">
+                    <span class="p90-viewers">◉ 128 人</span>
+                    <button class="p90-btn sm gold">观战</button>
+                  </div>
+                </div>
+
+                <div class="p90-sprow live">
+                  <div class="m">
+                    <div class="tline"><span class="nm">屠塔七人 vs 三十三天</span></div>
+                    <div class="sub"><span>5v5 团战</span><span>第 2 回合</span></div>
+                  </div>
+                  <div class="p90-score">
+                    <div class="sc"><b>1</b><i>:</i><b class="win">2</b></div>
+                    <div class="p90-pips"><i class="a"></i><i class="b"></i><i class="b"></i></div>
+                  </div>
+                  <div class="act">
+                    <span class="p90-viewers">◉ 96 人</span>
+                    <button class="p90-btn sm">观战</button>
+                  </div>
+                </div>
+
+                <div class="p90-sprow live">
+                  <div class="m">
+                    <div class="tline"><span class="nm">十方 · 第 61 层</span></div>
+                    <div class="sub"><span>单人爬塔</span><span>用时 12:40</span></div>
+                  </div>
+                  <div class="p90-score">
+                    <div class="sc"><b class="win">61</b><i>层</i></div>
+                    <div class="p90-bar thin" style="width:74px"><i style="width:61%"></i></div>
+                  </div>
+                  <div class="act">
+                    <span class="p90-viewers">◉ 47 人</span>
+                    <button class="p90-btn sm">观战</button>
+                  </div>
+                </div>
+
+                <div class="p90-sprow">
+                  <div class="m">
+                    <div class="tline"><span class="nm">第 6 赛季决赛</span><span class="p90-tag dim">回放</span></div>
+                    <div class="sub"><span>3v3 排位</span><span>08:24</span></div>
+                  </div>
+                  <div class="p90-score">
+                    <div class="sc"><b class="win">3</b><i>:</i><b>2</b></div>
+                    <div class="p90-pips"><i class="a"></i><i class="a"></i><i class="a"></i><i class="b"></i><i class="b"></i></div>
+                  </div>
+                  <div class="act">
+                    <span class="p90-viewers" style="color:#8a7356">◉ 2.1 万</span>
+                    <button class="p90-btn sm">回放</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p90-foot">
+                <button class="p90-btn ghost sm">观战历史</button>
+                <button class="p90-btn gold sm" style="flex:1">去大厅看看</button>
+              </div>
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>行结构</h4>
+          <p>三段：<b>赛事信息</b>（对阵名 / 模式 / 段位 / 回合）｜<b>比分块</b> 190 宽（比分 38 号 + 回合圆点 + 回合文本）｜<b>围观数 + 动作</b> 132 宽（纵向排列，按钮在下）。</p>
+        </div>
+        <div class="note">
+          <h4>尺寸</h4>
+          <dl class="kv">
+            <dt>列表行</dt><dd>880 × 112 · padding 14 18 · 圆角 14 · 行距 10</dd>
+            <dt>比分</dt><dd>38（领先方高光）/ 分隔 20</dd>
+            <dt>回合点</dt><dd>22 × 6 · 圆角 3 · gap 5</dd>
+            <dt>围观数</dt><dd>19 · 蓝 #8CC0FF</dd>
+            <dt>按钮</dt><dd>h 62 · 宽 92（2 字）</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>比分语义</h4>
+          <p>左侧为「主视角/先手」方，<b>领先方数字转高光金</b>，落后方保持普通米色；第 5 局决胜时回合点变为赤色描边提示「赛点」。回放行整体去掉高光底色，仅保留灰金。</p>
+        </div>
+        <div class="note">
+          <h4>为什么把回合做成圆点</h4>
+          <p>竖屏扫视时数字「2:1」只说明结果，圆点补齐<b>顺序与剩余局数</b>；圆点最多 5 个（BO5），超出的赛事（如爬塔）改用进度条。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 4.2 观战内控制条 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">4.2</span>
+      <h2>观战内 · 控制条与切视角</h2>
+      <div class="desc">点画面任意处显隐 · 3s 无操作自动淡出</div>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920 · 观战中</b><i>缩放 46%</i></div>
+        <div class="stage-shell" style="--s:.46">
+          <div class="stage">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="p90-scene">
+                <div class="dust"></div>
+                <div class="floorline"></div>
+                <div class="tag">战斗画面 · canvas 1080×1920</div>
+              </div>
+
+              <!-- 顶部比分条 -->
+              <div class="p90-sboard">
+                <div class="side">
+                  <div class="ava">墨</div>
+                  <div class="nm">墨白<span>黄金 II · 剑士</span></div>
+                </div>
+                <div class="round">
+                  <div class="sc">2<i>:</i>1</div>
+                  <span>第 3 回合 · 剩余 42s</span>
+                </div>
+                <div class="side r">
+                  <div class="nm" style="text-align:right">夜行僧<span>铂金 I · 牧师</span></div>
+                  <div class="ava b">僧</div>
+                </div>
+              </div>
+
+              <!-- 选手单位卡 -->
+              <div class="p90-unitcard" style="left:40px;bottom:300px">
+                <div class="ava">墨</div>
+                <div class="tx">
+                  <b>墨白<i>Lv.46</i></b>
+                  <div class="p90-hp"><i style="width:72%"></i></div>
+                  <div class="sk"><span>剑气</span><span>格挡</span><span class="cd">大招 8s</span></div>
+                </div>
+              </div>
+              <div class="p90-unitcard foe" style="right:40px;bottom:300px">
+                <div class="ava">僧</div>
+                <div class="tx">
+                  <b>夜行僧<i>Lv.45</i></b>
+                  <div class="p90-hp"><i style="width:41%"></i></div>
+                  <div class="sk"><span>回春</span><span class="cd">护盾 12s</span></div>
+                </div>
+              </div>
+
+              <!-- 视角切换浮层 -->
+              <div style="position:absolute;left:40px;right:40px;bottom:180px;z-index:var(--z-panel);
+                display:flex;justify-content:center">
+                <div style="display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:16px;
+                  background:rgba(9,6,4,.9);border:1px solid rgba(214,164,96,.32);backdrop-filter:blur(8px)">
+                  <span style="font-size:21px;color:#8a7356;letter-spacing:.16em">视角</span>
+                  <button class="p90-cbtn">红</button>
+                  <button class="p90-cbtn on">蓝</button>
+                  <button class="p90-cbtn">自</button>
+                  <button class="p90-cbtn">上</button>
+                  <span style="font-size:19px;color:#8a7356;margin-left:6px">切到蓝方视角</span>
+                </div>
+              </div>
+
+              <!-- 控制条 -->
+              <div class="p90-cbar">
+                <div class="live"><i></i>观战中 · 128 人</div>
+                <div class="sep"></div>
+
+                <button class="p90-cbtn">‖</button>
+                <div class="p90-speed">
+                  <button>0.5×</button><button class="on">1×</button><button>2×</button><button>4×</button>
+                </div>
+                <div class="sep"></div>
+
+                <button class="p90-cbtn">▣</button>
+                <button class="p90-cbtn on">弹</button>
+                <button class="p90-cbtn">旗</button>
+
+                <div class="grow"></div>
+                <span class="p90-tag dim">延迟 3s</span>
+                <button class="p90-btn ghost exit">退出</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>控制条规格</h4>
+          <dl class="kv">
+            <dt>容器</dt><dd>左 40 / 右 40 / 下 48 · h 104 · 圆角 18</dd>
+            <dt>按钮</dt><dd>72 圆 / 播放 86 圆</dd>
+            <dt>倍速</dt><dd>h 56 · 单格 62 宽 · 组内 gap 4</dd>
+            <dt>分隔</dt><dd>1px × 46 · rgba(214,164,96,.16)</dd>
+            <dt>底</dt><dd>rgba(9,6,4,.88) + blur 8</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>交互</h4>
+          <p>点画面切换显隐（200ms 淡入）；<b>3 秒</b>无操作自动隐藏控制条与比分条，只留左上「观战中」胶囊。倍速切换即时生效并飘字「2×」。切视角时画面 240ms 交叉溶解，比分条同步高亮被观察方。</p>
+        </div>
+        <div class="note">
+          <h4>按键位序</h4>
+          <p>左→右：直播状态 · 人数 · 暂停 · 倍速 · 视角 · 弹幕 · 标记（⚑ 记录精彩片段）· 弹性留白 · 退出。退出放最右且为 ghost，避免误触。</p>
+        </div>
+        <div class="note">
+          <h4>性能</h4>
+          <p>控制条使用 <code>transform/opacity</code> 位移，不触发布局；比分条每 500ms 轮询一次，仅在数据变化时重绘文本节点。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 4.3 回放结束 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">4.3</span>
+      <h2>回放结束面板</h2>
+      <div class="desc">直播结束与回放播完共用</div>
+    </div>
+
+    <div class="toolrow">
+      <button class="ghostbtn" data-play="#stg-replay">▶ 重播动效</button>
+      <span class="hint">面板 320ms 升起 · 数据条 600ms 生长 · MVP 徽记 620ms pop</span>
+    </div>
+
+    <div class="frames">
+      <div class="frame-col">
+        <div class="cap"><b>1080 × 1920 · 回放结束</b><i>缩放 40%</i></div>
+        <div class="stage-shell s40">
+          <div class="stage" id="stg-replay">
+            <div class="g" style="width:1080px;height:1920px">
+              <div class="p90-scene" style="filter:brightness(.42) blur(2px)">
+                <div class="dust"></div>
+              </div>
+              <div class="g-vig"></div>
+
+              <div class="p90-replay">
+                <div class="rp-verdict">胜 利</div>
+                <div class="rp-sub">第 6 赛季 · 决赛 · 3v3 排位 · 时长 08:24</div>
+
+                <div class="p90-mvp">
+                  <div class="ava">墨</div>
+                  <div class="tx">
+                    <b>墨白</b>
+                    <span>MVP · 剑士 · 伤害占比 38%</span>
+                  </div>
+                  <div class="val">42,180<i>伤害</i></div>
+                </div>
+
+                <div class="p90-stats">
+                  <div class="p90-stat">
+                    <span>总伤害</span><b>111,420</b>
+                    <div class="p90-bar thin"><i style="width:78%"></i></div>
+                  </div>
+                  <div class="p90-stat">
+                    <span>总承伤</span><b>86,300</b>
+                    <div class="p90-bar thin"><i style="width:61%"></i></div>
+                  </div>
+                  <div class="p90-stat">
+                    <span>回合均时</span><b>02:48</b>
+                    <div class="p90-bar thin"><i style="width:44%"></i></div>
+                  </div>
+                </div>
+
+                <div style="display:flex;justify-content:center;gap:10px;margin-top:16px">
+                  <span class="p90-tag">3 回合</span>
+                  <span class="p90-tag green">翻盘局</span>
+                  <span class="p90-tag blue">已收藏 4,206</span>
+                </div>
+
+                <div class="actions">
+                  <button class="p90-btn ghost">退出</button>
+                  <button class="p90-btn ghost">保存回放</button>
+                  <button class="p90-btn gold">再看一场</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <div class="note">
+          <h4>层级</h4>
+          <p>回放结束面板 z=65，压在画面之上；画面 <b>brightness .42 + blur 2px</b> 沉降，避免与面板抢注意力。不整屏黑，保留「刚看完的战斗」余味。</p>
+        </div>
+        <div class="note">
+          <h4>尺寸</h4>
+          <dl class="kv">
+            <dt>面板</dt><dd>840 · padding 38 40 32 · 圆角 20</dd>
+            <dt>裁定字</dt><dd>56 / 字距 .3em / 金渐变</dd>
+            <dt>MVP 行</dt><dd>h 100 · 头像 72 · 数值 34</dd>
+            <dt>数据块</dt><dd>3 列 gap 12 · h 106 · 圆角 12</dd>
+            <dt>按钮</dt><dd>3 等分 · h 84</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>动效</h4>
+          <dl class="kv">
+            <dt>0ms</dt><dd>画面亮度 1→.42 · 300ms</dd>
+            <dt>120ms</dt><dd>面板 translateY 40→0 · 320ms</dd>
+            <dt>300ms</dt><dd>MVP 徽记 pop · 620ms</dd>
+            <dt>420ms</dt><dd>三条数据条宽度生长 · 600ms</dd>
+          </dl>
+        </div>
+        <div class="note">
+          <h4>直播结束差异</h4>
+          <p>直播结束时按钮改为「返回直播列表 / 关注主播」，并把「保存回放」替换为「稍后生成回放（约 1 分钟）」的禁用态提示。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 4.4 状态 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">4.4</span>
+      <h2>关键状态</h2>
+      <div class="desc">1:1 组件</div>
+    </div>
+
+    <div class="states">
+      <div class="state-card" style="grid-column:1/-1">
+        <span class="state-tag">控制条 · 默认 / 暂停 / 回放（不可直播互动）</span>
+        <div class="inner" style="width:100%;gap:12px">
+          <div class="demo-shell" style="--ds:.60;width:calc(1000px * .60);height:calc(104px * .60)">
+            <div class="g" style="width:1000px">
+              <div class="p90-cbar" style="position:static;left:auto;right:auto;bottom:auto;width:1000px">
+                <div class="live"><i></i>观战中 · 128 人</div>
+                <div class="sep"></div>
+                <button class="p90-cbtn">‖</button>
+                <div class="p90-speed"><button>0.5×</button><button class="on">1×</button><button>2×</button><button>4×</button></div>
+                <div class="sep"></div>
+                <button class="p90-cbtn">▣</button>
+                <button class="p90-cbtn on">弹</button>
+                <button class="p90-cbtn">旗</button>
+                <div class="grow"></div>
+                <span class="p90-tag dim">延迟 3s</span>
+                <button class="p90-btn ghost exit">退出</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="demo-shell" style="--ds:.60;width:calc(1000px * .60);height:calc(104px * .60)">
+            <div class="g" style="width:1000px">
+              <div class="p90-cbar" style="position:static;left:auto;right:auto;bottom:auto;width:1000px">
+                <div class="live" style="color:#ffd08a"><i style="background:#e0aa54;box-shadow:0 0 10px #e0aa54"></i>已暂停</div>
+                <div class="sep"></div>
+                <button class="p90-cbtn on">▶</button>
+                <div class="p90-speed"><button disabled>0.5×</button><button class="on">1×</button><button disabled>2×</button><button disabled>4×</button></div>
+                <div class="sep"></div>
+                <button class="p90-cbtn">▣</button>
+                <button class="p90-cbtn on">弹</button>
+                <div class="grow"></div>
+                <span class="p90-tag dim">延迟 3s</span>
+                <button class="p90-btn ghost exit">退出</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="demo-shell" style="--ds:.60;width:calc(1000px * .60);height:calc(104px * .60)">
+            <div class="g" style="width:1000px">
+              <div class="p90-cbar" style="position:static;left:auto;right:auto;bottom:auto;width:1000px">
+                <div class="live" style="color:#8cc0ff"><i style="background:#8cc0ff;box-shadow:0 0 10px #8cc0ff"></i>回放 08:24</div>
+                <div class="p90-bar thin" style="width:240px"><i style="width:36%"></i></div>
+                <div class="sep"></div>
+                <button class="p90-cbtn on">▶</button>
+                <div class="p90-speed"><button>1×</button><button>2×</button><button>4×</button><button>8×</button></div>
+                <div class="sep"></div>
+                <button class="p90-cbtn">▣</button>
+                <div class="grow"></div>
+                <button class="p90-btn ghost exit">退出</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="hint">暂停时倍速组整体降饱和并禁用；回放态把「人数」替换为进度条，并出现 8×（演示缩放 60%）</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">视角按钮 · 默认 / 选中 / 禁用</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none;display:flex;gap:12px">
+            <button class="p90-cbtn">红</button>
+            <button class="p90-cbtn on">蓝</button>
+            <button class="p90-cbtn" disabled style="opacity:.38">自</button>
+          </div>
+        </div>
+        <div class="hint">选中为金底黑字；自由视角在 1v1 之外的对局中禁用</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">列表行 · 无观众（刚开局）</span>
+        <div class="inner" style="width:100%;gap:8px">
+          <div class="demo-shell" style="--ds:.56;width:calc(880px * .56);height:calc(112px * .56)">
+          <div class="g" style="width:880px">
+            <div class="p90-sprow" style="grid-template-columns:1fr 190px 132px">
+              <div class="m">
+                <div class="tline"><span class="nm">无声 vs 新芽</span><span class="p90-tag red">直播</span></div>
+                <div class="sub"><span>1v1 排位</span><span>第 1 回合</span></div>
+              </div>
+              <div class="p90-score">
+                <div class="sc"><b>0</b><i>:</i><b>0</b></div>
+                <div class="p90-pips"><i></i><i></i><i></i></div>
+                <span style="font-size:18px;color:#8a7356">回合 1 / 3</span>
+              </div>
+              <div class="act">
+                <span class="p90-viewers" style="color:#8a7356">◉ 0 人</span>
+                <button class="p90-btn sm">观战</button>
+              </div>
+            </div>
+          </div>
+          </div>
+        </div>
+        <div class="hint">人数为 0 时不隐藏，用灰字显示，避免布局跳动（演示缩放 56%）</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">空态 · 暂无直播</span>
+        <div class="inner" style="width:100%">
+          <div class="g" style="width:100%;height:auto;background:none">
+            <div class="p90-empty">
+              <div class="ico">观</div>
+              <b>当前没有可观看的对局</b>
+              <span>换个标签看看，或稍后刷新</span>
+              <button class="p90-btn sm" style="margin-top:8px">刷新</button>
+            </div>
+          </div>
+        </div>
+        <div class="hint">好友标签下空态文案改为「好友暂未开战」</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">倍速 · 直播最高 2×</span>
+        <div class="inner">
+          <div class="g" style="width:auto;height:auto;background:none">
+            <div class="p90-speed"><button>0.5×</button><button class="on">1×</button><button>2×</button><button disabled>4×</button></div>
+          </div>
+        </div>
+        <div class="hint">直播态 4× 置灰并提示「直播不支持 4×」，回放态开放 8×</div>
+      </div>
+
+      <div class="state-card">
+        <span class="state-tag">断线重连 · 观战中断</span>
+        <div class="inner" style="width:100%">
+          <div class="g" style="width:100%;height:auto;background:none">
+            <div style="padding:20px;border-radius:14px;border:1px solid rgba(255,140,100,.4);
+              background:rgba(60,20,14,.5)">
+              <div style="font-size:26px;color:#ffb08a;letter-spacing:.06em">观战连接中断</div>
+              <div style="font-size:20px;color:#b69c78;margin-top:6px">正在重连（第 2 次）· 3 秒后自动返回列表</div>
+              <div style="display:flex;gap:10px;margin-top:12px">
+                <button class="p90-btn sm gold" style="height:56px;font-size:22px">立即重连</button>
+                <button class="p90-btn sm ghost" style="height:56px;font-size:22px">返回列表</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="hint">重连 3 次失败自动退出并提示战果</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 4.5 规格 ========== -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">4.5</span>
+      <h2>布局规格表</h2>
+      <div class="desc">可直接抄进实现的数值</div>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>元素</th><th>1080 尺寸 / 间距</th><th>字号 / 颜色</th><th>390 适配</th></tr></thead>
+      <tbody>
+        <tr><td><b>列表行</b></td><td>880 × 112 · padding 14 18 · 圆角 14</td><td>直播行左金渐变底 36%</td><td>两行网格 · 高自适应</td></tr>
+        <tr><td><b>对阵名</b></td><td>与标签间距 10 · 单行省略</td><td>28 / #F6E6C6</td><td>21</td></tr>
+        <tr><td><b>赛事副行</b></td><td>间距 14</td><td>19 / #8A7356</td><td>15 / 间距 10</td></tr>
+        <tr><td><b>比分</b></td><td>190 宽 · 居中</td><td>38 / 领先 #F8DC9C·普通 #FFE6B8</td><td>26 / 右对齐</td></tr>
+        <tr><td><b>回合点</b></td><td>22 × 6 · gap 5</td><td>主 #E0AA54→#F8DC9C · 客 #E07A5A</td><td>14 × 5</td></tr>
+        <tr><td><b>比分条</b></td><td>左 40 右 40 上 44 · h 100 · 圆角 16</td><td>底 rgba(9,6,4,.84) · 比分 44</td><td>h 74 · 头像 44 · 比分 28</td></tr>
+        <tr><td><b>控制条</b></td><td>左 40 右 40 下 48 · h 104 · 圆角 18</td><td>底 rgba(9,6,4,.88)</td><td>两行 · h 自适应 · 按钮 56</td></tr>
+        <tr><td><b>圆按钮</b></td><td>72×72 · 播放 86×86</td><td>图标 26 / 30 · 选中金底黑字</td><td>56×56 / 64×64</td></tr>
+        <tr><td><b>倍速</b></td><td>组高 64 · 单格 62×56 · gap 4</td><td>24 · 选中金底</td><td>单格 46×46 · 20 号</td></tr>
+        <tr><td><b>回放面板</b></td><td>840 · padding 38 40 32 · 圆角 20</td><td>裁定 56 / MVP 数值 34</td><td>342 · padding 24 16 20</td></tr>
+        <tr><td><b>数据块</b></td><td>3 列 gap 12 · h 106</td><td>标签 19 / 数值 32</td><td>3 列 gap 8 · 数值 22</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="foot">
+    <span>MODULE 04 · 观战增强</span>
+    <span>返回 → <a href="index.html" style="color:#cf9c4e">00 总览</a></span>
+  </div>
+</main>
+
+</body>
+</html>

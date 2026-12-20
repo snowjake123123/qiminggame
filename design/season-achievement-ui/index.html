@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>千层魔塔 · 赛季/成就/组队/观战 UI 设计稿 · 总览</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/board.css">
+<script src="assets/board.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>千层魔塔</b><span>UI SPEC</span></div>
+  <nav class="nav">
+    <a href="index.html">00 总览</a>
+    <a href="01-rank-season.html">01 段位与赛季</a>
+    <a href="02-achievement-title.html">02 成就与称号</a>
+    <a href="03-team-recruit.html">03 组队与招募</a>
+    <a href="04-spectate-plus.html">04 观战增强</a>
+  </nav>
+  <div class="ver">v1.0 · 2026-12-20</div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <div class="kick">SEASON · ACHIEVEMENT · PARTY · SPECTATE</div>
+    <h1>千层魔塔 · 四块新界面视觉与交互稿</h1>
+    <p>承接线上「厚涂国风 · 暗金配色」既有视觉：面板 960 宽、正文 26–30、标题 40–52、金线 #d6a460 体系不变，仅扩展新的信息层级与动效。所有页面为纯静态 HTML/CSS，可直接双击打开；1080×1920 按比例缩放呈现，390×844 为 1:1 实机尺寸。</p>
+    <div class="meta">
+      <span>基准舞台 <b>1080 × 1920</b></span>
+      <span>窄屏适配 <b>390 × 844</b></span>
+      <span>面板宽 <b>960 / 358</b></span>
+      <span>设计块 <b>4</b></span>
+      <span>状态覆盖 <b>默认 / 悬停 / 禁用 / 空态</b></span>
+    </div>
+  </section>
+
+  <!-- 模块索引 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">00</span>
+      <h2>模块索引</h2>
+      <div class="desc">每页 = 1080 主界面 + 390 适配 + 关键状态 + 动效 + 规格标注</div>
+    </div>
+    <div class="cards">
+      <a class="card" href="01-rank-season.html">
+        <div class="no">MODULE 01</div>
+        <h3>段位与赛季</h3>
+        <p>竞技场面板内的八段徽章、升段进度、赛季倒计时与奖励表、个人/队伍排名，以及结算面板的加减分动效。</p>
+        <div class="tags"><span>徽章八段</span><span>赛季奖励</span><span>排名</span><span>结算动效</span></div>
+      </a>
+      <a class="card" href="02-achievement-title.html">
+        <div class="no">MODULE 02</div>
+        <h3>成就与称号</h3>
+        <p>成就墙（分类 / 进度 / 已达成态）、称号佩戴与三处展示位（资料卡·聊天·排行榜）、达成弹窗动效。</p>
+        <div class="tags"><span>成就墙</span><span>称号稀有度</span><span>展示位</span><span>达成弹窗</span></div>
+      </a>
+      <a class="card" href="03-team-recruit.html">
+        <div class="no">MODULE 03</div>
+        <h3>跨层组队与招募板</h3>
+        <p>招募大厅列表（层数/人数/职业需求/备注）、发布招募表单、跨层邀请卡与队伍状态面板。</p>
+        <div class="tags"><span>招募大厅</span><span>发布表单</span><span>跨层邀请</span><span>队伍状态</span></div>
+      </a>
+      <a class="card" href="04-spectate-plus.html">
+        <div class="no">MODULE 04</div>
+        <h3>观战增强</h3>
+        <p>观战列表（比分/回合/可看人数）、观战内控制条（倍速·暂停·切视角）、回放结束面板。</p>
+        <div class="tags"><span>比分</span><span>控制条</span><span>切视角</span><span>回放结算</span></div>
+      </a>
+    </div>
+  </section>
+
+  <!-- 色彩 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">01</span>
+      <h2>色彩基线</h2>
+      <div class="desc">沿用线上 :root 变量，新增段位/稀有度两组语义色</div>
+    </div>
+
+    <div class="sub">墨底与暗金（主色，占比 &gt; 80%）</div>
+    <div class="swatches">
+      <div class="sw"><div class="chipcolor" style="background:#050303"></div><div class="tx"><b>--ink-0 舞台底</b><span>#050303</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#0b0705"></div><div class="tx"><b>--ink-1 主背景</b><span>#0B0705</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:linear-gradient(180deg,#2a1c12,#16100a)"></div><div class="tx"><b>面板渐变</b><span>#2A1C12 → #16100A</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#f8dc9c"></div><div class="tx"><b>--gold-0 高光金</b><span>#F8DC9C</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#e0aa54"></div><div class="tx"><b>--gold-1 主金</b><span>#E0AA54</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#9c6c2c"></div><div class="tx"><b>--gold-3 沉金</b><span>#9C6C2C</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#f4e6ca"></div><div class="tx"><b>--t-1 主文本</b><span>#F4E6CA</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#b69c78"></div><div class="tx"><b>--t-3 说明</b><span>#B69C78</span></div></div>
+    </div>
+
+    <div class="sub">语义色（仅用于状态，禁止大面积铺底）</div>
+    <div class="swatches">
+      <div class="sw"><div class="chipcolor" style="background:#8ed178"></div><div class="tx"><b>加分 / 成功</b><span>#8ED178</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#ef5f42"></div><div class="tx"><b>扣分 / 失败</b><span>#EF5F42</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#8cc0ff"></div><div class="tx"><b>信息 / 邀请</b><span>#8CC0FF</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#7fe0d0"></div><div class="tx"><b>治疗 / 辅助</b><span>#7FE0D0</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#c58cff"></div><div class="tx"><b>秘藏 / 稀有</b><span>#C58CFF</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#ffb257"></div><div class="tx"><b>警示 / 传说</b><span>#FFB257</span></div></div>
+    </div>
+
+    <div class="sub">八段段位色（每段 = 亮面 + 暗面 + 字色，用于徽章/轨道/奖励行）</div>
+    <div class="swatches">
+      <div class="sw"><div class="chipcolor" style="background:linear-gradient(150deg,#9aa0a8,#464c54)"></div><div class="tx"><b>1 凡铁</b><span>#9AA0A8 / #464C54</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:linear-gradient(150deg,#cf9053,#6b3d1b)"></div><div class="tx"><b>2 青铜</b><span>#CF9053 / #6B3D1B</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:linear-gradient(150deg,#e6eff8,#8b9cae)"></div><div class="tx"><b>3 白银</b><span>#E6EFF8 / #8B9CAE</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:linear-gradient(150deg,#f8d076,#96651b)"></div><div class="tx"><b>4 黄金</b><span>#F8D076 / #96651B</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:linear-gradient(150deg,#9ff0dd,#2b8b7c)"></div><div class="tx"><b>5 铂金</b><span>#9FF0DD / #2B8B7C</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:linear-gradient(150deg,#aed6ff,#3768b8)"></div><div class="tx"><b>6 钻石</b><span>#AED6FF / #3768B8</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:linear-gradient(150deg,#d6b6ff,#6633b4)"></div><div class="tx"><b>7 大师</b><span>#D6B6FF / #6633B4</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:linear-gradient(150deg,#ffe0a0,#b8321c)"></div><div class="tx"><b>8 王者</b><span>#FFE0A0 / #B8321C</span></div></div>
+    </div>
+
+    <div class="sub">称号稀有度（凡 / 珍 / 秘 / 绝）</div>
+    <div class="swatches">
+      <div class="sw"><div class="chipcolor" style="background:#b69c78"></div><div class="tx"><b>凡 · 白板</b><span>#B69C78</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#8cc0ff"></div><div class="tx"><b>珍 · 事迹</b><span>#8CC0FF</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#c58cff"></div><div class="tx"><b>秘 · 隐藏</b><span>#C58CFF</span></div></div>
+      <div class="sw"><div class="chipcolor" style="background:#ffb257"></div><div class="tx"><b>绝 · 全服唯一</b><span>#FFB257（带流光）</span></div></div>
+    </div>
+  </section>
+
+  <!-- 字阶 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">02</span>
+      <h2>字阶（1080 舞台）</h2>
+      <div class="desc">字重只用 400 / 500 / 600；行高 1.35–1.5；数字统一 tabular-nums</div>
+    </div>
+    <div class="typespec">
+      <div class="typerow"><div class="lab">H0 · 64</div><div class="demo" style="font-size:64px">胜利</div><div class="val">结算裁定字</div></div>
+      <div class="typerow"><div class="lab">H1 · 52</div><div class="demo" style="font-size:52px">竞技场 · 赛季七</div><div class="val">面板主标题</div></div>
+      <div class="typerow"><div class="lab">NUM · 56</div><div class="demo" style="font-size:56px;color:#f8dc9c">1284</div><div class="val">关键数字（排名/积分）</div></div>
+      <div class="typerow"><div class="lab">TITLE · 40</div><div class="demo" style="font-size:40px">黄金 · 三星</div><div class="val">段落/段位名</div></div>
+      <div class="typerow"><div class="lab">SUB · 30</div><div class="demo" style="font-size:30px">开始匹配</div><div class="val">按钮/小标题</div></div>
+      <div class="typerow"><div class="lab">BODY · 26</div><div class="demo" style="font-size:26px;color:#c8b89a">招募 · 缺一名斥候，直上四十二层</div><div class="val">列表正文/备注</div></div>
+      <div class="typerow"><div class="lab">SMALL · 24</div><div class="demo" style="font-size:24px;color:#b69c78">距升段还需 360 分 · 约 3 场</div><div class="val">辅助说明</div></div>
+      <div class="typerow"><div class="lab">MICRO · 21</div><div class="demo" style="font-size:21px;color:#8a7356;letter-spacing:.18em">SEASON 07 · 12 天 06 时</div><div class="val">角标/英文小字</div></div>
+    </div>
+    <div class="notes" style="margin-top:22px;max-width:760px">
+      <div class="note">
+        <h4>窄屏字阶（390）</h4>
+        <p>整体下调约 20%：H1 <b>34</b>、TITLE <b>26</b>、BODY <b>22</b>、SMALL <b>20</b>、MICRO <b>16–17</b>；行高放宽到 1.5，两行截断用 <b>-webkit-line-clamp</b>。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 间距 / 圆角 / 层级 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">03</span>
+      <h2>间距 · 圆角 · 层级</h2>
+      <div class="desc">与线上 p72/p83 规范一致，便于直接复用</div>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>维度</th><th>1080 舞台</th><th>390 窄屏</th><th>用于</th></tr></thead>
+      <tbody>
+        <tr><td><b>舞台留白</b></td><td>左右 60（面板宽 960）</td><td>左右 16（内容宽 358）</td><td>面板外边距</td></tr>
+        <tr><td><b>面板内边距</b></td><td>36 / 40</td><td>16 / 18</td><td>上下 / 左右</td></tr>
+        <tr><td><b>间距阶</b></td><td>8 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 60</td><td>6 · 8 · 10 · 12 · 16 · 20</td><td>同层级 16，跨层级 24–32</td></tr>
+        <tr><td><b>圆角</b></td><td>面板 20 / 卡片 14 / 控件 12 / 胶囊 99</td><td>面板 16 / 卡片 12 / 控件 10</td><td>—</td></tr>
+        <tr><td><b>描边</b></td><td>主 1px rgba(214,164,96,.42)<br>弱 1px rgba(214,164,96,.16)</td><td>同（不随尺寸缩放）</td><td>金线体系</td></tr>
+        <tr><td><b>热区</b></td><td>≥ 62 × 62</td><td>≥ 48 × 48（主操作 56+）</td><td>所有可点元素</td></tr>
+        <tr><td><b>层级 z-index</b></td><td>底图 1 · 遮罩 10 · 面板 20 · 悬浮 30 · 全屏面板 60 · 二级弹窗 65 · 飘字 70 · 特效 80 · 转场 90</td><td>同</td><td>与线上 #ui 内 z 轴一致</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 通用组件 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">04</span>
+      <h2>通用组件速查</h2>
+      <div class="desc">四块界面共用；状态下沉到各模块页再演示</div>
+    </div>
+
+    <div class="sub">按钮（默认 / 悬停 / 禁用）</div>
+    <div class="g" style="position:relative;width:960px;padding:26px 28px;border:1px solid rgba(214,164,96,.16);border-radius:14px;background:#0b0705">
+      <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+        <button class="p90-btn gold">开始匹配</button>
+        <button class="p90-btn">领取奖励</button>
+        <button class="p90-btn ghost">赛季规则</button>
+        <button class="p90-btn sm">加入队伍</button>
+        <button class="p90-btn" disabled>已满员</button>
+      </div>
+      <div style="display:flex;gap:18px;align-items:center;margin-top:20px;flex-wrap:wrap">
+        <span class="p90-tag">招募中</span>
+        <span class="p90-tag green">已达成</span>
+        <span class="p90-tag blue">可邀请</span>
+        <span class="p90-tag red">即将关闭</span>
+        <span class="p90-tag dim">已领取</span>
+        <span class="p90-chip on">1–20 层</span>
+        <span class="p90-chip">21–40 层</span>
+        <span class="p90-chip">41+ 层</span>
+      </div>
+      <div style="display:flex;gap:18px;align-items:center;margin-top:22px">
+        <div class="p90-bar" style="width:420px"><i style="width:62%"></i><span class="tick" style="left:33%"></span><span class="tick" style="left:66%"></span></div>
+        <span style="font-size:21px;color:#8a7356">1240 / 1600 · 进度 78%</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 交付说明 -->
+  <section class="sec">
+    <div class="sec-hd">
+      <span class="sec-no">05</span>
+      <h2>交付说明</h2>
+      <div class="desc">只做设计，不改线上代码、不部署</div>
+    </div>
+    <table class="tbl">
+      <thead><tr><th>文件</th><th>内容</th></tr></thead>
+      <tbody>
+        <tr><td><b>index.html</b></td><td>本页：色彩 / 字阶 / 间距 / 层级 / 组件速查</td></tr>
+        <tr><td><b>01-rank-season.html</b></td><td>段位徽章 · 赛季倒计时 · 奖励表 · 排名 · 结算加减分动效</td></tr>
+        <tr><td><b>02-achievement-title.html</b></td><td>成就墙 · 称号库 · 三处展示位 · 达成弹窗动效</td></tr>
+        <tr><td><b>03-team-recruit.html</b></td><td>招募大厅 · 发布表单 · 队伍状态 · 跨层邀请卡</td></tr>
+        <tr><td><b>04-spectate-plus.html</b></td><td>观战列表 · 观战控制条 · 回放结束面板</td></tr>
+        <tr><td><b>SPEC.md</b></td><td>逐块布局规格 / 关键状态 / 动效参数 / 给开发的落地清单</td></tr>
+        <tr><td><b>assets/</b></td><td>tokens.css（令牌）· game.css（游戏内组件）· board.css（外壳）· board.js（演示脚本）</td></tr>
+      </tbody>
+    </table>
+    <div class="notes" style="max-width:860px;margin-top:22px">
+      <div class="note">
+        <h4>落地边界</h4>
+        <p>设计稿中的 <b>.g</b> 作用域用于隔离演示样式；落地时把 <b>game.css</b> 中 <b>.g .p90-*</b> 选择器去掉 <b>.g</b> 前缀（或改成 <b>#ui .p90-*</b>），把 <b>.g.narrow</b> 段转为 <b>@media (max-width:760px)</b>，即可与现有 css/style.css 共存，无需改动既有类名。</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="foot">
+    <span>千层魔塔 · 恶念之塔 — 界面设计稿 v1.0</span>
+    <span>1080×1920 / 390×844 · 静态 HTML，无外部依赖</span>
+  </div>
+</main>
+
+</body>
+</html>

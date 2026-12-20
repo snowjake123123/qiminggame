@@ -3457,7 +3457,7 @@ MP.engage = function (ent) {
     if (MP.tbRequested === ent.id) return;
     MP.tbRequested = ent.id;
     MP.stopAttack();
-    Net.send({ t: 'tbStart', target: ent.id, tbVer: 2 });
+    Net.send({ t: 'tbStart', target: ent.id, tbVer: 2, quick: (MP.home && MP.homeQuick && typeof Homestead !== 'undefined' && Homestead.quickUnlocked && Homestead.quickUnlocked()) ? 1 : 0 });
     toast((MP.team && MP.team.members && MP.team.members.length > 1 ? '全队进入战斗…' : '进入回合制战斗…'), '#ffe0a0');
     setTimeout(function () { if (MP.tbRequested === ent.id) MP.tbRequested = null; }, 4000);
     return;

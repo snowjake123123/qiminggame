@@ -21,6 +21,9 @@ const TBC = require('./tbconfig');
 
 const TURN_MS = TBC.TURN_MS;
 const ACT_DELAY = TBC.ACT_DELAY;
+/* p82：家园守卫战「3 回合快速结算」——沿用完整回合引擎，仅自动出手并限 3 回合 */
+const QUICK_ROUNDS = 3;
+const QUICK_ACT_DELAY = 140;
 const MAX_ROUNDS = TBC.MAX_ROUNDS_PVE;
 const POTION_LIMIT = TBC.POTION_LIMIT_PVE;
 const SKILL_MULT = 2.4;
@@ -266,7 +269,7 @@ class TeamBattle {
         this.turnSeq++;
         this.phase = 'turn';
         this.deadline = now + TURN_MS;
-        this.nextAt = (mm.ai || mm.autoRounds > 0) ? now + ACT_DELAY : 0;
+        this.nextAt = (mm.ai || mm.autoRounds > 0) ? now + (this.quick ? QUICK_ACT_DELAY : ACT_DELAY) : 0;
         this.turnStartedAt = now;
         this.forceTurns = 0;
         this.broadcastState();
@@ -277,7 +280,7 @@ class TeamBattle {
       this.turnSeq++;
       this.phase = 'turn';
       this.deadline = 0;
-      this.nextAt = now + ACT_DELAY;
+      this.nextAt = now + (this.quick ? QUICK_ACT_DELAY : ACT_DELAY);
       this.turnStartedAt = now;
       this.forceTurns = 0;
       this.broadcastState();
@@ -993,8 +996,10 @@ class TeamBattle {
       });
       rewards = { gold: gold, exp: exp, items: items, dropId: drop ? drop.id : null, first: first, respawned: respawned };
     } else if (m && !m.dead) {
-      // 失败/撤退/超时：怪物立刻满血并立即释放占用，排队者马上晋级（p63）
-      m.hp = m.maxHp;
+      /* p82：快速结算打满 3 回合未分胜负时保留守卫当前血量，玩家可立刻再战；
+         其余失败/撤退仍恢复满血并释放占用（p63） */
+      const keepHp = !!(this.quick && reason === 'rounds');
+      m.hp = keepHp ? Math.max(1, Math.round(this.hp)) : m.maxHp;
       m.mon.hp = m.hp;
       m.mon.maxHp = m.maxHp;
       m.damage = {};
@@ -1176,6 +1181,7 @@ class TeamBattle {
       battle: {
         id: this.id, kind: this.kind, pvp: false, phase: this.phase,
         floor: this.floor, round: this.round, maxRounds: this.maxRounds,
+        quick: !!this.quick,
         leaderPid: this.leaderPid,
         monster: {
           id: this.monsterId, name: this.mon.name, level: this.mon.level || 1,
@@ -1402,6 +1408,13 @@ class BattleManager {
     }
     Claim.markInBattle(m, battle.id, now);
     if (info.team) { info.team.state = 'battle'; info.team.revision = (info.team.revision || 0) + 1; }
+    /* p82：家园低等级快速结算开关 —— 全队自动出手、限 3 回合，技能/倒地/救援仍走同一引擎 */
+    if (opts.quick) {
+      battle.quick = true;
+      battle.maxRounds = Math.min(battle.maxRounds, QUICK_ROUNDS);
+      for (const mm of battle.members) mm.ai = true;
+      battle.logLine(null, '快速结算 · 最多 ' + QUICK_ROUNDS + ' 回合（可在家园界面切回完整回合制）');
+    }
     battle.begin();
     if (opts.ticket) {
       opts.ticket.state = 'closed';

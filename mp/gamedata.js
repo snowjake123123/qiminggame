@@ -659,12 +659,15 @@ function homeMonsterStats(tpl, level) {
    草丛中的怪物/陷阱/宝箱默认 hidden，访客靠近 1 格由服务端下发显形。
    已击杀的怪物与已领取的宝箱按访客实例（visit）恢复，保证断线重连保持进度。 */
 const HOME_TILE_CHAR = ['.', '#', 's', 'g'];
-const HOME_THEME_NUM = { bamboo: 2, ruin: 7, mist: 3 };
+const HOME_THEME_NUM = { bamboo: 2, ruin: 7, mist: 3, stardust: 7, mirror: 3 };
 function buildHome(home) {
-  const cols = 9, rows = 9;
-  const lay = (home && home.layout) || {};
-  const spawn = lay.spawn || { x: 4, y: 7 };
-  const exit = lay.exit || { x: 4, y: 1 };
+  const lay0 = (home && home.layout) || {};
+  /* p82：9×9 与 11×11 共用构建，尺寸以布局为准 */
+  const n = Math.max(9, Math.min(11, Math.round(Number(lay0.size) || (Array.isArray(lay0.tiles) ? lay0.tiles.length : 9)) || 9));
+  const cols = n, rows = n;
+  const lay = lay0;
+  const spawn = lay.spawn || { x: 1, y: rows - 2 };
+  const exit = lay.exit || { x: cols - 2, y: 1 };
   const killed = new Set((home && home.killed) || []);
   const claimed = (home && home.claimed) || {};
   const triggered = new Set((home && home.triggered) || []);

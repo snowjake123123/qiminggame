@@ -632,9 +632,14 @@ function handleMessage(session, msg) {
         hall.kick(session, String(msg.targetPid || msg.pid || ''), msg);
         return;
       /* ---- Phase C：回合制组队战斗 ---- */
-      case 'tbStart':
-        hall.battles.start(session, String(msg.target || ''), { tbVer: msg.tbVer, clientSeq: msg.clientSeq });
+      case 'tbStart': {
+        /* p82：家园低等级可用「快速结算」开关，服务端按等级再次判定，避免高等级绕过 */
+        const floor0 = session.floorRef;
+        const isHome = !!(floor0 && floor0.home);
+        const quick = isHome && !!msg.quick && hall.home && hall.home.caps(session.pid).quickUnlocked;
+        hall.battles.start(session, String(msg.target || ''), { tbVer: msg.tbVer, clientSeq: msg.clientSeq, quick: quick });
         return;
+      }
       case 'tbAct':
         if (hall.arena && hall.arena.inBattle(session.pid)) hall.arena.act(session, msg);
         else hall.battles.act(session, msg);

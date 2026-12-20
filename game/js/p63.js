@@ -621,56 +621,176 @@ P63.weaponVisual = function () {
   const glow = ['rgba(190,210,235,.5)', 'rgba(110,225,140,.5)', 'rgba(90,175,255,.55)', 'rgba(185,120,255,.55)', 'rgba(255,160,70,.55)', 'rgba(255,110,215,.55)'][tpl.rarity] || 'rgba(200,180,140,.4)';
   return { tpl: tpl, kind: kind, color: colors[tpl.rarity] || '#cfd8e6', glow: glow, enh: w.enh || 0, rarity: tpl.rarity };
 };
+/* p82：行囊展示态 —— 只做待机/持握/光效，不做攻击轨迹 */
+P63.BAG_HOLD = ['blade', 'blade', 'axe', 'spear', 'bow', 'staff'];
+P63.bagLowFx = function () {
+  return typeof S !== 'undefined' && S.quality === 'low';
+};
+P63.bagHeroState = function () {
+  const equipped = (typeof S !== 'undefined' && S.equipped) ? S.equipped : {};
+  const slots = ['weapon', 'armor', 'helmet', 'shoe', 'necklace', 'ring'];
+  let maxRarity = 0, enhMax = 0, pieces = 0, weight = 0, topColor = '#cfd8e6';
+  for (const slot of slots) {
+    const it = equipped[slot];
+    if (!it || it.tplId == null) continue;
+    let tpl = null;
+    try { tpl = eqTpl(it.tplId); } catch (e) { continue; }
+    if (!tpl) continue;
+    pieces++;
+    const r = Number(tpl.rarity) || 0;
+    if (r >= maxRarity) {
+      maxRarity = r;
+      topColor = (typeof RARITY !== 'undefined' && RARITY[r] && RARITY[r].color) || topColor;
+    }
+    enhMax = Math.max(enhMax, Number(it.enh) || 0);
+    if (slot === 'armor') weight += 1;
+    if (slot === 'helmet' || slot === 'shoe') weight += 0.4;
+  }
+  let best = null;
+  try {
+    const sets = (typeof equipSetCounts === 'function') ? equipSetCounts() : [];
+    best = sets.sort(function (a, b) { return b.count - a.count; })[0] || null;
+  } catch (e) { best = null; }
+  const wv = P63.weaponVisual();
+  const heroId = (typeof S !== 'undefined' && S.hero) || 'sheng';
+  const power = Math.max(0, Math.min(1, maxRarity / 5 * 0.78 + enhMax / 10 * 0.22));
+  return {
+    heroId: heroId, wv: wv, maxRarity: maxRarity, enhMax: enhMax, pieces: pieces,
+    weight: weight, power: power, set: best, topColor: topColor,
+    sig: [heroId, wv ? (wv.tpl.id + ':' + wv.enh + ':' + wv.kind) : '-', maxRarity, enhMax, best ? best.name + best.count : '-'].join('|')
+  };
+};
+P63.setHue = function (name) {
+  let h = 0;
+  const s = String(name || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+  return h;
+};
+P63.hexSVG = function (color) {
+  const pts = [];
+  for (let i = 0; i < 6; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 3;
+    pts.push((100 + Math.cos(a) * 86).toFixed(1) + ',' + (100 + Math.sin(a) * 86).toFixed(1));
+  }
+  return '<svg viewBox="0 0 200 200" aria-hidden="true">' +
+    '<polygon points="' + pts.join(' ') + '" fill="none" stroke="' + color + '" stroke-width="1.4" opacity=".55"/>' +
+    '<polygon points="' + pts.filter(function (_, i) { return i % 2 === 0; }).join(' ') + '" fill="none" stroke="' + color + '" stroke-width="1.1" opacity=".38"/>' +
+    '<polygon points="' + pts.filter(function (_, i) { return i % 2 === 1; }).join(' ') + '" fill="none" stroke="' + color + '" stroke-width="1.1" opacity=".38"/>' +
+    '</svg>';
+};
 P63.bagHero = function (wrap) {
   if (!wrap) return;
   const hero = wrap.querySelector('.bag-hero');
   if (!hero) return;
   const img = wrap.querySelector('#bagHeroImg');
-  if (img) img.classList.add('p63-breathe');
   const fb = wrap.querySelector('#bagHeroFallback');
-  if (fb) fb.classList.add('p63-breathe');
-  let aura = hero.querySelector('.p63-heroaura');
-  if (!aura) {
-    aura = document.createElement('div');
-    aura.className = 'p63-heroaura';
-    hero.insertBefore(aura, hero.firstChild);
-  }
-  let weap = hero.querySelector('.p63-herowpn');
+  const low = P63.bagLowFx();
+  hero.classList.add('p82-baghero');
+  if (low) hero.classList.add('p82-low');
+  [img, fb].forEach(function (node) {
+    if (!node) return;
+    node.classList.add('p63-breathe', 'p82-idle');
+  });
+  let aura = hero.querySelector('.p82-aura');
+  if (!aura) { aura = document.createElement('div'); aura.className = 'p82-aura'; hero.insertBefore(aura, hero.firstChild); }
+  let ring = hero.querySelector('.p82-setring');
+  if (!ring) { ring = document.createElement('div'); ring.className = 'p82-setring'; hero.appendChild(ring); }
+  let hex = hero.querySelector('.p82-hex');
+  if (!hex) { hex = document.createElement('div'); hex.className = 'p82-hex'; hero.appendChild(hex); }
+  let sparks = hero.querySelector('.p82-sparks');
+  if (!sparks) { sparks = document.createElement('div'); sparks.className = 'p82-sparks'; hero.appendChild(sparks); }
+  let weap = hero.querySelector('.p82-wpn');
   if (!weap) {
     weap = document.createElement('div');
-    weap.className = 'p63-herowpn';
+    weap.className = 'p82-wpn';
+    weap.innerHTML = '<i class="p82-trail"></i><div class="p82-wpbox"></div>';
     hero.appendChild(weap);
   }
-  const refresh = function (flash) {
+  let setTag = hero.querySelector('.p82-settag');
+  if (!setTag) { setTag = document.createElement('div'); setTag.className = 'p82-settag'; hero.appendChild(setTag); }
+  let lastSig = '';
+  const refresh = function (force) {
     if (!hero.isConnected) return;
-    const v = P63.weaponVisual();
-    if (!v) {
-      aura.style.opacity = '0';
-      weap.innerHTML = '<div class="p63-wpnone">未装备武器</div>';
-      return;
+    const st = P63.bagHeroState();
+    const changed = st.sig !== lastSig;
+    if (!changed && !force) return;
+    lastSig = st.sig;
+    const hold = st.wv ? (P63.BAG_HOLD[st.wv.kind] || 'blade') : 'none';
+    const setIdle = function (id) {
+      ['sheng', 'jin', 'wu', 'li'].forEach(function (h) { hero.classList.remove('p82-h-' + h); });
+      hero.classList.add('p82-h-' + (id || 'sheng'));
+    };
+    setIdle(st.heroId);
+    hero.classList.remove('p82-r0', 'p82-r1', 'p82-r2', 'p82-r3', 'p82-r4', 'p82-r5');
+    hero.classList.add('p82-r' + Math.max(0, Math.min(5, st.maxRarity)));
+    hero.className = hero.className.replace(/\bp82-hold-\w+\b/g, '').trim();
+    hero.classList.add('p82-hold-' + hold);
+    hero.style.setProperty('--p82-power', st.power.toFixed(2));
+    /* 角色基础待机节奏 + 装备重量/品质微调，低画质统一放慢减负 */
+    const base = { sheng: 4.2, jin: 3.5, wu: 3.1, li: 4.8 }[st.heroId] || 4.2;
+    const dur = base + st.weight * 0.35 - st.maxRarity * 0.08 + (low ? 0.6 : 0);
+    const amp = 3 + st.power * 5 + (low ? -1 : 0);
+    hero.style.setProperty('--p82-idle-dur', Math.max(2.6, dur).toFixed(2) + 's');
+    hero.style.setProperty('--p82-idle-amp', amp.toFixed(1) + 'px');
+    hero.style.setProperty('--p82-idle-rot', (0.6 + st.power * 1.2).toFixed(2) + 'deg');
+    /* 品质光效 */
+    const v = st.wv;
+    if (v) {
+      aura.style.opacity = (0.45 + Math.min(5, v.rarity) * 0.11).toFixed(2);
+      aura.style.background = 'radial-gradient(circle at 50% 64%,' + v.glow + ',rgba(20,14,9,0) 70%)';
+      aura.dataset.rarity = String(v.rarity);
+    } else {
+      aura.style.opacity = st.maxRarity > 0 ? '0.55' : '0';
+      aura.style.background = 'radial-gradient(circle at 50% 64%,' + st.topColor + '44,transparent 70%)';
     }
-    aura.style.opacity = '1';
-    aura.style.background = 'radial-gradient(circle at 50% 62%,' + v.glow + ',transparent 68%)';
-    aura.className = 'p63-heroaura p63-wk' + v.kind;
-    weap.innerHTML = '';
-    const box = document.createElement('div');
-    box.className = 'p63-wpbox';
-    const cv = P63.icon('equip', equipIconMeta(v.tpl), 110);
-    box.appendChild(cv);
-    const tag = document.createElement('div');
-    tag.className = 'p63-wptag';
-    tag.style.color = v.color;
-    tag.innerHTML = '<b>' + WEAPON_KIND_NAME[v.kind] + '</b>' + (v.enh ? '<i>+' + v.enh + '</i>' : '');
-    box.appendChild(tag);
-    weap.appendChild(box);
-    if (flash) {
-      hero.classList.remove('p63-bagflash');
+    /* 套装环 / 六芒 */
+    const setN = st.set ? st.set.count : 0;
+    const hue = P63.setHue(st.set ? st.set.name : '');
+    ring.style.opacity = setN >= 2 ? '1' : '0';
+    ring.style.setProperty('--set-c', 'hsl(' + hue + ' 70% 66%)');
+    hex.style.opacity = setN >= 4 ? '1' : '0';
+    hex.innerHTML = setN >= 4 ? P63.hexSVG('hsl(' + hue + ' 70% 70%)') : '';
+    hero.classList.toggle('p82-hexspin', setN >= 6);
+    setTag.style.opacity = setN >= 2 ? '1' : '0';
+    setTag.style.color = 'hsl(' + hue + ' 72% 72%)';
+    setTag.innerHTML = setN >= 2 ? (st.set.name + '套 · ' + setN + ' 件' + (setN >= 6 ? ' · 六芒共鸣' : setN >= 4 ? ' · 套装环' : '')) : '';
+    /* 强化火花 / 武器拖尾：低画质直接减载 */
+    sparks.innerHTML = '';
+    const sparkN = low || st.maxRarity < 2 ? 0 : Math.min(16, Math.round(st.maxRarity * 2.2 + st.enhMax * 0.9));
+    for (let i = 0; i < sparkN; i++) {
+      const s = document.createElement('i');
+      s.style.left = (28 + Math.random() * 44).toFixed(1) + '%';
+      s.style.bottom = (8 + Math.random() * 52).toFixed(1) + '%';
+      s.style.animationDelay = (-Math.random() * 3.2).toFixed(2) + 's';
+      s.style.animationDuration = (1.6 + Math.random() * 1.8).toFixed(2) + 's';
+      s.style.setProperty('--sx', (Math.random() * 26 - 13).toFixed(1) + 'px');
+      sparks.appendChild(s);
+    }
+    weap.classList.toggle('p82-trailon', !low && !!v && v.rarity >= 3);
+    weap.style.setProperty('--trail-c', v ? v.color : 'rgba(200,180,140,.5)');
+    weap.className = weap.className.replace(/\bp82-w\d+\b/g, '').trim();
+    weap.classList.add('p82-w' + (v ? v.kind : 0));
+    const box = weap.querySelector('.p82-wpbox');
+    box.innerHTML = '';
+    if (!v) {
+      box.innerHTML = '<div class="p63-wpnone">未装备武器</div>';
+    } else {
+      const cv = P63.icon('equip', equipIconMeta(v.tpl), 110);
+      box.appendChild(cv);
+      const tag = document.createElement('div');
+      tag.className = 'p63-wptag';
+      tag.style.color = v.color;
+      tag.innerHTML = '<b>' + WEAPON_KIND_NAME[v.kind] + '</b>' + (v.enh ? '<i>+' + v.enh + '</i>' : '');
+      box.appendChild(tag);
+    }
+    if (changed) {
+      hero.classList.remove('p82-swap');
       void hero.offsetWidth;
-      hero.classList.add('p63-bagflash');
-      setTimeout(function () { if (hero.classList) hero.classList.remove('p63-bagflash'); }, 900);
+      hero.classList.add('p82-swap');
+      setTimeout(function () { if (hero.classList) hero.classList.remove('p82-swap'); }, 480);
     }
   };
-  refresh(false);
+  refresh(true);
   const onDocClick = function (e) {
     if (!hero.isConnected) { document.removeEventListener('click', onDocClick); return; }
     if (!e.target || !e.target.closest) return;

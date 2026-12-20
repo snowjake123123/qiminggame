@@ -23,11 +23,15 @@ const MP = {
   /* p91：服务端会话令牌；登录时下发，重连必须带回，公开 id 仅用于展示 */
   token: '', publicId: '',
   /* p96：本机设备指纹，legacy 重绑时证明来源 */
-  deviceId: ''
+  deviceId: '',
+  /* p101：管理员一次性迁移码（认领未绑定老档案 / 恢复账号） */
+  claimCode: ''
 };
 
 MP.storageKey = 'qianceng_mota_mp_v1';
 MP.authKey = 'qianceng_mota_mp_auth_v1';
+/* p101：管理员发放的一次性迁移码，用于认领未绑定老档案 / 恢复丢失令牌的账号 */
+MP.claimKey = 'qianceng_mota_mp_claim_v1';
 MP.sessionKey = 'qianceng_mota_mp_room_v1';
 /* p55：刷新前最后一帧的血量（sessionStorage，仅本标签页），用于重连时上报残血 */
 MP.hpKey = 'qianceng_mota_mp_hp_v1';
@@ -122,6 +126,21 @@ MP.loadIdentity = function () {
     if (a && a.pid === MP.pid && a.token) { MP.token = String(a.token); MP.publicId = String(a.publicId || ''); }
     else { MP.token = ''; MP.publicId = ''; }
   } catch (e) { MP.token = ''; MP.publicId = ''; }
+  /* p101：迁移码优先取地址栏 ?claim=，其次取本机暂存（授权后立即从地址栏抹掉） */
+  MP.claimCode = '';
+  try {
+    const q = new URLSearchParams(location.search || '');
+    const c = q.get('claim') || '';
+    if (c) {
+      MP.claimCode = String(c).toUpperCase().replace(/[^0-9A-Z]/g, '');
+      localStorage.setItem(MP.claimKey, MP.claimCode);
+      q.delete('claim');
+      const rest = q.toString();
+      history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + (location.hash || ''));
+    } else {
+      MP.claimCode = String(localStorage.getItem(MP.claimKey) || '');
+    }
+  } catch (e) { MP.claimCode = ''; }
   /* p69：联机昵称以单人存档为准，存档里没有才退回本地联机身份 */
   const soloName = (typeof S !== 'undefined' && typeof sanitizeNickname === 'function')
     ? sanitizeNickname(S.name).name : '';
@@ -772,6 +791,7 @@ MP.hello = function () {
   /* p69：联机必须建立在单人存档之上，握手不再伪造「已开局」存档 */
   Net.send({
     t: 'hello', pid: MP.pid, token: MP.token || undefined, deviceId: MP.deviceId || undefined,
+    claimCode: MP.claimCode || undefined,
     name: MP.name, hero: MP.hero,
     level: MP.level || 1, exp: MP.exp || 0, maxFloor: S.maxFloor || 1, stats: MP.stats(), build: MP.build(), card: MP.cardInfo()
   });
@@ -791,13 +811,25 @@ Net.on('helloErr', function (m) {
   /* p91：令牌与 pid 不匹配时服务端拒绝绑定，不能静默继续 */
   MP.helloDone = false;
   MP.pending = null;
-  try { toast((m && m.msg) || '身份校验失败，请刷新页面重试', '#e06060'); } catch (e) {}
+  /* p101：未绑定老档案需要迁移码或本地存档证明，给出可执行的恢复提示 */
+  const code = m && m.code;
+  const hint = code === 'E_AUTH_CLAIM_REQUIRED' || code === 'E_AUTH_CLAIM_FAILED'
+    ? '该档案尚未绑定账号，请使用管理员发放的迁移链接（?claim=）或联系客服恢复'
+    : (code === 'E_AUTH_CLAIM_LOCKED' ? '认领尝试过多已临时锁定，请稍后再试或联系客服发放迁移码'
+      : (code === 'E_AUTH_CLAIM_CODE' ? '迁移码无效或已过期，请联系客服重新发放' : ''));
+  try { toast(hint || (m && m.msg) || '身份校验失败，请刷新页面重试', '#e06060'); } catch (e) {}
 });
 
 Net.on('hello', function (m) {
   /* p91：保存服务端下发的会话令牌；后续重连必须携带 */
   if (m.token) MP.saveToken(m.token, m.publicId);
   else if (m.publicId) MP.publicId = String(m.publicId);
+  /* p101：迁移码已被服务端消费，本机不再保留 */
+  if (MP.claimCode) {
+    MP.claimCode = '';
+    try { localStorage.removeItem(MP.claimKey); } catch (e) {}
+  }
+  if (m.claimed) { try { toast('老档案已迁移到当前账号', '#7ecb8f'); } catch (e) {} }
   MP.profile = m.profile || null;
   MP.mode = m.mode === 'legacy' ? 'legacy' : 'hall';
   MP.helloDone = true;

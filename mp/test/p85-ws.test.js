@@ -4,6 +4,7 @@
    3) 低战力白银段玩家面板仍有 AI 可打，且挑战能真正开战（AI 放宽战力窗口）
    需要 Node 18+（全局 WebSocket）；服务端兼容 Node 14 */
 const assert = require('assert');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -62,7 +63,7 @@ class C {
   }
   async login() {
     const payload = () => ({
-      t: 'hello', pid: this.pid, name: this.name, hero: 'sheng', mode: 'click',
+      t: 'hello', pid: this.pid, token: TOKENS[this.pid] || undefined, name: this.name, hero: 'sheng', mode: 'click',
       maxFloor: this.maxFloor, build: this.build,
       card: { level: 12, maxFloor: this.maxFloor, hp: 1000, hpMax: 1000, gold: 0, diamond: 0, bagCount: 0, uids: [], items: [], gear: [], talents: { atk: 0, def: 0, hp: 0 } }
     });
@@ -90,9 +91,12 @@ class C {
   close() { try { this.ws.close(); } catch (e) {} this.closed = true; }
 }
 
+const TOKENS = {};
 function startServer() {
-  /* 预置 Lv12 白银账号档案：新账号首次迁移固定为 Lv1，测试需要在服务启动前落档 */
+  /* 预置 Lv12 白银账号档案：新账号首次迁移固定为 Lv1，测试需要在服务启动前落档
+     p101：这些档案代表已绑定账号，同时落 auth.json 令牌哈希（未绑定老档案不再允许仅凭 pid 认领） */
   const seed = {};
+  const accounts = {};
   const ids = [
     'p85_v2_a', 'p85_v2_b', 'p85_v3_a', 'p85_v3_b', 'p85_v4_a', 'p85_v4_b',
     'p85_off_a', 'p85_off_b', 'p85_gear'
@@ -105,8 +109,19 @@ function startServer() {
       keys: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }, keyVersion: 1, keyImportedAt: Date.now(),
       signin: { last: '', streak: 0, cycle: 0, total: 0 }, starterGiftAt: 1, revive: 2
     };
+    TOKENS[pid] = 'p85-token-' + pid + '-0123456789abcdef';
+    accounts[pid] = {
+      publicId: 'u' + crypto.createHash('sha256').update('pub:' + pid).digest('hex').slice(0, 24),
+      tokenHash: crypto.createHash('sha256').update(TOKENS[pid]).digest('hex'),
+      createdAt: Date.now(), updatedAt: Date.now(), lastLoginAt: Date.now(),
+      legacy: false, rebindCount: 0, lastRebindAt: 0,
+      sources: [], bindSource: '', bindIp: '', bindUaHash: '', lastSourceAt: 0,
+      rebindFails: 0, lastRebindFailAt: 0, rebindLockUntil: 0, lastRebindIp: '',
+      claimedAt: 0, claimedVia: ''
+    };
   }
   fs.writeFileSync(path.join(DATA, 'profiles.json'), JSON.stringify(seed));
+  fs.writeFileSync(path.join(DATA, 'auth.json'), JSON.stringify({ v: 1, accounts: accounts, links: {}, rebinds: {} }));
   return new Promise((resolve, reject) => {
     const out = [];
     const child = spawn(process.execPath, [path.join(ROOT, 'mp', 'server.js')], {

@@ -19,6 +19,7 @@ const { Auction } = require('./auction');
 const { Daily } = require('./daily');
 const { Moderation } = require('./moderation');
 const { Auth } = require('./auth');
+const clientip = require('./clientip');
 const pubid = require('./pubid');
 const stacks = require('./stacks');
 const ops = require('./ops');
@@ -200,6 +201,8 @@ const server = http.createServer((req, res) => {
   if (url === '/admin/wallet') return handleAdminWallet(req, res);
   /* p71：举报单查询与处理（仅 127.0.0.1 + QM_ADMIN_TOKEN，逻辑在 moderation 模块） */
   if (url === '/admin/reports') return moderation.admin(req, res);
+  /* p101：老档案迁移码（仅 QM_ADMIN_TOKEN；GET 查状态 / POST 发码、撤销、清锁） */
+  if (url === '/admin/migrate') return handleAdminMigrate(req, res);
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('404');
 });
@@ -256,6 +259,51 @@ function handleAdminWallet(req, res) {
     console.log('[admin] wallet pid=' + pid + ' gold=' + gold + ' diamond=' + diamond + ' reason=' + reason + ' ok=' + r.ok);
     if (!r.ok) return sendJSON(res, 409, { ok: false, error: r.code, state: r.state });
     return sendJSON(res, 200, { ok: true, state: r.state, tx: r.tx });
+  });
+}
+
+/* p101：老档案迁移 / 恢复工具（需 QM_ADMIN_TOKEN）
+   GET  ?pid=xxx            查看绑定状态、档案摘要（不含令牌与秘密）
+   POST {pid, action}       issue_code（默认）| revoke_code | clear_lock
+        issue_code 可选 ttlHours（默认 24，最大 168）
+   发放后把 code 拼成 <站点>/?claim=CODE 交给已核验身份的玩家；码单次有效。 */
+function handleAdminMigrate(req, res) {
+  if (!ADMIN_TOKEN) return sendJSON(res, 503, { ok: false, error: '未配置 QM_ADMIN_TOKEN，管理入口已关闭' });
+  const parsed = new URL(req.url || '/', 'http://localhost');
+  if (adminTokenOf(req, parsed) !== ADMIN_TOKEN) return sendJSON(res, 401, { ok: false, error: 'token 无效' });
+  const ip = clientip.clientIp(req);
+  if (req.method === 'GET') {
+    const pid = String(parsed.searchParams.get('pid') || '');
+    if (!pid) return sendJSON(res, 400, { ok: false, error: '缺少 pid' });
+    return sendJSON(res, 200, auth.claimStatus(pid));
+  }
+  if (req.method !== 'POST') return sendJSON(res, 405, { ok: false, error: 'method not allowed' });
+  let raw = '';
+  req.on('data', chunk => { raw += chunk; if (raw.length > 8192) req.destroy(); });
+  req.on('end', () => {
+    let body = null;
+    try { body = JSON.parse(raw || '{}'); } catch (e) { return sendJSON(res, 400, { ok: false, error: 'JSON 解析失败' }); }
+    const pid = String((body && body.pid) || '');
+    if (!pid) return sendJSON(res, 400, { ok: false, error: '缺少 pid' });
+    const action = String((body && body.action) || 'issue_code');
+    if (action === 'revoke_code') {
+      const r = auth.revokeClaimCode(pid, { ip: ip });
+      console.log('[admin] migrate revoke pid=' + pid + ' ok=' + r.ok);
+      return sendJSON(res, 200, r);
+    }
+    if (action === 'clear_lock') {
+      const r = auth.clearClaimLock(pid, { ip: ip });
+      console.log('[admin] migrate clear-lock pid=' + pid + ' ok=' + r.ok);
+      return sendJSON(res, 200, r);
+    }
+    const ttlHours = Math.max(1, Math.min(168, Number((body && body.ttlHours) || 24)));
+    const r = auth.issueClaimCode(pid, { ttlMs: ttlHours * 3600 * 1000, by: 'admin', ip: ip });
+    console.log('[admin] migrate issue pid=' + pid + ' ok=' + r.ok + ' code=' + (r.code ? '***' : r.code));
+    if (!r.ok) return sendJSON(res, 409, r);
+    return sendJSON(res, 200, {
+      ok: true, pid: r.pid, code: r.code, expiresAt: r.expiresAt,
+      claimPath: '/?claim=' + String(r.code).replace(/-/g, '')
+    });
   });
 }
 
@@ -1091,11 +1139,29 @@ function handleMessage(session, msg) {
   switch (t) {
     case 'hello': {
       /* p91：先校验会话令牌与 pid 的绑定关系；公开快照不再回传可冒用的 pid */
+      const cardInfo = (msg.card && typeof msg.card === 'object') ? msg.card : {};
+      const claimItems = [];
+      const pushItem = (it) => {
+        if (!it || claimItems.length >= 64 || it.uid == null || it.tplId == null) return;
+        claimItems.push({ uid: String(it.uid).slice(0, 64), tplId: Math.round(Number(it.tplId) || 0) });
+      };
+      if (Array.isArray(cardInfo.gear)) cardInfo.gear.forEach(pushItem);
+      if (Array.isArray(cardInfo.items)) cardInfo.items.forEach(pushItem);
       const authMsg = {
         pid: String(msg.pid || '').slice(0, 40) || ('p' + Math.random().toString(36).slice(2, 10)),
         token: msg.token || msg.authToken || '',
         /* p96：客户端本机持久化的设备指纹，参与 legacy 重绑的来源校验 */
-        deviceId: String(msg.deviceId || msg.device || '').slice(0, 128)
+        deviceId: String(msg.deviceId || msg.device || '').slice(0, 128),
+        /* p101：未绑定老档案的本地存档持有证明 + 管理员一次性迁移码 */
+        claimCode: String(msg.claimCode || '').slice(0, 64),
+        claim: (msg.card && typeof msg.card === 'object') ? {
+          name: String(msg.name || '').slice(0, 32),
+          hero: String(msg.hero || '').slice(0, 16),
+          maxFloor: Math.round(Number(msg.maxFloor) || 0),
+          gold: cardInfo.gold,
+          diamond: cardInfo.diamond,
+          items: claimItems
+        } : undefined
       };
       const ar = auth.authenticate(session, authMsg);
       if (!ar.ok) {
@@ -1142,7 +1208,9 @@ function handleMessage(session, msg) {
       const lvProf = leveling.ensureProfile(pid);
       conn.send({
         t: 'hello', pid, publicId: ar.publicId, token: ar.token, profile: prof, mode: LEGACY_ROOMS ? 'legacy' : 'hall',
-        level: lvProf.level, exp: lvProf.exp || 0, need: leveling.expNeed(lvProf.level)
+        level: lvProf.level, exp: lvProf.exp || 0, need: leveling.expNeed(lvProf.level),
+        /* p101：老档案认领成功时告知客户端（仅一次性提示，不含任何档案秘密） */
+        claimed: ar.claimed ? true : undefined
       });
       /* p61.1：下发服务端装备账本；客户端合并缺失装备后回传完整快照 */
       conn.send(Object.assign({ t: 'invState' }, inventory.snapshot(pid)));
@@ -1337,8 +1405,9 @@ const conns = attach(server, '/ws', (conn) => {
     conn, pid: '', name: '', hero: 'sheng', maxFloor: 1, stats: null, build: null,
     mode: 'click', lastModeAt: 0, queueMode: '',
     room: null, roomRef: null, floorRef: null, floorNum: 0, queueFloor: 0, inHall: false,
-    /* p96：来源指纹（仅服务端使用，不进入任何下行帧） */
-    ip: String((req.socket && req.socket.remoteAddress) || 'unknown').replace(/^::ffff:/i, ''),
+    /* p96：来源指纹（仅服务端使用，不进入任何下行帧）
+       p101：真实客户端 IP 从可信代理头解析，避免 Nginx 后全站共用 127.0.0.1 */
+    ip: clientip.clientIp(req),
     ua: String(hdr['user-agent'] || '').slice(0, 160)
   };
   sessions.add(session);

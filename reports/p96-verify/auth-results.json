@@ -1,0 +1,241 @@
+{
+  "checks": [
+    {
+      "id": "A0",
+      "desc": "受害者正常上线并拿到令牌 + publicId",
+      "pass": true,
+      "detail": {
+        "publicId": "ue1ab059c1b24ae59abc6246b",
+        "tokenLen": 64
+      }
+    },
+    {
+      "id": "A1",
+      "desc": "拿他人 publicId 无令牌重绑被拒（E_AUTH_REBIND_PUBLIC）",
+      "pass": true,
+      "detail": {
+        "t": "helloErr",
+        "code": "E_AUTH_REBIND_PUBLIC",
+        "msg": "身份校验失败，请刷新页面使用最新客户端重试"
+      }
+    },
+    {
+      "id": "A2",
+      "desc": "publicId 攻击者后续请求被拦截，读不到钱包",
+      "pass": true,
+      "detail": {
+        "t": "helloErr",
+        "code": "E_AUTH_REQUIRED",
+        "msg": "请先完成身份握手"
+      }
+    },
+    {
+      "id": "A3",
+      "desc": "受害者在线时拿 pid 无令牌重绑被拒（E_AUTH）",
+      "pass": true,
+      "detail": {
+        "t": "helloErr",
+        "code": "E_AUTH",
+        "msg": "身份校验失败，请刷新页面使用最新客户端重试"
+      }
+    },
+    {
+      "id": "A4",
+      "desc": "错误令牌被拒（E_AUTH）",
+      "pass": true,
+      "detail": {
+        "t": "helloErr",
+        "code": "E_AUTH",
+        "msg": "身份校验失败，请刷新页面使用最新客户端重试"
+      }
+    },
+    {
+      "id": "A5",
+      "desc": "陌生设备连续 5 次失败后账号锁定（E_AUTH_LOCKED）",
+      "pass": true,
+      "detail": {
+        "fails": [
+          "E_AUTH",
+          "E_AUTH",
+          "E_AUTH",
+          "E_AUTH",
+          "E_AUTH"
+        ],
+        "last": "E_AUTH_LOCKED"
+      }
+    },
+    {
+      "id": "A6",
+      "desc": "合法同设备无令牌重绑成功并轮换令牌，publicId 不变",
+      "pass": true,
+      "detail": {
+        "rotated": true,
+        "samePublic": true
+      }
+    },
+    {
+      "id": "A7",
+      "desc": "重绑后旧令牌立即失效（E_AUTH）",
+      "pass": true,
+      "detail": {
+        "t": "helloErr",
+        "code": "E_AUTH",
+        "msg": "身份校验失败，请刷新页面使用最新客户端重试"
+      }
+    },
+    {
+      "id": "A8",
+      "desc": "同 IP 24 小时内第二次重绑被拒（E_AUTH_REBIND_LIMIT）",
+      "pass": true,
+      "detail": {
+        "t": "helloErr",
+        "code": "E_AUTH_REBIND_LIMIT",
+        "msg": "身份校验失败，请刷新页面使用最新客户端重试"
+      }
+    },
+    {
+      "id": "A9",
+      "desc": "审计覆盖 4 类拒绝 + 成功重绑",
+      "pass": true,
+      "detail": [
+        "first_bind",
+        "rebind_public_id",
+        "token_required_live",
+        "token_mismatch",
+        "rebind_source_mismatch",
+        "rebind_locked",
+        "legacy_no_token",
+        "rebind_ip_quota"
+      ]
+    },
+    {
+      "id": "A10",
+      "desc": "auth.json 不保存令牌原文，且受害者已进入锁定",
+      "pass": true,
+      "detail": {
+        "lockUntil": 1797838517143,
+        "tokenLeak": false
+      }
+    },
+    {
+      "id": "A11",
+      "desc": "错误令牌被拒并写审计（计数口径：仅来源不匹配计入连续失败）",
+      "pass": true,
+      "detail": {
+        "rebindFails": 5
+      }
+    }
+  ],
+  "detail": {
+    "wrongTokenCounter": 5,
+    "auditRows": [
+      {
+        "action": "auth_reject",
+        "why": "token_required_live",
+        "owner": "p96ui_v1",
+        "ip": "127.0.0.1",
+        "fp": ""
+      },
+      {
+        "action": "auth_reject",
+        "why": "token_mismatch",
+        "owner": "p96ui_v1",
+        "ip": "127.0.0.1",
+        "fp": ""
+      },
+      {
+        "action": "auth_reject",
+        "why": "rebind_source_mismatch",
+        "owner": "p96ui_v1",
+        "ip": "127.0.0.1",
+        "fp": "d:269710ec33e7690474b1aac850ef9a436a519568795dd87020651e21404688f7"
+      },
+      {
+        "action": "auth_reject",
+        "why": "rebind_source_mismatch",
+        "owner": "p96ui_v1",
+        "ip": "127.0.0.1",
+        "fp": "d:b8c90552b6902bdb75db7e207733954ccbc363e583558009457e9dcebb7f2509"
+      },
+      {
+        "action": "auth_reject",
+        "why": "rebind_source_mismatch",
+        "owner": "p96ui_v1",
+        "ip": "127.0.0.1",
+        "fp": "d:aa100b391ef30d488e82f74f3f2e8806f2d9a5bedac96d33f042143323b2fe8a"
+      },
+      {
+        "action": "auth_reject",
+        "why": "rebind_source_mismatch",
+        "owner": "p96ui_v1",
+        "ip": "127.0.0.1",
+        "fp": "d:823439acf3e8a2b68eceb847a2797a9bb78bb84418c78eead75c52711a59f4e2"
+      },
+      {
+        "action": "auth_reject",
+        "why": "rebind_source_mismatch",
+        "owner": "p96ui_v1",
+        "ip": "127.0.0.1",
+        "fp": "d:dc668cc0a2b454786a3bbe75fd3e42362ee0adc6d4150345a72d4761e14bb980"
+      },
+      {
+        "action": "auth_reject",
+        "why": "rebind_locked",
+        "owner": "p96ui_v1",
+        "ip": "127.0.0.1",
+        "fp": ""
+      },
+      {
+        "action": "auth_bind",
+        "why": "first_bind",
+        "owner": "p96ui_v2",
+        "ip": "127.0.0.1",
+        "fp": ""
+      },
+      {
+        "action": "auth_rebind",
+        "why": "legacy_no_token",
+        "owner": "p96ui_v2",
+        "ip": "127.0.0.1",
+        "fp": "d:22fbde515509565576d4b19b23b73c5a0a975cf55cddf0ef78cfa1bca3581a28"
+      },
+      {
+        "action": "auth_reject",
+        "why": "token_mismatch",
+        "owner": "p96ui_v2",
+        "ip": "127.0.0.1",
+        "fp": ""
+      },
+      {
+        "action": "auth_reject",
+        "why": "rebind_ip_quota",
+        "owner": "p96ui_v2",
+        "ip": "127.0.0.1",
+        "fp": ""
+      }
+    ],
+    "authAccounts": [
+      {
+        "pid": "p96ui_v1",
+        "publicId": "ue1ab059c1b24ae59abc6246b",
+        "fails": 5,
+        "lock": true
+      },
+      {
+        "pid": "p96ui_v2",
+        "publicId": "u7baa920b7f0cbf7270af5621",
+        "fails": 0,
+        "lock": false
+      }
+    ],
+    "rebinds": {
+      "127.0.0.1": {
+        "lastAt": 1797752117570,
+        "lastOkAt": 1797752117570,
+        "count": 1,
+        "lastPid": "p96ui_v2",
+        "lastResult": "ok"
+      }
+    }
+  }
+}

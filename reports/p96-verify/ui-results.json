@@ -1,0 +1,1119 @@
+{
+  "checks": [
+    {
+      "id": "S1",
+      "desc": "卖家首次进入摆摊，服务端账本=背包真实数量 10（非 3）",
+      "pass": true,
+      "detail": {
+        "available": {
+          "potion:1": 10
+        },
+        "frozen": {}
+      }
+    },
+    {
+      "id": "S2",
+      "desc": "摊位开业成功并拿到摊位号",
+      "pass": true,
+      "detail": {
+        "stallId": "st_000002"
+      }
+    },
+    {
+      "id": "S3",
+      "desc": "上架 3 瓶后账本 a=7 / 冻结 3，本地背包 7",
+      "pass": true,
+      "detail": {
+        "stacks": {
+          "available": {
+            "potion:1": 7
+          },
+          "frozen": {
+            "potion:1": 3
+          }
+        },
+        "bag": 7,
+        "price": 90
+      }
+    },
+    {
+      "id": "B1",
+      "desc": "1080：商品行「购买」真实鼠标命中",
+      "pass": true,
+      "detail": {
+        "x": 906.453125,
+        "y": 1114.28125,
+        "w": 115.09375,
+        "h": 72,
+        "hitTag": "btn sm gold p83-buy",
+        "hitInside": true,
+        "vw": 1080,
+        "vh": 1920
+      }
+    },
+    {
+      "id": "B2",
+      "desc": "1080：确认框未被遮罩挡住，#cfYes 命中且 z-index 高于摆摊面板",
+      "pass": true,
+      "detail": {
+        "hit": {
+          "tag": "BUTTON",
+          "id": "cfYes",
+          "cls": "btn gold"
+        },
+        "masks": [
+          {
+            "cls": "modal-mask p83-stall-mask",
+            "z": "62",
+            "pe": "auto",
+            "display": "flex"
+          },
+          {
+            "cls": "modal-mask confirm-mask",
+            "z": "70",
+            "pe": "auto",
+            "display": "flex"
+          }
+        ]
+      }
+    },
+    {
+      "id": "B3",
+      "desc": "1080：真实鼠标点确认购买成交（ack ok，3 瓶 90 金）",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "price": 90,
+        "count": 3
+      }
+    },
+    {
+      "id": "B4",
+      "desc": "1080：买家扣款一致（5000→4910）且背包 10→13",
+      "pass": true,
+      "detail": {
+        "wallet": 4910,
+        "bag": 13
+      }
+    },
+    {
+      "id": "S4",
+      "desc": "买家成交后卖家账本 a=7 / 冻结 0，钱包 +85（扣 5% 税）",
+      "pass": true,
+      "detail": {
+        "stacks": {
+          "available": {
+            "potion:1": 7
+          },
+          "frozen": {}
+        },
+        "wallet": 5085
+      }
+    },
+    {
+      "id": "B5",
+      "desc": "买家首次开业迁移=背包真实 13（p96 关键回归，不是 3）",
+      "pass": true,
+      "detail": {
+        "stacks": {
+          "available": {
+            "potion:1": 13
+          },
+          "frozen": {}
+        },
+        "bag": 13
+      }
+    },
+    {
+      "id": "S5",
+      "desc": "再次上架 3 瓶：a=4 / 冻结 3（部分上架状态）",
+      "pass": true,
+      "detail": {
+        "available": {
+          "potion:1": 4
+        },
+        "frozen": {
+          "potion:1": 3
+        }
+      }
+    },
+    {
+      "id": "S6",
+      "desc": "跨重启后摊位与账本持久化（a=4 / 冻结 3 / 摊位仍营业）",
+      "pass": true,
+      "detail": {
+        "my": {
+          "id": "st_000002",
+          "name": "甲摊",
+          "status": "open",
+          "items": [
+            {
+              "id": "si1",
+              "kind": "potion",
+              "itemId": 1,
+              "count": 3,
+              "price": 90,
+              "status": "sold"
+            },
+            {
+              "id": "si2",
+              "kind": "potion",
+              "itemId": 1,
+              "count": 3,
+              "price": 90,
+              "status": "active"
+            }
+          ]
+        },
+        "stacks": {
+          "available": {
+            "potion:1": 4
+          },
+          "frozen": {
+            "potion:1": 3
+          }
+        }
+      }
+    },
+    {
+      "id": "C1",
+      "desc": "390：确认框 #cfYes 真实鼠标命中（非遮罩）",
+      "pass": true,
+      "detail": {
+        "hit": {
+          "tag": "BUTTON",
+          "id": "cfYes",
+          "cls": "btn gold"
+        },
+        "rect": {
+          "x": 197,
+          "y": 454,
+          "w": 116,
+          "h": 41
+        },
+        "masks": [
+          {
+            "cls": "modal-mask p83-stall-mask",
+            "z": "62",
+            "pe": "auto",
+            "display": "flex"
+          },
+          {
+            "cls": "modal-mask confirm-mask",
+            "z": "70",
+            "pe": "auto",
+            "display": "flex"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C2",
+      "desc": "390：点击确认购买成交，买家2 背包 10→13、扣款 4910",
+      "pass": true,
+      "detail": {
+        "ack": true,
+        "bag": 13,
+        "wallet": 4910
+      }
+    },
+    {
+      "id": "S7",
+      "desc": "390 成交后卖家账本 a=4 / 冻结 0，钱包 5170",
+      "pass": true,
+      "detail": {
+        "stacks": {
+          "available": {
+            "potion:1": 4
+          },
+          "frozen": {}
+        },
+        "wallet": 5170
+      }
+    },
+    {
+      "id": "L1",
+      "desc": "老用户已有在售 3 瓶：首次迁移 a=12 且冻结 3（不吞在售冻结）",
+      "pass": true,
+      "detail": {
+        "available": {
+          "potion:1": 12
+        },
+        "frozen": {
+          "potion:1": 3
+        }
+      }
+    },
+    {
+      "id": "P1",
+      "desc": "资料卡按 publicId 寻址（入站 profileGet 用 publicId，出站 profileCard.pid=publicId 且有卡片）",
+      "pass": true,
+      "detail": {
+        "sent": "u7c6f59c24676f543e253635a",
+        "got": "u7c6f59c24676f543e253635a",
+        "card": {
+          "name": "卖家甲",
+          "online": true,
+          "level": 30,
+          "power": 515
+        }
+      }
+    },
+    {
+      "id": "P2",
+      "desc": "组队邀请按 publicId 寻址（teamInvite.pid=publicId，对方收到邀请）",
+      "pass": true,
+      "detail": {
+        "sent": "u7c6f59c24676f543e253635a",
+        "pushed": {
+          "fromPid": "u7becf387f70ea2052cbd2296",
+          "fromName": "买家乙"
+        },
+        "notices": [
+          {
+            "t": "notice",
+            "msg": "苔衣行者·戊 向你发起竞技场挑战，30 秒内有效"
+          },
+          {
+            "t": "notice",
+            "msg": "已向 卖家甲 发送组队邀请"
+          }
+        ]
+      }
+    },
+    {
+      "id": "P3",
+      "desc": "交易请求按 publicId 寻址（tradeAsk.pid=publicId，对方收到）",
+      "pass": true,
+      "detail": {
+        "sent": "u7c6f59c24676f543e253635a",
+        "pushed": {
+          "fromPid": "u7becf387f70ea2052cbd2296",
+          "fromName": "买家乙"
+        }
+      }
+    },
+    {
+      "id": "P4",
+      "desc": "私聊历史按 publicId 拉取（chatHistory.ch=dm 且 to=publicId）",
+      "pass": true,
+      "detail": {
+        "to": "u7c6f59c24676f543e253635a",
+        "n": 0
+      }
+    },
+    {
+      "id": "P5",
+      "desc": "私聊发送按 publicId 送达（chatSend.to=publicId，对方收到 chat，ack ok）",
+      "pass": true,
+      "detail": {
+        "to": "u7c6f59c24676f543e253635a",
+        "ack": true,
+        "push": true,
+        "err": ""
+      }
+    },
+    {
+      "id": "P6",
+      "desc": "挑战按 publicId 寻址（arenaChallenge.pid=publicId，对方收到邀请）",
+      "pass": true,
+      "detail": {
+        "sent": "u7c6f59c24676f543e253635a",
+        "pushed": {
+          "fromPid": "u7becf387f70ea2052cbd2296"
+        },
+        "notices": [
+          {
+            "t": "notice",
+            "msg": "已向 卖家甲 发送组队邀请"
+          },
+          {
+            "t": "notice",
+            "msg": "已向 卖家甲 发起交易请求"
+          },
+          {
+            "t": "notice",
+            "msg": "挑战已发出 · 等待对方回应（30 秒）"
+          }
+        ]
+      }
+    },
+    {
+      "id": "U1",
+      "desc": "大厅 / 拍卖 / 家园 / 赛季面板均可打开且拿到数据",
+      "pass": true,
+      "detail": {
+        "hall": true,
+        "auction": true,
+        "auctionFrames": true,
+        "home": true,
+        "homeText": "家 园 买家乙的家园 草稿 · 仅自己可见 金币 4910 钻石 50 × 概 览 布 置 模 板 访 客 留 言 排 ",
+        "matchFab": true,
+        "arenaMask": true,
+        "seasonTab": true,
+        "seasonVisible": "凡铁 排位分 800 本赛季暂无有效排位 第 12 赛季 每 30 天一个赛季 · 剩余 7 天 胜 0 · 负 0 · 胜率 0% · 最高 800 分 段位"
+      }
+    },
+    {
+      "id": "E1",
+      "desc": "四个客户端控制台 0 报错",
+      "pass": true,
+      "detail": {
+        "seller": [],
+        "buyer": [],
+        "buyer2": [],
+        "legacy": []
+      }
+    },
+    {
+      "id": "E2",
+      "desc": "服务端日志无异常堆栈 / 失败请求",
+      "pass": true,
+      "detail": []
+    }
+  ],
+  "steps": [
+    {
+      "k": "seller_hello",
+      "v": {
+        "pid": "p96ui_seller",
+        "publicId": "u7c6f59c24676f543e253635a",
+        "token": true
+      },
+      "at": "2026-12-20T07:33:47.394Z"
+    },
+    {
+      "k": "seller_mine_first",
+      "v": {
+        "pid": "p96ui_seller",
+        "publicId": "u7c6f59c24676f543e253635a",
+        "name": "卖家甲",
+        "level": 30,
+        "wallet": 5000,
+        "rep": 60,
+        "stacks": {
+          "available": {
+            "potion:1": 10
+          },
+          "frozen": {}
+        },
+        "my": null,
+        "bagPotion": 10,
+        "gold": 5000
+      },
+      "at": "2026-12-20T07:33:48.426Z"
+    },
+    {
+      "k": "seller_open",
+      "v": {
+        "opened": {
+          "ok": true,
+          "box": {
+            "x": 540,
+            "y": 1247.78125,
+            "w": 874,
+            "h": 78,
+            "hitTag": "p83StallOpen",
+            "hitInside": true,
+            "vw": 1080,
+            "vh": 1920
+          }
+        },
+        "ack": {
+          "ok": true
+        },
+        "my": {
+          "id": "st_000002",
+          "name": "甲摊",
+          "status": "open",
+          "items": []
+        }
+      },
+      "at": "2026-12-20T07:33:50.643Z"
+    },
+    {
+      "k": "seller_list3",
+      "v": {
+        "ack": {
+          "ok": true,
+          "added": [
+            {
+              "c": 3,
+              "p": 90
+            }
+          ]
+        },
+        "stacks": {
+          "available": {
+            "potion:1": 7
+          },
+          "frozen": {
+            "potion:1": 3
+          }
+        },
+        "items": [
+          {
+            "id": "si1",
+            "kind": "potion",
+            "itemId": 1,
+            "count": 3,
+            "price": 90,
+            "status": "active"
+          }
+        ]
+      },
+      "at": "2026-12-20T07:33:51.561Z"
+    },
+    {
+      "k": "buyer_public_id",
+      "v": "u7becf387f70ea2052cbd2296",
+      "at": "2026-12-20T07:33:55.332Z"
+    },
+    {
+      "k": "buyer_before",
+      "v": {
+        "pid": "p96ui_buyer",
+        "publicId": "u7becf387f70ea2052cbd2296",
+        "name": "买家乙",
+        "level": 30,
+        "wallet": 5000,
+        "rep": 60,
+        "stacks": {
+          "available": {
+            "potion:1": 10
+          },
+          "frozen": {}
+        },
+        "my": null,
+        "bagPotion": 10,
+        "gold": 5000
+      },
+      "at": "2026-12-20T07:33:56.515Z"
+    },
+    {
+      "k": "buyer_buy",
+      "v": {
+        "rowText": "生命药水(绿) ×3 甲摊 · 卖家甲 · 剩 29 分 54 秒 90金 购 买",
+        "hitBuy": {
+          "ok": true,
+          "box": {
+            "x": 906.453125,
+            "y": 1114.28125,
+            "w": 115.09375,
+            "h": 72,
+            "hitTag": "btn sm gold p83-buy",
+            "hitInside": true,
+            "vw": 1080,
+            "vh": 1920
+          }
+        },
+        "probeYes": {
+          "rect": {
+            "x": 548,
+            "y": 1061,
+            "w": 320,
+            "h": 93
+          },
+          "center": {
+            "x": 708,
+            "y": 1107
+          },
+          "hit": {
+            "tag": "BUTTON",
+            "id": "cfYes",
+            "cls": "btn gold"
+          },
+          "hitInside": true,
+          "masks": [
+            {
+              "cls": "modal-mask p83-stall-mask",
+              "z": "62",
+              "pe": "auto",
+              "display": "flex"
+            },
+            {
+              "cls": "modal-mask confirm-mask",
+              "z": "70",
+              "pe": "auto",
+              "display": "flex"
+            }
+          ]
+        },
+        "hitYes": {
+          "ok": true,
+          "box": {
+            "x": 719,
+            "y": 1098.6875,
+            "w": 340,
+            "h": 99,
+            "hitTag": "cfYes",
+            "hitInside": true,
+            "vw": 1080,
+            "vh": 1920
+          }
+        },
+        "ack": {
+          "ok": true,
+          "price": 90,
+          "count": 3,
+          "channel": "bag",
+          "name": "生命药水(绿)"
+        }
+      },
+      "at": "2026-12-20T07:34:01.256Z"
+    },
+    {
+      "k": "buyer_after",
+      "v": {
+        "pid": "p96ui_buyer",
+        "publicId": "u7becf387f70ea2052cbd2296",
+        "name": "买家乙",
+        "level": 30,
+        "wallet": 4910,
+        "rep": 60,
+        "stacks": {
+          "available": {
+            "potion:1": 13
+          },
+          "frozen": {}
+        },
+        "my": null,
+        "bagPotion": 13,
+        "gold": 4910
+      },
+      "at": "2026-12-20T07:34:01.309Z"
+    },
+    {
+      "k": "seller_after_sale",
+      "v": {
+        "pid": "p96ui_seller",
+        "publicId": "u7c6f59c24676f543e253635a",
+        "name": "卖家甲",
+        "level": 30,
+        "wallet": 5085,
+        "rep": 61,
+        "stacks": {
+          "available": {
+            "potion:1": 7
+          },
+          "frozen": {}
+        },
+        "my": {
+          "id": "st_000002",
+          "name": "甲摊",
+          "status": "open",
+          "items": [
+            {
+              "id": "si1",
+              "kind": "potion",
+              "itemId": 1,
+              "count": 3,
+              "price": 90,
+              "status": "sold"
+            }
+          ]
+        },
+        "bagPotion": 7,
+        "gold": 5085
+      },
+      "at": "2026-12-20T07:34:01.680Z"
+    },
+    {
+      "k": "buyer_first_mine",
+      "v": {
+        "pid": "p96ui_buyer",
+        "publicId": "u7becf387f70ea2052cbd2296",
+        "name": "买家乙",
+        "level": 30,
+        "wallet": 4910,
+        "rep": 60,
+        "stacks": {
+          "available": {
+            "potion:1": 13
+          },
+          "frozen": {}
+        },
+        "my": null,
+        "bagPotion": 13,
+        "gold": 4910
+      },
+      "at": "2026-12-20T07:34:02.944Z"
+    },
+    {
+      "k": "seller_relist",
+      "v": {
+        "pid": "p96ui_seller",
+        "publicId": "u7c6f59c24676f543e253635a",
+        "name": "卖家甲",
+        "level": 30,
+        "wallet": 5085,
+        "rep": 61,
+        "stacks": {
+          "available": {
+            "potion:1": 4
+          },
+          "frozen": {
+            "potion:1": 3
+          }
+        },
+        "my": {
+          "id": "st_000002",
+          "name": "甲摊",
+          "status": "open",
+          "items": [
+            {
+              "id": "si1",
+              "kind": "potion",
+              "itemId": 1,
+              "count": 3,
+              "price": 90,
+              "status": "sold"
+            },
+            {
+              "id": "si2",
+              "kind": "potion",
+              "itemId": 1,
+              "count": 3,
+              "price": 90,
+              "status": "active"
+            }
+          ]
+        },
+        "bagPotion": 4,
+        "gold": 5085
+      },
+      "at": "2026-12-20T07:34:04.087Z"
+    },
+    {
+      "k": "rejoin_landing",
+      "v": {
+        "title": true,
+        "home": false,
+        "hall": false,
+        "arena": false
+      },
+      "at": "2026-12-20T07:34:06.875Z"
+    },
+    {
+      "k": "seller_after_restart",
+      "v": {
+        "pid": "p96ui_seller",
+        "publicId": "u7c6f59c24676f543e253635a",
+        "name": "卖家甲",
+        "level": 30,
+        "wallet": 5085,
+        "rep": 61,
+        "stacks": {
+          "available": {
+            "potion:1": 4
+          },
+          "frozen": {
+            "potion:1": 3
+          }
+        },
+        "my": {
+          "id": "st_000002",
+          "name": "甲摊",
+          "status": "open",
+          "items": [
+            {
+              "id": "si1",
+              "kind": "potion",
+              "itemId": 1,
+              "count": 3,
+              "price": 90,
+              "status": "sold"
+            },
+            {
+              "id": "si2",
+              "kind": "potion",
+              "itemId": 1,
+              "count": 3,
+              "price": 90,
+              "status": "active"
+            }
+          ]
+        },
+        "bagPotion": 10,
+        "gold": 5085
+      },
+      "at": "2026-12-20T07:34:09.671Z"
+    },
+    {
+      "k": "buyer2_buy",
+      "v": {
+        "rowText": "生命药水(绿) ×3 甲摊 · 卖家甲 · 剩 29 分 34 秒 90金 购 买",
+        "hitBuy": {
+          "ok": true,
+          "box": {
+            "x": 348.5737762451172,
+            "y": 494.4205780029297,
+            "w": 39.801239013671875,
+            "h": 44.055572509765625,
+            "hitTag": "btn sm gold p83-buy",
+            "hitInside": true,
+            "vw": 390,
+            "vh": 844
+          }
+        },
+        "probeYes": {
+          "rect": {
+            "x": 197,
+            "y": 454,
+            "w": 116,
+            "h": 41
+          },
+          "hit": {
+            "tag": "BUTTON",
+            "id": "cfYes",
+            "cls": "btn gold"
+          },
+          "hitInside": true,
+          "masks": [
+            {
+              "cls": "modal-mask p83-stall-mask",
+              "z": "62",
+              "pe": "auto",
+              "display": "flex"
+            },
+            {
+              "cls": "modal-mask confirm-mask",
+              "z": "70",
+              "pe": "auto",
+              "display": "flex"
+            }
+          ]
+        },
+        "hitYes": {
+          "ok": true,
+          "box": {
+            "x": 259.0972137451172,
+            "y": 472.0711669921875,
+            "w": 123.86111450195312,
+            "h": 44.0555419921875,
+            "hitTag": "cfYes",
+            "hitInside": true,
+            "vw": 390,
+            "vh": 844
+          }
+        },
+        "ack": {
+          "ok": true,
+          "price": 90,
+          "count": 3
+        },
+        "after": {
+          "pid": "p96ui_buyer2",
+          "publicId": "ub27d9e243a44235667ec4673",
+          "name": "买家丙",
+          "level": 30,
+          "wallet": 4910,
+          "rep": 60,
+          "stacks": {
+            "available": {
+              "potion:1": 13
+            },
+            "frozen": {}
+          },
+          "my": null,
+          "bagPotion": 13,
+          "gold": 4910
+        }
+      },
+      "at": "2026-12-20T07:34:21.167Z"
+    },
+    {
+      "k": "seller_after_sale2",
+      "v": {
+        "pid": "p96ui_seller",
+        "publicId": "u7c6f59c24676f543e253635a",
+        "name": "卖家甲",
+        "level": 30,
+        "wallet": 5170,
+        "rep": 62,
+        "stacks": {
+          "available": {
+            "potion:1": 4
+          },
+          "frozen": {}
+        },
+        "my": {
+          "id": "st_000002",
+          "name": "甲摊",
+          "status": "open",
+          "items": [
+            {
+              "id": "si1",
+              "kind": "potion",
+              "itemId": 1,
+              "count": 3,
+              "price": 90,
+              "status": "sold"
+            },
+            {
+              "id": "si2",
+              "kind": "potion",
+              "itemId": 1,
+              "count": 3,
+              "price": 90,
+              "status": "sold"
+            }
+          ]
+        },
+        "bagPotion": 10,
+        "gold": 5170
+      },
+      "at": "2026-12-20T07:34:21.746Z"
+    },
+    {
+      "k": "legacy_mine",
+      "v": {
+        "pid": "p96ui_legacy",
+        "publicId": "ubd4abdfc34efc0e848121240",
+        "name": "旧摊丁",
+        "level": 30,
+        "wallet": 5000,
+        "rep": 60,
+        "stacks": {
+          "available": {
+            "potion:1": 12
+          },
+          "frozen": {
+            "potion:1": 3
+          }
+        },
+        "my": {
+          "id": "st_000001",
+          "name": "旧摊",
+          "status": "open",
+          "items": [
+            {
+              "id": "si1",
+              "kind": "potion",
+              "itemId": 1,
+              "count": 3,
+              "price": 30,
+              "status": "active"
+            }
+          ]
+        },
+        "bagPotion": 12,
+        "gold": 5000
+      },
+      "at": "2026-12-20T07:34:27.899Z"
+    },
+    {
+      "k": "p93_profile",
+      "v": {
+        "pget": {
+          "pid": "u7c6f59c24676f543e253635a"
+        },
+        "pcard": {
+          "pid": "u7c6f59c24676f543e253635a",
+          "name": "卖家甲"
+        },
+        "card": {
+          "name": "卖家甲",
+          "online": true,
+          "level": 30,
+          "power": 515
+        },
+        "dumped": [
+          {
+            "t": "arenaAsk",
+            "fromPid": "ai_arena_1_4",
+            "fromName": "苔衣行者·戊",
+            "hero": "sheng",
+            "power": 756,
+            "level": 35,
+            "floor": 1,
+            "ttl": 30000
+          },
+          {
+            "t": "notice",
+            "msg": "苔衣行者·戊 向你发起竞技场挑战，30 秒内有效"
+          },
+          {
+            "t": "profileGet",
+            "pid": "u7c6f59c24676f543e253635a",
+            "__out": true
+          },
+          {
+            "t": "profileCard",
+            "pid": "u7c6f59c24676f543e253635a",
+            "card": {
+              "name": "卖家甲",
+              "hero": "sheng",
+              "level": 30,
+              "exp": 0,
+              "expNeed": 22071,
+              "floor": 1,
+              "online": true,
+              "bot": false,
+              "status": "idle",
+              "statusText": "探索中",
+              "power": 515,
+              "base": {
+                "atkMin": 28,
+                "atkMax": 43,
+                "defMin": 10,
+                "defMax": 17,
+                "hpMax": 671,
+                "crit": 3,
+                "luk": 0,
+                "spd": 7
+              },
+              "gear": [],
+              "mate": false,
+              "friend": false,
+              "friendIn": false,
+              "friendReq": false,
+              "season": {
+                "rating": 800,
+                "tier": {
+                  "id": "iron",
+                  "name": "凡铁",
+                  "color": "#9aa4ae"
+                },
+                "nextTier": {
+                  "id": "bronze",
+                  "name": "青铜",
+                  "min": 900
+                },
+                "progress": 0.8888888888888888,
+                "toNext": 100,
+                "played": 0,
+                "wins": 0,
+                "losses": 0,
+                "title": null,
+                "seasonId": "S12"
+              }
+            }
+          }
+        ]
+      },
+      "at": "2026-12-20T07:34:30.313Z"
+    },
+    {
+      "k": "p93_team",
+      "v": {
+        "sent": "u7c6f59c24676f543e253635a",
+        "pushed": {
+          "fromPid": "u7becf387f70ea2052cbd2296",
+          "fromName": "买家乙"
+        },
+        "notices": [
+          {
+            "t": "notice",
+            "msg": "苔衣行者·戊 向你发起竞技场挑战，30 秒内有效"
+          },
+          {
+            "t": "notice",
+            "msg": "已向 卖家甲 发送组队邀请"
+          }
+        ]
+      },
+      "at": "2026-12-20T07:34:32.208Z"
+    },
+    {
+      "k": "p93_trade",
+      "v": {
+        "sent": "u7c6f59c24676f543e253635a",
+        "pushed": {
+          "fromPid": "u7becf387f70ea2052cbd2296",
+          "fromName": "买家乙"
+        }
+      },
+      "at": "2026-12-20T07:34:33.177Z"
+    },
+    {
+      "k": "p93_dm",
+      "v": {
+        "hist": {
+          "ch": "dm",
+          "to": "u7c6f59c24676f543e253635a",
+          "n": 0
+        },
+        "send": {
+          "to": "u7c6f59c24676f543e253635a"
+        },
+        "ack": {
+          "ok": true,
+          "to": "u7c6f59c24676f543e253635a"
+        },
+        "push": {
+          "from": "u7becf387f70ea2052cbd2296",
+          "to": "p96ui_seller"
+        },
+        "err": ""
+      },
+      "at": "2026-12-20T07:34:35.987Z"
+    },
+    {
+      "k": "p93_challenge",
+      "v": {
+        "sent": "u7c6f59c24676f543e253635a",
+        "pushed": {
+          "fromPid": "u7becf387f70ea2052cbd2296"
+        },
+        "notices": [
+          {
+            "t": "notice",
+            "msg": "已向 卖家甲 发送组队邀请"
+          },
+          {
+            "t": "notice",
+            "msg": "已向 卖家甲 发起交易请求"
+          },
+          {
+            "t": "notice",
+            "msg": "挑战已发出 · 等待对方回应（30 秒）"
+          }
+        ]
+      },
+      "at": "2026-12-20T07:34:37.215Z"
+    },
+    {
+      "k": "rejoin_landing",
+      "v": {
+        "title": false,
+        "home": false,
+        "hall": false,
+        "arena": true
+      },
+      "at": "2026-12-20T07:34:38.120Z"
+    },
+    {
+      "k": "panels",
+      "v": {
+        "hall": true,
+        "auction": true,
+        "auctionFrames": true,
+        "home": true,
+        "homeText": "家 园 买家乙的家园 草稿 · 仅自己可见 金币 4910 钻石 50 × 概 览 布 置 模 板 访 客 留 言 排 ",
+        "matchFab": true,
+        "arenaMask": true,
+        "seasonTab": true,
+        "seasonVisible": "凡铁 排位分 800 本赛季暂无有效排位 第 12 赛季 每 30 天一个赛季 · 剩余 7 天 胜 0 · 负 0 · 胜率 0% · 最高 800 分 段位"
+      },
+      "at": "2026-12-20T07:34:46.152Z"
+    },
+    {
+      "k": "console",
+      "v": {
+        "seller": [],
+        "buyer": [],
+        "buyer2": [],
+        "legacy": []
+      },
+      "at": "2026-12-20T07:34:46.855Z"
+    },
+    {
+      "k": "server_error_lines",
+      "v": [],
+      "at": "2026-12-20T07:34:46.855Z"
+    }
+  ],
+  "shots": [],
+  "serverErrors": []
+}

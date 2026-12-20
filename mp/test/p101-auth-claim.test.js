@@ -371,6 +371,39 @@ function auditRows() {
     C1.close();
     await sleep(300);
 
+    /* ---------- p104：普通令牌登录不得用客户端临时昵称覆盖档案昵称 ----------
+       四步复现：认领 → 刷新 ×2 → 新设备令牌重连 → 无存档设备重连。
+       每一步客户端都上报本地临时昵称，档案昵称必须始终为「老玩家乙」。 */
+    const codeProf = () => readJSON('profiles.json').p101_code;
+    const codeToken = ch.token;
+    ok(!!codeToken && codeToken.length >= 32, 'p104：认领后拿到档案令牌');
+    eq(ch.profile && ch.profile.name, '老玩家乙', 'p104 第 1 步：认领下发档案原昵称');
+    eq(codeProf().name, '老玩家乙', 'p104 第 1 步：认领后 profiles.json 昵称为「老玩家乙」');
+    const tokenHello = async (xff, device, tempName, withCard) => {
+      const c = await connect(xff, device);
+      clients.push(c);
+      const opts = { pid: 'p101_code', token: codeToken, name: tempName, hero: 'wu', maxFloor: 1 };
+      if (withCard === false) opts.card = false;
+      c.hello(opts);
+      const h = await c.wait('hello');
+      c.close();
+      await sleep(350);
+      return h;
+    };
+    const p104r1 = await tokenHello('198.51.100.30', 'dev-code-browser', '新设备');
+    eq(p104r1.profile && p104r1.profile.name, '老玩家乙', 'p104 第 2 步（刷新 1）：下发昵称仍为「老玩家乙」');
+    eq(codeProf().name, '老玩家乙', 'p104 第 2 步（刷新 1）：profiles.json 昵称未被改写');
+    const p104r2 = await tokenHello('198.51.100.30', 'dev-code-browser', '新设备');
+    eq(p104r2.profile && p104r2.profile.name, '老玩家乙', 'p104 第 2 步（刷新 2）：下发昵称仍为「老玩家乙」');
+    eq(codeProf().name, '老玩家乙', 'p104 第 2 步（刷新 2）：profiles.json 昵称未被改写');
+    const p104r3 = await tokenHello('192.0.2.88', 'dev-p104-other-device', '新设备');
+    eq(p104r3.profile && p104r3.profile.name, '老玩家乙', 'p104 第 3 步（新设备令牌重连）：下发昵称仍为「老玩家乙」');
+    eq(codeProf().name, '老玩家乙', 'p104 第 3 步（新设备令牌重连）：profiles.json 昵称未被改写');
+    const p104r4 = await tokenHello('192.0.2.89', 'dev-p104-no-save', '游侠ODE', false);
+    eq(p104r4.profile && p104r4.profile.name, '老玩家乙', 'p104 第 4 步（无存档设备重连）：下发昵称仍为「老玩家乙」');
+    eq(codeProf().name, '老玩家乙', 'p104 第 4 步（无存档设备重连）：profiles.json 昵称未被改写');
+    eq(Number(codeProf().gold), 88000, 'p104：昵称修复不影响档案金币');
+
     /* ---------- p103 A5：发码 → 认领 → 刷新 → 再刷新 → 换浏览器 ---------- */
     const nickCode = await admin('POST', '/admin/migrate', { pid: 'p101_nick' });
     eq(nickCode.status, 200, 'p103：可给未绑定老档案发迁移码');
@@ -614,7 +647,7 @@ function auditRows() {
     ok(/m\.claimed && m\.profile && m\.profile\.name[\s\S]{0,260}S\.name = MP\.name/.test(helloBlock), 'p103：认领后把老档案昵称写回本机存档');
     const serverSrc = fs.readFileSync(path.join(ROOT, 'mp', 'server.js'), 'utf8');
     ok(/const claiming = !!ar\.claimed/.test(serverSrc), 'p103：服务端 hello 区分认领路径');
-    ok(/keepName = claiming && oldName/.test(serverSrc), 'p103：认领时不写入客户端临时昵称');
+    ok(/const keepName = !!oldName/.test(serverSrc), 'p104：档案已有昵称时任何登录都不写入客户端临时昵称');
     ok(/!claiming && msg\.card\) inventory\.importCard/.test(serverSrc), 'p103：认领时不合并新浏览器临时背包');
     ok(/claiming \? \{ imported: false \}/.test(serverSrc), 'p103：认领时不导入新浏览器钱包');
 

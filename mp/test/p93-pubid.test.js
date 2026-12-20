@@ -5,6 +5,7 @@
    3. 双客户端脚本：挑战 / 邀请 / 交易 / 私聊 / 请离 / 观战 / 团队战全部按 publicId 寻址成功
    运行：node mp/test/p93-pubid.test.js */
 const assert = require('assert');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -148,7 +149,7 @@ class C {
       gold: this.gold, diamond: 0, bagCount: 0, uids: [], equippedUids: [], gear: [], items: [],
       talents: { atk: 0, def: 0, hp: 0 }
     }, this.card);
-    this.send({ t: 'hello', pid: this.pid, name: this.name, hero: 'sheng', mode: 'turn', maxFloor: 20, build: {}, card: c });
+    this.send({ t: 'hello', pid: this.pid, token: TOKENS[this.pid] || undefined, name: this.name, hero: 'sheng', mode: 'turn', maxFloor: 20, build: {}, card: c });
     const h = await this.wait('hello');
     this.pub = h.publicId;
     return h;
@@ -193,9 +194,13 @@ function frameWith(list, type, pred) {
   return hit || null;
 }
 
-/* 预置等级 / 钱包档案：家园发布与摆摊门槛需要 Lv.3+，避免首登迁移固定成 Lv.1 */
+/* 预置等级 / 钱包档案：家园发布与摆摊门槛需要 Lv.3+，避免首登迁移固定成 Lv.1
+   p101：这些档案代表「已绑定账号」，同时落一份 auth.json 令牌哈希，
+   否则未绑定老档案按 p101 规则需要本地证明/迁移码才能认领 */
+const TOKENS = {};
 function seedProfiles(ids) {
   const seed = {};
+  const accounts = {};
   for (const pid of ids) {
     seed[pid] = {
       id: pid, name: '', hero: 'sheng', maxFloor: 20, level: 20, exp: 0, totalExp: 0,
@@ -204,8 +209,19 @@ function seedProfiles(ids) {
       keys: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }, keyVersion: 1, keyImportedAt: Date.now(),
       signin: { last: '', streak: 0, cycle: 0, total: 0 }, starterGiftAt: 1, revive: 2, stallRep: 60
     };
+    TOKENS[pid] = 'p93-token-' + pid + '-0123456789abcdef';
+    accounts[pid] = {
+      publicId: 'u' + crypto.createHash('sha256').update('pub:' + pid).digest('hex').slice(0, 24),
+      tokenHash: crypto.createHash('sha256').update(TOKENS[pid]).digest('hex'),
+      createdAt: Date.now(), updatedAt: Date.now(), lastLoginAt: Date.now(),
+      legacy: false, rebindCount: 0, lastRebindAt: 0,
+      sources: [], bindSource: '', bindIp: '', bindUaHash: '', lastSourceAt: 0,
+      rebindFails: 0, lastRebindFailAt: 0, rebindLockUntil: 0, lastRebindIp: '',
+      claimedAt: 0, claimedVia: ''
+    };
   }
   fs.writeFileSync(path.join(DATA, 'profiles.json'), JSON.stringify(seed));
+  fs.writeFileSync(path.join(DATA, 'auth.json'), JSON.stringify({ v: 1, accounts: accounts, links: {}, rebinds: {} }));
 }
 
 (async () => {

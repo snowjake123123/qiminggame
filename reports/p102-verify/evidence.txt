@@ -1,0 +1,110 @@
+acb728a7790910a4c9ffd8c8d6c6e8280c42fcb3 发版前复验 · 关键原始输出
+环境：只读；临时数据目录 /tmp/qmverify/*；本机后端 18090-18097；静态 origin 8091/8092；Chromium 无头双客户端
+
+== 仓库自带回归套件 ==
+p101-auth-claim.test PASS · assertions=66
+p102-regression.test PASS · assertions=90
+p96-auth-rebind.test PASS · assertions=33
+p83-ws.test PASS · assertions=49   （stall=st_000001 1v1=ar1 kof=ar3）
+spectate.test.js ok assertions=57
+p99-spectate-plus.test.js ok assertions=76
+p85-ws.test PASS · assertions=68
+p90-regression.test PASS · assertions=43
+合计 482 条断言
+
+== A. 独立 Raw WS（临时数据 claimdata3） ==
+A1 no-proof => E_AUTH_CLAIM_REQUIRED
+A2 forged => E_AUTH_CLAIM_FAILED
+assets unchanged = true accounts= []
+A3 legit => claimed= true gold= 199700 token= 64
+A4 stranger => E_AUTH
+
+== A3 浏览器本地存档认领（claimdata5） ==
+hall = { inLobby: true, token: true, gold: 199700, dia: 37, name: '老玩家甲',
+         text: '你的身份 老玩家甲 ... 修行 Lv.12 345 / 5704' }
+合法性刷新（早前 claimdata2）：
+first  = { pid: 'p79live', token: 'd7028541', gold: 199700, name: '老玩家甲', auth: true }
+reload = { pid: 'p79live', token: 'd7028541', gold: 199700, name: '老玩家甲' }
+
+== A5 管理员迁移码 ?claim=（claimdata4，失败） ==
+code = DTL4-2PPA-27RB-GXBQ
+认领后标题： { pid: 'pnewbie999', walletGold: 88000, token: true, prof: '临时新号', code: '' }
+认领后大厅： { inLobby: true, pid: 'pnewbie999', gold: 88000,
+              prof: { name: '临时新号', gold: 88000 } }
+刷新后大厅： { inLobby: true, pid: 'pnewbie999', gold: 0, prof: null,
+              text: '你的身份 临时新号 ... 修行 Lv.— 档案同步中…' }
+服务端日志：
+  hello p101_code 临时新号 hall
+  hello rejected pnewbie999 E_AUTH
+  hello rejected pnewbie999 E_AUTH （连续多次）
+数据文件：
+  p101_code = { name: '临时新号', gold: 88000, level: 12 }   // 原昵称“老玩家乙”被覆盖
+重放：
+  hello rejected pbrandnew456 E_AUTH_CLAIM_CODE
+
+== B. XFF 配额 ==
+由 p101(66 断言) / p96(33 断言) 覆盖并通过：
+- 不同 X-Forwarded-For 各自可用 24h 一次重绑额度
+- 同真实 IP 第二次重绑被限
+- 换设备来源不匹配被拒
+备注：独立手写 Raw WS 因分帧实现问题未取得有效帧，未作为结论依据。
+
+== C. 竞技场双真人（浏览器 8091/8092） ==
+A 列表可见“测试乙”；A 按 publicId 发起挑战
+B 收到 .pk-invite-card：{ cd: '9s', close: true, mask: false, lock: false }
+B 接受后：
+  A TBB = { tbb: true, bid: 'ar1', arena: true }
+  B TBB = { tbb: true, bid: 'ar1', arena: true }
+
+== D. 商店药水 + 账本恢复 ==
+兑换前： { potions: [], gold: 200, avail: { available: {}, frozen: {} } }
+购买后： { potions: [{ kind: 'potion', id: 0, count: 1 }], gold: 140,
+          avail: { available: { 'potion:0': 1 }, frozen: {} } }
+清本地药水后 reload：
+  { potions: [{ kind: 'potion', id: 0, count: 1 }],
+    stacks: { available: { 'potion:0': 1 }, frozen: {} } }
+
+== E. 挑战卡 ==
+AI card = { txt: '竞技场挑战 10s × 无灯僧·丙 ...', cd: '10s', close: true,
+            rect: { w: 217, h: 136, top: 621 }, mask: false, modal: false }
+卡片在场点“背包” => bag visible = true, card still = true
+点击 × => 队列下一张卡顶上（仍可继续关闭）
+下一张卡等待 11 秒 => card = null
+masks = { arenaAsk: 0, modalMasks: 0 }
+
+== F1. 家园双指缩放 ==
+caps = { level: 10, sizeUnlocked: true }
+pinch = { z: 1, tx: 0, ty: 0, finite: true,
+          tf: 'translate(0px, 0px) scale(1)', nan: false, val: '100%' }
+nan guard = { z: 1, tx: 0, ty: 0, tf: 'translate(0px, 0px) scale(1)' }
+after close = { z: 1, tx: 0, ty: 0, open: false, grid: false }
+结论：NaN 保护与关闭复位通过；双指缩放实际无效。
+
+== F2. 批量上架未填价 ==
+before price = { disabled: true, warn: '', unit: 0, val: '' }
+fill 10      = { disabled: false, unit: 10, warn: 'none' }
+submit => stall items = [{ id: 'si1', k: 'potion', itemId: 0, price: 10, status: 'active' }]
+
+== F3. 离线成交汇总 ==
+B 买入后： { gold: 190, potions: [{ kind: 'potion', id: 0, count: 1 }] }
+收摊后汇总：
+  摆摊汇总 / 实收 9 金币 / 成交 1 件 / 成交额 10 / 成交税 1
+  生命药水(白) · 买家 测试乙 · 10 金 · 实收 9
+确认后： { acked: 'st_000001', mask: false }
+再次登录： { mask: false, sum: null, acked: undefined }
+
+== F4. 挑战 loading / 失败原因 ==
+loading = '挑战中 · 等待「测试乙」回应…'
+rejected after 9s = { pending: false,
+  toast: '对方拒绝了你的挑战', loading: false }
+
+== F5. 版本串 ==
+本地 js/css/json 请求 51 个，全部带 v=20261220p102&b=20261220g，bad= 0
+
+== F6. 大厅首帧 ==
+2.5s 网络延迟下进大厅：levelReady=true，未出现 Lv.1 闪烁
+认领后刷新可见 Lv.— + “档案同步中…”
+
+== 浏览器控制台 / 服务端日志 ==
+所有浏览器运行：console.error / pageerror / requestfailed = 0
+本次服务端日志：0 条未预期异常；仅负向用例的 auth_reject / hello rejected

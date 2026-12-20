@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>千层魔塔 · 发版前复验报告（acb728a）</title>
+<style>
+  :root{--bg:#12100e;--panel:#1c1916;--line:#3a332c;--tx:#e8dfd2;--dim:#a89c8c;--ok:#7ecb8f;--bad:#ef6a5a;--warn:#e8b45c;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:36px 22px 80px}
+  h1{font-size:28px;margin:0 0 6px;letter-spacing:.5px}
+  h2{font-size:20px;margin:38px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  h3{font-size:16px;margin:22px 0 8px}
+  .meta{color:var(--dim);font-size:13px;margin-bottom:24px}
+  .verdict{border:1px solid var(--line);background:linear-gradient(180deg,#241d17,#1a1714);border-radius:10px;padding:18px 20px;margin:18px 0}
+  .verdict b{color:var(--warn)}
+  .verdict .big{font-size:20px;color:var(--bad);font-weight:700;margin-bottom:6px}
+  table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#231f1a;color:#d8cbb8;font-weight:600}
+  tr:nth-child(even) td{background:#191613}
+  .ok{color:var(--ok);font-weight:700}
+  .bad{color:var(--bad);font-weight:700}
+  .warn{color:var(--warn);font-weight:700}
+  code{background:#26211c;border:1px solid #3b332b;border-radius:4px;padding:1px 5px;font-size:13px;color:#f0d9a8}
+  pre{background:#151311;border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.55;color:#cdbfa9}
+  .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:14px 0}
+  figure{margin:0;background:#181512;border:1px solid var(--line);border-radius:8px;padding:8px}
+  figure img{width:100%;display:block;border-radius:4px;background:#000}
+  figcaption{font-size:12px;color:var(--dim);margin-top:6px;line-height:1.45}
+  .tag{display:inline-block;border-radius:100px;padding:0 9px;font-size:12px;line-height:20px;border:1px solid}
+  .tag.ok{color:var(--ok);border-color:#2e5b3a;background:#16251b}
+  .tag.bad{color:var(--bad);border-color:#6a2f28;background:#2a1614}
+  .tag.warn{color:var(--warn);border-color:#6a5023;background:#2a2214}
+  ul{margin:8px 0 8px 20px;padding:0}
+  li{margin:4px 0}
+  .note{color:var(--dim);font-size:13px}
+  .kv{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;font-size:13px;margin:8px 0 4px}
+  .kv span:nth-child(odd){color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>千层魔塔 · 发版前复验报告</h1>
+  <div class="meta">
+    目标提交：<code>acb728a7790910a4c9ffd8c8d6c6e8280c42fcb3</code>（p102） · 验证方式：只读、不修改代码、不部署 ·
+    环境：临时数据目录 <code>/tmp/qmverify/*</code>、本机后端 18090–18096、两个静态 origin 8091/8092、Chromium 无头双客户端 ·
+    日期：2026-12-20
+  </div>
+
+  <div class="verdict">
+    <div class="big">结论：不建议直接发版，存在 1 个阻塞项（P1）</div>
+    <div>A 组本地存档认领（1–4）、B、C、D、E、F2–F6 及关键旧功能回归均通过；<b>A5 管理员迁移码 <code>?claim=</code> 恢复链路失败</b>：认领后客户端仍沿用旧 pid，刷新后持续 <code>E_AUTH</code>，资产无法继续使用，且会把老档案昵称覆盖成本机临时昵称。另有 2 个 P2 体验问题与 2 个 P3 文案/页签差异。</div>
+  </div>
+
+  <h2>一、逐项结果总览</h2>
+  <table>
+    <thead><tr><th style="width:54px">组</th><th>验证项</th><th style="width:86px">结果</th><th style="width:72px">级别</th><th>关键证据</th></tr></thead>
+    <tbody>
+      <tr><td>A1</td><td>只知道 pid、无任何证明 → E_AUTH_CLAIM_REQUIRED</td><td class="ok">通过</td><td>P0</td><td>独立 Raw WS：返回 <code>E_AUTH_CLAIM_REQUIRED</code></td></tr>
+      <tr><td>A2</td><td>伪造金币/钻石/装备 uid → E_AUTH_CLAIM_FAILED，资产不变、不建账号</td><td class="ok">通过</td><td>P0</td><td>返回 <code>E_AUTH_CLAIM_FAILED</code>；gold 仍 199700、uid <code>s7-aa</code> 未变、accounts 为空</td></tr>
+      <tr><td>A3</td><td>昵称/角色/最高层/金币/钻石/2 件 uid+模板一致 → 认领成功、令牌可用</td><td class="ok">通过</td><td>P0</td><td>浏览器：token 写入、钱包 199700/37；刷新后 token 不变、金币仍 199700</td></tr>
+      <tr><td>A4</td><td>已认领档案被陌生设备抢占 → 拒绝</td><td class="ok">通过</td><td>P0</td><td>Raw WS <code>E_AUTH</code>；浏览器无 token、未进大厅</td></tr>
+      <tr><td>A5</td><td>管理员发码 / <code>?claim=</code> 恢复 / 重放 / 在线拒发 / 并发</td><td class="bad">部分失败</td><td>P1</td><td>发码、重放、在线拒发、并发通过；<b><code>?claim=</code> 恢复后刷新失败</b>（详见第二节）</td></tr>
+      <tr><td>B</td><td>重绑 IP 配额按真实 X-Forwarded-For</td><td class="ok">通过</td><td>P1</td><td><code>p101-auth-claim.test</code> 66 断言、<code>p96-auth-rebind.test</code> 33 断言全通过</td></tr>
+      <tr><td>C</td><td>竞技场两个真人互见、publicId 挑战、接受后同局</td><td class="ok">通过</td><td>P1</td><td>A 列表可见“测试乙”；B 收到非全屏卡；接受后双方 <code>TBB.battle.battleId=ar1</code></td></tr>
+      <tr><td>D</td><td>商店买药水立即进行囊；清本地数据刷新后按服务端账本恢复</td><td class="ok">通过</td><td>P1</td><td>金币 200→140；本地 <code>potion:0 ×1</code>；服务端 stacks <code>potion:0=1</code>；清本地刷新后恢复</td></tr>
+      <tr><td>E</td><td>AI/玩家挑战非全屏、可关闭、10 秒过期、不阻塞</td><td class="ok">通过</td><td>P1</td><td>卡片 217×136、无遮罩；卡片在场时背包可打开；× 可关；11 秒后自动消失</td></tr>
+      <tr><td>F1</td><td>家园双指缩放无 NaN、关闭复位</td><td class="bad">部分失败</td><td>P2</td><td>NaN 保护与关闭复位通过；<b>双指缩放实际无效</b>（100% 不变）</td></tr>
+      <tr><td>F2</td><td>批量上架未填价禁用提交</td><td class="ok">通过</td><td>P2</td><td>单价空 → 按钮 disabled + 提示；填 10 → 可提交并成功上架</td></tr>
+      <tr><td>F3</td><td>离线成交汇总只弹一次</td><td class="ok">通过</td><td>P2</td><td>真实成交（B 买走药水）后收摊；汇总显示实收 9；确认后再次登录不再弹</td></tr>
+      <tr><td>F4</td><td>挑战点击有 loading 与失败原因</td><td class="ok">通过</td><td>P2</td><td>出现“挑战中…等待回应”；被拒后 loading 清除并提示“对方拒绝了你的挑战”</td></tr>
+      <tr><td>F5</td><td>版本串真正改变请求 URL</td><td class="ok">通过</td><td>P2</td><td>51 个本地 js/css/json 请求全部带 <code>v=20261220p102&amp;b=20261220g</code>，无一遗漏</td></tr>
+      <tr><td>F6</td><td>大厅首帧占位而不是 Lv.1</td><td class="ok">通过</td><td>P2</td><td>未观察到 Lv.1 闪烁；认领后刷新可见 <code>Lv.— · 档案同步中…</code></td></tr>
+      <tr><td>R</td><td>单人第 1 层、大厅 5 卡、拍卖页签、家园 11×11、KOF、观战、390 档</td><td class="ok">通过</td><td>—</td><td>见第四节；拍卖实际 5 个页签（原有 4 个 + 寄卖历史），非缺失</td></tr>
+    </tbody>
+  </table>
+
+  <h2>二、阻塞项（P1）：管理员迁移码 <code>?claim=</code> 恢复链路不可用</h2>
+  <p><span class="tag bad">P1 · 阻塞发版</span> <span class="note">按需求分组属 A(P0) 第 5 项；按影响面定为 P1。</span></p>
+
+  <h3>复现步骤（最小路径，临时数据目录）</h3>
+  <ol>
+    <li>管理员 <code>POST /admin/migrate {pid:"p101_code"}</code> 发码（成功，返回 <code>?claim=XXXX</code>）。</li>
+    <li>新浏览器（本地 pid=<code>pnewbie999</code>，仅有一个临时单人存档）打开 <code>/?claim=CODE</code>。</li>
+    <li>页面标题阶段即完成一次轻量 hello：<b>资产恢复成功</b>（钱包 88000、令牌已发、档案名变成本机临时名“临时新号”）。</li>
+    <li>点击进入联机大厅：大厅显示“临时新号 / Lv.12 / 金币 88000”，但客户端 <code>MP.pid</code> 仍是 <code>pnewbie999</code>。</li>
+    <li>刷新页面后再进大厅：金币变 0、显示 <code>Lv.— · 档案同步中…</code>；服务端日志连续出现
+      <code>hello rejected pnewbie999 E_AUTH</code>，恢复出的老档案无法继续使用。</li>
+  </ol>
+
+  <h3>实测数据</h3>
+  <div class="kv">
+    <span>认领后（标题阶段）</span><span><code>pid=pnewbie999</code>、<code>walletGold=88000</code>、<code>token=true</code>、<code>profile.name=临时新号</code></span>
+    <span>认领后（大厅）</span><span><code>inLobby=true</code>、<code>gold=88000</code>、<code>profile={name:"临时新号",gold:88000}</code></span>
+    <span>刷新后（大厅）</span><span><code>gold=0</code>、<code>profile=null</code>、界面 <code>Lv.— 档案同步中…</code></span>
+    <span>服务端日志</span><span><code>hello p101_code 临时新号 hall</code> 后连续 <code>hello rejected pnewbie999 E_AUTH</code>（多次）</span>
+    <span>老档案被改名</span><span><code>p101_code.name</code> 由“老玩家乙”变为“临时新号”（资产 88000 仍在，但昵称被覆盖）</span>
+  </div>
+
+  <h3>期望 / 实际</h3>
+  <table>
+    <tr><th style="width:120px">维度</th><th>期望</th><th>实际</th></tr>
+    <tr><td>恢复后刷新</td><td>仍是同一档案、令牌可重连、资产可用</td><td>刷新后 pid 未切换，hello 持续 <code>E_AUTH</code>，资产不可用</td></tr>
+    <tr><td>档案昵称</td><td>保留老档案昵称“老玩家乙”</td><td>被本机临时昵称“临时新号”覆盖</td></tr>
+    <tr><td>大厅可用性</td><td>认领后直接进入大厅并正常游玩</td><td>首次可显示，但身份未切换；刷新即失联</td></tr>
+  </table>
+
+  <div class="shots">
+    <figure><img src="shots/F0-code-lobby.png" alt="code claim lobby"><figcaption>认领后首次进大厅：显示“临时新号 / Lv.12 / 金币 88000”，但客户端 pid 仍是新号</figcaption></figure>
+    <figure><img src="shots/F1-code-reload-lobby.png" alt="code claim reload"><figcaption>刷新后：金币 0、<b>Lv.— 档案同步中…</b>，之后服务端持续 E_AUTH</figcaption></figure>
+    <figure><img src="shots/D3-code-claim.png" alt="claim page"><figcaption>标题页阶段已完成认领（轻量 hello），但未切换本机 pid</figcaption></figure>
+    <figure><img src="shots/D5-replay.png" alt="code replay"><figcaption>迁移码重放被拒（E_AUTH_CLAIM_CODE），该项通过</figcaption></figure>
+  </div>
+
+  <h2>三、P2 / P3 问题</h2>
+
+  <h3>P2-1　家园双指缩放实际无效（NaN 保护有效）</h3>
+  <p>在 Lv.10 家园“布置”页对 <code>#homeGrid</code> 派发真实 PointerEvent 双指捏合（touch，pointerId 1/2，间距 141→311），缩放值不变：</p>
+  <pre>pinch = { z: 1, tx: 0, ty: 0, finite: true, tf: "translate(0px, 0px) scale(1)", val: "100%" }</pre>
+  <ul>
+    <li><span class="ok">通过部分</span>：强制注入 <code>NaN</code> 后调用 <code>applyZoom()</code> 会收敛为 <code>z=1/tx=0/ty=0</code>；关闭面板后 <code>zoom.z=1、tx=0、ty=0</code> 且网格移除，复位正常。</li>
+    <li><span class="bad">失败部分</span>：双指缩放没有产生任何缩放/平移，手势功能等于不可用；+ / − 按钮仍可用。</li>
+    <li>证据：<a href="shots/71-home-pinch.png">71-home-pinch.png</a>（捏合后仍 100%）、<a href="shots/72-home-closed.png">72-home-closed.png</a>（关闭复位）。</li>
+  </ul>
+
+  <h3>P2-2　390 宽行囊被“摆摊 / 观战”悬浮按钮遮挡</h3>
+  <p>390×844 竞技场地图打开“行囊”后，左下两个悬浮入口（“摆摊竞技场地图”“观战 延迟 3.5 秒”）覆盖在行囊面板内容上，遮挡“一键装备”等区域，存在误触风险。见 <a href="shots/A3-bag-390.png">A3-bag-390.png</a>。</p>
+
+  <h3>P3 观察项</h3>
+  <ul>
+    <li>大厅楼层列表底部文案固定为“上下滚动查看全部 <b>99</b> 层”，与 100 层设定不一致（<code>game/js/p59.js:194</code>）。</li>
+    <li>拍卖行实际为 5 个页签：竞价 / 求购 / 关注 / 我的 / 寄卖历史；原有 4 页签均在，属新增而非缺失，建议更新验收口径。</li>
+  </ul>
+
+  <h2>四、关键旧功能回归</h2>
+  <table>
+    <tr><th style="width:150px">项目</th><th style="width:70px">结果</th><th>实测</th></tr>
+    <tr><td>单人第 1 层可打</td><td class="ok">通过</td><td>继续征程→进入高塔→点击魔物进入实时战斗→战斗胜利，获得金币 +10 与“骨钉（衣服）”，HP 567→546；无控制台错误。</td></tr>
+    <tr><td>大厅 5 卡</td><td class="ok">通过</td><td>家园 / 交易 / 邮箱 / 签到 / 竞技场 共 5 个入口；另有序排行榜、好友、聊天、任务等功能带。</td></tr>
+    <tr><td>拍卖页签</td><td class="ok">通过</td><td>竞价 / 求购 / 关注 / 我的 4 个原页签均可用，另有“寄卖历史”。</td></tr>
+    <tr><td>家园 11×11</td><td class="ok">通过</td><td>Lv.10 解锁后切换到 11×11，网格 <code>hs-grid11</code>、<code>121</code> 个瓦片。</td></tr>
+    <tr><td>竞技场 KOF</td><td class="ok">通过</td><td><code>p83-ws.test</code> 49 断言通过，输出 <code>kof=ar3</code>；<code>p85-ws.test</code> 68 断言通过（含真人 + AI 组队）。</td></tr>
+    <tr><td>观战列表 + 3.5 秒</td><td class="ok">通过</td><td>地图入口显示“观战 延迟 3.5 秒”，列表面板有“只读 · 3.5 秒延迟 · 每场最多 20 人”；<code>spectate.test</code> 57、<code>p99-spectate-plus.test</code> 76 断言通过。</td></tr>
+    <tr><td>390 档排行榜 / 行囊</td><td class="ok">通过</td><td>排行榜在 390 宽内完整可读（真人榜 / AI 榜、排序、分页）；行囊装备槽与分类完整（存在 P2-2 遮挡）。</td></tr>
+    <tr><td>控制台 / 服务端日志</td><td class="ok">通过</td><td>浏览器 console.error / pageerror / requestfailed 全程 0；服务端日志 0 未预期异常（仅负向用例产生预期的 auth_reject/hello rejected）。</td></tr>
+  </table>
+
+  <h2>五、证据截图</h2>
+  <div class="shots">
+    <figure><img src="shots/A0-hall-390.png" alt="hall"><figcaption>大厅 390：5 卡入口完整</figcaption></figure>
+    <figure><img src="shots/A1-auction-390.png" alt="auction"><figcaption>拍卖行 390：4 个原页签 + 寄卖历史</figcaption></figure>
+    <figure><img src="shots/A2-rank-390.png" alt="rank"><figcaption>390 排行榜完整可读</figcaption></figure>
+    <figure><img src="shots/A4-spectate-390.png" alt="spectate"><figcaption>观战列表与 3.5 秒延迟提示</figcaption></figure>
+    <figure><img src="shots/B2-battle.png" alt="battle"><figcaption>单人第 1 层实时战斗</figcaption></figure>
+    <figure><img src="shots/B3-after-battle.png" alt="victory"><figcaption>战斗胜利与掉落</figcaption></figure>
+    <figure><img src="shots/C3-home-11x11.png" alt="11x11"><figcaption>家园 11×11（121 格）</figcaption></figure>
+    <figure><img src="shots/58-potion-bought.png" alt="potion"><figcaption>商店买药水立即进行囊</figcaption></figure>
+    <figure><img src="shots/59-reload-restored.png" alt="restore"><figcaption>清本地药水后刷新按服务端账本恢复</figcaption></figure>
+    <figure><img src="shots/40-B-invite-card.png" alt="invite"><figcaption>玩家挑战：非全屏单卡、可关闭、倒计时</figcaption></figure>
+    <figure><img src="shots/42-A-battle.png" alt="arena battle"><figcaption>接受后同局：battleId=ar1</figcaption></figure>
+    <figure><img src="shots/92-ai-card.png" alt="ai card"><figcaption>AI 挑战卡：217×136，无全屏遮罩</figcaption></figure>
+    <figure><img src="shots/93-bag-with-card.png" alt="bag with card"><figcaption>挑战卡在场时仍可打开行囊（不阻塞）</figcaption></figure>
+    <figure><img src="shots/96-card-expired.png" alt="expired"><figcaption>10 秒未处理自动消失</figcaption></figure>
+    <figure><img src="shots/81-picker-noprice.png" alt="picker no price"><figcaption>批量上架未填价：提交禁用 + 提示</figcaption></figure>
+    <figure><img src="shots/82-picker-price10.png" alt="picker price"><figcaption>填价 10 后可提交并成功上架</figcaption></figure>
+    <figure><img src="shots/90-summary.png" alt="summary"><figcaption>离线成交汇总：生命药水 ×1，实收 9</figcaption></figure>
+    <figure><img src="shots/91-summary-no-repeat.png" alt="no repeat"><figcaption>确认后再次登录不再弹汇总</figcaption></figure>
+    <figure><img src="shots/98-challenge-loading.png" alt="loading"><figcaption>挑战 loading（非阻塞）</figcaption></figure>
+    <figure><img src="shots/99-challenge-fail.png" alt="fail"><figcaption>失败原因提示并清除 loading</figcaption></figure>
+    <figure><img src="shots/D0-forged.png" alt="forged"><figcaption>伪造证明被拒，资产不变</figcaption></figure>
+    <figure><img src="shots/F2-legit-hall.png" alt="legit"><figcaption>合法本地存档认领：大厅显示“老玩家甲 / Lv.12 / 金币 199700 / 钻石 37”，令牌已写入</figcaption></figure>
+    <figure><img src="shots/D2-stranger.png" alt="stranger"><figcaption>陌生设备抢占已认领档案被拒</figcaption></figure>
+    <figure><img src="shots/C2-hall-early-latency.png" alt="hall latency"><figcaption>2.5 秒网络延迟下进大厅：未闪 Lv.1</figcaption></figure>
+  </div>
+
+  <h2>六、复验方法与回归套件</h2>
+  <ul>
+    <li>后端以 <code>QM_DATA_DIR=/tmp/qmverify/...</code> 临时目录启动，静态资源由本机两个 origin（8091/8092）提供，WebSocket 用 <code>?ws=</code> 指向同一后端；双 Chromium context 模拟两名真人玩家。</li>
+    <li>负向安全用例另用独立 Raw WS 客户端与独立临时数据目录，避免影响其他用例。</li>
+    <li>已执行并通过的仓库测试：
+      <code>p101-auth-claim</code>(66)、<code>p102-regression</code>(90)、<code>p96-auth-rebind</code>(33)、
+      <code>p83-ws</code>(49)、<code>spectate</code>(57)、<code>p99-spectate-plus</code>(76)、
+      <code>p85-ws</code>(68)、<code>p90-regression</code>(43)，合计 482 条断言。</li>
+    <li>未修改仓库代码、未部署；<code>git status</code> 干净。未触碰真实玩家档案。</li>
+  </ul>
+
+  <h2>七、发版建议</h2>
+  <ol>
+    <li><b>先修 A5</b>：迁移码认领成功后让客户端接受服务端返回的 pid（并据此保存令牌），或在服务端为“本机 pid → 认领后 pid”建立可重连映射；同时禁止认领流程用本机临时昵称覆盖老档案昵称。</li>
+    <li>修复后回归：<code>?claim=</code> 认领 → 刷新 → 再刷新 → 换标签页，均应保持同一档案与令牌；昵称保持老档案原名。</li>
+    <li>P2 可排入下一迭代：修复双指缩放的手势坐标计算；处理 390 行囊与悬浮入口的层级/避让。</li>
+    <li>P3 文案统一：大厅楼层总数改为 100；拍卖验收口径更新为 5 页签。</li>
+  </ol>
+
+  <p class="note">说明：F1 的“双指缩放”使用浏览器内真实 PointerEvent 派发验证；结论与鼠标/触摸无关，缩放值在捏合前后均为 100%。报告中的截图均来自本次临时数据环境。</p>
+</div>
+</body>
+</html>

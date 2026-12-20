@@ -58,10 +58,11 @@ function aiName(v, fallback) {
   return s || fallback || '无名旅人';
 }
 
-/* p44：把 AI 档案转成常驻竞技场对手，保证大厅列表里始终有 AI 可挑战 */
+/* p44：把 AI 档案转成常驻竞技场对手，保证大厅列表里始终有 AI 可挑战
+   p85：战力按段位校准（同等级真人量级），不再固定 3148 挡住低战力玩家 */
 function buildAi(pid, prof) {
   const level = Math.max(1, prof.level || prof.maxFloor || prof.floor || 1);
-  const st = aiProfiles.levelStats(level);
+  const st = arenaMatch.aiStats(level);
   return {
     pid, name: aiName(prof.name, '无名旅人'), hero: prof.hero || 'sheng', bot: true,
     level, stats: st, hp: st.hpMax, hpMax: st.hpMax,
@@ -96,13 +97,7 @@ function rndInt(a, b) {
   return a + Math.floor(Math.random() * (b - a + 1));
 }
 function powerOf(st) {
-  st = st || {};
-  return Math.round(
-    (st.hpMax || 1) * 0.45 +
-    ((st.atkMin || 0) + (st.atkMax || 0)) * 4 +
-    ((st.defMin || 0) + (st.defMax || 0)) * 3 +
-    (st.spd || 0) * 6 + (st.crit || 0) * 8 + (st.luk || 0) * 4
-  );
+  return arenaMatch.powerOf(st);
 }
 function dayKey() {
   const d = new Date();
@@ -165,7 +160,13 @@ class Arena {
     const picked = arenaMatch.selectAi(cand, target, 8);
     const pool = new Map();
     for (const c of picked.list) pool.set(c.id, buildAi(c.id, all[c.id]));
-    return { pool: pool, match: arenaMatch.matchInfo(target, picked.bracket, picked.fallback) };
+    const info = arenaMatch.matchInfo(target, picked.bracket, picked.fallback);
+    /* p85：AI 池放宽战力窗口时把说明带给客户端 */
+    if (picked.aiRelaxed) {
+      info.aiRelaxed = true;
+      info.hint = '同段 AI 不受战力窗口限制，已为你放宽匹配（' + ((picked.bracket && picked.bracket.name) || info.tier) + '）';
+    }
+    return { pool: pool, match: info };
   }
   /* p75：凡铁段陪练——同段无真实/AI 对手时即时生成，10 分钟内复用同一批 pid */
   rookiesFor(mine, info) {
@@ -362,10 +363,12 @@ class Arena {
       return this.notice(sid, '请在竞技场地图内向对手发起挑战');
     }
     if (target.pid === sid) return this.notice(sid, '不能挑战自己');
-    /* p72b：服务端校验分段，禁止越段挑战（客户端只展示匹配结果） */
+    /* p72b：服务端校验分段，禁止越段挑战（客户端只展示匹配结果）
+       p85：挑战 AI 时只校验段位，不再因战力窗口把同段 AI 全部挡掉 */
     const segment = arenaMatch.allowChallenge(
       { level: me.level || me.maxFloor || 1, power: powerOf(me.stats) },
-      { level: target.level || target.maxFloor || 1, power: powerOf(target.stats) }
+      { level: target.level || target.maxFloor || 1, power: powerOf(target.stats) },
+      !!(target.bot || target.arenaAI)
     );
     if (!segment.ok) return this.notice(sid, segment.msg);
     if (segment.fallback) this.notice(sid, '同段位暂无对手，本场为降一档匹配（' + segment.tier + '）');
@@ -436,6 +439,100 @@ class Arena {
       names: pids.map(pid => (this.player(pid) || {}).name || '队员')
     };
   }
+  /* p85：竞技场 AI 队伍动态补足（2/3/4 人）
+     - assembleAiTeam：以被点击的自由 AI 为队长，从同层自由 AI 里即时组队
+     - fitAiTeam：常驻 AI 队伍人数不足时补到挑战方人数，保证 3v3 / 4v4 真能开打
+     - releaseAiAssemblyTeams：临时拼出来的纯 AI 队打完即拆，释放回自由池 */
+  freeArenaBots(floor) {
+    const out = [];
+    for (const q of this.hall.players.values()) {
+      if (!q || !q.bot || !q.arenaAI) continue;
+      if (q.teamId || q.down || q.battleId || q.pkBusy) continue;
+      if (floor && q.floor !== floor) continue;
+      out.push(q);
+    }
+    return out;
+  }
+  aiFillOrder(cands, leadLevel) {
+    const leadBracket = arenaMatch.bracketIndex(leadLevel);
+    return cands.slice().sort((a, b) => {
+      const ba = arenaMatch.bracketIndex(a.level || 1), bb = arenaMatch.bracketIndex(b.level || 1);
+      const oa = ba > leadBracket ? 2 : (ba === leadBracket ? 0 : 1);
+      const ob = bb > leadBracket ? 2 : (bb === leadBracket ? 0 : 1);
+      if (oa !== ob) return oa - ob;
+      return Math.abs((a.level || 1) - leadLevel) - Math.abs((b.level || 1) - leadLevel);
+    });
+  }
+  assembleAiTeam(bot, want) {
+    if (!bot || !bot.bot) return null;
+    const n = clamp(Math.round(Number(want) || 2), 2, 4);
+    let team = bot.teamId ? this.hall.teams.get(bot.teamId) : null;
+    if (team && team.leader !== bot.pid) return this.teamSnapshot(bot);
+    if (!team) {
+      team = this.hall.newTeam(bot.pid);
+      team.aiAssembly = true;
+      bot.teamId = team.id;
+    }
+    this.fitAiTeam(bot.pid, n);
+    return this.teamSnapshot(bot);
+  }
+  fitAiTeam(leaderPid, want) {
+    const pid = String(leaderPid || '');
+    const lead = this.player(pid);
+    if (!lead || !lead.bot || !lead.arenaAI) return false;
+    const team = lead.teamId ? this.hall.teams.get(lead.teamId) : null;
+    if (!team || team.leader !== pid) return false;
+    const n = clamp(Math.round(Number(want) || 2), 2, 4);
+    const cur = this.teamSnapshot(lead);
+    let have = cur ? cur.pids.length : 0;
+    if (have >= n) return false;
+    const floor = lead.floor;
+    let cands = this.aiFillOrder(this.freeArenaBots(floor).filter(q => q.pid !== pid), lead.level || 1);
+    /* 自由池不够时按需追加常驻 AI（保证任意人数都能补齐） */
+    if (cands.length < n - have && floor && floor.ensureArenaAi) {
+      floor.ensureArenaAi(n - have - cands.length + 2);
+      cands = this.aiFillOrder(this.freeArenaBots(floor).filter(q => q.pid !== pid), lead.level || 1);
+    }
+    let added = 0;
+    for (const q of cands) {
+      if (have + added >= n) break;
+      if (team.members.has(q.pid)) continue;
+      q.teamId = team.id;
+      team.members.add(q.pid);
+      team.revision = (team.revision || 0) + 1;
+      added++;
+    }
+    if (added) this.logAiTeam(team, '补足到 ' + (have + added) + ' 人');
+    return added > 0;
+  }
+  releaseAiAssemblyTeams() {
+    for (const team of Array.from(this.hall.teams.values())) {
+      if (!team.aiAssembly) continue;
+      for (const pid of Array.from(team.members)) {
+        const q = this.player(pid);
+        if (q && q.bot) { q.teamId = null; q.follow = false; q.followLeader = null; }
+      }
+      team.members.clear();
+      this.hall.teams.delete(team.id);
+    }
+  }
+  logAiTeam(team, text) {
+    try { console.log('[arena][ai-team] ' + team.id + ' ' + text); } catch (e) { /* 忽略 */ }
+  }
+  /* p85：队伍战力评估——真人 + AI 混编时按真人成员计算（AI 队友是系统陪练，
+     不应把真人队伍整体推到更高段位，否则两名 Lv12 真人各带 2–3 个 AI 就打不起来） */
+  teamStrength(team) {
+    let humanLevel = 0, humanPower = 0, aiLevel = 0, aiPower = 0;
+    for (const pid of (team && team.pids) || []) {
+      const p = this.player(pid);
+      if (!p) continue;
+      const lv = Number(p.level) || 1, pw = powerOf(p.stats || {});
+      if (p.bot) { aiLevel = Math.max(aiLevel, lv); aiPower = Math.max(aiPower, pw); }
+      else { humanLevel = Math.max(humanLevel, lv); humanPower = Math.max(humanPower, pw); }
+    }
+    if (humanLevel) return { level: humanLevel, power: humanPower };
+    return { level: aiLevel || 1, power: aiPower };
+  }
   teamChallenge(session, targetPid, mode) {
     if (!session || !session.pid) return;
     const sid = session.pid, tid = String(targetPid || '');
@@ -447,7 +544,10 @@ class Arena {
     if (!me.floor || !target.floor || me.floor !== target.floor || me.floor.mode !== 'arena') {
       return this.notice(sid, '请在竞技场地图内发起队伍 PK');
     }
-    const ta = this.teamSnapshot(me), tb = this.teamSnapshot(target);
+    /* p85：点击自由 AI 发起团队战时，按挑战方人数即时组建 2/3/4 人 AI 队伍 */
+    const ta = this.teamSnapshot(me);
+    if (!ta) return this.notice(sid, '双方都需要先组队');
+    const tb = this.teamSnapshot(target) || (target.bot && target.arenaAI ? this.assembleAiTeam(target, 2) : null);
     if (!ta || !tb) return this.notice(sid, '双方都需要先组队');
     if (ta.teamId === tb.teamId) return this.notice(sid, '不能挑战自己的队伍');
     if (ta.leader !== sid) return this.notice(sid, '只有队长可以发起队伍 PK');
@@ -457,28 +557,23 @@ class Arena {
     if (pkMode === 'team') {
       if (ta.pids.length < 2 || tb.pids.length < 2) return this.notice(sid, '同屏团队战至少需要双方各 2 名队员');
       if (ta.pids.length > 4 || tb.pids.length > 4) return this.notice(sid, '团队战最多 4 人一队');
+      /* p85：AI 队伍按挑战方人数动态补足到 2/3/4，保证 3v3、4v4 真能开打 */
+      if (tb.leader && (target.bot || target.arenaAI)) this.fitAiTeam(tb.leader, ta.pids.length);
+      const tbFit = this.teamSnapshot(target) || tb;
       /* p80：新玩法沿用竞技场分段匹配校验（KOF 保持原规则）
-         团队战按队伍最强成员（等级/战力）评估，允许真人 + AI 混编队伍参与同段对抗 */
-      const strengthOf = (team) => {
-        let level = 1, power = 0;
-        for (const pid of team.pids) {
-          const p = this.player(pid);
-          if (!p) continue;
-          level = Math.max(level, Number(p.level) || 1);
-          power = Math.max(power, powerOf(p.stats || {}));
-        }
-        return { level: level, power: power };
-      };
-      const segment = arenaMatch.allowChallenge(strengthOf(ta), strengthOf(tb));
+         团队战按队伍最强真人成员（等级/战力）评估，允许真人 + AI 混编队伍参与同段对抗
+         p85：AI 队伍（纯 AI）按最强 AI 评估；目标为 AI 时只校验段位 */
+      const segment = arenaMatch.allowChallenge(this.teamStrength(ta), this.teamStrength(tbFit), !!(target.bot || target.arenaAI), !!(target.bot || target.arenaAI));
       if (!segment.ok) return this.notice(sid, segment.msg);
       if (segment.fallback) this.notice(sid, '同段位暂无对手，本场为降一档匹配（' + segment.tier + '）');
     }
+    const tbSend = this.teamSnapshot(target) || tb;
     const old = this.pkPending.get(tid);
     if (old && Date.now() - old.at < 30000) return this.notice(sid, '对方队长正在处理其他队伍挑战');
     this.pkPending.set(tid, { fromPid: sid, at: Date.now(), mode: pkMode });
     this.send(tid, {
       t: 'pkAsk', fromPid: sid, fromName: me.name, teamName: ta.name,
-      fromSize: ta.pids.length, size: tb.pids.length, ttl: 30000,
+      fromSize: ta.pids.length, size: tbSend.pids.length, ttl: 30000,
       mode: pkMode, teamBattle: pkMode === 'team'
     });
     this.notice(sid, (pkMode === 'team' ? '同屏团队战' : '队伍 PK') + '邀请已发出 · 等待对方队长确认');
@@ -495,7 +590,10 @@ class Arena {
       this.notice(session.pid, '你拒绝了队伍 PK');
       return this.notice(req.fromPid, '对方队长拒绝了队伍 PK');
     }
-    const ta = this.teamSnapshot(a), tb = this.teamSnapshot(b);
+    /* p85：应答前再按挑战方人数补足一次 AI 队伍，避免邀请期间自由池变化 */
+    const ta0 = this.teamSnapshot(a);
+    if (req.mode === 'team' && b.bot && b.arenaAI && ta0) this.fitAiTeam(b.pid, ta0.pids.length);
+    const ta = ta0, tb = this.teamSnapshot(b);
     if (!ta || !tb || !ta.pids.length || !tb.pids.length) return this.notice(session.pid, '队伍状态已变化，PK 取消');
     if (this.isBusy(a.pid) || this.isBusy(b.pid)) return this.notice(session.pid, '双方有队员正在战斗中');
     if (req.mode === 'team') return this.startTeamBattle(a, b, ta, tb);
@@ -869,6 +967,8 @@ class Arena {
           if (!qt || qt.leader !== q.pid) continue;
           const tb = this.teamSnapshot(q);
           if (!tb || tb.pids.length < 2) continue;
+          /* p85：AI 队伍按对手人数动态补足到 2/3/4，3v3、4v4 也能由 AI 发起 */
+          if (tb.pids.length > ta.pids.length) this.fitAiTeam(bot.pid, tb.pids.length);
           this.teamChallenge({ pid: bot.pid, mode: 'arena' }, q.pid);
           break;
         }

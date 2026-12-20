@@ -1,0 +1,62 @@
+d99d32d50395e9075fe573819a05879ac0e5ed36 针对性复验 · 关键原始输出
+只读；临时数据 /tmp/qmverify2/*；后端 18100–18108；静态 origin 8101；Chromium 无头 + CDP Input.dispatchTouchEvent 多点注入
+
+== A5 迁移码恢复（claimdata） ==
+issue = { ok: true, code: 'HJR6-A2V3-YMKW-9S7A', path: '/?claim=HJR6A2V3YMKW9S7A' }
+
+step1-title = { pid:'p101_code', name:'老玩家乙', gold:88000, dia:12, level:12, tokenLen:64 }
+step1-lobby = { pid:'p101_code', name:'老玩家乙', gold:88000, dia:12, level:12, inLobby:true }
+step2-title = { pid:'p101_code', name:'老玩家乙', gold:88000, dia:12, level:12, tokenLen:64 }
+step2-lobby = { pid:'p101_code', name:'老玩家乙', gold:88000, dia:12, level:12, inLobby:true }
+step3-lobby = { pid:'p101_code', name:'老玩家乙', gold:88000, dia:12, level:12, inLobby:true }
+
+profiles      = [ 'p101_code', 'p79live' ]   hasTemp=false
+authAccounts  = [ 'p101_code' ]              hasTemp=false
+E_AUTH count  = 0
+hello rejected= 0
+控制台        = []
+
+新设备（临时存档“新设备”+令牌）：
+newdevice-lobby  = { pid:'p101_code', name:'新设备',  gold:88000, dia:12, level:12, inLobby:true }
+newdevice-reload = { pid:'p101_code', name:'新设备',  gold:88000, dia:12, level:12, inLobby:true }
+server-profile   = { name:'新设备', gold:88000, level:12 }
+
+无存档新浏览器（仅令牌）：
+fresh-browser-token = { pid:'p101_code', name:'游侠ODE', gold:88000, dia:12, level:12 }
+server-profile      = { name:'游侠ODE', gold:88000, level:12 }
+
+结论：pid/金币/等级/令牌/刷新均正确；昵称被新设备临时昵称覆盖（老玩家乙 → 新设备 / 游侠ODE）。
+
+== 家园双指缩放（phome Lv.12） ==
+caps = { lv:12, size:true, tab:'edit', tiles:81 }
+pinch-out = { z:2,    tx:-187.42, ty:-126.76, val:'200%', tf:'translate(-187.4px, -126.8px) scale(2)',   nan:false }
+pinch-in  = { z:0.8,  tx:0,       ty:0,       val:'80%',  tf:'translate(0px, 0px) scale(0.8)',          nan:false }
+clamp-max = { z:2,    tx:-281.12, ty:-190.14, val:'200%', nan:false }
+clamp-min = { z:0.8,  tx:0,       ty:0,       val:'80%',  nan:false }
+single-finger = { zBefore:0.8, zAfter:0.8, changed:true }
+closed = { z:1, tx:0, ty:0, open:false, grid:false }
+tab1 概览 = '概 览'
+tab2 布置 = '布 置'
+after-tab-switch = { z:1, tx:0, ty:0, val:'100%', tf:'translate(0px, 0px) scale(1)', nan:false }
+控制台 = []
+
+== 390 行囊 / 悬浮入口（pbag） ==
+H844 before = display:flex, 48×92 @(6,371), 命中=isFab
+H844 during = display:none, 0×0, 命中=null, body.bag-open=true
+H844 after  = display:flex, 命中=isFab, body.bag-open=false
+H667 before = display:flex, 46×89 @(13,293), 命中=isFab
+H667 during = display:none, 0×0, 命中=null, body.bag-open=true
+H667 after  = display:flex, 命中=isFab, body.bag-open=false
+控制台 = []（使用合法装备 stats 的夹具）
+
+== P0 抽查（Raw WS） ==
+P0-no-proof = E_AUTH_CLAIM_REQUIRED
+P0-positive = { claimed:true, pid:'p79live', name:'老玩家甲', gold:199700, tokenLen:64 }
+assets      = { name:'老玩家甲', gold:199700, diamond:37, uid1:'s7-aa' }
+
+== 回归 ==
+单人第 1 层 = { floor:1, hp:520, mons:2 } → battle { active:true } → after-fight { active:false, hp:496 }
+大厅 5 卡  = cards ['家 园','交 易','✉ 邮 箱','签 到'] + arena true = 5
+p83-ws.test PASS · assertions=49 · stall=st_000001 1v1=ar1 kof=ar3
+p102-regression.test PASS · assertions=104
+p101-auth-claim.test PASS · assertions=95

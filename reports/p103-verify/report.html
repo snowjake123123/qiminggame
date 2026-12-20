@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>千层魔塔 · d99d32d 针对性复验</title>
+<style>
+  :root{--bg:#12100e;--panel:#1c1916;--line:#3a332c;--tx:#e8dfd2;--dim:#a89c8c;--ok:#7ecb8f;--bad:#ef6a5a;--warn:#e8b45c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1060px;margin:0 auto;padding:34px 22px 76px}
+  h1{font-size:26px;margin:0 0 6px}
+  h2{font-size:19px;margin:34px 0 10px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+  h3{font-size:15px;margin:20px 0 6px}
+  .meta{color:var(--dim);font-size:13px;margin-bottom:20px}
+  .verdict{border:1px solid var(--line);background:linear-gradient(180deg,#241d17,#1a1714);border-radius:10px;padding:16px 18px;margin:16px 0}
+  .verdict .big{font-size:19px;color:var(--warn);font-weight:700;margin-bottom:5px}
+  table{width:100%;border-collapse:collapse;margin:10px 0 18px;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#231f1a;color:#d8cbb8}
+  tr:nth-child(even) td{background:#191613}
+  .ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}.warn{color:var(--warn);font-weight:700}
+  code{background:#26211c;border:1px solid #3b332b;border-radius:4px;padding:1px 5px;font-size:13px;color:#f0d9a8}
+  pre{background:#151311;border:1px solid var(--line);border-radius:8px;padding:11px 13px;overflow:auto;font-size:12.5px;line-height:1.55;color:#cdbfa9}
+  .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:12px 0}
+  figure{margin:0;background:#181512;border:1px solid var(--line);border-radius:8px;padding:7px}
+  figure img{width:100%;display:block;border-radius:4px;background:#000}
+  figcaption{font-size:12px;color:var(--dim);margin-top:5px;line-height:1.45}
+  .tag{display:inline-block;border-radius:100px;padding:0 9px;font-size:12px;line-height:20px;border:1px solid}
+  .tag.pass{color:var(--ok);border-color:#2e5b3a;background:#16251b}
+  .tag.fail{color:var(--bad);border-color:#6a2f28;background:#2a1614}
+  ul{margin:6px 0 8px 20px;padding:0}li{margin:3px 0}
+  .kv{display:grid;grid-template-columns:170px 1fr;gap:3px 12px;font-size:13px;margin:6px 0}
+  .kv span:nth-child(odd){color:var(--dim)}
+  .note{color:var(--dim);font-size:13px}
+</style>
+</head>
+<body><div class="wrap">
+  <h1>千层魔塔 · d99d32d 针对性复验</h1>
+  <div class="meta">提交 <code>d99d32d50395e9075fe573819a05879ac0e5ed36</code>（PR #34 已合入） · 只读、不改代码、不部署 · 临时数据目录 + 本机后端 + 390 宽双浏览器/真实触摸注入 · 2026-12-20</div>
+
+  <div class="verdict">
+    <div class="big">结论：A5 主链路已修复，但“原昵称”一步仍失败，暂不具备完全发版条件</div>
+    <div>认领、刷新两次、真实 pid、金币 88000、Lv.12、令牌、临时 pid 不建档、服务端 0 次 <code>E_AUTH</code> 均通过；<b>换新设备（无本地存档或新建临时存档）带令牌重连时，昵称被本机临时昵称覆盖</b>（老玩家乙 → 新设备 / 游侠ODE），且服务端档案被永久改名。两个 P2 均已修复并与真实触摸/两种 390 高度验证通过。</div>
+  </div>
+
+  <h2>一、逐项结果</h2>
+  <table>
+    <thead><tr><th style="width:180px">验收项</th><th style="width:78px">结果</th><th>证据</th></tr></thead>
+    <tbody>
+      <tr><td>A5 发码 → 认领</td><td class="ok">通过</td><td>大厅：<code>pid=p101_code</code>、<code>老玩家乙</code>、<code>gold=88000</code>、<code>Lv.12</code>、token 64 位</td></tr>
+      <tr><td>A5 刷新第 1 次</td><td class="ok">通过</td><td>pid / 昵称 / 金币 / 等级 / token 全部保持不变；未回到临时 pid</td></tr>
+      <tr><td>A5 刷新第 2 次</td><td class="ok">通过</td><td>同上；<code>E_AUTH=0</code>、<code>hello rejected=0</code></td></tr>
+      <tr><td>A5 临时 pid 不建档</td><td class="ok">通过</td><td>profiles 仅 <code>p101_code / p79live</code>；auth accounts 仅 <code>p101_code</code></td></tr>
+      <tr><td>A5 老档案昵称不被覆盖</td><td class="bad">失败</td><td>新设备带令牌重连后昵称变为“新设备”；无存档新浏览器变为“游侠ODE”；服务端档案同步被改名</td></tr>
+      <tr><td>A5 新设备带令牌：pid/金币/等级</td><td class="ok">通过</td><td><code>pid=p101_code</code>、<code>gold=88000</code>、<code>dia=12</code>、<code>Lv.12</code>，可正常进大厅并刷新</td></tr>
+      <tr><td>家园双指缩放</td><td class="ok">通过</td><td>真实多点注入：<code>2.0 / 200%</code>、<code>0.8 / 80%</code>，clamp 0.8–2.0，无 NaN</td></tr>
+      <tr><td>单指绘制不误触</td><td class="ok">通过</td><td>单指拖拽后草稿变化 <code>changed=true</code>，缩放保持 <code>z=0.8</code> 不变</td></tr>
+      <tr><td>关闭 / 切页复位</td><td class="ok">通过</td><td>关闭后 <code>z=1/tx=0/ty=0</code>；切“概览”后 <code>100%</code>，再回“布置”仍 <code>100%</code></td></tr>
+      <tr><td>390×844 行囊遮挡</td><td class="ok">通过</td><td>行囊打开时 <code>#p83Fab display:none</code>、矩形 0×0、命中测试 null；关闭后恢复 flex 且可命中</td></tr>
+      <tr><td>390×667 行囊遮挡</td><td class="ok">通过</td><td>同上；两种高度均无悬浮入口可见/可点</td></tr>
+      <tr><td>P0 无证明认领</td><td class="ok">通过</td><td>Raw WS 返回 <code>E_AUTH_CLAIM_REQUIRED</code></td></tr>
+      <tr><td>P0 完全匹配认领</td><td class="ok">通过</td><td><code>claimed=true</code>、pid / 昵称 / 金币 / 钻石 / uid 均保持，token 64 位</td></tr>
+      <tr><td>单人第 1 层</td><td class="ok">通过</td><td>进入第 1 层，2 只怪，点击进入实时战斗并胜利，无控制台报错</td></tr>
+      <tr><td>大厅 5 卡</td><td class="ok">通过</td><td>家园 / 交易 / 邮箱 / 签到 + 竞技场 = 5</td></tr>
+      <tr><td>竞技场 KOF</td><td class="ok">通过</td><td><code>p83-ws.test</code> 49 断言通过，<code>kof=ar3</code>；<code>p102-regression</code> 104 断言通过</td></tr>
+    </tbody>
+  </table>
+
+  <h2>二、唯一失败项：新设备带令牌重连时昵称被覆盖</h2>
+  <p><span class="tag fail">P1 · 阻塞验收</span> <span class="note">资产、pid、等级、令牌均正确，仅昵称被永久改写。</span></p>
+  <h3>复现步骤</h3>
+  <ol>
+    <li>管理员发码，浏览器 A 用 <code>?claim=CODE</code> 认领：大厅显示“老玩家乙 / Lv.12”，金币 88000。</li>
+    <li>刷新两次：仍是“老玩家乙 / Lv.12 / 88000”，pid 保持 <code>p101_code</code>，服务端无 <code>E_AUTH</code>。</li>
+    <li>浏览器 B（新设备）本地只有临时单人存档“新设备”，带 A 的令牌与真实 pid 重连。</li>
+    <li>大厅显示：<b>“新设备 / Lv.12 / 金币 88000”</b>；服务端 <code>p101_code.name</code> 同时变为“新设备”。</li>
+    <li>若浏览器 B 连临时存档都没有，昵称会变成自动生成的“游侠ODE”。</li>
+  </ol>
+  <div class="kv">
+    <span>认领后</span><span><code>pid=p101_code, name=老玩家乙, gold=88000, level=12</code></span>
+    <span>刷新 1 / 2 次</span><span><code>pid=p101_code, name=老玩家乙, gold=88000, level=12, token 不变</code></span>
+    <span>新设备 + 临时存档</span><span><code>pid=p101_code, name=新设备, gold=88000, level=12</code></span>
+    <span>无存档新浏览器</span><span><code>pid=p101_code, name=游侠ODE, gold=88000, level=12</code></span>
+    <span>服务端档案</span><span><code>p101_code.name=新设备</code>（原“老玩家乙”被覆盖）</span>
+    <span>其他</span><span><code>E_AUTH=0</code>、<code>hello rejected=0</code>、无临时 pid 建档、控制台 0 报错</span>
+  </div>
+  <p><b>期望</b>：换设备/清 localStorage 带令牌重连，昵称仍为老档案“老玩家乙”。<br>
+     <b>实际</b>：服务端在非认领的令牌登录时仍以客户端上报昵称为准，临时昵称覆盖老档案。</p>
+
+  <div class="shots">
+    <figure><img src="shots/Q0-claim-lobby.png" alt="claim"><figcaption>认领后：你的身份“老玩家乙” / Lv.12</figcaption></figure>
+    <figure><img src="shots/Q4-newdevice-lobby.png" alt="new device"><figcaption>新设备带令牌：pid/金币正确，但昵称变“新设备”</figcaption></figure>
+    <figure><img src="shots/Q5-newdevice-reload.png" alt="new device reload"><figcaption>新设备刷新后仍为“新设备”，覆盖已落盘</figcaption></figure>
+    <figure><img src="shots/N2-claim-reload1.png" alt="reload1"><figcaption>原设备刷新 1 次：老玩家乙 / Lv.12 保持</figcaption></figure>
+    <figure><img src="shots/N3-claim-reload2.png" alt="reload2"><figcaption>原设备刷新 2 次：仍为老玩家乙</figcaption></figure>
+    <figure><img src="shots/Q2-fresh-browser-token.png" alt="fresh token"><figcaption>无存档新浏览器带令牌：昵称变“游侠ODE”</figcaption></figure>
+  </div>
+
+  <h2>三、P2 修复验证</h2>
+  <h3>家园双指缩放（真实多点注入）</h3>
+  <pre>pinch-out = { z: 2, tx: -187.4, ty: -126.8, val: "200%", nan: false }
+pinch-in  = { z: 0.8, tx: 0, ty: 0, val: "80%", nan: false }
+clamp-max = { z: 2, val: "200%" }   clamp-min = { z: 0.8, val: "80%" }
+single-finger = { zBefore: 0.8, zAfter: 0.8, changed: true }
+closed = { z: 1, tx: 0, ty: 0, open: false, grid: false }
+tab-switch = { z: 1, val: "100%", tf: "translate(0px, 0px) scale(1)" }</pre>
+  <div class="shots">
+    <figure><img src="shots/P1-pinch-in.png" alt="pinch in"><figcaption>双指放大 200%</figcaption></figure>
+    <figure><img src="shots/P2-pinch-out.png" alt="pinch out"><figcaption>双指缩小 80%</figcaption></figure>
+    <figure><img src="shots/P3-single-draw.png" alt="draw"><figcaption>单指绘制，缩放不变</figcaption></figure>
+    <figure><img src="shots/P4-tab-reset.png" alt="tab reset"><figcaption>切页后复位 100%</figcaption></figure>
+  </div>
+
+  <h3>390 行囊遮挡</h3>
+  <pre>844：before display=flex 48×92 @(6,371)；during display=none 0×0，hit=null；after display=flex，hit=isFab
+667：before display=flex 46×89 @(13,293)；during display=none 0×0，hit=null；after display=flex，hit=isFab
+body.bag-open：true（行囊内）→ false（关闭后）</pre>
+  <div class="shots">
+    <figure><img src="shots/G844-bag-fab.png" alt="844 bag"><figcaption>390×844 行囊打开：右下无摆摊/观战入口</figcaption></figure>
+    <figure><img src="shots/G844-bag-closed.png" alt="844 closed"><figcaption>390×844 关闭行囊后入口恢复</figcaption></figure>
+    <figure><img src="shots/G667-bag-fab.png" alt="667 bag"><figcaption>390×667 行囊打开：同样隐藏</figcaption></figure>
+    <figure><img src="shots/G667-bag-closed.png" alt="667 closed"><figcaption>390×667 关闭后恢复</figcaption></figure>
+  </div>
+
+  <h2>四、P0 抽查与回归</h2>
+  <pre>P0 无证明  => E_AUTH_CLAIM_REQUIRED
+P0 完全匹配 => { claimed: true, pid: "p79live", name: "老玩家甲", gold: 199700, tokenLen: 64 }
+数据文件   => { name: "老玩家甲", gold: 199700, diamond: 37, uid1: "s7-aa" }
+单人第 1 层 => { floor: 1, mons: 2, battleActive: true } → 战斗结束 active=false
+大厅        => cards: ["家园","交易","邮箱","签到"], arena: true, total: 5
+竞技场 KOF  => p83-ws.test PASS · assertions=49 · kof=ar3
+完整回归    => p102-regression.test PASS · assertions=104</pre>
+  <div class="shots">
+    <figure><img src="shots/R1-floor1-battle.png" alt="floor1"><figcaption>单人第 1 层实时战斗</figcaption></figure>
+    <figure><img src="shots/R2-floor1-after.png" alt="after"><figcaption>战斗结束、血量与掉落正常</figcaption></figure>
+    <figure><img src="shots/R3-hall-5cards.png" alt="hall"><figcaption>大厅 5 卡入口</figcaption></figure>
+  </div>
+
+  <h2>五、发版判断</h2>
+  <ul>
+    <li><b>上一轮阻塞已修复</b>：认领后 pid 切换、刷新续玩、临时 pid 不建档、无 E_AUTH，A5 主链路可用。</li>
+    <li><span class="bad">仍不具备完全发版条件</span>：新设备/清 localStorage 带令牌重连会覆盖老档案昵称，与本次验收“每一步都是原昵称、老档案昵称不被覆盖”冲突。</li>
+    <li>建议：令牌登录且档案已有昵称时，忽略客户端自动生成的临时昵称；仅在没有令牌的首次绑定/认领时接受昵称写入。修复后回归“认领 → 刷新 ×2 → 新设备令牌重连”四步昵称均为“老玩家乙”。</li>
+    <li>两个 P2 已关闭；P0 正反向、单人第 1 层、大厅 5 卡、KOF 回归通过。</li>
+  </ul>
+  <p class="note">测试使用临时数据目录与独立端口，未触碰真实玩家档案；仓库未改代码、未部署。测试过程中一次行囊报错已定位为测试种子 stats 为 null 的夹具问题，改用合法装备数据后复测控制台 0 报错。</p>
+</div></body></html>

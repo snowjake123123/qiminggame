@@ -8,6 +8,8 @@ const Auction = {
     open: false, tab: 'bid', type: 'all', slot: '', rarity: [], sort: 'time', order: 'desc',
     keyword: '', page: 1, pages: 1, total: 0, rows: [], wantedRows: [], me: null,
     loading: false, error: '', req: 0, pending: false, watch: { listings: 0, tpls: 0 },
+    historyRows: [], histPage: 1, histPages: 1, histTotal: 0, focusId: '',
+    supply: { wantedId: '', rows: [], order: null, total: 0 },
     sell: { open: false, selected: '', mode: 'fixed', price: 0, startPrice: 0, step: 10, buyout: 0, hours: 24 },
     wanted: { open: false, tplId: 0, qty: 1, unitPrice: 0, hours: 24 }
   }
@@ -82,6 +84,7 @@ Auction.open = function () {
   Auction.s.error = '';
   Auction.s.tab = 'bid';
   Auction.s.page = 1;
+  Auction.s.histPage = 1;
   Auction.render();
   Net.send({ t: 'walletGet' });
   Auction.sendList();
@@ -119,6 +122,11 @@ Auction.sendList = function () {
   if (!Net.connected) return;
   Auction.s.loading = true;
   Auction.s.req += 1;
+  /* p94：我的寄卖历史走独立接口（事件流 + 50 条上限） */
+  if (Auction.s.tab === 'history') {
+    Net.send({ t: 'auctionHistory', reqId: Auction.nextReq(), page: Auction.s.histPage || 1 });
+    return;
+  }
   Net.send({
     t: 'auctionList', reqId: Auction.nextReq(), tab: Auction.s.tab, type: Auction.s.type,
     slot: Auction.s.slot, rarity: Auction.s.rarity, keyword: Auction.s.keyword,
@@ -131,7 +139,8 @@ Auction.refresh = function () {
 Auction.tabs = function () {
   return [
     { id: 'bid', label: '竞 价' }, { id: 'wanted', label: '求 购' },
-    { id: 'watch', label: '关 注' }, { id: 'mine', label: '我 的' }
+    { id: 'watch', label: '关 注' }, { id: 'mine', label: '我 的' },
+    { id: 'history', label: '寄卖历史' }
   ];
 };
 
@@ -171,9 +180,10 @@ Auction.render = function () {
   ].map(function (x) {
     return '<button class="auction-chip' + (s.sort === x[0] ? ' on' : '') + '" data-sort="' + x[0] + '">' + x[1] + '</button>';
   }).join('');
-  const mainAction = s.tab === 'wanted'
+  const isHistory = s.tab === 'history';
+  const mainAction = isHistory ? '' : (s.tab === 'wanted'
     ? '<button class="auction-sellbtn" id="auctionWantedBtn" ' + (imported ? '' : 'disabled') + '>＋ 发 布 求 购</button>'
-    : '<button class="auction-sellbtn" id="auctionSellBtn" ' + (imported ? '' : 'disabled') + '>＋ 上 架 寄 卖</button>';
+    : '<button class="auction-sellbtn" id="auctionSellBtn" ' + (imported ? '' : 'disabled') + '>＋ 上 架 寄 卖</button>');
   const mask = el('div', 'modal-mask auction-mask');
   mask.innerHTML =
     '<div class="panel auction-panel">' +
@@ -195,20 +205,25 @@ Auction.render = function () {
       (imported ? '' : '<div class="auction-warn">资产迁移中：可浏览，暂不能上架或购买</div>') +
       (s.error ? '<div class="auction-warn err">' + Auction.esc(s.error) + '</div>' : '') +
       '<div class="auction-filters">' +
-        (s.tab === 'wanted' ? '' :
-          '<div class="auction-frow">' + types + '<span class="auction-sep"></span>' + slots + '</div>') +
-        '<div class="auction-frow">' + rarities + '</div>' +
-        '<div class="auction-frow">' + sorts +
-          '<button class="auction-chip order" data-order="1">' + (s.order === 'asc' ? '↑ 升序' : '↓ 降序') + '</button>' +
-          '<span class="auction-search"><input id="auctionKeyword" placeholder="搜索装备 / 卖家" value="' + Auction.esc(s.keyword) + '"><button data-search="1">搜 索</button></span>' +
-          mainAction +
-        '</div>' +
+        (isHistory
+          ? '<div class="auction-frow"><span class="auction-histnote">最近 50 条寄卖记录 · 上架 / 成交 / 到期退回 / 取消</span></div>'
+          : (s.tab === 'wanted' ? '' :
+            '<div class="auction-frow">' + types + '<span class="auction-sep"></span>' + slots + '</div>') +
+            '<div class="auction-frow">' + rarities + '</div>' +
+            '<div class="auction-frow">' + sorts +
+              '<button class="auction-chip order" data-order="1">' + (s.order === 'asc' ? '↑ 升序' : '↓ 降序') + '</button>' +
+              '<span class="auction-search"><input id="auctionKeyword" placeholder="搜索装备 / 卖家" value="' + Auction.esc(s.keyword) + '"><button data-search="1">搜 索</button></span>' +
+              mainAction +
+            '</div>') +
       '</div>' +
       '<div class="auction-body" id="auctionBody"></div>' +
       '<div class="auction-foot">' +
         '<button class="btn ghost sm" id="auctionPrev">‹ 上一页</button>' +
-        '<span class="auction-page" id="auctionPage">第 ' + (s.page || 1) + ' / ' + (s.pages || 1) + ' 页 · 共 ' +
-          (s.total || 0) + ' 条</span>' +
+        '<span class="auction-page" id="auctionPage">' +
+          (isHistory
+            ? '第 ' + (s.histPage || 1) + ' / ' + (s.histPages || 1) + ' 页 · 共 ' + (s.histTotal || 0) + ' 条'
+            : '第 ' + (s.page || 1) + ' / ' + (s.pages || 1) + ' 页 · 共 ' + (s.total || 0) + ' 条') +
+        '</span>' +
         '<button class="btn ghost sm" id="auctionNext">下一页 ›</button>' +
         '<span class="auction-rule">上架费 1%（10~2000）· 成交税 5% · 竞价到期最高价成交 · 无人出价邮件退回</span>' +
       '</div>' +
@@ -224,6 +239,7 @@ Auction.render = function () {
       Audio2.click();
       Auction.s.tab = b.dataset.tab;
       Auction.s.page = 1;
+      Auction.s.histPage = 1;
       Auction.render();
       Auction.sendList();
     };
@@ -266,7 +282,8 @@ Auction.render = function () {
       Auction.sendList();
     };
   });
-  mask.querySelector('[data-order]').onclick = function () {
+  const orderBtn = mask.querySelector('[data-order]');
+  if (orderBtn) orderBtn.onclick = function () {
     Audio2.click();
     Auction.s.order = Auction.s.order === 'asc' ? 'desc' : 'asc';
     Auction.s.page = 1;
@@ -289,12 +306,26 @@ Auction.render = function () {
   const wantedBtn = mask.querySelector('#auctionWantedBtn');
   if (wantedBtn) wantedBtn.onclick = function () { Audio2.click(); Auction.openWanted(); };
   mask.querySelector('#auctionPrev').onclick = function () {
+    if (Auction.s.tab === 'history') {
+      if (Auction.s.histPage <= 1) return;
+      Audio2.click();
+      Auction.s.histPage -= 1;
+      Auction.sendList();
+      return;
+    }
     if (Auction.s.page <= 1) return;
     Audio2.click();
     Auction.s.page -= 1;
     Auction.sendList();
   };
   mask.querySelector('#auctionNext').onclick = function () {
+    if (Auction.s.tab === 'history') {
+      if (Auction.s.histPage >= (Auction.s.histPages || 1)) return;
+      Audio2.click();
+      Auction.s.histPage += 1;
+      Auction.sendList();
+      return;
+    }
     if (Auction.s.page >= (Auction.s.pages || 1)) return;
     Audio2.click();
     Auction.s.page += 1;
@@ -309,6 +340,15 @@ Auction.renderBody = function () {
   const box = document.querySelector('#auctionBody');
   if (!box) return;
   if (Auction.s.loading) { box.innerHTML = Auction.skeleton(); return; }
+  if (Auction.s.tab === 'history') {
+    const rows = Auction.s.historyRows || [];
+    if (!rows.length) {
+      box.innerHTML = '<div class="auction-empty">还没有寄卖记录 · 上架后这里会记录成交 / 到期退回 / 取消</div>';
+      return;
+    }
+    box.innerHTML = '<div class="auction-mine auction-hist">' + rows.map(Auction.historyRowHtml).join('') + '</div>';
+    return;
+  }
   if (Auction.s.tab === 'wanted') {
     const rows = Auction.s.wantedRows || [];
     if (!rows.length) {
@@ -482,15 +522,48 @@ Auction.rowHtml = function (r) {
     '<div class="ar-act">' + cancel + '</div>' +
   '</div>';
 };
+Auction.stamp = function (at) {
+  const t = Number(at) || 0;
+  if (!t) return '—';
+  const d = new Date(t);
+  return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' +
+    String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+};
+/* p94：寄卖历史行（上架 / 成交 / 到期退回 / 取消，买家只展示昵称） */
+Auction.historyRowHtml = function (r) {
+  const meta = {
+    listed: ['上架', 'on'], sold: ['成交', 'sold'], expired: ['已退回', 'off'], cancelled: ['取消', 'off']
+  }[r.type] || [r.type, ''];
+  const it = r.item || {};
+  const buyer = r.buyerName ? Auction.esc(r.buyerName) : '—';
+  const money = r.type === 'sold'
+    ? '<b>' + Auction.money(r.price) + '</b><span>税 ' + Auction.money(r.tax) + ' · 到手 ' + Auction.money(r.net) + '</span>'
+    : '<b>' + Auction.money(r.price) + '</b><span>上架费 ' + Auction.money(r.fee) + '</span>';
+  return '<div class="auction-row auction-hist-row">' +
+    '<div class="ah-time">' + Auction.stamp(r.at) + '</div>' +
+    '<div class="ar-main"><b style="color:' + Auction.color(it.rarity) + '">' + Auction.esc(it.name || '装备') +
+      (it.enh ? ' <i>+' + it.enh + '</i>' : '') + '</b>' +
+      '<span>' + Auction.rarityName(it.rarity) + ' · ' + Auction.slotName(it.slot) +
+      ' · 战力 ' + Auction.money(it.power || 0) + ' · ' + Auction.esc(r.detail || '') + '</span></div>' +
+    '<div class="ar-money">' + money + '</div>' +
+    '<div class="ar-status ' + meta[1] + '">' + meta[0] + '</div>' +
+    '<div class="ah-buyer">买家 ' + buyer + '</div>' +
+  '</div>';
+};
 Auction.wantedRowHtml = function (o) {
   const mine = o.mine;
+  const live = o.status === 'active';
   const col = Auction.color(o.rarity);
   const btn = mine
-    ? (o.status === 'active'
+    ? (live
       ? '<button class="btn red sm" data-wcancel="' + Auction.esc(o.id) + '">撤 销</button>'
-      : '<span class="ar-ro">' + Auction.esc(o.reason || '已结束') + '</span>')
+      : '<span class="ar-ro">只读</span>')
     : '<button class="ac-buy" data-supply="' + Auction.esc(o.id) + '" ' + (o.canSupply && Auction.canUse() ? '' : 'disabled') + '>' +
         (o.canSupply && Auction.canUse() ? '供 货' : Auction.esc(o.reason || '不可供货')) + '</button>';
+  /* p94：结束的求购只在状态位展示一次，不再叠加倒计时 */
+  const statusBox = live
+    ? '进行中<i>剩余 <span data-cd="' + (Date.now() + o.remainMs) + '">' + Auction.remain(o.remainMs) + '</span></i>'
+    : '<span class="aw-done">' + Auction.esc(o.reason || '已结束') + '</span>';
   return '<div class="auction-wanted-row">' +
     '<div class="aw-ic" data-ic="' + Auction.esc(o.id) + '" data-size="86"></div>' +
     '<div class="aw-main"><b style="color:' + col + '">' + Auction.esc(o.name || '装备') + '</b>' +
@@ -498,8 +571,7 @@ Auction.wantedRowHtml = function (o) {
       ' · 还需 ' + o.remainQty + ' / ' + o.qty + ' 件</span>' +
       '<em>买家 ' + Auction.esc(o.buyerName || '玩家') + ' · ' + Auction.esc(Auction.repText(o.buyerRep)) + '</em></div>' +
     '<div class="aw-money"><b>' + Auction.money(o.unitPrice) + '</b><span>单价 · 总价 ' + Auction.money(o.total) + '</span></div>' +
-    '<div class="aw-status">' + (o.status === 'active' ? '进行中' : Auction.esc(o.reason || o.status)) +
-      '<i>剩余 <span data-cd="' + (Date.now() + o.remainMs) + '">' + Auction.remain(o.remainMs) + '</span></i></div>' +
+    '<div class="aw-status">' + statusBox + '</div>' +
     '<div class="aw-act">' + btn + '</div>' +
   '</div>';
 };
@@ -649,6 +721,18 @@ Auction.toggleWatch = function (id, wasOn) {
   toast(wasOn ? '已取消关注' : '已关注该拍卖，结束前会提醒', '#ffe0a0');
   Auction.render();
 };
+/* p94：站内邮件里的「前往交易所」链接 */
+Auction.gotoMail = function (a) {
+  try { if (MP && MP.closeMail) MP.closeMail(); } catch (e) {}
+  if (!Auction.open()) return;
+  const tab = a && a.tab === 'wanted' ? 'wanted' : (a && a.tab === 'history' ? 'history' : 'bid');
+  Auction.s.tab = tab;
+  Auction.s.page = 1;
+  Auction.s.histPage = 1;
+  Auction.s.focusId = (tab !== 'history' && a && a.id) ? String(a.id) : '';
+  Auction.render();
+  Auction.sendList();
+};
 
 /* ---------- 上架面板 ---------- */
 Auction.bagEquips = function () {
@@ -729,16 +813,18 @@ Auction.renderSell = function () {
   const hours = [1, 6, 12, 24].map(function (h) {
     return '<button class="auction-chip' + (s.hours === h ? ' on' : '') + '" data-hours="' + h + '">' + h + ' 小时</button>';
   }).join('');
+  /* p94：未选装备时价格区间显示「—」，并禁用提交 */
+  const capText = cap > 0 ? String(cap) : '—';
   const priceBox = s.mode === 'fixed'
     ? '<div class="auction-pricebox">' +
         '<label>一口价</label>' +
-        '<div class="ap-in"><input id="sellPrice" type="number" min="100" step="10" value="' + (s.price || '') + '" placeholder="100 ~ ' + (cap || '上限') + '"><span>金币</span></div>' +
+        '<div class="ap-in"><input id="sellPrice" type="number" min="100" step="10" value="' + (s.price || '') + '" placeholder="100 ~ ' + capText + '"><span>金币</span></div>' +
         '<div class="ap-sum" id="sellSum">上架费 ' + fee + ' · 成交税 ' + Auction.taxOf(price) + ' · 到手 <b>' + Math.max(0, price - Auction.taxOf(price)) + '</b></div>' +
-        '<div class="ap-cap">价格区间 100 ~ ' + (cap || 0) + ' · 上架费不退 · 24 小时到期邮件退回</div>' +
+        '<div class="ap-cap">价格区间 100 ~ ' + capText + ' · 上架费不退 · 24 小时到期邮件退回</div>' +
       '</div>'
     : '<div class="auction-pricebox">' +
         '<label>起拍价</label>' +
-        '<div class="ap-in"><input id="sellStart" type="number" min="100" step="10" value="' + (s.startPrice || '') + '" placeholder="100 ~ ' + (cap || '上限') + '"><span>金币</span></div>' +
+        '<div class="ap-in"><input id="sellStart" type="number" min="100" step="10" value="' + (s.startPrice || '') + '" placeholder="100 ~ ' + capText + '"><span>金币</span></div>' +
         '<label>加价幅度</label>' +
         '<div class="ap-in"><input id="sellStep" type="number" min="1" step="1" value="' + (s.step || 10) + '"><span>金币</span></div>' +
         '<label>一口价（可留空）</label>' +
@@ -977,25 +1063,44 @@ Auction.renderWanted = function () {
     ok.textContent = '发 布 中…';
   };
 };
+/* p94：供货候选由服务端按「严格优先 / 同品质放宽」计算，客户端只展示匹配度与差价 */
 Auction.openSupply = function (id) {
   const o = Auction.findWanted(id);
   if (!o || !o.canSupply) { toast((o && o.reason) || '该求购不可供货', '#ffb08a'); return; }
-  const list = (S.bag || []).filter(function (it) {
-    return it && it.kind === 'equip' && Number(it.tplId) === Number(o.tplId);
-  });
-  if (!list.length) { toast('背包里没有「' + o.name + '」', '#ffb08a'); return; }
-  const rows = list.slice(0, 20).map(function (it) {
-    return '<label class="supply-cell"><input type="checkbox" value="' + it.uid + '">' +
-      '<span class="supply-ic" data-sic="' + it.uid + '"></span>' +
-      '<b>' + Auction.esc(o.name) + (it.enh ? ' +' + it.enh : '') + '</b>' +
-      '<i>战力 ' + Auction.money((function () { try { return equipPower(itemStats(it)); } catch (e) { return 0; } })()) + '</i></label>';
+  Auction.s.supply = { wantedId: String(id), rows: [], order: o, total: 0 };
+  Net.send({ t: 'auctionSupplyCandidates', reqId: Auction.nextReq(), wantedId: String(id) });
+  toast('正在匹配可供货装备…', '#ffe0a0');
+};
+Auction.renderSupply = function (m) {
+  const o = m.order || Auction.s.supply.order;
+  const list = Array.isArray(m.rows) ? m.rows : [];
+  Auction.s.supply = { wantedId: o.id, rows: list, order: o, total: Number(m.total) || list.length };
+  if (!list.length) {
+    toast('背包里没有与「' + (o.name || '该求购') + '」同品质可匹配的装备', '#ffb08a');
+    return;
+  }
+  const rows = list.map(function (r) {
+    const it = r.item || {};
+    const diff = Math.round(Number(r.priceDiff) || 0);
+    const diffText = diff === 0 ? '与参考价持平'
+      : (diff > 0 ? '高于参考价 +' + Auction.money(diff) : '低于参考价 -' + Auction.money(-diff));
+    return '<label class="supply-cell"><input type="checkbox" value="' + Auction.esc(r.uid) + '">' +
+      '<span class="supply-ic" data-sic="' + Auction.esc(r.uid) + '"></span>' +
+      '<b style="color:' + Auction.color(it.rarity) + '">' + Auction.esc(it.name || '装备') +
+        (it.enh ? ' +' + it.enh : '') + '</b>' +
+      '<i>战力 ' + Auction.money(it.power || 0) + '</i>' +
+      '<span class="supply-tag' + (r.exact ? ' exact' : '') + '">' + Auction.esc(r.match) +
+        ' ' + (Number(r.matchPct) || 0) + '%</span>' +
+      '<em class="supply-diff' + (diff >= 0 ? ' up' : ' down') + '">' + Auction.esc(diffText) + '</em></label>';
   }).join('');
-  const body = '<div class="supply-box"><div class="supply-tip">求购 ' + o.remainQty + ' 件 · 单价 ' +
-    Auction.money(o.unitPrice) + ' · 成交税 5% 由你承担</div>' +
+  const spec = Auction.rarityName(o.rarity) + ' · ' + Auction.slotName(o.slot) + ' · 模板 #' + o.tplId;
+  const body = '<div class="supply-box"><div class="supply-tip">求购「' + Auction.esc(o.name || '装备') + '」' + spec +
+    ' · 还需 ' + o.remainQty + ' 件 · 单价 ' + Auction.money(o.unitPrice) + ' · 成交税 5% 由你承担' +
+    '<br><span class="supply-note">同品质下严格匹配优先，同部位 / 同类武器也可供货；品质不同不会混配。</span></div>' +
     '<div class="supply-grid" id="supplyGrid">' + rows + '</div>' +
     '<div class="supply-sum" id="supplySum">已选 0 件 · 实收 0 金币</div></div>';
   const mask = Screens.modal({
-    title: '供 货 给 求 购', sub: '按件结算 · 物品服务端托管后交割', body: body, width: 960,
+    title: '供 货 给 求 购', sub: '匹配度 · 差价 · 按件结算', body: body, width: 960,
     buttons: [
       { label: '取 消', cls: 'ghost' },
       {
@@ -1012,20 +1117,24 @@ Auction.openSupply = function (id) {
     ]
   });
   mask.querySelectorAll('[data-sic]').forEach(function (node) {
-    const it = list.find(function (x) { return String(x.uid) === node.dataset.sic; });
-    if (!it) return;
+    const r = list.find(function (x) { return String(x.uid) === node.dataset.sic; });
+    if (!r) return;
     let tpl = null;
-    try { tpl = eqTpl(it.tplId); } catch (e) {}
+    try { tpl = eqTpl((r.item || {}).tplId); } catch (e) {}
     if (tpl) node.appendChild(iconEl('equip', equipIconMeta(tpl), 64));
   });
   const grid = mask.querySelector('#supplyGrid');
   const sum = mask.querySelector('#supplySum');
   grid.onchange = function () {
-    const n = grid.querySelectorAll('input:checked').length;
-    const gross = n * o.unitPrice;
+    const picked = Array.from(grid.querySelectorAll('input:checked')).map(function (x) {
+      return list.find(function (r) { return String(r.uid) === String(x.value); });
+    }).filter(Boolean);
+    const n = picked.length;
+    const gross = n * Number(o.unitPrice || 0);
     const tax = Auction.taxOf(gross);
-    sum.textContent = '已选 ' + n + ' 件 · 成交额 ' + Auction.money(gross) + ' · 税 ' + Auction.money(tax) +
-      ' · 实收 ' + Auction.money(Math.max(0, gross - tax));
+    const exact = picked.filter(function (r) { return r.exact; }).length;
+    sum.textContent = '已选 ' + n + ' 件（严格 ' + exact + ' / 放宽 ' + (n - exact) + '）· 成交额 ' +
+      Auction.money(gross) + ' · 税 ' + Auction.money(tax) + ' · 实收 ' + Auction.money(Math.max(0, gross - tax));
   };
 };
 Auction.cancelWanted = function (id) {
@@ -1064,6 +1173,30 @@ Net.on('auctionState', function (m) {
   }
   Auction.s.error = '';
   if (Auction.s.open) Auction.render();
+  /* p94：从邮件链接跳转过来时，定位到对应挂单详情 */
+  if (Auction.s.focusId) {
+    const target = Auction.find(Auction.s.focusId);
+    Auction.s.focusId = '';
+    if (target) Auction.openDetail(target.id);
+  }
+});
+/* p94：寄卖历史分页 */
+Net.on('auctionHistoryState', function (m) {
+  if (!m) return;
+  Auction.s.loading = false;
+  Auction.s.historyRows = Array.isArray(m.rows) ? m.rows : [];
+  Auction.s.histPage = Math.max(1, Number(m.page) || 1);
+  Auction.s.histPages = Math.max(1, Number(m.pages) || 1);
+  Auction.s.histTotal = Math.max(0, Number(m.total) || 0);
+  Auction.s.me = m.me || Auction.s.me;
+  Auction.s.error = '';
+  if (Auction.s.open) Auction.render();
+});
+/* p94：求购放宽匹配候选 */
+Net.on('auctionSupplyView', function (m) {
+  if (!m) return;
+  Auction.s.pending = false;
+  Auction.renderSupply(m);
 });
 Net.on('auctionErr', function (m) {
   if (!m) return;
@@ -1160,7 +1293,9 @@ Net.on('auctionSupplyAck', function (m) {
   if (typeof updateHUD === 'function') updateHUD();
   try { MP.syncInventory(); } catch (e) {}
   if (m.wallet) MP.wallet = Object.assign({ ready: true }, m.wallet);
-  toast('供货成功 · ' + m.qty + ' 件，实收 ' + Auction.money(m.net) + ' 金币（税 ' + Auction.money(m.tax) + '）', '#8ed178');
+  const relaxed = (m.matches || []).filter(function (x) { return !x.exact; }).length;
+  toast('供货成功 · ' + m.qty + ' 件' + (relaxed ? '（同品质放宽 ' + relaxed + ' 件）' : '') +
+    '，实收 ' + Auction.money(m.net) + ' 金币（税 ' + Auction.money(m.tax) + '）', '#8ed178');
   Auction.sendList();
 });
 Net.on('auctionWantedCancelAck', function (m) {

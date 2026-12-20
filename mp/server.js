@@ -613,6 +613,13 @@ function handleMessage(session, msg) {
       case 'auctionWantedCancel':
         auction.wantedCancel(session, msg);
         return;
+      /* p94：求购放宽匹配候选 / 我的寄卖历史 */
+      case 'auctionSupplyCandidates':
+        auction.supplyCandidates(session, msg);
+        return;
+      case 'auctionHistory':
+        auction.history(session, msg);
+        return;
       /* ---- p83：摆摊（竞技场 / 大厅即时小额交易） ---- */
       case 'stallOpen':
         hall.stalls.open(session, msg);

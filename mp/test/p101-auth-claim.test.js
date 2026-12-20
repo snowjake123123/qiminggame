@@ -386,6 +386,7 @@ function auditRows() {
     ok(!!nickHello.token && nickHello.token.length >= 32, 'p103：认领成功下发档案令牌');
     ok(!nickHello.profile || (nickHello.profile.name === '老玩家丁' && Number(nickHello.profile.gold) === 66000 && nickHello.profile.hero === 'sheng'),
       'p103：认领后下发档案原昵称 / 金币 / 角色');
+    eq(Number(nickHello.level), 12, 'p103：认领后等级为档案原值');
     const nickToken = nickHello.token;
     NB.close();
     await sleep(400);
@@ -404,6 +405,7 @@ function auditRows() {
     const rh1 = await R1n.wait('hello');
     eq(rh1.pid, 'p101_nick', 'p103：刷新后仍连回同一档案');
     ok(rh1.profile && rh1.profile.name === '老玩家丁' && Number(rh1.profile.gold) === 66000, 'p103：刷新后资产与昵称保持原值');
+    eq(Number(rh1.level), 12, 'p103：刷新后等级仍为 12');
     R1n.close();
     await sleep(400);
 
@@ -414,6 +416,7 @@ function auditRows() {
     const rh2 = await R2n.wait('hello');
     eq(rh2.pid, 'p101_nick', 'p103：二次刷新仍连回同一档案');
     ok(rh2.profile && Number(rh2.profile.gold) === 66000, 'p103：二次刷新资产仍为原值');
+    eq(Number(rh2.level), 12, 'p103：二次刷新后等级仍为 12');
     R2n.close();
     await sleep(400);
 
@@ -424,6 +427,7 @@ function auditRows() {
     const bh = await NB2.wait('hello');
     eq(bh.pid, 'p101_nick', 'p103：换浏览器后仍可重连同一档案');
     ok(bh.profile && bh.profile.name === '老玩家丁' && Number(bh.profile.gold) === 66000, 'p103：换浏览器后昵称与资产保持原值');
+    eq(Number(bh.level), 12, 'p103：换浏览器后等级仍为 12');
     NB2.close();
     await sleep(300);
     eq(readJSON('profiles.json').p101_nick.name, '老玩家丁', 'p103：全链路结束后老档案昵称仍未被改写');

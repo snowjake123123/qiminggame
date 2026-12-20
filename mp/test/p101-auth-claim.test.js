@@ -255,7 +255,16 @@ function auditRows() {
   fs.writeFileSync(path.join(DATA, 'profiles.json'), JSON.stringify({
     p79live: seedProfile('p79live'),
     p101_code: seedProfile('p101_code', { name: '老玩家乙', maxFloor: 33, gold: 88000, diamond: 12 }),
-    p101_race: seedProfile('p101_race', { name: '老玩家丙', maxFloor: 25, gold: 5000, diamond: 3 })
+    p101_race: seedProfile('p101_race', { name: '老玩家丙', maxFloor: 25, gold: 5000, diamond: 3 }),
+    /* p103：认领迁移不能覆盖老档案昵称 / 角色 / 构筑 / 背包 */
+    p101_nick: seedProfile('p101_nick', {
+      name: '老玩家丁', hero: 'sheng', maxFloor: 28, gold: 66000, diamond: 5,
+      build: { marker: 'old-build' }, inv: {
+        v: 1, seq: 2, items: {
+          'old-1': { uid: 'old-1', tplId: 1001, enh: 0, stats: null, affixes: [], slot: 'weapon', at: 1 }
+        }
+      }
+    })
   }));
   fs.writeFileSync(path.join(DATA, 'auth.json'), JSON.stringify({
     v: 1, accounts: {}, links: { p79live: 'u' + 'a'.repeat(24) }, rebinds: {}
@@ -361,6 +370,63 @@ function auditRows() {
     C2.close();
     C1.close();
     await sleep(300);
+
+    /* ---------- p103 A5：发码 → 认领 → 刷新 → 再刷新 → 换浏览器 ---------- */
+    const nickCode = await admin('POST', '/admin/migrate', { pid: 'p101_nick' });
+    eq(nickCode.status, 200, 'p103：可给未绑定老档案发迁移码');
+    const NB = await connect('198.51.100.60', 'dev-p103-newbie');
+    clients.push(NB);
+    NB.hello({
+      pid: 'pnewbie999', claimCode: nickCode.body.code, name: '临时新号',
+      hero: 'wu', maxFloor: 1, gold: 0, diamond: 0, items: [{ uid: 'tmp-9', tplId: 1001 }]
+    });
+    const nickHello = await NB.wait('hello');
+    eq(nickHello.pid, 'p101_nick', 'p103：认领后服务端返回档案真实 pid');
+    eq(nickHello.claimed, true, 'p103：迁移码认领标记 claimed');
+    ok(!!nickHello.token && nickHello.token.length >= 32, 'p103：认领成功下发档案令牌');
+    ok(!nickHello.profile || (nickHello.profile.name === '老玩家丁' && Number(nickHello.profile.gold) === 66000 && nickHello.profile.hero === 'sheng'),
+      'p103：认领后下发档案原昵称 / 金币 / 角色');
+    const nickToken = nickHello.token;
+    NB.close();
+    await sleep(400);
+    const nickProf = readJSON('profiles.json').p101_nick;
+    eq(nickProf.name, '老玩家丁', 'p103：临时昵称不会覆盖老档案昵称');
+    eq(nickProf.gold, 66000, 'p103：认领不改动老档案金币');
+    eq(nickProf.hero, 'sheng', 'p103：新浏览器角色不会覆盖老档案角色');
+    eq(nickProf.build && nickProf.build.marker, 'old-build', 'p103：新浏览器构筑不会覆盖老档案构筑');
+    ok(!nickProf.inv.items['tmp-9'], 'p103：新浏览器临时装备不会并入老档案背包');
+    ok(!readJSON('auth.json').accounts.pnewbie999, 'p103：临时 pid 不会被建档');
+
+    /* 刷新：客户端已切到真实 pid + 令牌 */
+    const R1n = await connect('198.51.100.60', 'dev-p103-newbie');
+    clients.push(R1n);
+    R1n.hello({ pid: 'p101_nick', token: nickToken, name: '老玩家丁', hero: 'sheng', maxFloor: 28 });
+    const rh1 = await R1n.wait('hello');
+    eq(rh1.pid, 'p101_nick', 'p103：刷新后仍连回同一档案');
+    ok(rh1.profile && rh1.profile.name === '老玩家丁' && Number(rh1.profile.gold) === 66000, 'p103：刷新后资产与昵称保持原值');
+    R1n.close();
+    await sleep(400);
+
+    /* 再刷新 */
+    const R2n = await connect('198.51.100.60', 'dev-p103-newbie');
+    clients.push(R2n);
+    R2n.hello({ pid: 'p101_nick', token: nickToken, name: '老玩家丁', hero: 'sheng', maxFloor: 28 });
+    const rh2 = await R2n.wait('hello');
+    eq(rh2.pid, 'p101_nick', 'p103：二次刷新仍连回同一档案');
+    ok(rh2.profile && Number(rh2.profile.gold) === 66000, 'p103：二次刷新资产仍为原值');
+    R2n.close();
+    await sleep(400);
+
+    /* 换浏览器：同 pid + 令牌在另一台设备/出口登录 */
+    const NB2 = await connect('192.0.2.103', 'dev-p103-other-browser');
+    clients.push(NB2);
+    NB2.hello({ pid: 'p101_nick', token: nickToken, name: '老玩家丁', hero: 'sheng', maxFloor: 28 });
+    const bh = await NB2.wait('hello');
+    eq(bh.pid, 'p101_nick', 'p103：换浏览器后仍可重连同一档案');
+    ok(bh.profile && bh.profile.name === '老玩家丁' && Number(bh.profile.gold) === 66000, 'p103：换浏览器后昵称与资产保持原值');
+    NB2.close();
+    await sleep(300);
+    eq(readJSON('profiles.json').p101_nick.name, '老玩家丁', 'p103：全链路结束后老档案昵称仍未被改写');
 
     /* ---------- P0-5：并发认领同一档案只能成功一个 ---------- */
     const R1 = await connect('198.51.100.41', 'dev-race-1');
@@ -534,6 +600,19 @@ function auditRows() {
       '对端不在白名单时忽略代理头');
     ok(clientip.isPrivate('192.168.1.1') && clientip.isPrivate('::1') && !clientip.isPrivate('198.51.100.20'),
       '私有地址判定覆盖 IPv4 内网与 IPv6 回环');
+
+    /* ---------- p103：客户端认领后必须切到真实 pid / 令牌 / 老昵称 ---------- */
+    const mpSrc = fs.readFileSync(path.join(ROOT, 'game', 'js', 'mp.js'), 'utf8');
+    const helloStart = mpSrc.indexOf("Net.on('hello'");
+    const helloBlock = mpSrc.slice(helloStart, mpSrc.indexOf("Net.on('room'", helloStart));
+    ok(/String\(m\.pid\) !== String\(MP\.pid\)[\s\S]{0,120}MP\.saveIdentity\(\)/.test(helloBlock), 'p103：内存 pid 切换后立即写回本地身份');
+    ok(/MP\.saveIdentity\(\)[\s\S]{0,400}MP\.saveToken/.test(helloBlock), 'p103：先切 pid 再保存令牌，本地存储不再保留临时 pid');
+    ok(/m\.claimed && m\.profile && m\.profile\.name[\s\S]{0,260}S\.name = MP\.name/.test(helloBlock), 'p103：认领后把老档案昵称写回本机存档');
+    const serverSrc = fs.readFileSync(path.join(ROOT, 'mp', 'server.js'), 'utf8');
+    ok(/const claiming = !!ar\.claimed/.test(serverSrc), 'p103：服务端 hello 区分认领路径');
+    ok(/keepName = claiming && oldName/.test(serverSrc), 'p103：认领时不写入客户端临时昵称');
+    ok(/!claiming && msg\.card\) inventory\.importCard/.test(serverSrc), 'p103：认领时不合并新浏览器临时背包');
+    ok(/claiming \? \{ imported: false \}/.test(serverSrc), 'p103：认领时不导入新浏览器钱包');
 
     console.log('p101-auth-claim.test PASS · assertions=' + n);
   } finally {

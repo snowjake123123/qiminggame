@@ -1176,28 +1176,42 @@ function handleMessage(session, msg) {
       session.authed = true;
       session.token = ar.token;
       session.publicId = ar.publicId;
-      /* p69：客户端每次握手都带单人昵称，校验通过即以它为准（老账号的联机昵称被覆盖） */
+      /* p69：客户端每次握手都带单人昵称，校验通过即以它为准（老账号的联机昵称被覆盖）
+         p103：认领/迁移老档案时昵称属于档案资产，必须保留原值，不能被新浏览器的临时昵称覆盖 */
+      const storedPre = store.profile(pid);
+      const oldName = String((storedPre && storedPre.name) || '');
+      const claiming = !!ar.claimed;
+      const keepName = claiming && oldName;
       const nick = normNick(msg.name);
-      if (nick) session.name = nick;
-      session.hero = msg.hero || session.hero;
-      session.maxFloor = Math.max(1, Math.min(100, Math.round(Number(msg.maxFloor) || 1)));
+      if (keepName) session.name = oldName;
+      else if (nick) session.name = nick;
+      /* p103：认领以老档案为准，新浏览器上报的角色 / 层数 / 装备不能覆盖档案原值 */
+      const heroSrc = claiming ? String(storedPre.hero || '') : String(msg.hero || '');
+      session.hero = heroSrc || session.hero;
+      session.maxFloor = claiming
+        ? Math.max(1, Math.min(100, Math.round(Number(storedPre.maxFloor) || 1)))
+        : Math.max(1, Math.min(100, Math.round(Number(msg.maxFloor) || 1)));
       const profPre = leveling.ensureProfile(pid);
-      session.stats = computeStats(msg.build, msg.hero, profPre.level).stats;
-      session.build = msg.build || session.build;
+      const statBuild = claiming ? (storedPre.build || {}) : msg.build;
+      const statHero = claiming ? (storedPre.hero || msg.hero) : msg.hero;
+      session.stats = computeStats(statBuild, statHero, profPre.level).stats;
+      session.build = claiming ? (storedPre.build || session.build) : (msg.build || session.build);
       session.mode = (msg.mode === 'turn' ? 'turn' : (session.mode || 'click'));
       const profPatch = { hero: session.hero || 'sheng' };
-      if (nick) profPatch.name = nick;
-      else if (!store.profile(pid).name) profPatch.name = session.name || ('游侠' + String(pid).slice(-3));
+      if (keepName) { /* p103：认领不写昵称，保留老档案原值 */ }
+      else if (nick) profPatch.name = nick;
+      else if (!oldName) profPatch.name = session.name || ('游侠' + String(pid).slice(-3));
       const prof = store.updateProfile(pid, profPatch);
       // p49 G1/G2：登录即完成等级迁移与钱包首次导入（幂等，重复登录不重复发放）
       const card = msg.card || {};
-      const imported = hall.wallet.importOnce(pid, card.gold, card.diamond);
+      const imported = claiming ? { imported: false } : hall.wallet.importOnce(pid, card.gold, card.diamond);
       hall.wallet.push(pid, imported.imported ? { imported: true, capped: imported.capped || null } : null);
-      if (msg.build) store.updateProfile(pid, { build: msg.build });
-      /* p61.1：首次登录把旧客户端背包/穿戴装备并入服务端装备账本（幂等） */
-      if (msg.card) inventory.importCard(pid, msg.card);
+      if (!claiming && msg.build) store.updateProfile(pid, { build: msg.build });
+      /* p61.1：首次登录把旧客户端背包/穿戴装备并入服务端装备账本（幂等）
+         p103：认领时老档案已有权威装备账本，不合并新浏览器的临时背包 */
+      if (!claiming && msg.card) inventory.importCard(pid, msg.card);
       // p34：排行榜需要 6 件装备名称与品质（不含 uid / 金币）
-      if (msg.card && Array.isArray(msg.card.gear)) {
+      if (!claiming && msg.card && Array.isArray(msg.card.gear)) {
         store.updateProfile(pid, {
           cardGear: msg.card.gear.slice(0, 6).map(g => ({
             slot: g.slot, name: String(g.name || '').slice(0, 14),

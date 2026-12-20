@@ -862,10 +862,11 @@ Homestead.bindGrid = function (grid) {
     return (c && grid.contains(c)) ? c : null;
   };
   const wrap = function () { return document.getElementById('homeZoomBox'); };
-  const local = function (e) {
+  /* p103：入参是视口坐标点（双指中点），不是指针事件；统一换算成缩放盒内坐标 */
+  const local = function (p) {
     const box = wrap();
     const r = box ? box.getBoundingClientRect() : { left: 0, top: 0 };
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    return { x: p.x - r.left, y: p.y - r.top };
   };
   const dist = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
   const mid = function (a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };

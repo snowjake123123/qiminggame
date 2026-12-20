@@ -36,6 +36,16 @@ const PUBLISH_COOLDOWN_MS = 30000;
 const PUBLISH_DAY_MAX = 20;
 /* p76：断线恢复窗口由 2 小时收紧到 10 分钟（规格 8.4 / 13.2 V11） */
 const VISIT_EXPIRE_MS = 10 * 60 * 1000;
+/* p88：访客点赞 / 留言 / 排行 */
+const LIKE_DAY_MAX = 10;        // 每个访客每天最多点赞 10 个家园（防跨家园刷赞）
+const COMMENT_MAX = 40;         // 单条留言最多 40 字
+const COMMENT_GAP_MS = 5000;    // 同账号留言最小间隔，防连发
+const RANK_TOP = 20;
+/* 留言敏感词：命中后用 * 替代，列表与聊天昵称口径保持一致 */
+const COMMENT_WORDS = [
+  '傻逼', '煞笔', '沙比', '操你', '草泥马', '他妈', '狗日', '强奸', '色情', '赌博',
+  '外挂', '作弊', '代练', '加微信', '加qq', '刷钻', '骗子', 'fuck', 'shit', 'bitch', 'asshole'
+];
 
 function envInt(name, def) {
   const n = parseInt(process.env[name] || '', 10);
@@ -72,6 +82,37 @@ function today() {
 }
 function err(code, msg, extra) { return Object.assign({ ok: false, code: code, msg: msg }, extra || {}); }
 function key(x, y) { return x + ',' + y; }
+
+/* ---------- p88：留言清洗（长度 / 敏感词 / XSS 转义） ---------- */
+/* 先去掉 HTML 标签与控制字符，再把剩余 & < > " ' 转成实体，渲染端可直接当纯文本输出 */
+function escapeHTML(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+function maskWords(s) {
+  let out = String(s == null ? '' : s);
+  for (const w of COMMENT_WORDS) {
+    if (!w) continue;
+    /* 全局替换（忽略大小写），同一句里重复出现也能全部命中 */
+    const safe = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(safe, 'gi'), '***');
+  }
+  return out;
+}
+function sanitizeComment(raw) {
+  let s = String(raw == null ? '' : raw).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+  s = s.replace(/<[^>]*>/g, ' ');
+  s = s.replace(/\s+/g, ' ').trim();
+  const chars = Array.from(s);
+  const truncated = chars.length > COMMENT_MAX;
+  s = chars.slice(0, COMMENT_MAX).join('');
+  s = maskWords(s);
+  return { text: escapeHTML(s), truncated: truncated };
+}
 
 /* ---------- 等级解锁：预算与数量（规格 4.3 / 附录 A） ---------- */
 function budgetFor(level) {
@@ -215,6 +256,32 @@ const TPL_ROWS = {
     '#.##.#.##.#',
     '#.........#',
     '###########'
+  ],
+  /* p88：9×9 高难模板 —— 霜庭迷阵（内嵌密室 + 双隐形墙，绕行路线更长） */
+  frost: [
+    '#########',
+    '#.......#',
+    '#.g##s..#',
+    '#.#...#.#',
+    '#.#.g.#.#',
+    '#.#...#.#',
+    '#..s#g..#',
+    '#.g.....#',
+    '#########'
+  ],
+  /* p88：11×11 高难模板 —— 熔岩地窟（四向断轴 + 中央祭坛，主干道折成 3 段） */
+  ember: [
+    '###########',
+    '#.........#',
+    '#.###.###.#',
+    '#.#g...g#.#',
+    '#.#.###.#.#',
+    '#...#s#...#',
+    '#.#.###.#.#',
+    '#.#g...g#.#',
+    '#.###.###.#',
+    '#.........#',
+    '###########'
   ]
 };
 const TPL_OBJECTS = {
@@ -247,6 +314,20 @@ const TPL_OBJECTS = {
     monsters: [{ x: 2, y: 3, tplId: 'n36' }, { x: 8, y: 3, tplId: 'n54' }, { x: 2, y: 7, tplId: 'n18' }, { x: 8, y: 7, tplId: 'n36' }],
     traps: [{ x: 4, y: 2, kind: 'spike' }, { x: 6, y: 2, kind: 'poison' }, { x: 4, y: 4, kind: 'warp' }, { x: 6, y: 4, kind: 'alarm' }, { x: 3, y: 7, kind: 'poison' }, { x: 7, y: 7, kind: 'spike' }],
     rewards: [{ x: 1, y: 1, kind: 'gold', amount: 700 }, { x: 9, y: 9, kind: 'gold', amount: 1000 }, { x: 6, y: 9, kind: 'diamond', amount: 6 }]
+  },
+  /* p88：霜庭迷阵 —— 中央密室由隐形墙封口，需绕外圈再钻进来 */
+  frost: {
+    spawn: { x: 1, y: 7 }, exit: { x: 7, y: 1 },
+    monsters: [{ x: 5, y: 3, tplId: 'n36' }, { x: 3, y: 5, tplId: 'n54' }, { x: 6, y: 2, tplId: 'n18' }, { x: 7, y: 4, tplId: 'n36' }],
+    traps: [{ x: 2, y: 2, kind: 'spike' }, { x: 4, y: 3, kind: 'poison' }, { x: 4, y: 5, kind: 'alarm' }, { x: 2, y: 6, kind: 'spike' }, { x: 6, y: 7, kind: 'warp' }, { x: 3, y: 4, kind: 'poison' }],
+    rewards: [{ x: 1, y: 1, kind: 'gold', amount: 900 }, { x: 7, y: 7, kind: 'diamond', amount: 8 }]
+  },
+  /* p88：熔岩地窟 —— 五守卫 + 八机关，三箱分散在两条长路上 */
+  ember: {
+    spawn: { x: 1, y: 9 }, exit: { x: 9, y: 1 },
+    monsters: [{ x: 4, y: 3, tplId: 'n54' }, { x: 6, y: 3, tplId: 'n36' }, { x: 4, y: 7, tplId: 'n36' }, { x: 6, y: 7, tplId: 'n54' }, { x: 5, y: 1, tplId: 'n18' }],
+    traps: [{ x: 3, y: 3, kind: 'spike' }, { x: 7, y: 3, kind: 'poison' }, { x: 3, y: 7, kind: 'poison' }, { x: 7, y: 7, kind: 'spike' }, { x: 4, y: 1, kind: 'alarm' }, { x: 6, y: 1, kind: 'warp' }, { x: 5, y: 9, kind: 'alarm' }, { x: 4, y: 9, kind: 'spike' }],
+    rewards: [{ x: 1, y: 1, kind: 'gold', amount: 1200 }, { x: 9, y: 9, kind: 'gold', amount: 1500 }, { x: 9, y: 2, kind: 'diamond', amount: 6 }]
   }
 };
 const TPL_META = [
@@ -254,7 +335,9 @@ const TPL_META = [
   { id: 'ruin', name: '残垣回廊', theme: 'ruin', size: 9, recommendedLevel: 3, desc: '断墙夹道，隐形墙密集，走廊狭窄', tags: ['隐形墙', '窄走廊', '地刺'] },
   { id: 'mist', name: '雾隐花园', theme: 'mist', size: 9, recommendedLevel: 5, desc: '浓雾低视野，草丛藏怪，传送陷阱', tags: ['大雾', '藏怪', '传送'] },
   { id: 'stardust', name: '星屑地宫', theme: 'stardust', size: 11, recommendedLevel: 10, desc: '星屑铺满回廊，祭坛藏在环形墙后，机关与守卫更密', tags: ['11×11', '环形回廊', '星屑'] },
-  { id: 'mirror', name: '镜影回廊', theme: 'mirror', size: 11, recommendedLevel: 10, desc: '左右镜像的长廊，镜面隐形墙把直路折成迷宫', tags: ['11×11', '镜面', '对称'] }
+  { id: 'mirror', name: '镜影回廊', theme: 'mirror', size: 11, recommendedLevel: 10, desc: '左右镜像的长廊，镜面隐形墙把直路折成迷宫', tags: ['11×11', '镜面', '对称'] },
+  { id: 'frost', name: '霜庭迷阵', theme: 'frost', size: 9, recommendedLevel: 8, desc: '霜墙围出中央密室，两道隐形墙封口，得先绕外圈再钻回来', tags: ['中央密室', '双向隐形墙', '高难 9×9'] },
+  { id: 'ember', name: '熔岩地窟', theme: 'ember', size: 11, recommendedLevel: 12, desc: '四向断轴把主干道折成三段，五名守卫 + 八处机关层层设卡', tags: ['11×11', '断轴', '守卫密集'] }
 ];
 const TPL_CODE = { '#': BASE.WALL, '.': BASE.FLOOR, 's': BASE.SECRET, 'g': BASE.GRASS };
 
@@ -718,6 +801,7 @@ class HomeManager {
     this.hall = hall;
     this.floors = new Map();      // visitId -> Floor（访客个人实例）
     this.seq = 0;
+    this.lastCommentAt = new Map(); // p88：pid -> 最近留言时间（内存防连发）
   }
   wallet() { return this.hall.wallet; }
   ownerLevel(pid) { return Math.max(1, int(leveling.ensureProfile(pid).level)); }
@@ -743,7 +827,7 @@ class HomeManager {
       themeId: 'bamboo',
       escrow: { gold: 0, diamond: 0, remainingGold: 0, remainingDiamond: 0, fundedAt: 0 },
       rules: { minLevel: VISIT_LEVEL, clearRule: 'all' },
-      stats: { visitsTotal: 0, clearsTotal: 0, claimsTotal: 0, likes: 0 },
+      stats: { visitsTotal: 0, clearsTotal: 0, claimsTotal: 0, likes: 0, bestMs: 0 },
       publishedAt: 0, updatedAt: now, createdAt: now
     };
     store.homeSave(home);
@@ -755,6 +839,8 @@ class HomeManager {
     const prof = store.profile(home.pid);
     const shown = (mine ? (home.draft || defaultLayout()) : home.layout) || defaultLayout();
     const r = normalize(shown, lv, { publish: false });
+    const likeStat = store.homeLikeStat(home.pid);
+    const comments = store.homeCommentsOf(home.pid);
     return {
       pid: home.pid, name: home.name, status: home.status, version: home.version,
       ownerName: prof.name || '旅人', level: lv,
@@ -769,6 +855,13 @@ class HomeManager {
         remainingGold: int(home.escrow.remainingGold), remainingDiamond: int(home.escrow.remainingDiamond)
       },
       stats: home.stats || { visitsTotal: 0, clearsTotal: 0, claimsTotal: 0 },
+      /* p88：点赞数 / 留言（只有园主本人拿到完整列表，访客只看计数） */
+      social: {
+        likes: Math.max(int(home.stats && home.stats.likes), int(likeStat.count)),
+        myLike: likeStat.voters[viewerPid] === today(),
+        commentCount: comments.length,
+        rows: mine ? this.commentRows(home.pid, viewerPid) : []
+      },
       counts: { monsters: r.budget.monsters, traps: r.budget.traps, rewards: r.budget.chests },
       warnings: r.warnings, errors: mine ? r.errors : [],
       layoutHash: hashLayout(shown, lv),
@@ -800,6 +893,9 @@ class HomeManager {
       maxMonsters: small.maxMonsters, maxTraps: small.maxTraps, maxChests: small.maxChests,
       costs: Object.assign({}, COST),
       trapKinds: TRAP_KINDS.slice(),
+      /* p88：点赞 / 留言额度（客户端据此显示剩余次数与字数上限） */
+      likeDayMax: LIKE_DAY_MAX, commentMax: COMMENT_MAX, commentGapMs: COMMENT_GAP_MS,
+      rankTop: RANK_TOP,
       themes: TPL_META.map(function (t) { return { id: t.id, name: t.name, size: t.size }; }),
       templates: templateList(lv),
       used: {
@@ -1080,8 +1176,11 @@ class HomeManager {
       visit.result = result || visit.state;
       store.homeVisitUpdate(visitId, visit);
       if (home && visit.state === 'cleared' && !visit.preview) {
-        home.stats = home.stats || { visitsTotal: 0, clearsTotal: 0, claimsTotal: 0 };
+        home.stats = home.stats || { visitsTotal: 0, clearsTotal: 0, claimsTotal: 0, likes: 0, bestMs: 0 };
         home.stats.clearsTotal = int(home.stats.clearsTotal) + 1;
+        /* p88：记录最快通关用时（排行按这个字段，重启后仍按家园快照统计） */
+        const ms = Math.max(0, int(visit.leftAt) - int(visit.enteredAt));
+        if (ms > 0 && (int(home.stats.bestMs) <= 0 || ms < int(home.stats.bestMs))) home.stats.bestMs = ms;
         store.homeSave(home);
       }
       store.homeJournalAdd({ type: 'leave', homePid: visit.homePid, visitId: visitId, result: visit.result });
@@ -1247,6 +1346,157 @@ class HomeManager {
     };
   }
 
+  /* ---------- p88：访客点赞 / 留言 ---------- */
+  visitedBy(visitorPid, homePid) {
+    const rows = store.homeVisitsOf(visitorPid);
+    for (const v of rows) if (v && v.homePid === homePid) return true;
+    return false;
+  }
+  commentRows(homePid, viewerPid) {
+    const rows = store.homeCommentsOf(homePid).slice();
+    rows.sort(function (a, b) { return int(b && b.at) - int(a && a.at); });
+    return rows.map(function (c) {
+      return {
+        id: String(c.id || ''), name: c.name || '旅人', text: c.text || '',
+        at: int(c.at), day: c.day || '',
+        mine: String(c.pid || '') === String(viewerPid || ''),
+        canDelete: String(homePid) === String(viewerPid || '')
+      };
+    });
+  }
+  like(pid, homePid) {
+    const me = String(pid || '');
+    const target = String(homePid || '');
+    if (!me) return err('E_BUSY', '尚未登录');
+    if (!target) return err('E_HOME_NOT_FOUND', '家园不存在');
+    if (target === me) return err('E_HOME_OWN', '不能给自己的家园点赞');
+    const home = store.homeOf(target);
+    if (!home || home.status !== 'published') return err('E_HOME_DISABLED', '该家园未发布或已下架');
+    if (!this.visitedBy(me, target)) return err('E_HOME_VISIT', '进入过该家园后才能点赞');
+    const st = store.profile(me);
+    const day = this.touchDay(st);
+    const stat = store.homeLikeStat(target);
+    if (stat.voters[me] === day) {
+      return err('E_LIKE_DONE', '今天已经给这个家园点过赞了', { likes: int(stat.count), myLike: true });
+    }
+    const vd = store.homeVoterDay(me);
+    const used = vd && vd.day === day ? int(vd.n) : 0;
+    if (used >= LIKE_DAY_MAX) {
+      return err('E_LIKE_LIMIT', '今日点赞次数已达上限 ' + LIKE_DAY_MAX + ' 次', { likes: int(stat.count) });
+    }
+    stat.voters[me] = day;
+    stat.count = int(stat.count) + 1;
+    store.homeLikeSave(target, stat);
+    store.homeVoterDaySet(me, day, used + 1);
+    home.stats = home.stats || { visitsTotal: 0, clearsTotal: 0, claimsTotal: 0, likes: 0, bestMs: 0 };
+    home.stats.likes = int(stat.count);
+    home.updatedAt = Date.now();
+    store.homeSave(home);
+    store.homeJournalAdd({ type: 'like', homePid: target, visitorPid: me, likes: int(stat.count) });
+    store.flush();
+    return { ok: true, homePid: target, likes: int(stat.count), myLike: true, left: Math.max(0, LIKE_DAY_MAX - used - 1) };
+  }
+  comment(pid, homePid, raw) {
+    const me = String(pid || '');
+    const target = String(homePid || '');
+    if (!me) return err('E_BUSY', '尚未登录');
+    if (!target) return err('E_HOME_NOT_FOUND', '家园不存在');
+    if (target === me) return err('E_HOME_OWN', '不能给自己的家园留言');
+    const home = store.homeOf(target);
+    if (!home || home.status !== 'published') return err('E_HOME_DISABLED', '该家园未发布或已下架');
+    if (!this.visitedBy(me, target)) return err('E_HOME_VISIT', '进入过该家园后才能留言');
+    const now = Date.now();
+    const st = store.profile(me);
+    const day = this.touchDay(st);
+    const rows = store.homeCommentsOf(target);
+    if (rows.some(function (c) { return c && String(c.pid) === me && c.day === day; })) {
+      return err('E_COMMENT_DONE', '今天已经给这个家园留过言了');
+    }
+    const last = this.lastCommentAt.get(me) || 0;
+    if (now - last < COMMENT_GAP_MS) return err('E_RATE', '留言太快，请 ' + Math.ceil((COMMENT_GAP_MS - (now - last)) / 1000) + ' 秒后再试');
+    const clean = sanitizeComment(raw);
+    if (!clean.text) return err('E_COMMENT_EMPTY', '留言不能为空');
+    const entry = store.homeCommentPush(target, {
+      pid: me, name: String(store.profile(me).name || '旅人').slice(0, 12),
+      text: clean.text, day: day
+    });
+    this.lastCommentAt.set(me, now);
+    store.homeJournalAdd({ type: 'comment', homePid: target, visitorPid: me, commentId: entry && entry.id, len: Array.from(clean.text).length });
+    store.flush();
+    return {
+      ok: true, homePid: target, comment: { id: entry.id, name: entry.name, text: entry.text, at: entry.at },
+      truncated: !!clean.truncated, rows: this.commentRows(target, me),
+      commentCount: store.homeCommentsOf(target).length
+    };
+  }
+  comments(homePid, viewerPid) {
+    const target = String(homePid || viewerPid || '');
+    const viewer = String(viewerPid || '');
+    if (!target) return err('E_HOME_NOT_FOUND', '家园不存在');
+    const home = store.homeOf(target);
+    if (home && home.status !== 'published' && target !== viewer) {
+      return err('E_HOME_DISABLED', '该家园未发布或已下架');
+    }
+    const likeStat = store.homeLikeStat(target);
+    const day = today();
+    const rows = this.commentRows(target, viewer);
+    return {
+      ok: true, homePid: target, likes: int(likeStat.count),
+      myLike: likeStat.voters[viewer] === day,
+      rows: rows, commentCount: rows.length,
+      canComment: target !== viewer && viewer !== '' && this.visitedBy(viewer, target)
+    };
+  }
+  deleteComment(ownerPid, homePid, commentId) {
+    const owner = String(ownerPid || '');
+    const target = String(homePid || owner);
+    if (!owner) return err('E_BUSY', '尚未登录');
+    if (target !== owner) return err('E_HOME_OWN', '只有园主可以删除留言');
+    const home = store.homeOf(target);
+    if (!home) return err('E_HOME_NOT_FOUND', '家园不存在');
+    const okDel = store.homeCommentDelete(target, String(commentId || ''));
+    if (!okDel) return err('E_HOME_NOT_FOUND', '留言不存在或已删除');
+    store.homeJournalAdd({ type: 'commentDel', homePid: target, commentId: String(commentId || '') });
+    store.flush();
+    return { ok: true, homePid: target, commentId: String(commentId || ''), rows: this.commentRows(target, owner), commentCount: store.homeCommentsOf(target).length };
+  }
+  /* ---------- p88：家园排行（通关用时 / 被点赞数，前 20） ---------- */
+  rank(board) {
+    const mode = board === 'likes' ? 'likes' : 'speed';
+    const rows = [];
+    for (const h of store.homesAll()) {
+      if (!h || h.status !== 'published') continue;
+      const prof = store.profile(h.pid);
+      const lay = h.layout || {};
+      const stat = store.homeLikeStat(h.pid);
+      const stats = h.stats || {};
+      let bestMs = int(stats.bestMs);
+      if (bestMs <= 0) {
+        for (const v of store.homeVisitsAll()) {
+          if (!v || v.homePid !== h.pid || v.preview || v.result !== 'cleared') continue;
+          const ms = int(v.leftAt) - int(v.enteredAt);
+          if (ms > 0 && (bestMs <= 0 || ms < bestMs)) bestMs = ms;
+        }
+      }
+      rows.push({
+        pid: h.pid, name: h.name,
+        ownerName: prof.name || '旅人', level: this.ownerLevel(h.pid),
+        themeId: lay.themeId || h.themeId || 'bamboo', size: int(lay.size) === SIZE_LARGE ? SIZE_LARGE : SIZE_SMALL,
+        likes: Math.max(int(stats.likes), int(stat.count)),
+        bestMs: bestMs, clears: int(stats.clearsTotal), comments: store.homeCommentsOf(h.pid).length,
+        publishedAt: int(h.publishedAt)
+      });
+    }
+    let list = rows;
+    if (mode === 'speed') {
+      list = rows.filter(function (r) { return r.bestMs > 0; })
+        .sort(function (a, b) { return a.bestMs - b.bestMs || b.likes - a.likes; });
+    } else {
+      list = rows.slice().sort(function (a, b) { return b.likes - a.likes || (a.bestMs || 1e15) - (b.bestMs || 1e15); });
+    }
+    return list.slice(0, RANK_TOP).map(function (r, i) { return Object.assign({ rank: i + 1 }, r); });
+  }
+
   /* ---------- 查询 ---------- */
   visitsOf(pid) {
     const rows = [];
@@ -1278,6 +1528,8 @@ class HomeManager {
         gold: int(h.escrow && h.escrow.remainingGold),
         diamond: int(h.escrow && h.escrow.remainingDiamond),
         visits: int(h.stats && h.stats.visitsTotal),
+        likes: Math.max(int(h.stats && h.stats.likes), int(store.homeLikeStat(h.pid).count)),
+        bestMs: int(h.stats && h.stats.bestMs),
         publishedAt: h.publishedAt || 0
       });
     }
@@ -1310,6 +1562,8 @@ module.exports = {
   HomeManager, normalize, templateList, applyTemplateLayout, expandTemplate,
   visibilityAt, revealedAt, grassHidden, tileCost, capsFor, sizeUnlocked,
   budgetFor, maxMonsters, maxTraps, maxChests, maxSecrets, monsterLevel,
+  sanitizeComment, escapeHTML, maskWords,
   PUBLISH_LEVEL, VISIT_LEVEL, SIZE_LEVEL, QUICK_LEVEL, SIZES, SIZE_SMALL, SIZE_LARGE,
-  SPAWN, EXIT, COLS, ROWS, BASE, TRAP_KINDS, COST, VISIT_EXPIRE_MS
+  SPAWN, EXIT, COLS, ROWS, BASE, TRAP_KINDS, COST, VISIT_EXPIRE_MS,
+  LIKE_DAY_MAX, COMMENT_MAX, COMMENT_GAP_MS, RANK_TOP
 };

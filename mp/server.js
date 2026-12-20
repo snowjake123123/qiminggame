@@ -942,6 +942,32 @@ function handleMessage(session, msg) {
       case 'homeList':
         conn.send({ t: 'homeListAck', reqId: msg.reqId || 0, ok: true, rows: hall.home.list(session.pid) });
         return;
+      /* p88：访客点赞 / 留言 / 家园排行 */
+      case 'homeLike': {
+        const r = hall.home.like(session.pid, String(msg.homePid || msg.pid || ''));
+        conn.send(Object.assign({ t: 'homeLikeAck', reqId: msg.reqId || 0 }, r));
+        return;
+      }
+      case 'homeComment': {
+        const r = hall.home.comment(session.pid, String(msg.homePid || msg.pid || ''), msg.text);
+        conn.send(Object.assign({ t: 'homeCommentAck', reqId: msg.reqId || 0 }, r));
+        return;
+      }
+      case 'homeComments': {
+        const r = hall.home.comments(String(msg.homePid || msg.pid || session.pid), session.pid);
+        conn.send(Object.assign({ t: 'homeCommentsAck', reqId: msg.reqId || 0 }, r));
+        return;
+      }
+      case 'homeCommentDelete': {
+        const r = hall.home.deleteComment(session.pid, String(msg.homePid || session.pid), String(msg.commentId || msg.id || ''));
+        conn.send(Object.assign({ t: 'homeCommentDeleteAck', reqId: msg.reqId || 0 }, r));
+        return;
+      }
+      case 'homeRank': {
+        const board = msg.board === 'likes' ? 'likes' : 'speed';
+        conn.send({ t: 'homeRankData', reqId: msg.reqId || 0, ok: true, board: board, top: hall.home.rank(board) });
+        return;
+      }
       case 'caveExit':
         hall.exitCave(session);
         return;

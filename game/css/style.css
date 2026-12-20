@@ -4495,3 +4495,68 @@ body.tb-open .p72b-match-fab{display:none!important}
   #stage .rank-head .rk-close{order:1;margin-left:auto}
   #stage .rank-head .rk-tip{order:2;flex:1 1 100%;line-height:1.35;white-space:normal}
 }
+
+/* ===== p88：家园 P2（编辑器缩放 / 留言点赞 / 排行） ===== */
+/* —— 编辑器缩放：网格装在裁切盒里，transform 由 JS 控制 —— */
+.hs-zoomwrap{position:relative;width:100%}
+.hs-edit .hs-zoomwrap{margin-left:-24px;margin-right:-24px}
+.hs-zoombox{position:relative;overflow:hidden;width:100%;touch-action:none;background:#0a0806}
+.hs-edit .hs-zoomwrap .hs-grid9{margin-left:0;margin-right:0}
+.hs-zoomctl{display:flex;align-items:center;gap:10px;justify-content:flex-end;padding:8px 0 2px}
+.hs-edit .hs-zoomctl{padding:8px 24px 2px}
+.hs-zbtn{min-width:72px;height:56px;padding:0 14px;border-radius:12px;border:1px solid rgba(232,193,122,.28);
+  background:linear-gradient(180deg,rgba(40,29,19,.95),rgba(16,12,8,.95));color:#e8d0a4;font-family:inherit;
+  font-size:30px;line-height:1;cursor:pointer}
+.hs-zbtn.val{min-width:132px;font-size:26px;color:#f7dfae;letter-spacing:.04em}
+.hs-zbtn:active{transform:translateY(1px)}
+.hs-zoomtip{font-size:22px;color:#8d7a60;margin-left:4px;white-space:nowrap}
+/* —— 总览 / 留言页：点赞数与留言列表 —— */
+.hs-clist{display:flex;flex-direction:column;gap:8px}
+.hs-crow{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:12px;min-height:68px;
+  background:rgba(255,220,160,.045);border:1px solid rgba(232,193,122,.16);font-size:28px;color:#c9b48c}
+.hs-crow .cn{flex:0 0 200px;color:#f0dcb6;font-size:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hs-crow .ct{flex:1 1 auto;min-width:0;color:#d9c6a2;line-height:1.4;word-break:break-all}
+.hs-crow .ca{flex:0 0 auto;color:#8d7a60;font-size:22px}
+.hs-crow .hs-cdel{flex:0 0 auto;height:52px;padding:0 16px;border-radius:10px;border:1px solid rgba(255,140,100,.4);
+  background:rgba(60,22,16,.8);color:#ffb08a;font-family:inherit;font-size:24px;cursor:pointer}
+.hs-socstat{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:12px;margin:4px 0 16px}
+.hs-socstat .it{border:1px solid rgba(232,193,122,.2);border-radius:14px;background:rgba(255,220,160,.04);padding:14px 18px}
+.hs-socstat .it span{display:block;font-size:26px;color:#9c8a70}
+.hs-socstat .it b{display:block;font-size:40px;color:#f7dfae;margin-top:4px}
+.hs-socstat .it b.rule{font-size:26px;color:#b7a284;line-height:1.4}
+.hs-socform{display:flex;gap:12px;margin-bottom:18px}
+.hs-socform input{flex:1 1 auto;height:76px;border-radius:14px;border:1px solid rgba(232,193,122,.3);
+  background:#140f0a;color:#f0dcb6;font-family:inherit;font-size:28px;padding:0 18px}
+.hs-socform .btn{flex:0 0 auto;min-width:160px;height:76px;font-size:28px}
+/* —— 结算页：点赞 + 留言 —— */
+.hs-socsend{display:flex;align-items:center;gap:14px;margin-top:16px;padding:14px;border-radius:16px;
+  border:1px solid rgba(232,193,122,.2);background:rgba(255,220,160,.04)}
+.hs-socsend .hs-lk{flex:0 0 auto;height:76px;min-width:190px;padding:0 20px;border-radius:14px;font-family:inherit;
+  border:1px solid rgba(255,150,160,.45);background:rgba(70,28,34,.75);color:#ffc0cc;font-size:28px;cursor:pointer}
+.hs-socsend .hs-lk b{color:#ffdfe6;font-size:28px;margin-left:6px}
+.hs-socsend .hs-lk.on{border-color:rgba(255,150,160,.8);background:rgba(120,36,52,.85);color:#ffe0e6}
+.hs-socsend .hs-socinput{flex:1 1 auto;display:flex;gap:10px;min-width:0}
+.hs-socsend input{flex:1 1 auto;min-width:0;height:76px;border-radius:14px;border:1px solid rgba(232,193,122,.28);
+  background:#140f0a;color:#f0dcb6;font-family:inherit;font-size:26px;padding:0 16px}
+.hs-socsend .btn{flex:0 0 auto;min-width:150px;height:76px;font-size:26px}
+/* —— 排行页 —— */
+.hs-rankhd{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.hs-rankchips{display:flex;align-items:center;gap:10px}
+.hs-rklist{display:flex;flex-direction:column;gap:8px}
+.hs-rkrow{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:12px;min-height:84px;
+  background:rgba(255,220,160,.045);border:1px solid rgba(232,193,122,.16)}
+.hs-rkrow .rk-no{flex:0 0 56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:28px;color:#c9b48c;background:rgba(255,220,160,.06);border:1px solid rgba(232,193,122,.2)}
+.hs-rkrow .rk-no.top{color:#2b1c0e;background:linear-gradient(180deg,#f0d29a,#c99b55);border-color:transparent}
+.hs-rkrow .rk-nm{flex:1 1 auto;min-width:0;font-size:28px;color:#f0dcb6;line-height:1.3}
+.hs-rkrow .rk-nm em{display:block;font-style:normal;font-size:22px;color:#8d7a60;margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hs-rkrow .rk-meta{flex:0 0 auto;font-size:22px;color:#9c8a70;white-space:nowrap}
+.hs-rkrow .rk-v{flex:0 0 190px;text-align:right;font-size:30px;color:#f7dfae;font-variant-numeric:tabular-nums}
+@media (max-width:560px){
+  .hs-edit .hs-zoomwrap{margin-left:-24px;margin-right:-24px}
+  .hs-zoomtip{display:none}
+  .hs-crow .cn{flex-basis:160px}
+}
+/* p88：页签内标题行的小按钮（刷新 / 全部），与 30 号正文同一视觉节奏 */
+.hs-sect-title .btn.sm{height:52px;min-height:0;min-width:0;padding:0 18px;font-size:26px;letter-spacing:.04em;border-radius:10px}

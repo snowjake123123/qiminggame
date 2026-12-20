@@ -1,6 +1,6 @@
 /* p83：摆摊 + 观战客户端（960 宽面板，390 窄屏适配）
    - 客户端只发意图：摊位开业 / 上架 / 下架 / 购买 / 观战加入全部由服务端校验
-   - 摆摊：竞技场地图摊位实体 + 大厅入口；商品分页、属性与价格、一口价购买
+   - 摆摊：竞技场地图摊位实体 + 地图悬浮入口；商品分页、属性与价格、一口价购买
    - 观战：战斗列表 + 3.5 秒延迟只读面板（立绘 / 血条 / 行动条 / 技能 / 日志），
            断线重连由服务端补发，结束显示结算并可退出 */
 var P83 = {};
@@ -80,52 +80,17 @@ P83.ensureFab = function () {
   const wrap = el('div', 'p83-fab');
   wrap.id = 'p83Fab';
   wrap.innerHTML =
-    '<button class="p83-fabbtn" id="p83StallBtn"><b>摆 摊</b><span>竞技场 / 大厅</span></button>' +
+    '<button class="p83-fabbtn" id="p83StallBtn"><b>摆 摊</b><span>竞技场地图</span></button>' +
     '<button class="p83-fabbtn spec" id="p83SpecBtn"><b>观 战</b><span>延迟 3.5 秒</span></button>';
   ui.appendChild(wrap);
   wrap.querySelector('#p83StallBtn').onclick = function () { Audio2.click(); P83.openStall(); };
   wrap.querySelector('#p83SpecBtn').onclick = function () { Audio2.click(); P83.openSpecList(); };
 };
-P83.injectHallButtons = function () {
-  const row = document.querySelector('.mp-tb-row2');
-  if (!row || document.getElementById('p83HallEntry')) return;
-  /* p79 大厅 3×2 卡位：占用第 6 个空位，一个入口同时提供摆摊 / 观战，避免挤压他人卡片 */
-  const btn = el('button', 'mp-fn p83-hallfn');
-  btn.id = 'p83HallEntry';
-  btn.innerHTML = '<span class="fni red">市</span>' +
-    '<span class="fnt">市 集<em>摆摊 · 观战</em></span><span class="fchev">›</span>';
-  btn.onclick = function () { Audio2.click(); P83.openHallMenu(); };
-  row.appendChild(btn);
-};
-P83.openHallMenu = function () {
-  const old = document.querySelector('.p83-hall-menu-mask');
-  if (old) old.remove();
-  const mask = el('div', 'modal-mask p83-hall-menu-mask');
-  mask.innerHTML =
-    '<div class="panel modal p83-hall-menu">' +
-      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
-      '<button class="modal-x" id="p83HmX">×</button>' +
-      '<div class="p83-head"><div><b>市 集</b><span class="p83-sub">竞技场小额即时交易 · 只读观战</span></div></div>' +
-      '<div class="p83-hm-row">' +
-        '<button class="p83-hm-opt" id="p83HmStall"><b>摆 摊</b><span>竞技场地图摆摊 · 一口价 · 服务端托管 · 5% 税</span></button>' +
-        '<button class="p83-hm-opt spec" id="p83HmSpec"><b>观 战</b><span>1v1 / 队伍 PK / 组队战斗 · 3.5 秒延迟 · 只读</span></button>' +
-      '</div>' +
-      '<div class="p83-foot"><span>摆摊当前需在竞技场地图或大厅；观战不显示双方金币与背包</span>' +
-        '<button class="btn sm ghost" id="p83HmClose">关 闭</button></div>' +
-    '</div>';
-  (document.getElementById('ui') || document.body).appendChild(mask);
-  mask.onclick = function (e) { if (e.target === mask) mask.remove(); };
-  mask.querySelector('#p83HmX').onclick = function () { mask.remove(); };
-  mask.querySelector('#p83HmClose').onclick = function () { mask.remove(); };
-  mask.querySelector('#p83HmStall').onclick = function () { mask.remove(); P83.openStall(); };
-  mask.querySelector('#p83HmSpec').onclick = function () { mask.remove(); P83.openSpecList(); };
-};
 P83.tickFab = function () {
   P83.ensureFab();
-  P83.injectHallButtons();
   const wrap = document.getElementById('p83Fab');
   if (!wrap) return;
-  /* 大厅入口单独注入大厅功能带，避免浮动按钮压住楼层列表 */
+  /* 摆摊 / 观战只保留竞技场地图悬浮入口，大厅功能带不再注入卡片 */
   const show = (typeof MP !== 'undefined' && MP.helloDone && MP.pid) && MP.active && MP.arenaMap && !MP.inLobby && MP.floor > 0;
   wrap.style.display = show ? 'flex' : 'none';
   /* 进图瞬间 stallMap 可能早于 layout 到达，这里补一次本地注入 */
@@ -376,7 +341,7 @@ P83.renderStall = function () {
     '<div class="panel modal p83-panel">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
       '<button class="modal-x" id="p83StallX">×</button>' +
-      '<div class="p83-head"><div><b>摆 摊</b><span class="p83-sub">竞技场 / 大厅 · 即时一口价 · 成交税 5% · 服务端托管</span></div>' +
+      '<div class="p83-head"><div><b>摆 摊</b><span class="p83-sub">竞技场地图 · 即时一口价 · 成交税 5% · 服务端托管</span></div>' +
         '<div class="p83-wallet">钱包 <b>' + P83.fmt((me.wallet || {}).gold || 0) + '</b> 金币 · 信誉 <b>' + (me.reputation == null ? 60 : me.reputation) + '</b></div></div>' +
       '<div class="p83-tabs">' +
         '<button class="p83-tab' + (tab === 'mine' ? ' on' : '') + '" data-tab="mine">我的摊位</button>' +
@@ -1028,14 +993,6 @@ if (typeof MP !== 'undefined' && MP.applyLoot) {
       toast('获得 ' + names.join(' · '), '#ffd88a');
     }
     return origApplyLoot.call(MP, rest, from);
-  };
-}
-/* 大厅功能带注入「摆摊 / 观战」入口（不改 mp.js，渲染后追加） */
-if (typeof MP !== 'undefined' && MP.renderHall) {
-  const origRenderHall = MP.renderHall;
-  MP.renderHall = function () {
-    origRenderHall.call(MP);
-    P83.injectHallButtons();
   };
 }
 /* 进入竞技场 / 回到大厅时拉取摊位地图 */

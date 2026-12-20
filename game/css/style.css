@@ -3120,6 +3120,34 @@ body.p63-chest-open .guide-box,body.p63-chest-open .mp-hud,body.p63-chest-open .
   .aw-grid{grid-template-columns:1fr}
 }
 
+/* ============================================================
+   p94：拍卖行 P2（求购放宽匹配 / 离线邮件 / 寄卖历史）
+   ============================================================ */
+.auction-histnote{font-size:24px;color:#8f7858}
+.auction-tabs{flex-wrap:wrap;row-gap:8px}
+.auction-tab{white-space:nowrap;padding:0 24px}
+.auction-tabnote{flex:0 0 100%;margin-left:0;text-align:right}
+.auction-hist-row{padding-left:10px}
+.ah-time{width:124px;flex:0 0 auto;font-size:22px;color:#8f7858;line-height:1.35}
+.ah-buyer{width:150px;flex:0 0 auto;text-align:right;font-size:23px;color:#b69c78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.auction-hist-row .ar-money{width:210px}
+.aw-done{color:#9c8464}
+.aw-status .aw-done{display:block;padding-top:14px}
+.supply-note{color:#7d6748;font-size:21px}
+.supply-tag{font-style:normal;font-size:19px;padding:3px 9px;border-radius:8px;
+  border:1px solid rgba(140,192,255,.3);color:#9cc8ff;background:rgba(80,140,220,.08)}
+.supply-tag.exact{border-color:rgba(142,209,120,.4);color:#8ed178;background:rgba(142,209,120,.08)}
+.supply-diff{font-style:normal;font-size:18px;color:#9c8464}
+.supply-diff.up{color:#ffb08a}
+.supply-diff.down{color:#8ed178}
+@media (max-width:900px){
+  .ah-time{width:100%;order:-1;font-size:20px}
+  .auction-hist-row{flex-wrap:wrap;gap:6px 10px}
+  .auction-hist-row .ar-main{flex:1 1 100%}
+  .auction-hist-row .ar-money{width:auto;text-align:left}
+  .ah-buyer{width:auto;margin-left:auto;text-align:right}
+}
+
 /* p67：竞技场共享地图 · 玩家交互菜单（960 宽） */
 .arena-peer-mask{z-index:70}
 .arena-peer-panel{width:960px;max-width:960px;padding:38px 44px 34px;position:relative;

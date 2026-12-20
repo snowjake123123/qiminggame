@@ -6,6 +6,11 @@
 #ui>.p83-summary-mask{z-index:67}
 #ui>.p83-spec-list-mask{z-index:62}
 #ui>.p83-spec-mask{z-index:65}
+/* p96：确认框永远在摆摊各弹层之上，避免遮罩抢走真实点击 */
+#ui>.modal-mask.confirm-mask{z-index:70;pointer-events:auto}
+#ui>.p83-stall-mask, #ui>.p83-view-mask, #ui>.p83-picker-mask,
+#ui>.p83-offer-mask, #ui>.p83-summary-mask, #ui>.p83-spec-list-mask,
+#ui>.p83-spec-mask{pointer-events:auto}
 
 /* 地图右下角入口 */
 .p83-fab{position:absolute;left:24px;top:44%;z-index:46;display:none;flex-direction:column;gap:12px;pointer-events:auto}

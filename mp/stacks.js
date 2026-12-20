@@ -50,15 +50,30 @@ function cleanMap(src) {
   }
   return out;
 }
-/* 首次迁移：优先沿用上一版服务端 stallStacks（它至少是服务端裁剪过的），
-   没有历史账本时才接受客户端一次性上报；迁移后永不再整体覆盖。 */
+/* 首次迁移：账本建立时机固定在“首次进入摆摊 / 开业”，数量取当时背包真实数量。
+   - 已有服务端账本（成交入账 / 商店 / 开箱等）但尚未迁移：以当前背包上报为准，
+     老客户端没带上报时才保留服务端已知数量，避免被清零
+   - 没有任何服务端账本、但有旧版 stallStacks 时：沿用旧版服务端裁剪过的镜像
+   - 两者都没有：接受一次客户端上报
+   迁移后只减不增，成交只做减法。 */
 function importOnce(pid, reported) {
   const p = store.profile(pid);
-  if (p.stackImportedAt) return { imported: false, ledger: ensure(pid) };
+  if (p.stackImportedAt) return { imported: false, ledger: ensure(pid), from: 'keep' };
   const ledger = ensure(pid);
-  const seed = (p.stallStacks && typeof p.stallStacks === 'object')
-    ? cleanMap(p.stallStacks)
-    : cleanMap(reported);
+  const ledgerHas = Object.keys(ledger.a || {}).length > 0 || Object.keys(ledger.f || {}).length > 0;
+  const hasReport = !!reported && typeof reported === 'object' && !Array.isArray(reported) && Object.keys(reported).length > 0;
+  let seed;
+  let from;
+  if (ledgerHas) {
+    seed = hasReport ? cleanMap(reported) : cleanMap(ledger.a);
+    from = hasReport ? 'bag' : 'ledger';
+  } else if (p.stallStacks && typeof p.stallStacks === 'object' && !Array.isArray(p.stallStacks)) {
+    seed = cleanMap(p.stallStacks);
+    from = 'stallStacks';
+  } else {
+    seed = cleanMap(reported);
+    from = 'bag';
+  }
   ledger.a = seed;
   ledger.f = {};
   /* 旧版在售摊位里的栈商品已经从旧账本扣除，迁移时补回冻结量，
@@ -76,8 +91,9 @@ function importOnce(pid, reported) {
     }
   } catch (e) {}
   p.stackImportedAt = Date.now();
+  p.stackImportFrom = from;
   persist(pid, ledger);
-  return { imported: true, ledger: ledger, from: p.stallStacks ? 'stallStacks' : 'client' };
+  return { imported: true, ledger: ledger, from: from };
 }
 function available(pid, kind, id) {
   const ledger = ensure(pid);

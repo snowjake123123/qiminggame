@@ -277,7 +277,8 @@ P83.openStall = function () {
   P83.stall.open = true;
   P83.stall.tab = 'mine';
   P83.stall.loading = true;
-  Net.send({ t: 'stallMine', reqId: P83.req() });
+  /* p96：首次进入摆摊就上报当前背包快照，服务端据此建立权威账本 */
+  Net.send({ t: 'stallMine', reqId: P83.req(), stacks: P83.stackSnapshot() });
   P83.renderStall();
 };
 P83.closeStall = function () {

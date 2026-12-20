@@ -2,6 +2,8 @@
    字号沿用 p72 规范：正文 30，标题 40–48，小字 26；面板 960 宽，窄屏 390 自适应 */
 #ui>.p83-stall-mask,#ui>.p83-view-mask{z-index:62}
 #ui>.p83-picker-mask{z-index:64}
+#ui>.p83-offer-mask{z-index:66}
+#ui>.p83-summary-mask{z-index:67}
 #ui>.p83-spec-list-mask{z-index:62}
 #ui>.p83-spec-mask{z-index:65}
 
@@ -127,14 +129,57 @@
 .p83-ptab{flex:1;height:58px;border-radius:12px;border:1px solid rgba(236,190,120,.28);background:rgba(24,16,10,.7);
   color:#c8b89a;font-family:var(--serif);font-size:27px;cursor:pointer}
 .p83-ptab.on{color:#2a1a08;background:linear-gradient(180deg,#f6d79a,#d9a457);border-color:#ffe8bc}
-.p83-picklist{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-height:700px;overflow:auto;padding:2px}
-.p83-pick{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;cursor:pointer;text-align:left;
+.p83-picklist{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-height:520px;overflow:auto;padding:2px}
+.p83-pick{position:relative;display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;cursor:pointer;text-align:left;
   border:1px solid rgba(236,190,120,.2);background:rgba(20,13,8,.66);color:#e8d6b4;font-family:var(--serif)}
 .p83-pick.on{border-color:#ffd88a;background:rgba(74,48,24,.9);box-shadow:0 0 18px rgba(220,160,80,.25)}
 .p83-pick b{flex:1;font-size:25px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p83-pick i{font-style:normal;font-size:23px;color:#a08b6c}
+.p83-tick{position:absolute;left:6px;top:4px;width:22px;height:22px;line-height:22px;text-align:center;font-size:18px;
+  color:#2a1a08;background:#ffd88a;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .p83-pickform{display:flex;flex-direction:column;gap:10px;padding:12px 2px}
 .p83-picker .p83-foot .btn{min-width:200px;height:64px;font-size:30px}
+
+/* p89：批量上架价格设置 */
+.p83-pmodes{display:flex;gap:10px}
+.p83-pmode,.p83-pmerge{flex:1;height:58px;border-radius:12px;border:1px solid rgba(236,190,120,.28);background:rgba(24,16,10,.7);
+  color:#c8b89a;font-family:var(--serif);font-size:25px;cursor:pointer}
+.p83-pmode.on,.p83-pmerge.on{color:#2a1a08;background:linear-gradient(180deg,#f6d79a,#d9a457);border-color:#ffe8bc}
+
+/* p89：待回应议价（摊主面板） */
+.p83-offers{border:1px solid rgba(255,200,120,.35);border-radius:12px;padding:10px 12px;background:rgba(60,38,16,.5);display:flex;flex-direction:column;gap:8px}
+.p83-offers-hd{display:flex;justify-content:space-between;align-items:baseline}
+.p83-offers-hd b{font-size:27px;color:#ffe0a0;font-weight:500}
+.p83-offers-hd span{font-size:22px;color:#a08b6c}
+.p83-offerrow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(16,10,6,.7);font-size:24px;color:#d8c6a6}
+.p83-offer-nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p83-offer-nm b{color:#ffe6b8;font-weight:500}
+.p83-offer-pr{font-size:24px;color:#ffd88a;white-space:nowrap}
+.p83-offer-pr i{font-style:normal;font-size:20px;color:#8f7a5c;margin-left:6px}
+.p83-offer-tm{font-size:21px;color:#c99a52;white-space:nowrap}
+.p83-offerrow .btn{min-height:52px;font-size:24px;padding:0 12px}
+
+/* p89：商品行的议价按钮 / 状态 */
+.p83-store-btns{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.p83-head .p83-wallet{white-space:nowrap}
+.p83-offstate{font-size:21px;color:#c99a52;white-space:nowrap}
+.p83-voffer{min-height:52px;font-size:23px}
+
+/* p89：议价弹窗 */
+.p83-offerbox{width:820px;max-width:94%}
+
+/* p89：离线摆摊汇总 */
+.p83-summary{width:900px;max-width:94%}
+.p83-sum-totals{display:flex;gap:22px;font-size:24px;color:#a08b6c;padding:10px 14px;border-radius:10px;background:rgba(12,8,5,.55)}
+.p83-sum-totals b{color:#ffe0a0;font-size:27px}
+.p83-sum-hd{font-size:25px;color:#c99a52;letter-spacing:.08em;margin:12px 0 6px}
+.p83-sumlist{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow:auto}
+.p83-sumrow{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:10px;background:rgba(20,13,8,.66);font-size:23px}
+.p83-sumrow b{flex:1;color:#f6e6c6;font-weight:500;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p83-sumrow span{color:#a08b6c;font-size:21px}
+.p83-sumrow i{font-style:normal;color:#ffd88a;white-space:nowrap}
+.p83-sumrets{display:flex;flex-wrap:wrap;gap:8px;max-height:200px;overflow:auto;padding:2px}
+.p83-retchip{font-size:22px;color:#c8b89a;border:1px solid rgba(236,190,120,.28);border-radius:10px;padding:4px 10px}
 
 /* 观战列表 */
 .p83-spec-list .p83-body{max-height:860px;display:flex;flex-direction:column;gap:12px}
@@ -204,6 +249,8 @@
 @media (max-width:760px){
   .p83-panel{width:96%;padding:22px 20px 18px;max-height:92%}
   .p83-head b{font-size:40px}
+  .p83-head{flex-wrap:wrap;gap:8px}
+  .p83-head .p83-wallet{flex:0 0 auto;margin-left:auto}
   .p83-spec .p83-head b{font-size:32px}
   .p83-sub{font-size:24px}
   .p83-wallet{font-size:24px}
@@ -220,6 +267,16 @@
   .p83-storeitem{flex-wrap:wrap}
   .p83-store-tx{flex:1 1 60%}
   .p83-store-pr{font-size:30px}
+  .p83-store-btns{flex:1 1 100%;flex-direction:row;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+  .p83-offstate{flex:1 1 100%;text-align:right;white-space:normal;font-size:23px}
+  .p83-voffer,.p83-vbuy{min-width:150px}
+  .p83-head .p83-wallet{white-space:nowrap;margin-left:12px}
+  .p83-pmodes{flex-wrap:wrap}
+  .p83-pmode,.p83-pmerge{flex:1 1 46%;font-size:27px}
+  .p83-offerrow{flex-wrap:wrap}
+  .p83-offer-nm{flex:1 1 100%}
+  .p83-offer-pr,.p83-offer-tm{flex:1 1 auto}
+  .p83-offerrow .btn{flex:1 1 40%}
   .p83-brow{flex-wrap:wrap}
   .p83-brow-tx{flex:1 1 62%}
   .p83-brow-pr{font-size:28px}

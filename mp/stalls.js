@@ -1,10 +1,16 @@
-/* p83：摆摊（竞技场 / 大厅小额即时交易 · 服务端托管）
-   - 开业：信誉 / 等级 / 每日次数校验；摊位落在竞技场地图的固定空位
+/* p83：摆摊（竞技场小额即时交易 · 服务端托管）
+   - 开业：信誉 / 等级 / 每日次数校验；摊位落在竞技场地图的固定空位（互不重叠）
    - 上架：装备走 items 托管（新 uid 交割），钥匙走服务端钥匙账本，
-           药水 / 卷轴 / 精铁魂屑走摆摊栈账本（客户端上报，服务端记账并锁定）
+           药水 / 卷轴 / 精铁魂屑走摆摊栈账本（客户端上报，服务端裁剪并记账锁定）
    - 购买：服务端原子结算，5% 成交税与拍卖行一致，写三方钱包流水，写摊位流水
    - 收摊 / 超时：商品走邮件退回；邮件满则标 returnPending 定时重试
-   - 防复制：装备 originUid 托管索引 + 新 uid；栈商品按 key 记账，托管量不可重复上架 */
+   - 防复制：装备 originUid 托管索引 + 新 uid；栈商品按 key 记账，托管量不可重复上架
+   p89 摆摊增强：
+   - 地图热点：mapRows 带摊主 / 品类 / 余量，开业收摊实时增删（broadcastMap）
+   - 议价：买家出价低于标价且有下限与次数限制，卖家接受 / 拒绝，60 秒超时；
+           接受后复用同一套成交结算（5% 税 + 托管交割 + 账本流水）
+   - 批量上架：一次多选，同类合并或逐件，服务端逐件校验 / 裁剪 / 防复制
+   - 离线时长：30 分钟 / 2 小时 / 4 小时，到点自动收摊退回，上线看成交与退还汇总 */
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
@@ -18,8 +24,9 @@ const MAX_ITEMS = 6;
 const TAX_RATE = 0.05;
 const MIN_PRICE = 10;
 const DEFAULT_DURATION_MIN = 30;
-const MIN_DURATION_MIN = 10;
-const MAX_DURATION_MIN = 120;
+const MIN_DURATION_MIN = 30;
+const MAX_DURATION_MIN = 240;
+const DURATION_OPTIONS = [30, 120, 240];
 const OPEN_PER_DAY = 3;
 const LEVEL_MIN = Math.max(1, parseInt(process.env.QM_STALL_MIN_LEVEL || '', 10) || 5);
 const REP_BASE = 60;
@@ -33,13 +40,21 @@ const REQ_KEEP_MS = 10 * 60 * 1000;
 const RETURN_RETRY_MS = 60000;
 const STACK_CAP = 999;
 const SINK_PID = '__stall_sink__';
+/* p89 议价 / 批量上架 */
+const OFFER_TIMEOUT_MS = 60 * 1000;
+const OFFER_MIN_RATE = 0.5;
+const OFFER_PER_ENTRY = 3;
+const OFFER_PER_MIN = 6;
+const OFFER_KEEP = 40;
+const BATCH_MAX = 80;
+const SUMMARY_WINDOW_MS = 7 * 86400000;
 
-/* 竞技场 15×13 地图上的固定摊位点（顶排 / 底排，避开柱子与出生点） */
+/* 竞技场 15×13 地图上的固定摊位点（避开柱子、出生点与看台） */
 /* 位于竞技场镜头可视区（避开顶部 HUD、右侧玩家列表、底部操作栏与四周看台） */
+/* p89：3 列 × 2 行（x 5/7/9，y 5/9），避开中央拱门与 HUD，招牌按两行排版保证互不重叠 */
 const SPOTS = [
-  { x: 5, y: 5 }, { x: 9, y: 5 }, { x: 5, y: 7 }, { x: 9, y: 7 },
-  { x: 5, y: 9 }, { x: 9, y: 9 }, { x: 7, y: 5 }, { x: 7, y: 7 }, { x: 7, y: 9 },
-  { x: 6, y: 6 }, { x: 8, y: 6 }, { x: 6, y: 8 }, { x: 8, y: 8 }
+  { x: 5, y: 5 }, { x: 7, y: 5 }, { x: 9, y: 5 },
+  { x: 5, y: 9 }, { x: 7, y: 9 }, { x: 9, y: 9 }
 ];
 
 const POTION_CAP = [3000, 9000, 24000, 60000, 120000, 240000];
@@ -91,7 +106,14 @@ const ERR_MSG = {
   E_REQ_DUP: '已处理，请勿重复提交',
   E_BAD_REQ: '请求参数有误',
   E_IN_BATTLE: '战斗中无法摆摊',
-  E_PLACE: '只能在竞技场地图或大厅摆摊'
+  E_PLACE: '只能在竞技场地图或大厅摆摊',
+  E_OFFER_LOW: '出价低于允许下限',
+  E_OFFER_HIGH: '出价需低于标价',
+  E_OFFER_DUP: '这件商品已有待回应的议价',
+  E_OFFER_LIMIT: '这件商品的议价次数已用完',
+  E_OFFER_GONE: '议价已超时或已处理',
+  E_BATCH_EMPTY: '没有可上架的商品',
+  E_PRICE_MODE: '价格设置超出允许区间'
 };
 
 function int(v) { return Math.round(Number(v) || 0); }
@@ -143,6 +165,11 @@ function priceCapFor(entry) {
   return def ? def.cap(entry.itemId) : 0;
 }
 function taxOf(price) { return Math.max(0, Math.round(int(price) * TAX_RATE)); }
+/* p89：地图热点上的简短品类 */
+function categoryOf(kind) {
+  return { equip: '装备', potion: '药水', scroll: '卷轴', key: '钥匙', forge: '材料' }[kind] || '杂货';
+}
+function offerFloor(price) { return Math.max(MIN_PRICE, Math.ceil(int(price) * OFFER_MIN_RATE)); }
 
 class StallManager {
   constructor(hall, opts) {
@@ -152,6 +179,7 @@ class StallManager {
     this.reqs = new Map();
     this.openTimes = new Map();
     this.buyTimes = new Map();
+    this.offerTimes = new Map();
     this.lastPrune = 0;
     this.startedAt = Date.now();
     const lv = opts.minLevel != null ? int(opts.minLevel) : LEVEL_MIN;
@@ -300,11 +328,17 @@ class StallManager {
     return free[0];
   }
   mapRows() {
+    const self = this;
     return this.openStalls().map(function (s) {
+      const active = self.activeEntries(s);
+      const kinds = {};
+      for (const it of active) kinds[it.kind] = 1;
+      const kindKeys = Object.keys(kinds);
+      const category = !kindKeys.length ? '空摊' : (kindKeys.length > 1 ? '杂货' : categoryOf(kindKeys[0]));
       return {
         id: s.id, ownerPid: s.ownerPid, ownerName: s.ownerName, name: s.name,
         x: s.x, y: s.y, remainMs: Math.max(0, s.expireAt - Date.now()),
-        itemCount: (s.items || []).filter(function (it) { return it.status === 'active'; }).length
+        itemCount: active.length, category: category
       };
     });
   }
@@ -333,7 +367,25 @@ class StallManager {
       out.icon = stackIcon(entry.kind, entry.itemId);
       if (entry.kind === 'key') out.count = int(entry.count || 1);
     }
+    /* p89：议价下限（低于标价，且不低于标价 50% / 最低价） */
+    out.offerMin = offerFloor(out.price);
+    out.canOffer = !mine && entry.status === 'active' && out.offerMin < out.price;
+    out.offerTimeoutMs = OFFER_TIMEOUT_MS;
     return out;
+  }
+  offerView(offer, stall, pid) {
+    if (!offer) return null;
+    const now = this.now();
+    const entry = (stall.items || []).find(function (it) { return it && it.id === offer.entryId; });
+    return {
+      id: offer.id, entryId: offer.entryId, buyerPid: offer.buyerPid, buyerName: offer.buyerName,
+      price: int(offer.price), status: offer.status,
+      createdAt: offer.createdAt || 0, remainMs: offer.status === 'pending' ? Math.max(0, (offer.expireAt || 0) - now) : 0,
+      mine: offer.buyerPid === pid,
+      itemName: entry ? (entry.kind === 'equip' ? ((entry.snapshot && entry.snapshot.name) || '装备') : stackName(entry.kind, entry.itemId)) : '商品',
+      count: entry ? int(entry.count || 1) : 1,
+      listPrice: entry ? int(entry.price) : 0
+    };
   }
   stallView(stall, pid) {
     if (!stall) return null;
@@ -342,17 +394,24 @@ class StallManager {
     const rows = (stall.items || []).filter(function (it) {
       return it && (mine || it.status === 'active');
     }).map(it => this.entryView(it, stall, pid));
+    const offers = (stall.offers || []).filter(function (o) {
+      if (!o) return false;
+      if (mine) return o.status === 'pending' || now - (o.resultAt || o.createdAt || 0) < 600000;
+      return o.buyerPid === pid;
+    }).slice(-OFFER_KEEP).map(o => this.offerView(o, stall, pid)).filter(Boolean);
     const view = {
       id: stall.id, name: stall.name, ownerPid: stall.ownerPid, ownerName: stall.ownerName,
       x: stall.x, y: stall.y, status: stall.status,
       createdAt: stall.createdAt, expireAt: stall.expireAt,
       remainMs: Math.max(0, stall.expireAt - now),
       itemCount: this.activeEntries(stall).length,
-      maxItems: MAX_ITEMS, items: rows, mine: mine
+      maxItems: MAX_ITEMS, items: rows, offers: offers, mine: mine,
+      offerTimeoutMs: OFFER_TIMEOUT_MS, offerMinRate: OFFER_MIN_RATE
     };
     if (mine) {
       view.totals = Object.assign({ sold: 0, gross: 0, tax: 0, net: 0 }, stall.totals || {});
       view.reputation = this.repOf(stall.ownerPid);
+      view.pendingOffers = offers.filter(function (o) { return o.status === 'pending'; }).length;
     }
     return view;
   }
@@ -365,6 +424,8 @@ class StallManager {
       level: Math.max(1, int(prof.level) || 1), minLevel: this.levelMin,
       dayCount: Math.max(0, int(prof.stallDayCount)), dayMax: OPEN_PER_DAY,
       maxItems: MAX_ITEMS, taxRate: TAX_RATE,
+      durations: DURATION_OPTIONS.slice(), offerTimeoutMs: OFFER_TIMEOUT_MS,
+      offerMinRate: OFFER_MIN_RATE,
       stall: stall ? this.stallView(stall, pid) : null,
       wallet: { gold: state.gold, diamond: state.diamond, imported: state.imported },
       serverTs: this.now()
@@ -409,6 +470,8 @@ class StallManager {
       closedAt: 0,
       closeReason: '',
       itemSeq: 0,
+      offerSeq: 0,
+      offers: [],
       items: [],
       totals: { sold: 0, gross: 0, tax: 0, net: 0 }
     };
@@ -449,6 +512,8 @@ class StallManager {
     stall.closedAt = now;
     stall.closeReason = reason;
     store.stallSave(stall);
+    /* p89：收摊即取消所有待回应议价，避免买家一直等到超时 */
+    this.cancelOffers(stall, null, '', reason === 'expired' ? 'expired' : 'closed');
     let returned = 0;
     let pending = 0;
     for (const entry of (stall.items || [])) {
@@ -528,34 +593,58 @@ class StallManager {
     this.broadcastMap();
   }
 
-  escrowEquip(session, reqId, stall, msg, price) {
-    const pid = session.pid;
-    const uid = String(msg.uid == null ? '' : msg.uid);
-    if (!uid || uid === '0' || uid === 'undefined') { this.err(session, reqId, 'E_ITEM_NOT_FOUND'); return null; }
-    if (items.isEscrowedOrigin(pid, uid)) { this.err(session, reqId, 'E_ITEM_LOCKED'); return null; }
+  /* 装备托管预检：只读快照，不改变任何账本 */
+  equipPreview(pid, uid) {
+    if (!uid || uid === '0' || uid === 'undefined') return { ok: false, code: 'E_ITEM_NOT_FOUND' };
+    if (items.isEscrowedOrigin(pid, uid)) return { ok: false, code: 'E_ITEM_LOCKED' };
     const social = this.hall.social;
-    if (social && social.locks.has(social.lockKey(pid, uid))) { this.err(session, reqId, 'E_ITEM_LOCKED'); return null; }
-    const snap = inventory.snapshot(pid);
-    const invItem = snap.items.find(function (it) { return String(it.uid) === uid; });
-    if (!invItem) { this.err(session, reqId, 'E_ITEM_NOT_FOUND'); return null; }
+    if (social && social.locks.has(social.lockKey(pid, uid))) return { ok: false, code: 'E_ITEM_LOCKED' };
+    const invItem = inventory.snapshot(pid).items.find(function (it) { return String(it.uid) === uid; });
+    if (!invItem) return { ok: false, code: 'E_ITEM_NOT_FOUND' };
     if (invItem.slot || (social && social.inv.get(pid) && social.inv.get(pid).equipped.has(uid))) {
-      this.err(session, reqId, 'E_ITEM_EQUIPPED'); return null;
+      return { ok: false, code: 'E_ITEM_EQUIPPED' };
     }
     const check = items.snapshotOfItem(invItem);
-    if (!check.ok) { this.err(session, reqId, check.code || 'E_ITEM_INVALID'); return null; }
-    const cap = equipCap(check.snapshot);
-    if (price > cap) { this.err(session, reqId, 'E_PRICE_RANGE', { min: MIN_PRICE, max: cap }); return null; }
-    const reg = items.registerEscrow(pid, uid, check.snapshot, stall.id);
-    if (!reg.ok) { this.err(session, reqId, reg.code || 'E_ITEM_LOCKED'); return null; }
+    if (!check.ok) return { ok: false, code: check.code || 'E_ITEM_INVALID' };
+    return { ok: true, snapshot: check.snapshot };
+  }
+  takeEquip(pid, uid, price, stall) {
+    const pre = this.equipPreview(pid, uid);
+    if (!pre.ok) return pre;
+    const cap = equipCap(pre.snapshot);
+    if (price > cap) return { ok: false, code: 'E_PRICE_RANGE', extra: { min: MIN_PRICE, max: cap } };
+    const reg = items.registerEscrow(pid, uid, pre.snapshot, stall.id);
+    if (!reg.ok) return { ok: false, code: reg.code || 'E_ITEM_LOCKED' };
     try { inventory.merge(pid, [], [uid]); } catch (e) { console.error('[stall] inv remove failed', e.message); }
     this.removeTracked(pid, uid);
     this.addLock(pid, uid, stall.id);
     return {
-      kind: 'equip', escrowId: reg.item.itemId, originUid: uid,
-      snapshot: check.snapshot, count: 1, price: price
+      ok: true,
+      entry: {
+        kind: 'equip', escrowId: reg.item.itemId, originUid: uid,
+        snapshot: pre.snapshot, count: 1, price: price
+      }
     };
   }
+  escrowEquip(session, reqId, stall, msg, price) {
+    const r = this.takeEquip(session.pid, String(msg.uid == null ? '' : msg.uid), price, stall);
+    if (!r.ok) { this.err(session, reqId, r.code, r.extra); return null; }
+    return r.entry;
+  }
 
+  takeKey(pid, id, want, price) {
+    const st = this.hall.keys.state(pid);
+    const have = int(st.keys[id]);
+    const take = Math.min(Math.max(1, int(want)), have, 99);
+    if (have <= 0 || take <= 0) return { ok: false, code: 'E_STACK_SHORT', extra: { itemId: id, have: have } };
+    const r = this.hall.keys.takeMany(pid, id, take);
+    if (!r.ok) return { ok: false, code: 'E_STACK_SHORT', extra: { itemId: id, have: have } };
+    return {
+      ok: true,
+      entry: { kind: 'key', itemId: id, count: take, price: price },
+      clipped: take < int(want)
+    };
+  }
   escrowKey(session, reqId, stall, msg, price) {
     const pid = session.pid;
     const id = clamp(int(msg.itemId), 1, 6);
@@ -563,11 +652,24 @@ class StallManager {
     const st = this.hall.keys.state(pid);
     if (int(st.keys[id]) < count) { this.err(session, reqId, 'E_STACK_SHORT', { itemId: id, have: int(st.keys[id]) }); return null; }
     if (price > KEY_CAP) { this.err(session, reqId, 'E_PRICE_RANGE', { min: MIN_PRICE, max: KEY_CAP }); return null; }
-    const take = this.hall.keys.takeMany(pid, id, count);
-    if (!take.ok) { this.err(session, reqId, 'E_STACK_SHORT'); return null; }
-    return { kind: 'key', itemId: id, count: count, price: price };
+    const r = this.takeKey(pid, id, count, price);
+    if (!r.ok) { this.err(session, reqId, r.code, r.extra); return null; }
+    return r.entry;
   }
 
+  takeStack(pid, kind, id, want, price) {
+    const def = STACK_KINDS[kind];
+    if (!def || !stackAllowed(kind, id)) return { ok: false, code: 'E_ITEM_INVALID' };
+    const have = this.stackAvailable(pid, kind, id);
+    const take = Math.min(Math.max(1, int(want)), have, def.max);
+    if (have <= 0 || take <= 0) return { ok: false, code: 'E_STACK_SHORT', extra: { itemId: id, have: have } };
+    this.setStackAvailable(pid, kind, id, have - take);
+    return {
+      ok: true,
+      entry: { kind: kind, itemId: id, count: take, price: price },
+      clipped: take < int(want)
+    };
+  }
   escrowStack(session, reqId, stall, msg, price) {
     const pid = session.pid;
     const kind = String(msg.kind);
@@ -578,8 +680,132 @@ class StallManager {
     if (price > cap) { this.err(session, reqId, 'E_PRICE_RANGE', { min: MIN_PRICE, max: cap }); return null; }
     const have = this.stackAvailable(pid, kind, id);
     if (have < count) { this.err(session, reqId, 'E_STACK_SHORT', { itemId: id, have: have }); return null; }
-    this.setStackAvailable(pid, kind, id, have - count);
-    return { kind: kind, itemId: id, count: count, price: price };
+    const r = this.takeStack(pid, kind, id, count, price);
+    if (!r.ok) { this.err(session, reqId, r.code, r.extra); return null; }
+    return r.entry;
+  }
+
+  /* ---------- p89：批量上架 ----------
+     一次多选：装备逐件，堆叠物可按 kind:itemId 合并；统一单价（按件）或统一倍率。
+     服务端逐件校验 / 裁剪：数量以服务端托管账本为准，超出部分跳过而不是整批失败；
+     同一装备 uid 第二次会出现托管锁 → 直接跳过，避免复制。 */
+  addBatch(session, msg) {
+    const pid = session && session.pid;
+    const reqId = this.beginReq(session, msg);
+    if (!reqId) return;
+    if (!this.gate(session, reqId)) return;
+    msg = msg || {};
+    const stall = store.stallOf(String(msg.stallId || ''));
+    if (!stall || stall.status !== 'open' || stall.expireAt <= this.now()) {
+      return this.err(session, reqId, 'E_NO_STALL');
+    }
+    if (stall.ownerPid !== pid) return this.err(session, reqId, 'E_NOT_OWNER');
+    const list = Array.isArray(msg.items) ? msg.items.slice(0, BATCH_MAX) : [];
+    if (!list.length) return this.err(session, reqId, 'E_BATCH_EMPTY');
+    const mode = msg.priceMode === 'multiplier' ? 'multiplier' : 'unit';
+    const unitPrice = int(msg.unitPrice);
+    let mult = Number(msg.multiplier);
+    if (!Number.isFinite(mult) || mult <= 0) mult = 1;
+    mult = clamp(mult, 0.1, 10);
+    if (mode === 'unit' && unitPrice < MIN_PRICE) {
+      return this.err(session, reqId, 'E_PRICE_RANGE', { min: MIN_PRICE });
+    }
+    const mergeSame = msg.mergeSame !== false;
+    /* 归一化：非法条目丢弃，重复堆叠条目合并，数量先夹到单条上限 */
+    const picks = [];
+    for (const raw of list) {
+      if (!raw) continue;
+      const kind = String(raw.kind || '');
+      if (kind === 'equip') {
+        picks.push({ kind: 'equip', uid: String(raw.uid == null ? '' : raw.uid), count: 1, base: int(raw.base) || int(raw.price) });
+        continue;
+      }
+      if (kind !== 'key' && !STACK_KINDS[kind]) continue;
+      const id = int(raw.itemId);
+      if (kind !== 'key' && !stackAllowed(kind, id)) continue;
+      if (kind === 'key' && !(id >= 1 && id <= 6)) continue;
+      const max = kind === 'key' ? 99 : STACK_KINDS[kind].max;
+      const count = clamp(int(raw.count) || 1, 1, max);
+      const base = int(raw.base) || int(raw.price);
+      const hit = mergeSame ? picks.find(function (p) { return p.kind === kind && p.itemId === id; }) : null;
+      if (hit) { hit.count = Math.min(max, hit.count + count); hit.base = Math.max(hit.base || 0, base); }
+      else picks.push({ kind: kind, itemId: id, count: count, base: base });
+    }
+    if (!picks.length) return this.err(session, reqId, 'E_BATCH_EMPTY');
+    const added = [];
+    const skipped = [];
+    let clipped = 0;
+    let room = MAX_ITEMS - this.activeEntries(stall).length;
+    for (const pick of picks) {
+      if (room <= 0) { skipped.push({ key: pick.kind + ':' + (pick.uid || pick.itemId), code: 'E_ITEM_FULL' }); continue; }
+      let entry = null;
+      let clip = false;
+      if (pick.kind === 'equip') {
+        const pre = this.equipPreview(pid, pick.uid);
+        if (!pre.ok) { skipped.push({ key: 'equip:' + pick.uid, code: pre.code }); continue; }
+        const cap = equipCap(pre.snapshot);
+        const price = mode === 'unit' ? unitPrice : Math.round((pick.base || 0) * mult);
+        if (price < MIN_PRICE) { skipped.push({ key: 'equip:' + pick.uid, code: 'E_PRICE_RANGE' }); continue; }
+        const r = this.takeEquip(pid, pick.uid, Math.min(price, cap), stall);
+        if (!r.ok) { skipped.push({ key: 'equip:' + pick.uid, code: r.code }); continue; }
+        entry = r.entry;
+      } else {
+        const cap = priceCapFor({ kind: pick.kind, itemId: pick.itemId });
+        const perUnit = mode === 'unit' ? unitPrice : null;
+        const price = perUnit == null
+          ? Math.round((pick.base || 0) * mult)
+          : perUnit * pick.count;
+        if (price < MIN_PRICE) { skipped.push({ key: pick.kind + ':' + pick.itemId, code: 'E_PRICE_RANGE' }); continue; }
+        const finalPrice = Math.min(price, cap);
+        const r = pick.kind === 'key'
+          ? this.takeKey(pid, pick.itemId, pick.count, finalPrice)
+          : this.takeStack(pid, pick.kind, pick.itemId, pick.count, finalPrice);
+        if (!r.ok) { skipped.push({ key: pick.kind + ':' + pick.itemId, code: r.code }); continue; }
+        entry = r.entry;
+        clip = !!r.clipped || finalPrice < price;
+        /* 单价模式：服务端按实际件数重新计价，裁剪后不许多收 */
+        if (perUnit != null) entry.price = Math.min(cap, perUnit * int(entry.count));
+      }
+      entry.id = 'si' + (++stall.itemSeq);
+      entry.status = 'active';
+      entry.createdAt = this.now();
+      entry.soldAt = 0;
+      stall.items.push(entry);
+      added.push(entry);
+      room--;
+      if (clip) clipped++;
+      this.journal({
+        kind: 'add', state: 'active', ownerPid: pid, stallId: stall.id, itemId: entry.id,
+        itemKind: entry.kind, stackId: entry.itemId, count: int(entry.count || 1),
+        price: int(entry.price), batch: true
+      });
+    }
+    if (!added.length) {
+      this.journal({
+        kind: 'batch', state: 'empty', ownerPid: pid, stallId: stall.id,
+        added: 0, skipped: skipped.length
+      });
+      try { store.flush(); } catch (e) {}
+      return this.send(session, {
+        t: 'stallAck', op: 'addBatch', reqId: reqId, ok: false,
+        code: 'E_BATCH_EMPTY', msg: '没有可上架的商品（可能数量不足或已被锁定）',
+        stall: this.stallView(stall, pid), added: [], skipped: skipped, me: this.me(pid)
+      });
+    }
+    store.stallSave(stall);
+    this.journal({
+      kind: 'batch', state: 'done', ownerPid: pid, stallId: stall.id,
+      added: added.length, clipped: clipped, skipped: skipped.length
+    });
+    try { store.flush(); } catch (e) {}
+    this.send(session, {
+      t: 'stallAck', op: 'addBatch', reqId: reqId, ok: true,
+      stall: this.stallView(stall, pid),
+      added: added.map(e => this.entryView(e, stall, pid)),
+      addedCount: added.length, clipped: clipped, skipped: skipped,
+      me: this.me(pid)
+    });
+    this.broadcastMap();
   }
 
   /* ---------- 下架 ---------- */
@@ -656,40 +882,28 @@ class StallManager {
     return { ok: true, mailId: mr.mail.id };
   }
 
-  /* ---------- 购买 ---------- */
-  buy(session, msg) {
-    const pid = session && session.pid;
-    const reqId = this.beginReq(session, msg);
-    if (!reqId) return;
-    if (!this.gate(session, reqId)) return;
-    msg = msg || {};
+  /* ---------- 购买 / 成交结算 ----------
+     p89：一口价与议价接受共用同一套结算，保证 5% 税、托管交割与三方账本一致 */
+  settleEntry(stall, entry, buyerPid, price, source) {
     const now = this.now();
-    const stall = store.stallOf(String(msg.stallId || ''));
-    if (!stall || stall.status !== 'open') return this.err(session, reqId, 'E_SOLD');
-    if (now >= stall.expireAt) { this.endStall(stall, 'expired'); return this.err(session, reqId, 'E_SOLD'); }
-    const entry = (stall.items || []).find(function (it) { return it && it.id === String(msg.itemId || '') && it.status === 'active'; });
-    if (!entry) return this.err(session, reqId, 'E_SOLD');
-    if (stall.ownerPid === pid) return this.err(session, reqId, 'E_SELF_BUY');
-    if (!this.rateOk(this.buyTimes, pid, BUY_PER_MIN, now)) return this.err(session, reqId, 'E_RATE');
-    const price = int(entry.price);
-    const state = this.hall.wallet.state(pid);
-    if (state.gold < price) return this.err(session, reqId, 'E_BALANCE', { price: price, gold: state.gold });
-    const bagOk = inventory.hasRoom(pid);
-    const mailOk = this.mailRoom(pid);
-    if (entry.kind === 'equip' && !bagOk && !mailOk) return this.err(session, reqId, 'E_BAG_FULL');
+    const state = this.hall.wallet.state(buyerPid);
+    if (state.gold < price) return { ok: false, code: 'E_BALANCE', extra: { price: price, gold: state.gold } };
+    const bagOk = inventory.hasRoom(buyerPid);
+    const mailOk = this.mailRoom(buyerPid);
+    if (entry.kind === 'equip' && !bagOk && !mailOk) return { ok: false, code: 'E_BAG_FULL' };
     /* 单进程临界区：先锁商品，再扣款 / 入账 / 交割 */
     entry.status = 'locked';
     entry.lockedAt = now;
-    const deb = this.hall.wallet.debit(pid, { gold: price }, 'stall_buy', stall.id);
-    if (!deb.ok) { entry.status = 'active'; entry.lockedAt = 0; return this.err(session, reqId, 'E_BALANCE'); }
+    const deb = this.hall.wallet.debit(buyerPid, { gold: price }, 'stall_buy', stall.id);
+    if (!deb.ok) { entry.status = 'active'; entry.lockedAt = 0; return { ok: false, code: 'E_BALANCE' }; }
     const tax = taxOf(price);
     const net = Math.max(0, price - tax);
     const credit = this.hall.wallet.credit(stall.ownerPid, { gold: net }, 'stall_sale', stall.id);
     if (!credit.ok) {
-      this.hall.wallet.credit(pid, { gold: price }, 'stall_refund', stall.id);
+      this.hall.wallet.credit(buyerPid, { gold: price }, 'stall_refund', stall.id);
       entry.status = 'active';
       entry.lockedAt = 0;
-      return this.err(session, reqId, 'E_SOLD');
+      return { ok: false, code: 'E_SOLD' };
     }
     if (tax > 0) {
       try {
@@ -705,10 +919,10 @@ class StallManager {
     let mailId = '';
     try {
       if (entry.kind === 'equip') {
-        if (bagOk) delivered = items.materialize(pid, entry.snapshot);
+        if (bagOk) delivered = items.materialize(buyerPid, entry.snapshot);
         if (!delivered) {
           channel = 'mail';
-          const mr = this.hall.mail.system(pid, {
+          const mr = this.hall.mail.system(buyerPid, {
             title: '摆摊成交',
             body: '你购买的「' + ((entry.snapshot && entry.snapshot.name) || '装备') + '」已送达。背包已满，暂存邮箱。',
             attach: { items: [Object.assign({ kind: 'equip' }, entry.snapshot)] },
@@ -718,17 +932,17 @@ class StallManager {
           mailId = mr.mail.id;
         }
       } else if (entry.kind === 'key') {
-        this.hall.keys.add(pid, entry.itemId, int(entry.count || 1));
+        this.hall.keys.add(buyerPid, entry.itemId, int(entry.count || 1));
       } else {
         /* 药水 / 卷轴 / 精铁魂屑：服务端记账后把物品并入 loot，由客户端本地背包落地 */
         const loot = {
           kind: entry.kind, id: int(entry.itemId), count: int(entry.count || 1)
         };
-        const p = this.hall.players.get(pid);
+        const p = this.hall.players.get(buyerPid);
         if (p && p.send) p.send({ t: 'loot', from: 'stall', items: [loot] });
         else {
           channel = 'mail';
-          const mr = this.hall.mail.system(pid, {
+          const mr = this.hall.mail.system(buyerPid, {
             title: '摆摊成交',
             body: '你购买的「' + stackName(entry.kind, entry.itemId) + ' ×' + int(entry.count || 1) + '」已送达。',
             attach: { items: [loot] },
@@ -739,39 +953,48 @@ class StallManager {
         }
       }
     } catch (e) {
-      this.hall.wallet.credit(pid, { gold: price }, 'stall_refund', stall.id);
+      this.hall.wallet.credit(buyerPid, { gold: price }, 'stall_refund', stall.id);
       this.hall.wallet.debit(stall.ownerPid, { gold: net }, 'stall_refund', stall.id);
       entry.status = 'active';
       entry.lockedAt = 0;
       this.journal({
-        kind: 'buy', state: 'failed', ownerPid: stall.ownerPid, buyerPid: pid, stallId: stall.id,
+        kind: source === 'offer' ? 'offer_accept' : 'buy', state: 'failed',
+        ownerPid: stall.ownerPid, buyerPid: buyerPid, stallId: stall.id,
         itemId: entry.id, reason: String(e && e.message || 'deliver')
       });
       try { store.flush(); } catch (e2) {}
-      return this.err(session, reqId, 'E_BAG_FULL');
+      return { ok: false, code: 'E_BAG_FULL' };
     }
     entry.status = 'sold';
     entry.soldAt = now;
+    entry.soldPrice = price;
     entry.lockedAt = 0;
-    entry.buyerPid = pid;
-    entry.buyerName = this.profileName(pid);
+    entry.buyerPid = buyerPid;
+    entry.buyerName = this.profileName(buyerPid);
     entry.delivery = { channel: channel, mailId: mailId || '' };
     if (entry.kind === 'equip') {
-      try { items.markSold(entry.escrowId, pid); } catch (e) {}
+      try { items.markSold(entry.escrowId, buyerPid); } catch (e) {}
       this.releaseLock(stall.ownerPid, entry.originUid, stall.id);
     }
+    return {
+      ok: true, now: now, tax: tax, net: net, delivered: delivered,
+      channel: channel, mailId: mailId || '',
+      txBuyer: deb.tx && deb.tx.id, txSeller: credit.tx && credit.tx.id
+    };
+  }
+  finishSale(stall, entry, buyerPid, price, trade) {
     stall.totals = Object.assign({ sold: 0, gross: 0, tax: 0, net: 0 }, stall.totals || {});
     stall.totals.sold += 1;
     stall.totals.gross += price;
-    stall.totals.tax += tax;
-    stall.totals.net += net;
+    stall.totals.tax += trade.tax;
+    stall.totals.net += trade.net;
     store.stallSave(stall);
     this.addRep(stall.ownerPid, REP_WIN);
     this.journal({
-      kind: 'buy', state: 'done', ownerPid: stall.ownerPid, buyerPid: pid, stallId: stall.id,
+      kind: 'buy', state: 'done', ownerPid: stall.ownerPid, buyerPid: buyerPid, stallId: stall.id,
       itemId: entry.id, itemKind: entry.kind, count: int(entry.count || 1),
-      price: price, tax: tax, net: net, channel: channel,
-      txBuyer: deb.tx && deb.tx.id, txSeller: credit.tx && credit.tx.id
+      price: price, tax: trade.tax, net: trade.net, channel: trade.channel,
+      txBuyer: trade.txBuyer, txSeller: trade.txSeller
     });
     try { store.flush(); } catch (e) {}
     const itemName = entry.kind === 'equip'
@@ -779,25 +1002,307 @@ class StallManager {
       : stackName(entry.kind, entry.itemId);
     this.push(stall.ownerPid, {
       t: 'stallSold', stallId: stall.id, itemId: entry.id, name: itemName,
-      price: price, tax: tax, net: net, buyerName: entry.buyerName,
+      price: price, tax: trade.tax, net: trade.net, buyerName: entry.buyerName,
       totals: stall.totals
     });
     try {
       this.hall.mail.system(stall.ownerPid, {
         title: '摆摊成交通知',
         body: '你的「' + itemName + (int(entry.count) > 1 ? ' ×' + int(entry.count) : '') +
-          '」以 ' + price + ' 金币成交，扣除 5% 成交税后实收 ' + net + ' 金币。',
+          '」以 ' + price + ' 金币成交，扣除 5% 成交税后实收 ' + trade.net + ' 金币。',
         refId: stall.id + ':' + entry.id
       });
     } catch (e) {}
-    this.send(session, {
-      t: 'stallBuyAck', reqId: reqId, ok: true, stallId: stall.id, itemId: entry.id,
+    return itemName;
+  }
+  buyAckFor(stall, entry, buyerPid, price, trade, itemName) {
+    return {
+      t: 'stallBuyAck', ok: true, stallId: stall.id, itemId: entry.id,
       name: itemName, count: int(entry.count || 1), price: price,
-      item: entry.kind === 'equip' ? Object.assign({ uid: delivered ? delivered.uid : 0 }, items.viewOf(entry.snapshot)) : null,
-      channel: channel, mailId: mailId || '',
-      wallet: this.hall.wallet.state(pid)
+      item: entry.kind === 'equip' ? Object.assign({ uid: trade.delivered ? trade.delivered.uid : 0 }, items.viewOf(entry.snapshot)) : null,
+      channel: trade.channel, mailId: trade.mailId || '',
+      wallet: this.hall.wallet.state(buyerPid)
+    };
+  }
+  buy(session, msg) {
+    const pid = session && session.pid;
+    const reqId = this.beginReq(session, msg);
+    if (!reqId) return;
+    if (!this.gate(session, reqId)) return;
+    msg = msg || {};
+    const now = this.now();
+    const stall = store.stallOf(String(msg.stallId || ''));
+    if (!stall || stall.status !== 'open') return this.err(session, reqId, 'E_SOLD');
+    if (now >= stall.expireAt) { this.endStall(stall, 'expired'); return this.err(session, reqId, 'E_SOLD'); }
+    const entry = (stall.items || []).find(function (it) { return it && it.id === String(msg.itemId || '') && it.status === 'active'; });
+    if (!entry) return this.err(session, reqId, 'E_SOLD');
+    if (stall.ownerPid === pid) return this.err(session, reqId, 'E_SELF_BUY');
+    if (!this.rateOk(this.buyTimes, pid, BUY_PER_MIN, now)) return this.err(session, reqId, 'E_RATE');
+    const price = int(entry.price);
+    const trade = this.settleEntry(stall, entry, pid, price, 'buy');
+    if (!trade.ok) return this.err(session, reqId, trade.code, trade.extra);
+    const itemName = this.finishSale(stall, entry, pid, price, trade);
+    const ack = this.buyAckFor(stall, entry, pid, price, trade, itemName);
+    ack.reqId = reqId;
+    this.send(session, ack);
+    this.broadcastMap();
+  }
+
+  /* ---------- p89：议价 ----------
+     买家出价 < 标价，且 >= 标价 50%（不低于最低价）；同一买家对同一商品最多 3 次，
+     同一商品同时只能有 1 条待回应议价；60 秒未处理自动超时。 */
+  findOffer(stall, offerId) {
+    return (stall && stall.offers || []).find(function (o) { return o && o.id === String(offerId || ''); }) || null;
+  }
+  trimOffers(stall) {
+    if (!stall || !Array.isArray(stall.offers)) return;
+    if (stall.offers.length <= OFFER_KEEP) return;
+    const pending = stall.offers.filter(function (o) { return o && o.status === 'pending'; });
+    const rest = stall.offers.filter(function (o) { return o && o.status !== 'pending'; }).slice(-(OFFER_KEEP - pending.length));
+    stall.offers = rest.concat(pending).sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+  }
+  offerErrMsg(code) { return ERR_MSG[code] || '议价失败'; }
+  offer(session, msg) {
+    const pid = session && session.pid;
+    const reqId = this.beginReq(session, msg);
+    if (!reqId) return;
+    if (!this.gate(session, reqId)) return;
+    msg = msg || {};
+    const now = this.now();
+    const stall = store.stallOf(String(msg.stallId || ''));
+    if (!stall || stall.status !== 'open') return this.err(session, reqId, 'E_NO_STALL');
+    if (now >= stall.expireAt) { this.endStall(stall, 'expired'); return this.err(session, reqId, 'E_NO_STALL'); }
+    if (stall.ownerPid === pid) return this.err(session, reqId, 'E_SELF_BUY');
+    const entry = (stall.items || []).find(function (it) { return it && it.id === String(msg.itemId || '') && it.status === 'active'; });
+    if (!entry) return this.err(session, reqId, 'E_SOLD');
+    const listPrice = int(entry.price);
+    const price = int(msg.price);
+    const floor = offerFloor(listPrice);
+    if (price <= 0) return this.err(session, reqId, 'E_BAD_REQ');
+    if (price >= listPrice) return this.err(session, reqId, 'E_OFFER_HIGH', { price: price, listPrice: listPrice });
+    if (price < floor) return this.err(session, reqId, 'E_OFFER_LOW', { min: floor, max: listPrice - 1 });
+    if (!this.rateOk(this.offerTimes, pid, OFFER_PER_MIN, now)) return this.err(session, reqId, 'E_RATE');
+    stall.offers = Array.isArray(stall.offers) ? stall.offers : [];
+    const same = stall.offers.filter(function (o) { return o.buyerPid === pid && o.entryId === entry.id; });
+    if (same.some(function (o) { return o.status === 'pending'; })) return this.err(session, reqId, 'E_OFFER_DUP');
+    if (same.length >= OFFER_PER_ENTRY) return this.err(session, reqId, 'E_OFFER_LIMIT');
+    const offer = {
+      id: 'of' + (++stall.offerSeq), entryId: entry.id,
+      buyerPid: pid, buyerName: this.profileName(pid),
+      price: price, listPrice: listPrice,
+      status: 'pending', createdAt: now, expireAt: now + OFFER_TIMEOUT_MS,
+      resultAt: 0
+    };
+    stall.offers.push(offer);
+    this.trimOffers(stall);
+    store.stallSave(stall);
+    this.journal({
+      kind: 'offer', state: 'pending', ownerPid: stall.ownerPid, buyerPid: pid,
+      stallId: stall.id, itemId: entry.id, offerId: offer.id, price: price
+    });
+    try { store.flush(); } catch (e) {}
+    this.send(session, {
+      t: 'stallAck', op: 'offer', reqId: reqId, ok: true,
+      stallId: stall.id, offer: this.offerView(offer, stall, pid),
+      stall: this.stallView(stall, pid), me: this.me(pid)
+    });
+    this.push(stall.ownerPid, {
+      t: 'stallOffer', role: 'seller', stallId: stall.id, offerId: offer.id,
+      entryId: entry.id, price: price, listPrice: listPrice,
+      buyerName: offer.buyerName, itemName: this.offerView(offer, stall, pid).itemName,
+      expireAt: offer.expireAt, timeoutMs: OFFER_TIMEOUT_MS
+    });
+  }
+  rejectOffer(session, msg) {
+    const pid = session && session.pid;
+    const reqId = this.beginReq(session, msg);
+    if (!reqId) return;
+    const stall = store.stallOf(String(msg && msg.stallId || ''));
+    if (!stall || stall.status !== 'open') return this.err(session, reqId, 'E_NO_STALL');
+    if (stall.ownerPid !== pid) return this.err(session, reqId, 'E_NOT_OWNER');
+    const offer = this.findOffer(stall, msg && msg.offerId);
+    if (!offer || offer.status !== 'pending') return this.err(session, reqId, 'E_OFFER_GONE');
+    offer.status = 'rejected';
+    offer.resultAt = this.now();
+    store.stallSave(stall);
+    this.journal({
+      kind: 'offer', state: 'rejected', ownerPid: pid, buyerPid: offer.buyerPid,
+      stallId: stall.id, itemId: offer.entryId, offerId: offer.id, price: int(offer.price)
+    });
+    try { store.flush(); } catch (e) {}
+    this.send(session, {
+      t: 'stallAck', op: 'offerReject', reqId: reqId, ok: true,
+      stallId: stall.id, offerId: offer.id, stall: this.stallView(stall, pid), me: this.me(pid)
+    });
+    this.push(offer.buyerPid, {
+      t: 'stallOfferResult', status: 'rejected', stallId: stall.id, offerId: offer.id,
+      entryId: offer.entryId, price: int(offer.price), msg: '卖家拒绝了你的议价'
+    });
+  }
+  acceptOffer(session, msg) {
+    const pid = session && session.pid;
+    const reqId = this.beginReq(session, msg);
+    if (!reqId) return;
+    const stall = store.stallOf(String(msg && msg.stallId || ''));
+    if (!stall || stall.status !== 'open') return this.err(session, reqId, 'E_NO_STALL');
+    if (stall.ownerPid !== pid) return this.err(session, reqId, 'E_NOT_OWNER');
+    if (this.now() >= stall.expireAt) { this.endStall(stall, 'expired'); return this.err(session, reqId, 'E_NO_STALL'); }
+    const offer = this.findOffer(stall, msg && msg.offerId);
+    if (!offer || offer.status !== 'pending') return this.err(session, reqId, 'E_OFFER_GONE');
+    if (this.now() >= offer.expireAt) {
+      this.expireOffer(stall, offer, 'timeout');
+      return this.err(session, reqId, 'E_OFFER_GONE');
+    }
+    const entry = (stall.items || []).find(function (it) { return it && it.id === offer.entryId && it.status === 'active'; });
+    if (!entry) {
+      offer.status = 'failed';
+      offer.resultAt = this.now();
+      store.stallSave(stall);
+      this.push(offer.buyerPid, {
+        t: 'stallOfferResult', status: 'failed', stallId: stall.id, offerId: offer.id,
+        entryId: offer.entryId, msg: '商品已不可购买'
+      });
+      return this.err(session, reqId, 'E_SOLD');
+    }
+    const price = int(offer.price);
+    const trade = this.settleEntry(stall, entry, offer.buyerPid, price, 'offer');
+    if (!trade.ok) {
+      offer.status = 'failed';
+      offer.resultAt = this.now();
+      store.stallSave(stall);
+      this.journal({
+        kind: 'offer_accept', state: 'failed', ownerPid: pid, buyerPid: offer.buyerPid,
+        stallId: stall.id, itemId: entry.id, offerId: offer.id, price: price, reason: trade.code
+      });
+      try { store.flush(); } catch (e) {}
+      this.push(offer.buyerPid, {
+        t: 'stallOfferResult', status: 'failed', stallId: stall.id, offerId: offer.id,
+        entryId: offer.entryId, price: price, msg: this.offerErrMsg(trade.code)
+      });
+      return this.err(session, reqId, trade.code, trade.extra);
+    }
+    offer.status = 'accepted';
+    offer.resultAt = this.now();
+    offer.acceptedPrice = price;
+    const itemName = this.finishSale(stall, entry, offer.buyerPid, price, trade);
+    this.cancelOffers(stall, entry.id, offer.id, 'sold');
+    this.journal({
+      kind: 'offer_accept', state: 'done', ownerPid: pid, buyerPid: offer.buyerPid,
+      stallId: stall.id, itemId: entry.id, offerId: offer.id,
+      price: price, tax: trade.tax, net: trade.net
+    });
+    store.stallSave(stall);
+    try { store.flush(); } catch (e) {}
+    this.send(session, {
+      t: 'stallAck', op: 'offerAccept', reqId: reqId, ok: true,
+      stallId: stall.id, offerId: offer.id, itemId: entry.id, itemName: itemName,
+      price: price, tax: trade.tax, net: trade.net,
+      stall: this.stallView(stall, pid), me: this.me(pid)
+    });
+    const ack = this.buyAckFor(stall, entry, offer.buyerPid, price, trade, itemName);
+    ack.offerId = offer.id;
+    ack.via = 'offer';
+    this.push(offer.buyerPid, ack);
+    this.push(offer.buyerPid, {
+      t: 'stallOfferResult', status: 'accepted', stallId: stall.id, offerId: offer.id,
+      entryId: offer.entryId, price: price, name: itemName,
+      msg: '卖家接受了你的议价，已按 ' + price + ' 金币成交'
     });
     this.broadcastMap();
+  }
+  cancelOffers(stall, entryId, keepId, reason) {
+    if (!stall || !Array.isArray(stall.offers)) return 0;
+    let n = 0;
+    for (const o of stall.offers) {
+      if (!o || o.status !== 'pending') continue;
+      if (String(o.entryId) !== String(entryId)) continue;
+      if (keepId && o.id === keepId) continue;
+      o.status = 'cancelled';
+      o.resultAt = this.now();
+      n++;
+      this.push(o.buyerPid, {
+        t: 'stallOfferResult', status: 'cancelled', stallId: stall.id, offerId: o.id,
+        entryId: o.entryId, price: int(o.price),
+        msg: reason === 'sold' ? '商品已被他人买走' : '摊位已结束，议价取消'
+      });
+    }
+    if (n) store.stallSave(stall);
+    return n;
+  }
+  expireOffer(stall, offer, why) {
+    offer.status = 'expired';
+    offer.resultAt = this.now();
+    store.stallSave(stall);
+    this.journal({
+      kind: 'offer', state: 'expired', ownerPid: stall.ownerPid, buyerPid: offer.buyerPid,
+      stallId: stall.id, itemId: offer.entryId, offerId: offer.id, price: int(offer.price),
+      reason: why || 'timeout'
+    });
+    this.push(offer.buyerPid, {
+      t: 'stallOfferResult', status: 'expired', stallId: stall.id, offerId: offer.id,
+      entryId: offer.entryId, price: int(offer.price),
+      msg: '议价 60 秒未获回应，已自动失效'
+    });
+    this.push(stall.ownerPid, {
+      t: 'stallOffer', role: 'seller', stallId: stall.id, offerId: offer.id, expired: true
+    });
+  }
+
+  /* ---------- p89：离线摆摊汇总 ---------- */
+  summaryOf(stall) {
+    if (!stall) return null;
+    const sold = [];
+    const returned = [];
+    let pending = 0;
+    for (const e of (stall.items || [])) {
+      if (!e) continue;
+      const name = e.kind === 'equip'
+        ? ((e.snapshot && e.snapshot.name) || '装备')
+        : stackName(e.kind, e.itemId);
+      if (e.status === 'sold') {
+        const price = int(e.soldPrice || e.price);
+        sold.push({
+          name: name, count: int(e.count || 1), price: price,
+          tax: taxOf(price), net: Math.max(0, price - taxOf(price)),
+          buyerName: e.buyerName || ''
+        });
+      } else if (e.status === 'returned') {
+        returned.push({ name: name, count: int(e.count || 1) });
+      }
+      if (e.returnPending) pending++;
+    }
+    return {
+      stallId: stall.id, name: stall.name, reason: stall.closeReason || 'closed',
+      closedAt: stall.closedAt || 0, createdAt: stall.createdAt || 0,
+      totals: Object.assign({ sold: 0, gross: 0, tax: 0, net: 0 }, stall.totals || {}),
+      sold: sold.slice(-50), soldCount: sold.length,
+      returned: returned.slice(-50), returnedCount: returned.length,
+      pending: pending
+    };
+  }
+  summaryOnLogin(pid) {
+    if (!pid) return null;
+    const prof = store.profile(pid);
+    const seen = int(prof.stallSummarySeen);
+    let best = null;
+    for (const s of store.stallsAll()) {
+      if (!s || s.ownerPid !== pid) continue;
+      if (s.status === 'open') continue;
+      if (!s.closedAt) continue;
+      if (this.now() - s.closedAt > SUMMARY_WINDOW_MS) continue;
+      if (int(s.closedAt) <= seen) continue;
+      if (!best || int(s.closedAt) > int(best.closedAt)) best = s;
+    }
+    return best ? this.summaryOf(best) : null;
+  }
+  ackSummary(session, msg) {
+    const pid = session && session.pid;
+    if (!pid) return;
+    const stall = store.stallOf(String(msg && msg.stallId || ''));
+    if (!stall || stall.ownerPid !== pid) return;
+    store.updateProfile(pid, { stallSummarySeen: int(stall.closedAt) || this.now() });
+    try { store.flush(); } catch (e) {}
+    this.send(session, { t: 'stallSummaryAck', reqId: String(msg && msg.reqId || ''), stallId: stall.id, ok: true });
   }
 
   /* ---------- 查询 ---------- */
@@ -855,8 +1360,9 @@ class StallManager {
   ledger(session, msg) {
     const pid = session && session.pid;
     if (!pid) return this.err(session, '', 'E_BAD_REQ');
+    const kinds = ['buy', 'open', 'close', 'expire', 'offer_accept'];
     const rows = store.stallJournalAll().filter(function (e) {
-      return e && e.ownerPid === pid && (e.kind === 'buy' || e.kind === 'open' || e.kind === 'close' || e.kind === 'expire');
+      return e && e.ownerPid === pid && kinds.indexOf(e.kind) >= 0;
     }).slice(-20).reverse();
     this.send(session, { t: 'stallLedger', reqId: String(msg && msg.reqId || ''), rows: rows });
   }
@@ -870,7 +1376,11 @@ class StallManager {
     now = Number(now) || this.now();
     try {
       for (const s of this.openStalls()) {
-        if (now >= s.expireAt) this.endStall(s, 'expired');
+        if (now >= s.expireAt) { this.endStall(s, 'expired'); continue; }
+        /* p89：议价 60 秒超时 */
+        for (const o of (s.offers || [])) {
+          if (o && o.status === 'pending' && now >= (o.expireAt || 0)) this.expireOffer(s, o, 'timeout');
+        }
       }
       for (const s of store.stallsAll()) {
         for (const e of (s.items || [])) {
@@ -892,6 +1402,18 @@ class StallManager {
   recover() {
     const now = this.now();
     let closed = 0;
+    let moved = 0;
+    /* p89：恢复时把旧坐标 / 重复坐标的摊位迁到当前热点网格，保证不重叠 */
+    const used = {};
+    for (const s of this.openStalls()) {
+      const key = s.x + ',' + s.y;
+      const legal = SPOTS.some(function (sp) { return sp.x === s.x && sp.y === s.y; });
+      if (!legal || used[key]) {
+        const free = SPOTS.find(function (sp) { return !used[sp.x + ',' + sp.y]; });
+        if (free) { s.x = free.x; s.y = free.y; store.stallSave(s); moved++; }
+      }
+      used[s.x + ',' + s.y] = 1;
+    }
     for (const s of this.openStalls()) {
       if (now >= s.expireAt) { this.endStall(s, 'expired'); closed++; continue; }
       for (const e of (s.items || [])) {
@@ -906,7 +1428,9 @@ class StallManager {
         }
       }
     }
-    if (closed) console.log('[stall] recover closed=' + closed + ' open=' + this.openStalls().length);
+    if (closed || moved) {
+      console.log('[stall] recover closed=' + closed + ' moved=' + moved + ' open=' + this.openStalls().length);
+    }
     try { store.flush(); } catch (e) {}
   }
 
@@ -941,22 +1465,28 @@ class StallManager {
   /* ---------- 观测 ---------- */
   stats() {
     const now = this.now();
-    let open = 0, items = 0, sold24h = 0, tax24h = 0, pending = 0;
+    let open = 0, items = 0, sold24h = 0, tax24h = 0, pending = 0, offers = 0, offline = 0;
     for (const s of store.stallsAll()) {
       if (!s) continue;
       if (s.status === 'open') { open++; items += this.activeEntries(s).length; }
       for (const e of (s.items || [])) if (e && e.returnPending) pending++;
+      for (const o of (s.offers || [])) if (o && o.status === 'pending') offers++;
+      if (s.status !== 'open' && (s.closeReason === 'expired' || s.closeReason === 'manual')) offline++;
     }
     for (const e of store.stallJournalAll()) {
       if (!e || e.kind !== 'buy' || e.state !== 'done') continue;
       if (now - (e.at || 0) <= 86400000) { sold24h++; tax24h += int(e.tax); }
     }
-    return { open: open, items: items, sold24h: sold24h, tax24h: tax24h, pending: pending, journal: store.stats().stallJournal };
+    return {
+      open: open, items: items, sold24h: sold24h, tax24h: tax24h, pending: pending,
+      offers: offers, closed: offline, journal: store.stats().stallJournal
+    };
   }
 }
 
 module.exports = {
   StallManager, MAX_ITEMS, TAX_RATE, MIN_PRICE, OPEN_PER_DAY, LEVEL_MIN,
-  REP_BASE, REP_MIN, DEFAULT_DURATION_MIN, MIN_DURATION_MIN, MAX_DURATION_MIN,
-  SPOTS, ERR_MSG, taxOf, priceCapFor, stackKey, stackName, stackAllowed
+  REP_BASE, REP_MIN, DEFAULT_DURATION_MIN, MIN_DURATION_MIN, MAX_DURATION_MIN, DURATION_OPTIONS,
+  SPOTS, ERR_MSG, taxOf, priceCapFor, stackKey, stackName, stackAllowed, categoryOf, offerFloor,
+  OFFER_TIMEOUT_MS, OFFER_MIN_RATE, OFFER_PER_ENTRY, BATCH_MAX
 };

@@ -1,6 +1,7 @@
 /* p83：摆摊 + 观战客户端（960 宽面板，390 窄屏适配）
    - 客户端只发意图：摊位开业 / 上架 / 下架 / 购买 / 观战加入全部由服务端校验
-   - 摆摊：竞技场地图摊位实体 + 大厅入口；商品分页、属性与价格、一口价购买
+   - 摆摊入口在竞技场地图（地图热点 + 左侧浮钮），大厅不再注入市集入口
+   - p89：地图热点带摊主 / 品类并实时增删；议价 60 秒；批量上架；30 分 / 2 时 / 4 时营业
    - 观战：战斗列表 + 3.5 秒延迟只读面板（立绘 / 血条 / 行动条 / 技能 / 日志），
            断线重连由服务端补发，结束显示结算并可退出 */
 var P83 = {};
@@ -9,9 +10,13 @@ P83.stall = {
   open: false, tab: 'mine', me: null, my: null, loading: false,
   browse: { rows: [], page: 1, pages: 1, total: 0, loading: false },
   view: null, viewPage: 1, viewLoading: false,
-  name: '', duration: 30, pending: false, pendingAdd: null, ledger: []
+  name: '', duration: 30, pending: false, pendingAdd: null, ledger: [],
+  summary: null, summaryOpen: false
 };
-P83.picker = { open: false, kind: 'equip', sel: '', count: 1, price: 0, page: 1 };
+P83.picker = {
+  open: false, kind: 'equip', sel: [], count: 1, price: 0,
+  priceMode: 'unit', unitPrice: 100, multiplier: 1, mergeSame: true
+};
 P83.spec = { open: false, listOpen: false, rows: [], data: null, ended: null, meta: null, waiting: false, spectators: 0 };
 P83.stalls = [];
 P83._fabTimer = 0;
@@ -20,6 +25,8 @@ P83._escView = null;
 P83._escSpecList = null;
 P83._escSpec = null;
 P83._escPick = null;
+P83._escOffer = null;
+P83._escSummary = null;
 
 P83.esc = function (v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -71,7 +78,7 @@ P83.avatar = function (hero, name, cls) {
 };
 
 /* ============================================================
-   摆摊：入口 / 地图摊位
+   摆摊：入口 / 地图热点
    ============================================================ */
 P83.ensureFab = function () {
   if (document.getElementById('p83Fab')) return;
@@ -80,52 +87,17 @@ P83.ensureFab = function () {
   const wrap = el('div', 'p83-fab');
   wrap.id = 'p83Fab';
   wrap.innerHTML =
-    '<button class="p83-fabbtn" id="p83StallBtn"><b>摆 摊</b><span>竞技场 / 大厅</span></button>' +
+    '<button class="p83-fabbtn" id="p83StallBtn"><b>摆 摊</b><span>竞技场地图</span></button>' +
     '<button class="p83-fabbtn spec" id="p83SpecBtn"><b>观 战</b><span>延迟 3.5 秒</span></button>';
   ui.appendChild(wrap);
   wrap.querySelector('#p83StallBtn').onclick = function () { Audio2.click(); P83.openStall(); };
   wrap.querySelector('#p83SpecBtn').onclick = function () { Audio2.click(); P83.openSpecList(); };
 };
-P83.injectHallButtons = function () {
-  const row = document.querySelector('.mp-tb-row2');
-  if (!row || document.getElementById('p83HallEntry')) return;
-  /* p79 大厅 3×2 卡位：占用第 6 个空位，一个入口同时提供摆摊 / 观战，避免挤压他人卡片 */
-  const btn = el('button', 'mp-fn p83-hallfn');
-  btn.id = 'p83HallEntry';
-  btn.innerHTML = '<span class="fni red">市</span>' +
-    '<span class="fnt">市 集<em>摆摊 · 观战</em></span><span class="fchev">›</span>';
-  btn.onclick = function () { Audio2.click(); P83.openHallMenu(); };
-  row.appendChild(btn);
-};
-P83.openHallMenu = function () {
-  const old = document.querySelector('.p83-hall-menu-mask');
-  if (old) old.remove();
-  const mask = el('div', 'modal-mask p83-hall-menu-mask');
-  mask.innerHTML =
-    '<div class="panel modal p83-hall-menu">' +
-      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
-      '<button class="modal-x" id="p83HmX">×</button>' +
-      '<div class="p83-head"><div><b>市 集</b><span class="p83-sub">竞技场小额即时交易 · 只读观战</span></div></div>' +
-      '<div class="p83-hm-row">' +
-        '<button class="p83-hm-opt" id="p83HmStall"><b>摆 摊</b><span>竞技场地图摆摊 · 一口价 · 服务端托管 · 5% 税</span></button>' +
-        '<button class="p83-hm-opt spec" id="p83HmSpec"><b>观 战</b><span>1v1 / 队伍 PK / 组队战斗 · 3.5 秒延迟 · 只读</span></button>' +
-      '</div>' +
-      '<div class="p83-foot"><span>摆摊当前需在竞技场地图或大厅；观战不显示双方金币与背包</span>' +
-        '<button class="btn sm ghost" id="p83HmClose">关 闭</button></div>' +
-    '</div>';
-  (document.getElementById('ui') || document.body).appendChild(mask);
-  mask.onclick = function (e) { if (e.target === mask) mask.remove(); };
-  mask.querySelector('#p83HmX').onclick = function () { mask.remove(); };
-  mask.querySelector('#p83HmClose').onclick = function () { mask.remove(); };
-  mask.querySelector('#p83HmStall').onclick = function () { mask.remove(); P83.openStall(); };
-  mask.querySelector('#p83HmSpec').onclick = function () { mask.remove(); P83.openSpecList(); };
-};
 P83.tickFab = function () {
   P83.ensureFab();
-  P83.injectHallButtons();
   const wrap = document.getElementById('p83Fab');
   if (!wrap) return;
-  /* 大厅入口单独注入大厅功能带，避免浮动按钮压住楼层列表 */
+  /* 入口只在竞技场共享地图出现（大厅 / 普通楼层不显示） */
   const show = (typeof MP !== 'undefined' && MP.helloDone && MP.pid) && MP.active && MP.arenaMap && !MP.inLobby && MP.floor > 0;
   wrap.style.display = show ? 'flex' : 'none';
   /* 进图瞬间 stallMap 可能早于 layout 到达，这里补一次本地注入 */
@@ -133,6 +105,22 @@ P83.tickFab = function () {
       !MapScreen.entities.some(function (e) { return e && e.kind === 'stall'; })) {
     P83.syncStallMap(P83.stalls);
   }
+  /* 议价 60 秒倒计时：只在有待回应议价时轻量重绘 */
+  if (P83._hasPendingOffers() && (P83.stall.open || P83.stall.view)) {
+    if (P83.stall.open) P83.renderStall();
+    if (P83.stall.view && !P83.stall.viewLoading) P83.renderStallView();
+  }
+  /* 上线汇总可能早于加载完成到达（随后 clearUI），这里补挂一次 */
+  if (P83.stall.summary && P83.stall.summary.stallId && !document.querySelector('.p83-summary-mask') &&
+      typeof MP !== 'undefined' && MP.helloDone) {
+    P83.openSummary(P83.stall.summary);
+  }
+};
+P83._hasPendingOffers = function () {
+  const my = P83.stall.my && P83.stall.my.offers || [];
+  if (my.some(function (o) { return o && o.status === 'pending'; })) return true;
+  const view = P83.stall.view && P83.stall.view.offers || [];
+  return view.some(function (o) { return o && o.status === 'pending'; });
 };
 P83.syncStallMap = function (rows) {
   P83.stalls = rows || [];
@@ -157,6 +145,7 @@ P83.syncStallMap = function (rows) {
     ent.stallId = r.id;
     ent.name = r.name || '摊位';
     ent.ownerName = r.ownerName || '';
+    ent.category = r.category || '杂货';
     ent.itemCount = r.itemCount || 0;
     ent.remainMs = r.remainMs || 0;
     ent.x = r.x; ent.y = r.y;
@@ -182,26 +171,53 @@ P83.drawStall = function (ctx, px, py, e, t) {
     ctx.fillStyle = i % 2 ? 'rgba(240,196,120,.8)' : 'rgba(96,44,30,.9)';
     ctx.fillRect(px + 8 + i * 26, py + 18 + bob, 26, 22);
   }
+  // 摊位图标（货袋）+ 品类
+  try {
+    const ic = Art.iconCanvas('bag', {}, 30);
+    if (ic) ctx.drawImage(ic, px + 14, py + 58, 30, 30);
+  } catch (err) {}
   ctx.fillStyle = 'rgba(20,12,6,.92)';
-  ctx.fillRect(px + 22, py + 62, 76, 24);
-  ctx.font = 'bold 15px "Noto Serif CJK SC",serif';
+  ctx.fillRect(px + 50, py + 60, 58, 26);
+  ctx.font = 'bold 16px "Noto Serif CJK SC",serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffe0a0';
-  ctx.fillText('摊', cx, py + 80);
-  // 头顶招牌
-  const label = String(e.name || '摊位').slice(0, 8);
-  ctx.font = 'bold 17px "Noto Serif CJK SC",serif';
-  const w = Math.max(76, ctx.measureText(label).width + 22);
+  ctx.fillText(P83.esc(e.category || '杂货').slice(0, 4), px + 79, py + 79);
+  // 头顶招牌：图标 + 摊主名 + 品类（两行排版，热点间距 2 格也不重叠）
+  const owner = String(e.ownerName || '旅人').slice(0, 6);
+  const cat = String(e.category || '杂货').slice(0, 4);
+  ctx.font = 'bold 15px "Noto Serif CJK SC",serif';
+  const ow = ctx.measureText(owner).width;
+  ctx.font = 'bold 12px "Noto Serif CJK SC",serif';
+  const cw = ctx.measureText(cat).width;
+  const w = Math.max(78, Math.min(124, Math.max(ow, cw + 24) + 16));
+  const sy = py - 38 + bob;
   ctx.fillStyle = 'rgba(54,34,14,.94)';
   ctx.strokeStyle = 'rgba(240,196,120,.7)';
   ctx.beginPath();
-  ctx.roundRect ? ctx.roundRect(cx - w / 2, py - 20 + bob, w, 26, 7) : ctx.rect(cx - w / 2, py - 20 + bob, w, 26);
+  ctx.roundRect ? ctx.roundRect(cx - w / 2, sy, w, 36, 7) : ctx.rect(cx - w / 2, sy, w, 36);
   ctx.fill(); ctx.stroke();
+  try {
+    const ic2 = Art.iconCanvas('bag', {}, 20);
+    if (ic2) ctx.drawImage(ic2, cx - w / 2 + 5, sy + 8, 20, 20);
+  } catch (err2) {}
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#ffe1a8';
-  ctx.fillText(label, cx, py - 1 + bob);
-  ctx.font = 'bold 13px "Noto Serif CJK SC",serif';
-  ctx.fillStyle = '#c8b89a';
-  ctx.fillText('点 击 选 购' + (e.itemCount ? ' · ' + e.itemCount + ' 件' : ''), cx, py + 118);
+  ctx.font = 'bold 15px "Noto Serif CJK SC",serif';
+  ctx.fillText(owner, cx - w / 2 + 28, sy + 14);
+  ctx.font = 'bold 12px "Noto Serif CJK SC",serif';
+  ctx.fillStyle = '#e8c88c';
+  ctx.fillText(cat, cx - w / 2 + 28, sy + 29);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 12px "Noto Serif CJK SC",serif';
+  const sub = (e.itemCount ? e.itemCount + ' 件' : '空摊') +
+    (e.remainMs ? ' · 剩 ' + Math.max(1, Math.ceil(e.remainMs / 60000)) + ' 分' : '');
+  const sw = ctx.measureText(sub).width + 14;
+  ctx.fillStyle = 'rgba(22,14,8,.82)';
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(cx - sw / 2, py + 104, sw, 19, 6) : ctx.rect(cx - sw / 2, py + 104, sw, 19);
+  ctx.fill();
+  ctx.fillStyle = '#d8c6a6';
+  ctx.fillText(sub, cx, py + 118);
   ctx.restore();
 };
 P83.walkToStall = function (ent) {
@@ -268,28 +284,51 @@ P83.closeStall = function () {
   if (n) n.remove();
   if (P83._escStall) { Screens.removeEsc(P83._escStall); P83._escStall = null; }
 };
+P83.durLabel = function (d) {
+  const n = Number(d) || 30;
+  return n >= 120 ? (n / 60) + ' 小时' : n + ' 分钟';
+};
 P83.stallRules = function () {
   const me = P83.stall.me || {};
   return '<div class="p83-rules">' +
-    '<span>营业时长 15 / 30 / 60 分钟</span>' +
+    '<span>营业时长 30 分 / 2 时 / 4 时</span>' +
     '<span>同时最多 ' + (me.maxItems || 6) + ' 件商品</span>' +
     '<span>每日 ' + (me.dayMax || 3) + ' 次开业（今日 ' + (me.dayCount || 0) + ' / ' + (me.dayMax || 3) + '）</span>' +
     '<span>信誉 ' + (me.reputation == null ? 60 : me.reputation) + ' / 100 · 低于 ' + (me.minRep || 30) + ' 不可开业</span>' +
     '<span>成交税 5%（与拍卖行一致）</span>' +
+    '<span>议价 ' + Math.round((me.offerTimeoutMs || 60000) / 1000) + ' 秒超时 · 出价不低于标价 50%</span>' +
   '</div>';
+};
+P83.offersMineHtml = function () {
+  const st = P83.stall.my || {};
+  const rows = (st.offers || []).filter(function (o) { return o && o.status === 'pending'; });
+  if (!rows.length) return '';
+  return '<div class="p83-offers"><div class="p83-offers-hd"><b>待回应议价</b><span>' + rows.length + ' 条 · 60 秒内回应</span></div>' +
+    rows.map(function (o) {
+      return '<div class="p83-offerrow">' +
+        '<span class="p83-offer-nm"><b>' + P83.esc(o.buyerName || '买家') + '</b> 想买 ' +
+          P83.esc(o.itemName || '商品') + (o.count > 1 ? ' ×' + o.count : '') + '</span>' +
+        '<span class="p83-offer-pr">出价 <b>' + P83.fmt(o.price) + '</b> <i>标价 ' + P83.fmt(o.listPrice) + '</i></span>' +
+        '<span class="p83-offer-tm">剩 ' + P83.remainText(o.remainMs) + '</span>' +
+        '<button class="btn sm gold p83-oacc" data-offer="' + P83.esc(o.id) + '">接 受</button>' +
+        '<button class="btn sm ghost p83-orej" data-offer="' + P83.esc(o.id) + '">拒 绝</button>' +
+      '</div>';
+    }).join('') + '</div>';
 };
 P83.myStallHtml = function () {
   const me = P83.stall.me || {};
   const st = P83.stall.my;
   if (!st) {
+    const durs = me.durations || [30, 120, 240];
     return '<div class="p83-create">' +
-      '<div class="p83-create-hd"><b>开 设 摊 位</b><span>竞技场地图会显示你的头顶招牌</span></div>' +
+      '<div class="p83-create-hd"><b>开 设 摊 位</b><span>竞技场地图会显示摊主招牌与品类热点</span></div>' +
       '<label class="p83-field"><span>摊位名</span><input id="p83StallName" maxlength="12" placeholder="例如：老王杂货" value="' + P83.esc(P83.stall.name) + '"></label>' +
       '<div class="p83-durs">' +
-        [15, 30, 60].map(function (d) {
-          return '<button class="p83-dur' + (P83.stall.duration === d ? ' on' : '') + '" data-dur="' + d + '">' + d + ' 分钟</button>';
+        durs.map(function (d) {
+          return '<button class="p83-dur' + (P83.stall.duration === d ? ' on' : '') + '" data-dur="' + d + '">' + P83.durLabel(d) + '</button>';
         }).join('') +
       '</div>' +
+      '<div class="p83-tip">营业时长内可离线，到点自动收摊并把未售商品退回；上线后弹出成交与退还汇总。</div>' +
       '<button class="btn gold p83-big" id="p83StallOpen"' + (P83.stall.pending ? ' disabled' : '') + '>' +
         (P83.stall.pending ? '开 业 中…' : '开 业') + '</button>' +
       '<div class="p83-tip">上架商品由服务端托管，收摊 / 到期自动邮件退回；背包满时走邮箱。</div>' +
@@ -311,7 +350,7 @@ P83.myStallHtml = function () {
         ? '<button class="btn sm ghost p83-remove" data-item="' + P83.esc(it.id) + '">下 架</button>'
         : '<span class="p83-soldtag">' + (it.status === 'sold' ? '已售' : '已退回') + '</span>') +
     '</div>';
-  }).join('') : '<div class="p83-empty">还没有商品 · 点击下方「上架商品」</div>';
+  }).join('') : '<div class="p83-empty">还没有商品 · 点击下方「批量上架」</div>';
   const totals = st.totals || {};
   return '<div class="p83-mystall">' +
     '<div class="p83-mystall-hd"><b>' + P83.esc(st.name) + '</b>' +
@@ -320,9 +359,10 @@ P83.myStallHtml = function () {
       '<span>收入 <b>' + P83.fmt(totals.gross || 0) + '</b></span>' +
       '<span>税 <b>' + P83.fmt(totals.tax || 0) + '</b></span>' +
       '<span>实收 <b>' + P83.fmt(totals.net || 0) + '</b></span></div>' +
+    P83.offersMineHtml() +
     '<div class="p83-items">' + rows + '</div>' +
     '<div class="p83-mystall-ft">' +
-      '<button class="btn gold" id="p83AddItem"' + (st.itemCount >= (st.maxItems || 6) ? ' disabled' : '') + '>上 架 商 品</button>' +
+      '<button class="btn gold" id="p83AddItem"' + (st.itemCount >= (st.maxItems || 6) ? ' disabled' : '') + '>批 量 上 架</button>' +
       '<button class="btn ghost" id="p83CloseStall">收 摊</button>' +
     '</div>' +
   '</div>';
@@ -376,7 +416,7 @@ P83.renderStall = function () {
     '<div class="panel modal p83-panel">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
       '<button class="modal-x" id="p83StallX">×</button>' +
-      '<div class="p83-head"><div><b>摆 摊</b><span class="p83-sub">竞技场 / 大厅 · 即时一口价 · 成交税 5% · 服务端托管</span></div>' +
+      '<div class="p83-head"><div><b>摆 摊</b><span class="p83-sub">竞技场地图 · 一口价 / 议价 · 成交税 5% · 服务端托管</span></div>' +
         '<div class="p83-wallet">钱包 <b>' + P83.fmt((me.wallet || {}).gold || 0) + '</b> 金币 · 信誉 <b>' + (me.reputation == null ? 60 : me.reputation) + '</b></div></div>' +
       '<div class="p83-tabs">' +
         '<button class="p83-tab' + (tab === 'mine' ? ' on' : '') + '" data-tab="mine">我的摊位</button>' +
@@ -385,7 +425,7 @@ P83.renderStall = function () {
       '</div>' +
       P83.stallRules() +
       '<div class="p83-body">' + body + '</div>' +
-      '<div class="p83-foot"><span>装备由服务端发新 uid 交割 · 药水/卷轴/材料/钥匙独立托管 · 收摊与到期邮件退回</span>' +
+      '<div class="p83-foot"><span>装备由服务端发新 uid 交割 · 药水/卷轴/材料/钥匙独立托管 · 议价 60 秒 · 收摊与到期邮件退回</span>' +
         '<button class="btn sm ghost" id="p83StallClose">关 闭</button></div>' +
     '</div>';
   (document.getElementById('ui') || document.body).appendChild(mask);
@@ -435,6 +475,23 @@ P83.renderStall = function () {
       Net.send({ t: 'stallRemove', reqId: P83.req(), stallId: st.id, itemId: b.dataset.item });
     };
   });
+  /* p89：卖家接受 / 拒绝议价 */
+  mask.querySelectorAll('.p83-oacc').forEach(function (b) {
+    b.onclick = function () {
+      const st = P83.stall.my;
+      if (!st) return;
+      Audio2.click();
+      Net.send({ t: 'stallOfferAccept', reqId: P83.req(), stallId: st.id, offerId: b.dataset.offer });
+    };
+  });
+  mask.querySelectorAll('.p83-orej').forEach(function (b) {
+    b.onclick = function () {
+      const st = P83.stall.my;
+      if (!st) return;
+      Audio2.click();
+      Net.send({ t: 'stallOfferReject', reqId: P83.req(), stallId: st.id, offerId: b.dataset.offer });
+    };
+  });
   mask.querySelectorAll('.p83-buy').forEach(function (b) {
     b.onclick = function () {
       Audio2.click();
@@ -472,6 +529,43 @@ P83.confirmBuy = function (stallId, entry) {
       Net.send({ t: 'stallBuy', reqId: P83.req(), stallId: stallId, itemId: entry.id });
     }
   });
+};
+
+/* ---------- p89：议价弹窗（60 秒等待服务端回应） ---------- */
+P83.openOfferDialog = function (stallId, entry) {
+  const old = document.querySelector('.p83-offer-mask');
+  if (old) old.remove();
+  const min = Math.max(10, Number(entry.offerMin) || Math.ceil(Number(entry.price) * 0.5));
+  const max = Math.max(min, Number(entry.price) - 1);
+  const start = Math.max(min, Math.min(max, Math.round(Number(entry.price) * 0.8)));
+  const mask = el('div', 'modal-mask p83-offer-mask');
+  mask.innerHTML =
+    '<div class="panel modal p83-panel p83-offerbox">' +
+      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
+      '<button class="modal-x" id="p83OfferX">×</button>' +
+      '<div class="p83-head"><div><b>议 价</b><span class="p83-sub">「' + P83.esc(entry.name || '商品') +
+        '」标价 ' + P83.fmt(entry.price) + ' · 出价需低于标价</span></div></div>' +
+      '<label class="p83-field"><span>出价（金币）</span><input id="p83OfferPrice" type="number" min="' + min + '" max="' + max + '" value="' + start + '"></label>' +
+      '<div class="p83-tip">可出价区间 ' + P83.fmt(min) + ' – ' + P83.fmt(max) + ' 金币 · 摊主 60 秒内未回应自动失效 · ' +
+        '接受即按出价成交，成交税 5% 由摊主承担。</div>' +
+      '<div class="p83-foot"><button class="btn ghost" id="p83OfferCancel">取 消</button>' +
+        '<button class="btn gold" id="p83OfferSend">发 起 议 价</button></div>' +
+    '</div>';
+  (document.getElementById('ui') || document.body).appendChild(mask);
+  mask.onclick = function (e) { if (e.target === mask) mask.remove(); };
+  mask.querySelector('#p83OfferX').onclick = function () { mask.remove(); };
+  mask.querySelector('#p83OfferCancel').onclick = function () { Audio2.click(); mask.remove(); };
+  if (P83._escOffer) Screens.removeEsc(P83._escOffer);
+  P83._escOffer = Screens.pushEsc(function () { mask.remove(); return true; });
+  mask.querySelector('#p83OfferSend').onclick = function () {
+    const input = mask.querySelector('#p83OfferPrice');
+    const price = Math.round(Number(input && input.value) || 0);
+    if (price < min || price > max) { toast('出价需在 ' + min + ' – ' + max + ' 金币之间', '#ffb08a'); return; }
+    Audio2.click();
+    Net.send({ t: 'stallOffer', reqId: P83.req(), stallId: String(stallId), itemId: entry.id, price: price });
+    mask.remove();
+    toast('议价已发出 · 等待摊主 60 秒内回应', '#ffe0a0');
+  };
 };
 
 /* ---------- 逛单个摊位（点地图招牌 / 列表） ---------- */
@@ -515,12 +609,29 @@ P83.renderStallView = function () {
         detail = '<div class="p83-attr">' + (it.kind === 'key' ? '洞窟钥匙' : (it.kind === 'forge' ? '锻造材料' : '可堆叠道具')) + '</div>';
       }
       const disabled = it.mine || it.status !== 'active';
+      const myOff = (st.offers || []).filter(function (o) { return o && o.entryId === it.id; })
+        .sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); })[0];
+      let offerHtml = '';
+      if (!it.mine && it.status === 'active' && it.canOffer) {
+        if (myOff && myOff.status === 'pending') {
+          offerHtml = '<span class="p83-offstate">议价 ' + P83.fmt(myOff.price) + ' · 待回应 ' + P83.remainText(myOff.remainMs) + '</span>';
+        } else {
+          const stateTxt = myOff && myOff.status === 'rejected' ? '上次议价被拒绝'
+            : (myOff && myOff.status === 'expired' ? '上次议价已超时'
+              : (myOff && myOff.status === 'cancelled' ? '上次议价已取消' : ''));
+          offerHtml = (stateTxt ? '<span class="p83-offstate">' + stateTxt + '</span>' : '') +
+            '<button class="btn sm ghost p83-voffer" data-item="' + P83.esc(it.id) + '" data-min="' + it.offerMin + '" data-max="' + (it.price - 1) + '">议 价</button>';
+        }
+      }
       return '<div class="p83-storeitem">' +
         '<span class="p83-ic big" data-p83icon="' + ic + '"></span>' +
         '<div class="p83-store-tx"><b>' + P83.esc(it.name) + (it.count > 1 ? ' ×' + it.count : '') + '</b>' + detail + '</div>' +
         '<div class="p83-store-pr">' + P83.fmt(it.price) + '<i>金</i></div>' +
-        '<button class="btn sm gold p83-vbuy" data-item="' + P83.esc(it.id) + '"' + (disabled ? ' disabled' : '') + '>' +
-          (it.mine ? '自己的' : (it.status === 'active' ? '购 买' : '已售')) + '</button>' +
+        '<div class="p83-store-btns">' +
+          offerHtml +
+          '<button class="btn sm gold p83-vbuy" data-item="' + P83.esc(it.id) + '"' + (disabled ? ' disabled' : '') + '>' +
+            (it.mine ? '自己的' : (it.status === 'active' ? '购 买' : '已售')) + '</button>' +
+        '</div>' +
       '</div>';
     }).join('') : '<div class="p83-empty">该摊位暂无在售商品</div>';
   }
@@ -530,8 +641,8 @@ P83.renderStallView = function () {
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
       '<button class="modal-x" id="p83ViewX">×</button>' +
       '<div class="p83-head"><div><b>' + P83.esc(st.name || '摊 位') + '</b>' +
-        '<span class="p83-sub">摊主 ' + P83.esc(st.ownerName || '') + ' · 剩余 ' + P83.remainText(st.remainMs) + ' · 一口价 · 5% 税</span></div>' +
-        '<div class="p83-wallet">商品 <b>' + (st.itemCount || 0) + '</b> 件</div></div>' +
+        '<span class="p83-sub">摊主 ' + P83.esc(st.ownerName || '') + ' · 剩余 ' + P83.remainText(st.remainMs) +
+        ' · 一口价 / 可议价 · 5% 税 · 商品 ' + (st.itemCount || 0) + ' 件</span></div></div>' +
       '<div class="p83-body">' + body + '</div>' +
       '<div class="p83-pager"><button class="btn sm ghost" id="p83VPrev"' + (page <= 1 ? ' disabled' : '') + '>上 一 页</button>' +
         '<span>' + page + ' / ' + pages + '</span>' +
@@ -553,13 +664,21 @@ P83.renderStallView = function () {
       P83.confirmBuy(st.id, it);
     };
   });
+  mask.querySelectorAll('.p83-voffer').forEach(function (b) {
+    b.onclick = function () {
+      const it = items.find(function (x) { return x.id === b.dataset.item; });
+      if (!it) return;
+      Audio2.click();
+      P83.openOfferDialog(st.id, it);
+    };
+  });
   if (P83._escView) Screens.removeEsc(P83._escView);
   P83._escView = Screens.pushEsc(function () { P83.closeStallView(); return true; });
 };
 
 /* ---------- 上架商品选择器 ---------- */
-P83.pickerItems = function () {
-  const kind = P83.picker.kind;
+P83.pickerItems = function (wantKind) {
+  const kind = wantKind || P83.picker.kind;
   const out = [];
   if (kind === 'equip') {
     for (const b of (S.bag || [])) {
@@ -597,9 +716,12 @@ P83.pickerItems = function () {
 };
 P83.openPicker = function () {
   P83.picker.open = true;
-  P83.picker.sel = '';
-  P83.picker.count = 1;
-  P83.picker.price = 0;
+  P83.picker.kind = 'equip';
+  P83.picker.sel = [];
+  P83.picker.priceMode = 'unit';
+  P83.picker.unitPrice = 100;
+  P83.picker.multiplier = 1;
+  P83.picker.mergeSame = true;
   P83.renderPicker();
 };
 P83.closePicker = function () {
@@ -608,40 +730,62 @@ P83.closePicker = function () {
   if (n) n.remove();
   if (P83._escPick) { Screens.removeEsc(P83._escPick); P83._escPick = null; }
 };
+P83.PICK_KINDS = ['equip', 'potion', 'scroll', 'forge', 'key'];
+P83.pickerAll = function () {
+  const out = [];
+  for (const k of P83.PICK_KINDS) out.push.apply(out, P83.pickerItems(k));
+  return out;
+};
+/* 倍率模式的服务端基准价：100 金币 / 件（服务端仍会逐件夹到品类上限） */
+P83.pickerBase = function (it) { return 100 * Math.max(1, Number(it.count) || 1); };
 P83.renderPicker = function () {
   if (!P83.picker.open) return;
   const old = document.querySelector('.p83-picker-mask');
   if (old) old.remove();
   const kind = P83.picker.kind;
   const items = P83.pickerItems();
-  const sel = items.find(function (x) { return x.key === P83.picker.sel; }) || null;
+  const sel = P83.picker.sel || [];
   const list = items.length ? items.map(function (it) {
     const ic = it.kind === 'equip' ? 'equip|' + it.tplId + '|' + (it.rarity || 0) : (it.kind === 'forge' ? 'material|' : it.kind + '|' + it.itemId);
-    return '<button class="p83-pick' + (sel && sel.key === it.key ? ' on' : '') + '" data-key="' + P83.esc(it.key) + '">' +
+    const on = sel.indexOf(it.key) >= 0;
+    return '<button class="p83-pick' + (on ? ' on' : '') + '" data-key="' + P83.esc(it.key) + '">' +
+      '<span class="p83-tick">' + (on ? '✓' : '') + '</span>' +
       '<span class="p83-ic" data-p83icon="' + ic + '"></span>' +
       '<b>' + P83.esc(it.name) + '</b><i>×' + it.count + '</i></button>';
   }).join('') : '<div class="p83-empty">背包里没有可上架的' + ({ equip: '装备', potion: '药水', scroll: '卷轴', forge: '材料', key: '钥匙' }[kind] || '物品') + '</div>';
-  const maxCount = sel ? Math.min(99, sel.count) : 1;
-  const price = Math.max(0, Number(P83.picker.price) || 0);
+  const all = P83.pickerAll();
+  const chosen = all.filter(function (it) { return sel.indexOf(it.key) >= 0; });
+  const totalCount = chosen.reduce(function (a, it) { return a + Math.max(1, Number(it.count) || 1); }, 0);
+  const unit = Math.max(0, Number(P83.picker.unitPrice) || 0);
+  const mult = Math.max(0.1, Number(P83.picker.multiplier) || 1);
+  const form = chosen.length ? '<div class="p83-pickform">' +
+      '<div class="p83-pmodes">' +
+        '<button class="p83-pmode' + (P83.picker.priceMode === 'unit' ? ' on' : '') + '" data-mode="unit">统一单价</button>' +
+        '<button class="p83-pmode' + (P83.picker.priceMode === 'multiplier' ? ' on' : '') + '" data-mode="multiplier">统一倍率</button>' +
+        '<button class="p83-pmerge' + (P83.picker.mergeSame ? ' on' : '') + '" id="p83PickMerge">' +
+          (P83.picker.mergeSame ? '同类合并' : '逐件上架') + '</button>' +
+      '</div>' +
+      (P83.picker.priceMode === 'unit'
+        ? '<label class="p83-field"><span>单价（金币 / 件）</span><input id="p83PickPrice" type="number" min="10" max="5000000" value="' + (unit || 100) + '"></label>'
+        : '<label class="p83-field"><span>倍率（× 参考价 100）</span><input id="p83PickMult" type="number" min="0.1" max="10" step="0.1" value="' + mult + '"></label>') +
+      '<div class="p83-tip">已选 ' + chosen.length + ' 项 · 共 ' + totalCount + ' 件 · 服务端逐件校验数量与价格，超出部分自动裁剪 / 跳过；' +
+        '同一装备不会重复上架。最低 10 金币。</div>' +
+    '</div>' : '<div class="p83-tip">先多选要上架的物品（可跨分类，已选 ' + chosen.length + ' 项）</div>';
   const mask = el('div', 'modal-mask p83-picker-mask');
   mask.innerHTML =
     '<div class="panel modal p83-panel p83-picker">' +
       '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
       '<button class="modal-x" id="p83PickX">×</button>' +
-      '<div class="p83-head"><div><b>上 架 商 品</b><span class="p83-sub">装备走服务端托管（新 uid 交割）；药水 / 卷轴 / 材料 / 钥匙独立记账</span></div></div>' +
+      '<div class="p83-head"><div><b>批 量 上 架</b><span class="p83-sub">多选背包物品 · 同类合并或逐件 · 统一单价 / 倍率 · 已选 ' + chosen.length + ' 项</span></div></div>' +
       '<div class="p83-ptabs">' +
         [['equip', '装备'], ['potion', '药水'], ['scroll', '卷轴'], ['forge', '材料'], ['key', '钥匙']].map(function (x) {
           return '<button class="p83-ptab' + (kind === x[0] ? ' on' : '') + '" data-kind="' + x[0] + '">' + x[1] + '</button>';
         }).join('') +
       '</div>' +
       '<div class="p83-picklist">' + list + '</div>' +
-      (sel ? '<div class="p83-pickform">' +
-        '<label class="p83-field"><span>数量</span><input id="p83PickCount" type="number" min="1" max="' + maxCount + '" value="' + Math.min(maxCount, P83.picker.count || 1) + '"></label>' +
-        '<label class="p83-field"><span>单价（金币）</span><input id="p83PickPrice" type="number" min="10" max="5000000" value="' + (price || 100) + '"></label>' +
-        '<div class="p83-tip">一口价 · 成交税 5% · 最低 10 金币</div>' +
-      '</div>' : '<div class="p83-tip">先从上方选择一件商品</div>') +
+      form +
       '<div class="p83-foot"><button class="btn ghost" id="p83PickCancel">取 消</button>' +
-        '<button class="btn gold" id="p83PickOk"' + (sel ? '' : ' disabled') + '>上 架</button></div>' +
+        '<button class="btn gold" id="p83PickOk"' + (chosen.length ? '' : ' disabled') + '>上 架（' + chosen.length + '）</button></div>' +
     '</div>';
   (document.getElementById('ui') || document.body).appendChild(mask);
   P83.paintIcons(mask);
@@ -651,31 +795,49 @@ P83.renderPicker = function () {
   if (P83._escPick) Screens.removeEsc(P83._escPick);
   P83._escPick = Screens.pushEsc(function () { P83.closePicker(); return true; });
   mask.querySelectorAll('.p83-ptab').forEach(function (b) {
-    b.onclick = function () { Audio2.click(); P83.picker.kind = b.dataset.kind; P83.picker.sel = ''; P83.renderPicker(); };
+    b.onclick = function () { Audio2.click(); P83.picker.kind = b.dataset.kind; P83.renderPicker(); };
   });
   mask.querySelectorAll('.p83-pick').forEach(function (b) {
-    b.onclick = function () { Audio2.click(); P83.picker.sel = b.dataset.key; P83.picker.count = 1; P83.renderPicker(); };
+    b.onclick = function () {
+      Audio2.click();
+      const k = b.dataset.key;
+      const i = P83.picker.sel.indexOf(k);
+      if (i >= 0) P83.picker.sel.splice(i, 1); else P83.picker.sel.push(k);
+      P83.renderPicker();
+    };
   });
-  const countEl = mask.querySelector('#p83PickCount');
+  mask.querySelectorAll('.p83-pmode').forEach(function (b) {
+    b.onclick = function () { Audio2.click(); P83.picker.priceMode = b.dataset.mode; P83.renderPicker(); };
+  });
+  const mergeBtn = mask.querySelector('#p83PickMerge');
+  if (mergeBtn) mergeBtn.onclick = function () { Audio2.click(); P83.picker.mergeSame = !P83.picker.mergeSame; P83.renderPicker(); };
   const priceEl = mask.querySelector('#p83PickPrice');
-  if (countEl) countEl.oninput = function () { P83.picker.count = Math.max(1, Math.min(maxCount, Number(countEl.value) || 1)); };
-  if (priceEl) priceEl.oninput = function () { P83.picker.price = Math.max(0, Math.round(Number(priceEl.value) || 0)); };
+  if (priceEl) priceEl.oninput = function () { P83.picker.unitPrice = Math.max(0, Math.round(Number(priceEl.value) || 0)); };
+  const multEl = mask.querySelector('#p83PickMult');
+  if (multEl) multEl.oninput = function () { P83.picker.multiplier = Math.max(0.1, Math.min(10, Number(multEl.value) || 1)); };
   const okBtn = mask.querySelector('#p83PickOk');
   if (okBtn) okBtn.onclick = function () {
     const st = P83.stall.my;
     if (!st) return;
-    const it = items.find(function (x) { return x.key === P83.picker.sel; });
-    if (!it) return;
-    const count = Math.max(1, Math.min(it.count, Number(countEl && countEl.value) || P83.picker.count || 1));
-    const price = Math.max(0, Math.round(Number(priceEl && priceEl.value) || 0));
-    if (price < 10) { toast('单价至少 10 金币', '#ffb08a'); return; }
-    P83.stall.pendingAdd = { kind: it.kind, itemId: it.itemId, count: count, uid: it.uid };
-    const msg = { t: 'stallAdd', reqId: P83.req(), stallId: st.id, kind: it.kind, price: price, count: count };
-    if (it.kind === 'equip') msg.uid = it.uid;
-    else msg.itemId = it.itemId;
-    P83.picker.open = false;
-    const node = document.querySelector('.p83-picker-mask'); if (node) node.remove();
-    Net.send(msg);
+    const chosenNow = P83.pickerAll().filter(function (it) { return P83.picker.sel.indexOf(it.key) >= 0; });
+    if (!chosenNow.length) return;
+    const list = chosenNow.map(function (it) {
+      if (it.kind === 'equip') return { kind: 'equip', uid: it.uid, base: P83.pickerBase(it) };
+      return { kind: it.kind, itemId: it.itemId, count: Math.max(1, Number(it.count) || 1), base: P83.pickerBase(it) };
+    });
+    const mode = P83.picker.priceMode;
+    if (mode === 'unit' && Math.round(Number(P83.picker.unitPrice) || 0) < 10) {
+      toast('单价至少 10 金币', '#ffb08a'); return;
+    }
+    Audio2.click();
+    Net.send({
+      t: 'stallAddBatch', reqId: P83.req(), stallId: st.id, items: list,
+      priceMode: mode, unitPrice: Math.round(Number(P83.picker.unitPrice) || 100),
+      multiplier: Math.max(0.1, Math.min(10, Number(P83.picker.multiplier) || 1)),
+      mergeSame: !!P83.picker.mergeSame
+    });
+    P83.closePicker();
+    toast('正在批量上架 · 服务端逐件校验中…', '#ffe0a0');
   };
 };
 
@@ -898,6 +1060,47 @@ Net.on('stallAck', function (m) {
     }
     P83.stall.my = m.stall || P83.stall.my;
     toast('已上架 · 「' + P83.esc((m.entry && m.entry.name) || '商品') + '」由服务端托管', '#7fe0b0');
+  } else if (m.op === 'addBatch') {
+    /* p89：按服务端实际入托条目扣减本地背包，裁剪后的数量以服务端为准 */
+    const added = m.added || [];
+    if (!m.ok) {
+      if (m.stall) P83.stall.my = m.stall;
+      if (m.me) P83.stall.me = m.me;
+      toast(m.msg || '没有可上架的商品', '#ffb08a');
+    } else {
+      for (const it of added) {
+        if (it.kind === 'equip' && it.item) {
+          const uid = it.item.uid;
+          for (let i = (S.bag || []).length - 1; i >= 0; i--) {
+            const b = S.bag[i];
+            if (b && b.kind === 'equip' && String(b.uid) === String(uid)) { S.bag.splice(i, 1); break; }
+          }
+        } else {
+          P83.applyStackRemoval(it.kind, it.itemId, it.count || 1);
+        }
+      }
+      try { save(); } catch (e) {}
+      if (typeof updateHUD === 'function') updateHUD();
+      if (typeof MP !== 'undefined' && MP.syncInventory) MP.syncInventory();
+      P83.stall.my = m.stall || P83.stall.my;
+      if (m.me) P83.stall.me = m.me;
+      const skip = (m.skipped || []).length;
+      toast('批量上架 ' + added.length + ' 条' + (m.clipped ? ' · 裁剪 ' + m.clipped + ' 条' : '') +
+        (skip ? ' · 跳过 ' + skip + ' 条' : '') + ' · 服务端已托管', '#7fe0b0');
+    }
+  } else if (m.op === 'offer') {
+    if (m.me) P83.stall.me = m.me;
+    if (m.stall && P83.stall.view && m.stall.id === P83.stall.view.id) P83.stall.view = m.stall;
+    toast('议价已发出 · 等待摊主 60 秒内回应', '#ffe0a0');
+  } else if (m.op === 'offerAccept') {
+    if (m.me) P83.stall.me = m.me;
+    P83.stall.my = m.stall || P83.stall.my;
+    toast('已接受议价 · 「' + P83.esc(m.itemName || '商品') + '」按 ' + P83.fmt(m.price || 0) +
+      ' 金币成交，实收 ' + P83.fmt(m.net || 0), '#7fe0b0');
+  } else if (m.op === 'offerReject') {
+    if (m.me) P83.stall.me = m.me;
+    P83.stall.my = m.stall || P83.stall.my;
+    toast('已拒绝该议价', '#ffe0a0');
   } else if (m.op === 'remove') {
     P83.stall.my = m.stall || P83.stall.my;
     toast(m.msg || '已下架', '#ffe0a0');
@@ -937,6 +1140,77 @@ Net.on('stallEnded', function (m) {
   toast((m.reason === 'expired' ? '摊位已到期收摊' : '摊位已收摊') +
     ' · 退回 ' + (m.returned || 0) + ' 件' + (m.pending ? ' · 部分暂存待邮箱腾空' : ''), '#ffe0a0');
   if (P83.stall.open) P83.renderStall();
+  P83.syncStallMap(P83.stalls);
+  Net.send({ t: 'stallMap' });
+});
+/* ---------- p89：离线摆摊汇总（上线弹一次，确认后不再重复） ---------- */
+P83.openSummary = function (m) {
+  if (!m || !m.stallId) return;
+  P83.stall.summary = m;
+  const old = document.querySelector('.p83-summary-mask');
+  if (old) old.remove();
+  const totals = m.totals || {};
+  const soldRows = (m.sold || []).length ? m.sold.map(function (x) {
+    return '<div class="p83-sumrow"><b>' + P83.esc(x.name) + (x.count > 1 ? ' ×' + x.count : '') + '</b>' +
+      '<span>' + (x.buyerName ? '买家 ' + P83.esc(x.buyerName) : '已成交') + '</span>' +
+      '<i>' + P83.fmt(x.price) + ' 金 · 实收 ' + P83.fmt(x.net) + '</i></div>';
+  }).join('') : '<div class="p83-empty">离线期间没有成交</div>';
+  const retRows = (m.returned || []).length ? m.returned.map(function (x) {
+    return '<span class="p83-retchip">' + P83.esc(x.name) + (x.count > 1 ? ' ×' + x.count : '') + '</span>';
+  }).join('') : '<span class="p83-retchip">无退回商品</span>';
+  const mask = el('div', 'modal-mask p83-summary-mask');
+  mask.innerHTML =
+    '<div class="panel modal p83-panel p83-summary">' +
+      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
+      '<button class="modal-x" id="p83SumX">×</button>' +
+      '<div class="p83-head"><div><b>摆 摊 汇 总</b><span class="p83-sub">「' + P83.esc(m.name || '摊位') + '」' +
+        (m.reason === 'expired' ? '已到期收摊' : '已收摊') + ' · ' +
+        (m.closedAt ? new Date(m.closedAt).toLocaleString('zh-CN', { hour12: false }) : '') + '</span></div>' +
+        '<div class="p83-wallet">实收 <b>' + P83.fmt(totals.net || 0) + '</b> 金币</div></div>' +
+      '<div class="p83-sum-totals"><span>成交 <b>' + (totals.sold || 0) + '</b> 件</span>' +
+        '<span>成交额 <b>' + P83.fmt(totals.gross || 0) + '</b></span>' +
+        '<span>成交税 <b>' + P83.fmt(totals.tax || 0) + '</b></span>' +
+        '<span>退回 <b>' + (m.returnedCount || 0) + '</b> 件' + (m.pending ? ' · 暂存 ' + m.pending + ' 件' : '') + '</span></div>' +
+      '<div class="p83-sum-hd">成交明细</div>' +
+      '<div class="p83-sumlist">' + soldRows + '</div>' +
+      '<div class="p83-sum-hd">退还明细（已退回背包 / 邮件）</div>' +
+      '<div class="p83-sumrets">' + retRows + '</div>' +
+      '<div class="p83-foot"><span>退回商品在邮箱中领取；未售商品不会丢失</span>' +
+        '<button class="btn sm gold" id="p83SumOk">确 认</button></div>' +
+    '</div>';
+  (document.getElementById('ui') || document.body).appendChild(mask);
+  const close = function () {
+    Net.send({ t: 'stallSummaryAck', reqId: P83.req(), stallId: m.stallId });
+    mask.remove();
+    if (P83._escSummary) { Screens.removeEsc(P83._escSummary); P83._escSummary = null; }
+    P83.stall.summary = null;
+  };
+  mask.onclick = function (e) { if (e.target === mask) close(); };
+  mask.querySelector('#p83SumX').onclick = function () { Audio2.click(); close(); };
+  mask.querySelector('#p83SumOk').onclick = function () { Audio2.click(); close(); };
+  if (P83._escSummary) Screens.removeEsc(P83._escSummary);
+  P83._escSummary = Screens.pushEsc(function () { close(); return true; });
+};
+Net.on('stallSummary', function (m) { P83.openSummary(m); });
+/* 卖家收到议价 / 议价超时 */
+Net.on('stallOffer', function (m) {
+  if (!m) return;
+  if (m.role === 'seller') {
+    if (m.expired) toast('有一条议价已超时失效', '#c8b89a');
+    else toast('收到议价 · 「' + P83.esc(m.itemName || '商品') + '」出价 ' + P83.fmt(m.price || 0) +
+      ' 金币 · 60 秒内回应', '#ffe0a0');
+    Net.send({ t: 'stallMine', reqId: P83.req() });
+  }
+});
+/* 买家收到议价结果（接受 / 拒绝 / 超时 / 取消） */
+Net.on('stallOfferResult', function (m) {
+  if (!m) return;
+  toast(m.msg || ('议价' + (m.status === 'accepted' ? '已成交' : (m.status === 'expired' ? '已超时' : '已结束'))), '#ffe0a0');
+  if (P83.stall.view) {
+    P83.stall.viewLoading = true;
+    Net.send({ t: 'stallGet', reqId: P83.req(), stallId: P83.stall.view.id });
+  }
+  if (P83.stall.open) Net.send({ t: 'stallMine', reqId: P83.req() });
 });
 Net.on('stallLedger', function (m) {
   P83.stall.ledger = (m && m.rows) || [];
@@ -1030,14 +1304,7 @@ if (typeof MP !== 'undefined' && MP.applyLoot) {
     return origApplyLoot.call(MP, rest, from);
   };
 }
-/* 大厅功能带注入「摆摊 / 观战」入口（不改 mp.js，渲染后追加） */
-if (typeof MP !== 'undefined' && MP.renderHall) {
-  const origRenderHall = MP.renderHall;
-  MP.renderHall = function () {
-    origRenderHall.call(MP);
-    P83.injectHallButtons();
-  };
-}
+/* p87/p89：大厅不再注入市集入口，摆摊入口统一在竞技场地图（热点 + 左侧浮钮） */
 /* 进入竞技场 / 回到大厅时拉取摊位地图 */
 if (typeof MP !== 'undefined' && MP.onLayout) {
   const origOnLayout = MP.onLayout;

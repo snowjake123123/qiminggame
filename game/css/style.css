@@ -670,6 +670,8 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 /* 大厅 HUD：队队伍 / 邀请 */
 .mp-hud-hall{width:346px;top:200px;}
 .mp-hud-team{display:flex;flex-direction:column;gap:6px;}
+/* p92：队伍行容器与队伍头分离，HUD 差量更新时只改动变化的行 */
+.mp-hud-team-rows{display:flex;flex-direction:column;gap:6px;}
 .mp-team-head{display:flex;justify-content:space-between;align-items:center;font-size:22px;color:#e0aa54;letter-spacing:.06em;}
 .mp-team-leave{background:none;border:1px solid rgba(206,154,80,.35);border-radius:8px;color:#b69c78;font-family:var(--serif);font-size:18px;padding:2px 8px;cursor:pointer;pointer-events:auto;}
 .mp-team-leave:hover{color:#ffb08a;border-color:rgba(240,120,90,.6);}

@@ -695,6 +695,7 @@ function buildMapDOM(){
     '</div></div>';
   document.getElementById('ui').appendChild(root);
   MapScreen.root=root;
+  MapScreen.hudCache=null;
   root.addEventListener('click',e=>{
     const b=e.target.closest('[data-act]');
     if(!b) return;
@@ -719,13 +720,17 @@ function updateHUD(){
   if(!MapScreen.root) return;
   const st=playerStats();
   const hp=hpNow();
+  const cache=MapScreen.hudCache||(MapScreen.hudCache={});
   const fill=MapScreen.root.querySelector('#hpFill');
   const txt=MapScreen.root.querySelector('#hpTxt');
-  if(fill){ fill.style.width=clamp(hp/st.hpMax*100,0,100)+'%'; }
-  if(txt){ txt.textContent=fmt(hp)+' / '+fmt(st.hpMax); }
+  const w=clamp(hp/st.hpMax*100,0,100)+'%';
+  if(fill && fill.style.width!==w){ fill.style.width=w; }
+  const hpText=fmt(hp)+' / '+fmt(st.hpMax);
+  if(txt && txt.textContent!==hpText){ txt.textContent=hpText; }
   const stats=MapScreen.root.querySelector('#hudStats');
   if(stats){
-    stats.innerHTML=
+    /* p92：10Hz 快照不再无条件重建 HUD；只有展示值真正变化时才写 DOM */
+    const html=
       chip('金',fmt(S.gold),'#f0c070')+
       chip('钻',String(S.diamond),'#7fe8ff')+
       chip('攻',fmt(st.atkMin)+'~'+fmt(st.atkMax),'#ffb08a')+
@@ -733,12 +738,15 @@ function updateHUD(){
       chip('钥',String(S.bag.filter(b=>b.kind==='key').reduce((a,b)=>a+b.count,0)),'#e8e0c8')+
       chip('石',countTablets()+'/10',countTablets()>=10?'#ffd06a':'#c8b89a')+
       (typeof Sys!=='undefined'?Sys.contractHud():'');
+    if(cache.statsHtml!==html){ stats.innerHTML=html; cache.statsHtml=html; }
   }
   const ab=MapScreen.root.querySelector('#autoBtn');
   if(ab){
-    ab.classList.toggle('auto-on',MapScreen.auto);
+    const on=!!MapScreen.auto;
+    if(ab.classList.contains('auto-on')!==on) ab.classList.toggle('auto-on',on);
     const md=AUTO_MODES[MapScreen.autoMode||S.autoMode||'steady'];
-    ab.textContent=MapScreen.auto?('自动中 · '+md.name.replace(/\s/g,'')):('自动探索 · '+md.name.replace(/\s/g,''));
+    const label=on?('自动中 · '+md.name.replace(/\s/g,'')):('自动探索 · '+md.name.replace(/\s/g,''));
+    if(ab.textContent!==label) ab.textContent=label;
   }
 }
 function chip(k,v,color){

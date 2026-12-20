@@ -4474,3 +4474,18 @@ body.tb-open .p72b-match-fab{display:none!important}
   #stage .auction-chip{min-width:122px !important;padding-left:8px;padding-right:8px}
   #stage .sc-tab{min-width:122px !important;padding-left:8px;padding-right:8px}
 }
+@media (max-width:560px){
+  /* p86：每日任务等弹窗挂在 1080×1920 舞台里，p71.css 用 vw/vh 限制宽高，
+     在手机上是按 390 视口解析的——面板被压到 374 设计 px（约 135 CSS px），
+     说明文字一字一行、关闭按钮贴边。改成按舞台百分比取宽、按设计高度取高，
+     1080 档视觉不变，窄屏恢复整屏弹窗。 */
+  #stage .p71-daily{max-width:calc(100% - 60px)}
+  #stage .p71-report{max-width:calc(100% - 80px)}
+  #stage .p71-actions{max-width:calc(100% - 160px)}
+  #stage .p71-body{max-height:1120px}
+  /* p86：排行榜标题被长副标题挤成两行并横向溢出，窄屏改为「标题+关闭」一行、副标题独行 */
+  #stage .rank-head{flex-wrap:wrap;row-gap:6px}
+  #stage .rank-head>b{flex:0 1 auto;white-space:nowrap;order:0}
+  #stage .rank-head .rk-close{order:1;margin-left:auto}
+  #stage .rank-head .rk-tip{order:2;flex:1 1 100%;line-height:1.35;white-space:normal}
+}

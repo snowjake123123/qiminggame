@@ -1,0 +1,27 @@
+p86 聊天关闭回大厅 · 修复前后断言对照（390×844 / 472×1024，本地 p85 main 快照对比）
+
+[390x844]
+  hall         允许抬升 34 px | 实际最大字号 34 -> 34 | 文本溢出 0 -> 0 | 卡片包围盒相交 0 -> 0 | 聊天残留节点 0 -> 0 | stage scrollWidth/clientWidth 1080/1080 -> 1080/1080 | 页面 scrollWidth/clientWidth 390/390 -> 390/390
+  chatKeyboard 允许抬升 54 px | 实际最大字号 54 -> 54 | 文本溢出 0 -> 0 | 卡片包围盒相交 0 -> 0 | 聊天残留节点 2 -> 2 | stage scrollWidth/clientWidth 1080/1080 -> 1080/1080 | 页面 scrollWidth/clientWidth 390/390 -> 390/390
+  afterChat    允许抬升 34 px | 实际最大字号 54 -> 34 | 文本溢出 0 -> 0 | 卡片包围盒相交 0 -> 0 | 聊天残留节点 0 -> 0 | stage scrollWidth/clientWidth 1080/1080 -> 1080/1080 | 页面 scrollWidth/clientWidth 390/390 -> 390/390
+  弹窗 daily    打开 True -> True | 面板宽/舞台宽 0.347 -> 0.889 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 44.1 CSS px -> 44.1 CSS px
+  弹窗 rank     打开 True -> True | 面板宽/舞台宽 0.889 -> 0.889 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 44.1 CSS px -> 44.1 CSS px
+  弹窗 friends  打开 True -> True | 面板宽/舞台宽 0.889 -> 0.889 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 44.1 CSS px -> 44.1 CSS px
+  弹窗 market   打开 True -> True | 面板宽/舞台宽 0.833 -> 0.833 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 44.1 CSS px -> 44.1 CSS px
+  弹窗 signin   打开 True -> True | 面板宽/舞台宽 0.889 -> 0.889 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 44.1 CSS px -> 44.1 CSS px
+  弹窗 mail     打开 True -> True | 面板宽/舞台宽 0.889 -> 0.889 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 44.1 CSS px -> 44.1 CSS px
+
+[472x1024]
+  hall         允许抬升 28 px | 实际最大字号 28 -> 28 | 文本溢出 0 -> 0 | 卡片包围盒相交 0 -> 0 | 聊天残留节点 0 -> 0 | stage scrollWidth/clientWidth 1080/1080 -> 1080/1080 | 页面 scrollWidth/clientWidth 472/472 -> 472/472
+  chatKeyboard 允许抬升 45 px | 实际最大字号 45 -> 45 | 文本溢出 0 -> 0 | 卡片包围盒相交 0 -> 0 | 聊天残留节点 2 -> 2 | stage scrollWidth/clientWidth 1080/1080 -> 1080/1080 | 页面 scrollWidth/clientWidth 472/472 -> 472/472
+  afterChat    允许抬升 28 px | 实际最大字号 45 -> 28 | 文本溢出 0 -> 0 | 卡片包围盒相交 0 -> 0 | 聊天残留节点 0 -> 0 | stage scrollWidth/clientWidth 1080/1080 -> 1080/1080 | 页面 scrollWidth/clientWidth 472/472 -> 472/472
+  弹窗 daily    打开 True -> True | 面板宽/舞台宽 0.42 -> 0.889 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 53.3 CSS px -> 53.3 CSS px
+  弹窗 rank     打开 True -> True | 面板宽/舞台宽 0.889 -> 0.889 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 53.3 CSS px -> 53.3 CSS px
+  弹窗 friends  打开 True -> True | 面板宽/舞台宽 0.889 -> 0.889 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 53.3 CSS px -> 53.3 CSS px
+  弹窗 market   打开 True -> True | 面板宽/舞台宽 0.833 -> 0.833 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 53.3 CSS px -> 53.3 CSS px
+  弹窗 signin   打开 True -> True | 面板宽/舞台宽 0.889 -> 0.889 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 53.3 CSS px -> 53.3 CSS px
+  弹窗 mail     打开 True -> True | 面板宽/舞台宽 0.889 -> 0.889 | 文字溢出 0 -> 0 | 文字越界 0 -> 0 | 关闭热区 53.3 CSS px -> 53.3 CSS px
+
+线上 p84（114.55.154.26:18081）实测：390×844 键盘态抬到 54px，关闭聊天后仍为 54px（应回落 34px）；472×1024 为 45px（应回落 28px）。
+线上 p84 每日任务面板：390 档 135.2 CSS px（占舞台 34.7%），副标题仅 83.2 CSS px 宽，出现一字一行。
+修复后：聊天关闭回大厅字号回落 34/28px，六弹窗文字溢出 0、越界 0、关闭热区 ≥44 CSS px，面板宽度占舞台 0.83–0.89。

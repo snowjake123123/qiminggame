@@ -151,10 +151,18 @@ async function fetchJSONRetry(url,tries){
   }
   throw lastErr||new Error('加载失败 '+url);
 }
+/* p102：数据表请求也要带上页面版本串，避免发版后仍命中旧 data/*.json 缓存 */
+function assetVerParam(){
+  let v = '';
+  try { v = (typeof window !== 'undefined' && window.QM_ASSET_VER) || ''; } catch(e) { v = ''; }
+  v = String(v || '');
+  if(!v) return '';
+  return v.charAt(0) === '?' ? v : ('?' + v);
+}
 async function loadData(){
   const files = ['floors','story','equips','monsters','potions','keys','npcs','chests','drops','commissions','contracts','buffs','verdict','skills','forge'];
   const res = [];
-  for(const f of files) res.push(await fetchJSONRetry('data/'+f+'.json'));
+  for(const f of files) res.push(await fetchJSONRetry('data/'+f+'.json'+assetVerParam()));
   files.forEach((f,i)=>DB[f]=res[i]);
   DB.equips.items.forEach(it=>DB.equipById.set(it.id,it));
   DB.npcs.items.forEach(n=>DB.npcById.set(n.id,n));

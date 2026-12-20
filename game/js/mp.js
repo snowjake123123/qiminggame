@@ -167,15 +167,20 @@ MP.expNeed = function (level) {
 };
 MP.level = MP.level || 1;
 MP.exp = MP.exp || 0;
+/* p102：服务端档案未到之前，大厅等级显示占位，避免首帧 Lv.1 闪烁 */
+MP.levelReady = false;
+MP.levelLabel = function () { return MP.levelReady ? ('Lv.' + (MP.level || 1)) : 'Lv.—'; };
 MP.updateLevelUI = function () {
   const lv = document.querySelector('#mpLvNum');
-  if (lv) lv.textContent = 'Lv.' + (MP.level || 1);
+  if (lv) lv.textContent = MP.levelLabel();
   const txt = document.querySelector('#mpLvExp');
-  if (txt) txt.textContent = Math.max(0, MP.exp || 0) + ' / ' + MP.expNeed(MP.level || 1);
+  if (txt) txt.textContent = MP.levelReady ? (Math.max(0, MP.exp || 0) + ' / ' + MP.expNeed(MP.level || 1)) : '档案同步中…';
   const fill = document.querySelector('#mpLvFill');
-  if (fill) fill.style.width = Math.max(0, Math.min(100, (MP.exp || 0) / MP.expNeed(MP.level || 1) * 100)) + '%';
+  if (fill) fill.style.width = MP.levelReady
+    ? Math.max(0, Math.min(100, (MP.exp || 0) / MP.expNeed(MP.level || 1) * 100)) + '%' : '0%';
   const tl = document.querySelector('#mpLvTeam');
-  if (tl) tl.textContent = 'Lv.' + (MP.level || 1) + ' · ' + (MP.exp || 0) + '/' + MP.expNeed(MP.level || 1);
+  if (tl) tl.textContent = MP.levelReady
+    ? ('Lv.' + (MP.level || 1) + ' · ' + (MP.exp || 0) + '/' + MP.expNeed(MP.level || 1)) : 'Lv.—';
 };
 MP.applyLevelState = function (m) {
   if (!m) return;
@@ -184,6 +189,7 @@ MP.applyLevelState = function (m) {
   const exp = Math.max(0, Math.round(Number(m.exp) || 0));
   MP.level = lv;
   MP.exp = exp;
+  MP.levelReady = true;
   if (typeof S !== 'undefined') { S.level = MP.level; S.exp = MP.exp; try { save(); } catch (e) {} }
   MP.saveIdentity();
   MP.updateLevelUI();
@@ -799,6 +805,10 @@ Net.on('hello', function (m) {
   if (m.token) MP.saveToken(m.token, m.publicId);
   else if (m.publicId) MP.publicId = String(m.publicId);
   MP.profile = m.profile || null;
+  /* p102：登录即用服务端 me.stacks 校准行囊，刷新后已购药水仍在 */
+  if (m.me && typeof P83 !== 'undefined' && P83.takeMe) { try { P83.takeMe(m.me); } catch (e) {} }
+  /* p102：拿到服务端档案后才算等级就绪，首帧不再先显示 Lv.1 */
+  MP.levelReady = true;
   MP.mode = m.mode === 'legacy' ? 'legacy' : 'hall';
   MP.helloDone = true;
   /* p51：等级/经验以服务端快照为准，本地存档被改写也不会在大厅显示 Lv.60 */
@@ -1122,6 +1132,8 @@ Net.on('shopAck', function (m) {
   const cb = MP._shopCb && MP._shopCb.length ? MP._shopCb.shift() : null;
   if (!m || !m.ok) toast((m && m.msg) || '购买失败', '#ffb08a');
   else toast('购得 ' + (m.name || '商品'), '#ffe0a0');
+  /* p102：购买成功立即按服务端账本校准行囊，不依赖本地 loot 帧 */
+  if (m && m.ok && m.me && typeof P83 !== 'undefined' && P83.takeMe) { try { P83.takeMe(m.me); } catch (e) {} }
   MP.refreshWalletUI();
   if (cb) { try { cb(m); } catch (e) {} }
 });
@@ -1396,6 +1408,11 @@ MP.renderHall = function () {
   const wrap = el('div', 'screen show mp-lobby mp-hall');
   /* p69：联机不再选身影、不再改昵称；身份只读展示，全部来自单人存档 */
   const hd = HERO_DEF[MP.hero] || HERO_DEF.sheng;
+  /* p102：服务端档案未到时用占位，避免大厅首帧先闪 Lv.1 */
+  const lvTxt = MP.levelLabel();
+  const lvExpTxt = MP.levelReady ? (MP.exp || 0) + ' / ' + MP.expNeed(MP.level || 1) : '档案同步中…';
+  const lvFillPct = MP.levelReady
+    ? Math.max(0, Math.min(100, (MP.exp || 0) / MP.expNeed(MP.level || 1) * 100)) : 0;
   const idHTML =
     '<div class="mp-idline"><span class="mp-label">你的身份</span>' +
       '<span class="mp-idname" id="mpIdName">' + MP.escName(MP.name) + '</span>' +
@@ -1443,9 +1460,9 @@ MP.renderHall = function () {
       '<div class="mp-hall-top">' +
         idHTML +
         '<div class="mp-idline mp-lvline"><span class="mp-label">修行</span>' +
-          '<span class="mp-lv"><b id="mpLvNum">Lv.' + (MP.level || 1) + '</b>' +
-          '<i class="mp-lvbar"><em id="mpLvFill" style="width:' + Math.max(0, Math.min(100, (MP.exp || 0) / MP.expNeed(MP.level || 1) * 100)) + '%"></em></i>' +
-          '<span id="mpLvExp">' + (MP.exp || 0) + ' / ' + MP.expNeed(MP.level || 1) + '</span></span>' +
+          '<span class="mp-lv"><b id="mpLvNum">' + lvTxt + '</b>' +
+          '<i class="mp-lvbar"><em id="mpLvFill" style="width:' + lvFillPct + '%"></em></i>' +
+          '<span id="mpLvExp">' + lvExpTxt + '</span></span>' +
           '<span class="mp-idhint">击杀怪物获得经验 · 经验满自动升级</span></div>' +
       '</div>' +
       '<div class="mp-hall-stats">' +
@@ -1565,6 +1582,10 @@ MP.renderHall = function () {
       try { sessionStorage.removeItem('qm_home_pid'); sessionStorage.removeItem('qm_home_at'); } catch (e) {}
     }
   }
+  /* p102：离线成交 / 退还汇总等大厅渲染完再补弹，避免被 clearUI 吞掉 */
+  if (typeof P83 !== 'undefined' && P83.maybeOpenSummary) {
+    try { P83.maybeOpenSummary(); } catch (e) {}
+  }
 };
 /* p35：竞技场（回合制 1v1）
    - 大厅入口 + 资料卡挑战；对方 30 秒内接受/拒绝
@@ -1585,6 +1606,33 @@ MP.closeArena = function () {
 MP.clearArenaPending = function () {
   MP.arena.pending = null;
   if (MP.arena.pendingTimer) { clearTimeout(MP.arena.pendingTimer); MP.arena.pendingTimer = 0; }
+  MP.showArenaLoading(false);
+};
+/* p102：挑战 loading —— 非阻塞的小提示，失败原因仍由服务端 notice 给出 */
+MP.showArenaLoading = function (text) {
+  const old = document.querySelector('.arena-loading');
+  if (old) old.remove();
+  if (!text) return;
+  const n = el('div', 'arena-loading', text);
+  document.getElementById('ui').appendChild(n);
+};
+MP.sendArenaChallenge = function (pid, name) {
+  if (!pid) return false;
+  if (typeof Net === 'undefined' || !Net.connected) { toast('未连接服务器，无法发起挑战', '#ffb08a'); return false; }
+  if (MP.arena.pending) { toast('挑战已发出 · 请等待对方回应', '#ffe0a0'); return false; }
+  Net.send({ t: 'arenaChallenge', pid: pid });
+  MP.arena.pending = { pid: pid, at: Date.now() };
+  if (MP.arena.pendingTimer) clearTimeout(MP.arena.pendingTimer);
+  MP.showArenaLoading('挑战中 · 等待' + (name ? '「' + name + '」' : '对方') + '回应…');
+  MP.arena.pendingTimer = setTimeout(function () {
+    if (!MP.arena.pending) return;
+    MP.arena.pending = null;
+    MP.arena.pendingTimer = 0;
+    MP.showArenaLoading(false);
+    toast('挑战 30 秒未回应 · 已超时，可重新发起', '#ffb08a');
+  }, 32000);
+  toast('已发起挑战 · 等待对手回应（30 秒）', '#ffe0a0');
+  return true;
 };
 MP.arenaRow = function (r) {
   const hd = heroDef(r.hero);
@@ -1638,59 +1686,18 @@ MP.renderArena = function (d) {
       Audio2.click();
       if (MP.arena.pending) { toast('挑战已发出 · 请等待对方回应', '#ffe0a0'); return; }
       const pid = b.dataset.pid;
-      Net.send({ t: 'arenaChallenge', pid: pid });
-      MP.arena.pending = { pid: pid, at: Date.now() };
-      if (MP.arena.pendingTimer) clearTimeout(MP.arena.pendingTimer);
-      MP.arena.pendingTimer = setTimeout(function () {
-        if (!MP.arena.pending) return;
-        MP.arena.pending = null;
-        MP.arena.pendingTimer = 0;
-        toast('挑战 30 秒未回应 · 已超时，可重新发起', '#ffb08a');
-      }, 32000);
-      /* p79：入口不再静默 —— 先给出“已发出”，服务端拒绝/开战会再补具体反馈 */
-      toast('已发起挑战 · 等待对手回应（30 秒）', '#ffe0a0');
+      const row = (MP.arena.rows || []).find(function (x) { return String(x.pid) === String(pid); });
+      MP.sendArenaChallenge(pid, row && row.name);
       MP.closeArena();
     };
   });
 };
-MP.showArenaAsk = function (m) {
-  if (!m || !m.fromPid) return;
-  const old = document.querySelector('.arena-ask-mask');
-  if (old) old.remove();
-  if (MP.arena.askTimer) { clearInterval(MP.arena.askTimer); MP.arena.askTimer = 0; }
-  let left = Math.max(5, Math.round((m.ttl || 30000) / 1000));
-  const mask = el('div', 'modal-mask arena-ask-mask');
-  mask.innerHTML =
-    '<div class="panel modal arena-ask">' +
-      '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>' +
-      '<h3>竞 技 场 挑 战</h3>' +
-      '<div class="msub">' + MP.escName(m.fromName || '玩家') + ' · 战力 ' + fmt(m.power || 0) + ' · Lv.' + (m.level || 1) + (m.floor ? ' · 最高 ' + m.floor + ' 层' : '') + '</div>' +
-      '<div class="arena-ask-clock"><b id="arAskLeft">' + left + '</b> 秒后自动拒绝</div>' +
-      '<div class="mfoot"><button class="btn ghost" id="arReject">拒 绝</button>' +
-        '<button class="btn gold" id="arAccept">接 受</button></div>' +
-    '</div>';
-  document.getElementById('ui').appendChild(mask);
-  const close = function () {
-    if (MP.arena.askTimer) { clearInterval(MP.arena.askTimer); MP.arena.askTimer = 0; }
-    mask.remove();
-  };
-  mask.querySelector('#arAccept').onclick = function () {
-    Audio2.click(); close();
-    Net.send({ t: 'arenaAnswer', fromPid: m.fromPid, ok: true });
-  };
-  mask.querySelector('#arReject').onclick = function () {
-    Audio2.click(); close();
-    Net.send({ t: 'arenaAnswer', fromPid: m.fromPid, ok: false });
-  };
-  MP.arena.askTimer = setInterval(function () {
-    left--;
-    const n = mask.querySelector('#arAskLeft');
-    if (n) n.textContent = Math.max(0, left);
-    if (left <= 0) close();
-  }, 1000);
-};
+/* p102：竞技场挑战（含 AI）不再用全屏 modal 打断操作。
+   与 p90 的队伍邀请共用一套队列：单卡、可关闭、10 秒过期、不 lockUI，
+   排行榜 / 队伍管理 / 确认框都不会被盖住。 */
+MP.showArenaAsk = function (m) { MP.enqueueArenaAsk(m); };
 Net.on('arenaList', function (m) { if (MP.arena.open) MP.renderArena(m); });
-Net.on('arenaAsk', function (m) { MP.showArenaAsk(m); });
+Net.on('arenaAsk', function (m) { MP.enqueueArenaAsk(m); });
 /* p79：收到竞技场开战状态/结束包即视为挑战成功，撤掉超时计时 */
 Net.on('tbState', function (m) { if (m && m.arena && MP.clearArenaPending) MP.clearArenaPending(); });
 Net.on('tbEnd', function (m) { if (m && m.arena && MP.clearArenaPending) MP.clearArenaPending(); });
@@ -1706,7 +1713,8 @@ MP.pkInvite = {
   current: null,
   key: function (m) {
     const mode = m && (m.mode || (m.teamBattle ? 'team' : 'kof'));
-    return String((m && m.fromPid) || '') + '|' + String(mode || '') + '|' + String((m && m.teamName) || '');
+    const kind = (m && m.kind) || 'pk';
+    return String((m && m.fromPid) || '') + '|' + String(kind) + '|' + String(mode || '') + '|' + String((m && m.teamName) || '');
   },
   isAi: function (m) {
     if (!m) return false;
@@ -1743,7 +1751,7 @@ MP.pkBadge = function (show) {
   if (!show) return;
   const n = MP.pkInvite.count();
   if (!n) return;
-  const b = el('div', 'pk-badge', '<b>队伍 PK 邀请</b><span>' + (n > 1 ? '待处理 ' + n + ' 条 · ' : '') + '战斗结束后逐条处理</span>');
+  const b = el('div', 'pk-badge', '<b>联机邀请</b><span>' + (n > 1 ? '待处理 ' + n + ' 条 · ' : '') + '战斗结束后逐条处理</span>');
   b.onclick = function () {
     Audio2.click();
     toast('战斗结束后会逐条弹出邀请', '#ffd88a');
@@ -1776,14 +1784,22 @@ MP.showPkInvite = function (m) {
   if (!m || !m.fromPid) return;
   const old = document.querySelector('.pk-invite-card');
   if (old) old.remove();
+  const isArena = m.kind === 'arena';
   const teamMode = m.mode === 'team' || !!m.teamBattle;
-  const card = el('div', 'pk-invite-card');
+  const card = el('div', 'pk-invite-card' + (isArena ? ' pkiv-arena' : ''));
+  const head = isArena ? '竞 技 场 挑 战' : (teamMode ? '同 屏 团 队 战 邀 请' : '队 伍 P K 邀 请');
+  const line = isArena
+    ? MP.escName(m.fromName || '玩家') + ' · 战力 ' + fmt(m.power || 0) + ' · Lv.' + (m.level || 1) + (m.floor ? ' · 最高 ' + m.floor + ' 层' : '')
+    : MP.escName(m.teamName || m.fromName || '对方队伍') + ' · ' + (m.fromSize || 1) + ' 人';
+  const sub = isArena
+    ? '竞技场 1v1 · 10 秒未处理自动拒绝'
+    : (teamMode ? '全队同屏 · 速度序行动 · 倒地可救' : '擂台 KOF · 双方轮流 1v1') + ' · 10 秒未处理自动拒绝';
   card.innerHTML =
-    '<div class="pkiv-head"><b>' + (teamMode ? '同 屏 团 队 战 邀 请' : '队 伍 P K 邀 请') + '</b>' +
-      '<span class="pkiv-cd" id="pkivCd">10s</span></div>' +
-    '<div class="pkiv-line">' + MP.escName(m.teamName || m.fromName || '对方队伍') + ' · ' + (m.fromSize || 1) + ' 人</div>' +
-    '<div class="pkiv-line dim">' + (teamMode ? '全队同屏 · 速度序行动 · 倒地可救' : '擂台 KOF · 双方轮流 1v1') +
-      ' · 10 秒未处理自动拒绝</div>' +
+    '<div class="pkiv-head"><b>' + head + '</b>' +
+      '<span class="pkiv-cd" id="pkivCd">10s</span>' +
+      '<button class="pkiv-x" id="pkivX" aria-label="关闭">×</button></div>' +
+    '<div class="pkiv-line">' + line + '</div>' +
+    '<div class="pkiv-line dim">' + sub + '</div>' +
     '<div class="pkiv-btns">' +
       '<button class="btn ghost" data-pk="0">拒 绝</button>' +
       '<button class="btn gold" data-pk="1">接 受</button>' +
@@ -1797,6 +1813,8 @@ MP.showPkInvite = function (m) {
     if (n) n.textContent = Math.max(0, left) + 's';
     if (left <= 0) MP.answerPkInvite(false, true);
   }, 1000);
+  const x = card.querySelector('#pkivX');
+  if (x) x.onclick = function () { Audio2.click(); MP.answerPkInvite(false, false); };
   card.querySelectorAll('[data-pk]').forEach(function (b) {
     b.onclick = function () {
       Audio2.click();
@@ -1811,15 +1829,20 @@ MP.answerPkInvite = function (ok, expired) {
   const card = document.querySelector('.pk-invite-card');
   if (card) card.remove();
   MP.pkInvite.done();
-  Net.send({ t: 'pkAnswer', fromPid: m.fromPid, ok: !!ok });
+  const isArena = m.kind === 'arena';
+  Net.send(isArena
+    ? { t: 'arenaAnswer', fromPid: m.fromPid, ok: !!ok }
+    : { t: 'pkAnswer', fromPid: m.fromPid, ok: !!ok });
   if (ok) {
     /* 接受后服务端会作废其他待处理邀请，本地队列也逐条拒绝，避免结束后补弹 */
     while (MP.pkInvite.queue.length) {
       const it = MP.pkInvite.queue.shift();
-      Net.send({ t: 'pkAnswer', fromPid: it.m.fromPid, ok: false });
+      Net.send(it.m.kind === 'arena'
+        ? { t: 'arenaAnswer', fromPid: it.m.fromPid, ok: false }
+        : { t: 'pkAnswer', fromPid: it.m.fromPid, ok: false });
     }
   }
-  if (expired) toast('队伍 PK 邀请已超时 · 自动拒绝', '#c8b89a');
+  if (expired) toast(isArena ? '竞技场挑战已超时 · 自动拒绝' : '队伍 PK 邀请已超时 · 自动拒绝', '#c8b89a');
   setTimeout(function () { MP.pumpPkQueue(); }, 140);
 };
 MP.pumpPkQueue = function (force) {
@@ -1858,14 +1881,37 @@ MP.setAiInviteOff = function (off) {
   if (!off) return;
   const keep = [];
   MP.pkInvite.queue.forEach(function (it) {
-    if (MP.pkInvite.isAi(it.m)) Net.send({ t: 'pkAnswer', fromPid: it.m.fromPid, ok: false });
-    else keep.push(it);
+    if (MP.pkInvite.isAi(it.m)) {
+      Net.send(it.m.kind === 'arena'
+        ? { t: 'arenaAnswer', fromPid: it.m.fromPid, ok: false }
+        : { t: 'pkAnswer', fromPid: it.m.fromPid, ok: false });
+    } else keep.push(it);
   });
   MP.pkInvite.queue = keep;
   if (MP.pkInvite.current && MP.pkInvite.isAi(MP.pkInvite.current)) MP.answerPkInvite(false, false);
   MP.pkBadge(MP.pkInvite.count() > 0);
 };
 MP.showPkAsk = MP.enqueuePkAsk;
+/* p102：竞技场挑战（真人 / AI）与队伍邀请共用同一队列与卡片交互 */
+MP.enqueueArenaAsk = function (m) {
+  if (!m || !m.fromPid) return;
+  m.kind = 'arena';
+  if (MP.pkBusy) {
+    Net.send({ t: 'arenaAnswer', fromPid: m.fromPid, ok: false });
+    return;
+  }
+  if (MP.pkInvite.isAi(m) && typeof S !== 'undefined' && S.aiInviteOff) {
+    Net.send({ t: 'arenaAnswer', fromPid: m.fromPid, ok: false });
+    return;
+  }
+  if (!MP.pkInvite.add(m)) return;
+  if (typeof TBB !== 'undefined' && TBB.active) {
+    MP.pkBadge(true);
+    toast('战斗中的竞技场挑战已暂存 · 结束后逐条处理（' + MP.pkInvite.count() + ' 条）', '#ffd88a');
+    return;
+  }
+  MP.pumpPkQueue();
+};
 Net.on('pkAsk', function (m) {
   if (!m || !m.fromPid) return;
   MP.enqueuePkAsk(m);
@@ -3638,7 +3684,7 @@ MP.peerMenu = function (pid) {
     const act = b.dataset.act;
     Audio2.click();
     close();
-    if (act === 'challenge') Net.send({ t: 'arenaChallenge', pid: pid });
+    if (act === 'challenge') MP.sendArenaChallenge(pid, p.name);
     else if (act === 'team') Net.send({ t: 'teamInvite', pid: pid });
     else if (act === 'trade') Net.send({ t: 'tradeAsk', pid: pid, card: MP.cardInfo() });
     else if (act === 'profile' && typeof Social !== 'undefined') Social.openCard(pid);

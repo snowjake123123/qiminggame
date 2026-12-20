@@ -302,3 +302,6 @@
 /* p100：堆叠物上架数量选择（默认整栈，可改小），标签给足宽度、输入框不挤压 */
 .p83-qty span{width:auto;flex:1 1 auto;min-width:0}
 .p83-qty input{flex:0 0 180px;text-align:right}
+
+/* p102：批量上架未填价时的醒目提示；提交按钮由 JS 置灰 */
+.p83-price-warn{color:#ffb08a;border:1px solid rgba(255,140,100,.4);border-radius:10px;padding:8px 12px;background:rgba(80,26,16,.35)}

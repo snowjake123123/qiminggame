@@ -250,6 +250,17 @@ class Arena {
     const meInfo = { level: mine ? (mine.level || mine.maxFloor || 1) : 1, power: mine ? powerOf(mine.stats) : 0 };
     const rows = [];
     const seen = new Set();
+    /* p102：竞技场地图里的真人 mode 是 'arena'，原来只放行 'turn'，
+       导致同一竞技场里两个真人互相看不到，列表只剩下始终在线的 AI。
+       现在只要人在竞技场共享地图（或大厅回合制）就纳入列表。 */
+    const onArenaFloor = function (p) {
+      if (!p || !p.floor) return false;
+      return p.floor.mode === 'arena' || !!(p.floor.layout && p.floor.layout.arena);
+    };
+    const realVisible = function (p, mode) {
+      if (onArenaFloor(p)) return true;
+      return mode === 'turn' || mode === 'arena';
+    };
     const sessions = this.hall.social ? this.hall.social.sessions() : [];
     for (const s of sessions) {
       if (!s || !s.pid || !s.conn || seen.has(s.pid)) continue;
@@ -257,7 +268,7 @@ class Arena {
       const p = this.ensure(s.pid);
       // p44：真人只看当前连接（ws），不再依赖过期标记
       if (!p || p.bot || !p.ws) continue;
-      if ((p.mode || s.mode) !== 'turn') continue;
+      if (!realVisible(p, p.mode || s.mode || 'click')) continue;
       const prof = arenaProfile(p.pid);
       rows.push({
         pid: p.pid, name: p.name, hero: p.hero,
@@ -273,7 +284,7 @@ class Arena {
     for (const p of this.hall.players.values()) {
       if (!p || p.bot || !p.ws || seen.has(p.pid)) continue;
       seen.add(p.pid);
-      if ((p.mode || 'click') !== 'turn') continue;
+      if (!realVisible(p, p.mode || 'click')) continue;
       const prof = arenaProfile(p.pid);
       rows.push({
         pid: p.pid, name: p.name, hero: p.hero,

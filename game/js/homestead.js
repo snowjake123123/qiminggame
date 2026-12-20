@@ -95,6 +95,8 @@ Homestead.openPanel = function () {
   Homestead.loadQuickPref();
   Homestead.open = true;
   Homestead.tab = 'overview';
+  /* p102：打开面板一律从 100% 开始，避免上次异常缩放/平移带进来 */
+  Homestead.resetZoom();
   Homestead.home = null;
   Homestead.errors = [];
   Homestead.warnings = [];
@@ -890,8 +892,15 @@ Homestead.bindGrid = function (grid) {
       Homestead.hideGhost();
       const ids = Object.keys(zs.pointers);
       const a = zs.pointers[ids[0]], b = zs.pointers[ids[1]];
+      if (!a || !b) return;
+      const d0 = dist(a, b);
+      if (!(d0 > 0)) { zs.pinch = null; return; }
       const m = local(mid(a, b));
-      zs.pinch = { d0: dist(a, b), z0: zs.z, tx0: zs.tx, ty0: zs.ty, mx0: m.x, my0: m.y };
+      /* p102：进入手势前先把历史状态收敛成有限值 */
+      zs.z = Homestead.clampZoom(zs.z);
+      zs.tx = Homestead.zoomNum(zs.tx, 0);
+      zs.ty = Homestead.zoomNum(zs.ty, 0);
+      zs.pinch = { d0: d0, z0: zs.z, tx0: zs.tx, ty0: zs.ty, mx0: Homestead.zoomNum(m.x, 0), my0: Homestead.zoomNum(m.y, 0) };
       return;
     }
     Homestead.dragging = true;
@@ -914,15 +923,28 @@ Homestead.bindGrid = function (grid) {
       e.preventDefault();
       const ids = Object.keys(zs.pointers);
       const a = zs.pointers[ids[0]], b = zs.pointers[ids[1]];
+      if (!a || !b) { zs.pinch = null; return; }
       const d = dist(a, b);
+      if (!(d > 0) || !(zs.pinch.d0 > 0)) { zs.pinch = null; return; }
       const m = local(mid(a, b));
+      if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) return;
       const z1 = Homestead.clampZoom(zs.pinch.z0 * (d / zs.pinch.d0));
       /* 以捏合中心为锚点：中心下的内容保持不动，同时支持双指平移 */
       const px = (zs.pinch.mx0 - zs.pinch.tx0) / (zs.pinch.z0 || 1);
       const py = (zs.pinch.my0 - zs.pinch.ty0) / (zs.pinch.z0 || 1);
+      const tx = m.x - px * z1, ty = m.y - py * z1;
+      if (!Number.isFinite(z1) || !Number.isFinite(tx) || !Number.isFinite(ty)) {
+        /* p102：任一数值异常就终止本次手势并复位，绝不把 NaN 写进面板 */
+        zs.pinch = null;
+        zs.z = Homestead.clampZoom(zs.z);
+        zs.tx = Homestead.zoomNum(zs.tx, 0);
+        zs.ty = Homestead.zoomNum(zs.ty, 0);
+        Homestead.applyZoom();
+        return;
+      }
       zs.z = z1;
-      zs.tx = m.x - px * z1;
-      zs.ty = m.y - py * z1;
+      zs.tx = tx;
+      zs.ty = ty;
       Homestead.applyZoom();
       return;
     }
@@ -960,8 +982,13 @@ Homestead.bindGrid = function (grid) {
 /* ---------- p88：编辑器缩放（0.8–2.0，双指或按钮） ---------- */
 Homestead.ZOOM_MIN = 0.8;
 Homestead.ZOOM_MAX = 2.0;
+/* p102：双指缩放/平移的数值保护：任何非有限值都回落到安全默认，避免 tx/ty 变 NaN */
+Homestead.zoomNum = function (v, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
 Homestead.clampZoom = function (v) {
-  const n = Math.max(Homestead.ZOOM_MIN, Math.min(Homestead.ZOOM_MAX, Number(v) || 1));
+  const n = Math.max(Homestead.ZOOM_MIN, Math.min(Homestead.ZOOM_MAX, Homestead.zoomNum(v, 1) || 1));
   return Math.round(n * 100) / 100;
 };
 Homestead.resetZoom = function () {
@@ -977,10 +1004,16 @@ Homestead.applyZoom = function () {
   const zs = Homestead.zoom;
   const grid = document.getElementById('homeGrid');
   if (!grid) return;
+  /* p102：先修正历史遗留的 NaN / 越界状态，再写 transform */
+  zs.z = Homestead.clampZoom(zs.z);
+  zs.tx = Homestead.zoomNum(zs.tx, 0);
+  zs.ty = Homestead.zoomNum(zs.ty, 0);
   const box = document.getElementById('homeZoomBox');
   if (box) {
-    const bw = box.clientWidth, bh = box.clientHeight;
-    const gw = grid.offsetWidth, gh = grid.offsetHeight;
+    const bw = Math.max(0, Homestead.zoomNum(box.clientWidth, 0));
+    const bh = Math.max(0, Homestead.zoomNum(box.clientHeight, 0));
+    const gw = Math.max(0, Homestead.zoomNum(grid.offsetWidth, 0));
+    const gh = Math.max(0, Homestead.zoomNum(grid.offsetHeight, 0));
     const maxX = Math.max(0, gw * zs.z - bw), maxY = Math.max(0, gh * zs.z - bh);
     zs.tx = Math.max(-maxX, Math.min(0, zs.tx));
     zs.ty = Math.max(-maxY, Math.min(0, zs.ty));
@@ -995,13 +1028,16 @@ Homestead.zoomStep = function (dir) {
   const box = document.getElementById('homeZoomBox');
   if (!box || !document.getElementById('homeGrid')) return;
   if (dir === 'reset') { Homestead.resetZoom(); return; }
-  const z0 = zs.z;
+  const z0 = Homestead.clampZoom(zs.z);
+  const tx0 = Homestead.zoomNum(zs.tx, 0), ty0 = Homestead.zoomNum(zs.ty, 0);
   const z1 = Homestead.clampZoom(dir === 'in' ? z0 * 1.2 : z0 / 1.2);
-  const cx = box.clientWidth / 2, cy = box.clientHeight / 2;
-  const px = (cx - zs.tx) / (z0 || 1), py = (cy - zs.ty) / (z0 || 1);
+  const bw = Math.max(0, Homestead.zoomNum(box.clientWidth, 0));
+  const bh = Math.max(0, Homestead.zoomNum(box.clientHeight, 0));
+  const cx = bw / 2, cy = bh / 2;
+  const px = (cx - tx0) / (z0 || 1), py = (cy - ty0) / (z0 || 1);
   zs.z = z1;
-  zs.tx = cx - px * z1;
-  zs.ty = cy - py * z1;
+  zs.tx = Homestead.zoomNum(cx - px * z1, 0);
+  zs.ty = Homestead.zoomNum(cy - py * z1, 0);
   Homestead.applyZoom();
 };
 Homestead.pushUndo = function () {

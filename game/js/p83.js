@@ -148,11 +148,21 @@ P83.tickFab = function () {
     if (P83.stall.open) P83.renderStall();
     if (P83.stall.view && !P83.stall.viewLoading) P83.renderStallView();
   }
-  /* 上线汇总可能早于加载完成到达（随后 clearUI），这里补挂一次 */
-  if (P83.stall.summary && P83.stall.summary.stallId && !document.querySelector('.p83-summary-mask') &&
-      typeof MP !== 'undefined' && MP.helloDone) {
-    P83.openSummary(P83.stall.summary);
-  }
+  /* 上线汇总可能早于加载完成到达（随后 clearUI），这里补挂一次
+     p102：统一走 maybeOpenSummary，避免在标题页/战斗中误弹或重复弹 */
+  P83.maybeOpenSummary();
+};
+/* p102：离线成交 / 退还汇总延迟到大厅可见时再弹；同一摊位确认后不再重复 */
+P83.maybeOpenSummary = function () {
+  const m = P83.stall.summary;
+  if (!m || !m.stallId) return false;
+  if (P83.stall.summaryAcked === m.stallId) return false;
+  if (document.querySelector('.p83-summary-mask')) return false;
+  const hallReady = typeof MP === 'undefined' ||
+    (!MP.active && (MP.inLobby || !!document.querySelector('.mp-hall')));
+  if (!hallReady) return false;
+  P83.openSummary(m);
+  return true;
 };
 P83._hasPendingOffers = function () {
   const my = P83.stall.my && P83.stall.my.offers || [];
@@ -305,18 +315,19 @@ P83.applyStackRemoval = function (kind, id, count) {
 /* p100：背包堆叠以服务端账本为准。
    买到 / 卖出 / 刷新后，本地旧快照可能还停在 10，而服务端 me.stacks.available 已是 4；
    这里按服务端可用量校准显示，不再用本地快照反向覆盖服务端。
-   ready=true（首次迁移已完成）才全量校准；未迁移前保留本地背包，避免把 p96 的迁移种子清零。 */
+   ready=true（首次迁移已完成）才全量校准；未迁移前保留本地背包，避免把 p96 的迁移种子清零。
+   p102：未迁移时只做“补发”不做扣减，商店买到但本地丢了的物品刷新后也能补回显示。 */
 P83.applyServerStacks = function (summary, ready) {
   if (!summary || typeof summary !== 'object') return false;
   if (!summary.available || typeof summary.available !== 'object') return false;
-  if (!ready) return false;
   if (typeof S === 'undefined' || !Array.isArray(S.bag)) return false;
   const avail = summary.available;
   const frozen = (summary.frozen && typeof summary.frozen === 'object') ? summary.frozen : {};
   const keys = {};
   const collect = function (k) { if (/^(potion|scroll):/.test(k)) keys[k] = true; };
   Object.keys(avail).forEach(collect);
-  Object.keys(frozen).forEach(collect);
+  /* 未迁移时冻结量还不可信，避免把本地刚买的物品当成已上架扣掉 */
+  if (ready) Object.keys(frozen).forEach(collect);
   for (const b of S.bag) {
     if (b && (b.kind === 'potion' || b.kind === 'scroll')) keys[b.kind + ':' + (b.id || 0)] = true;
   }
@@ -333,6 +344,8 @@ P83.applyServerStacks = function (summary, ready) {
     const diff = want - have;
     if (!diff) continue;
     if (diff < 0) {
+      /* p102：账本尚未建立迁移时，本地背包才是全量来源，只补不扣 */
+      if (!ready) continue;
       let left = -diff;
       for (let i = S.bag.length - 1; i >= 0 && left > 0; i--) {
         const b = S.bag[i];
@@ -359,6 +372,8 @@ P83.applyServerStacks = function (summary, ready) {
         const key = pair[0], field = pair[1];
         const want = Math.max(0, Math.round(Number(avail[key]) || 0));
         const have = Math.max(0, Math.round(Number(f[field]) || 0));
+        /* 未迁移时同样只补不扣，避免把本地材料清零 */
+        if (!ready && want < have) continue;
         if (have !== want) { f[field] = want; changed = true; }
       }
       if (changed) { try { Forge.touch(); } catch (e) {} }
@@ -370,10 +385,11 @@ P83.applyServerStacks = function (summary, ready) {
   }
   return changed;
 };
-/* p100：所有服务端回包统一接住 me，顺带校准背包显示 */
+/* p100：所有服务端回包统一接住 me，顺带校准背包显示
+   p102：hello / shopAck 只带 stacks，合并而不是覆盖已有摆摊面板数据 */
 P83.takeMe = function (me) {
   if (!me || typeof me !== 'object') return;
-  P83.stall.me = me;
+  P83.stall.me = Object.assign({}, P83.stall.me || {}, me);
   P83.applyServerStacks(me.stacks, !!me.stacksReady);
 };
 P83.remainText = function (ms) {
@@ -867,7 +883,7 @@ P83.openPicker = function () {
   P83.picker.sel = [];
   P83.picker.qty = {};
   P83.picker.priceMode = 'unit';
-  P83.picker.unitPrice = 100;
+  P83.picker.unitPrice = 0;
   P83.picker.multiplier = 1;
   P83.picker.mergeSame = true;
   P83.renderPicker();
@@ -896,6 +912,11 @@ P83.pickerQty = function (it) {
   const n = Math.round(Number(raw));
   return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : max;
 };
+/* p102：单价模式必须显式填价；未填价不允许提交，绝不静默按 100 金上架 */
+P83.pickerPriceOk = function () {
+  if (P83.picker.priceMode === 'multiplier') return true;
+  return Math.round(Number(P83.picker.unitPrice) || 0) >= 10;
+};
 P83.renderPicker = function () {
   if (!P83.picker.open) return;
   const old = document.querySelector('.p83-picker-mask');
@@ -921,6 +942,7 @@ P83.renderPicker = function () {
   }).join('');
   const unit = Math.max(0, Number(P83.picker.unitPrice) || 0);
   const mult = Math.max(0.1, Number(P83.picker.multiplier) || 1);
+  const priceOk = P83.pickerPriceOk();
   const form = chosen.length ? '<div class="p83-pickform">' +
       '<div class="p83-pmodes">' +
         '<button class="p83-pmode' + (P83.picker.priceMode === 'unit' ? ' on' : '') + '" data-mode="unit">统一单价</button>' +
@@ -930,7 +952,8 @@ P83.renderPicker = function () {
       '</div>' +
       qtyRows +
       (P83.picker.priceMode === 'unit'
-        ? '<label class="p83-field"><span>单价（金币 / 件）</span><input id="p83PickPrice" type="number" min="10" max="5000000" value="' + (unit || 100) + '"></label>'
+        ? '<label class="p83-field"><span>单价（金币 / 件）</span><input id="p83PickPrice" type="number" min="10" max="5000000" value="' + (unit || '') + '" placeholder="请输入单价（至少 10）"></label>' +
+          '<div class="p83-tip p83-price-warn" id="p83PriceWarn"' + (priceOk ? ' style="display:none"' : '') + '>请先填写单价（至少 10 金币），未填价不能上架</div>'
         : '<label class="p83-field"><span>倍率（× 参考价 100）</span><input id="p83PickMult" type="number" min="0.1" max="10" step="0.1" value="' + mult + '"></label>') +
       '<div class="p83-tip">已选 ' + chosen.length + ' 项 · 共 <b id="p83PickTotal">' + totalCount + '</b> 件 · 服务端逐件校验数量与价格，超出部分自动裁剪 / 跳过；' +
         '同一装备不会重复上架。最低 10 金币。</div>' +
@@ -949,7 +972,7 @@ P83.renderPicker = function () {
       '<div class="p83-picklist">' + list + '</div>' +
       form +
       '<div class="p83-foot"><button class="btn ghost" id="p83PickCancel">取 消</button>' +
-        '<button class="btn gold" id="p83PickOk"' + (chosen.length ? '' : ' disabled') + '>上 架（' + chosen.length + '）</button></div>' +
+        '<button class="btn gold" id="p83PickOk"' + (chosen.length && priceOk ? '' : ' disabled') + '>上 架（' + chosen.length + '）</button></div>' +
     '</div>';
   (document.getElementById('ui') || document.body).appendChild(mask);
   P83.paintIcons(mask);
@@ -977,7 +1000,14 @@ P83.renderPicker = function () {
   const mergeBtn = mask.querySelector('#p83PickMerge');
   if (mergeBtn) mergeBtn.onclick = function () { Audio2.click(); P83.picker.mergeSame = !P83.picker.mergeSame; P83.renderPicker(); };
   const priceEl = mask.querySelector('#p83PickPrice');
-  if (priceEl) priceEl.oninput = function () { P83.picker.unitPrice = Math.max(0, Math.round(Number(priceEl.value) || 0)); };
+  if (priceEl) priceEl.oninput = function () {
+    P83.picker.unitPrice = Math.max(0, Math.round(Number(priceEl.value) || 0));
+    const ok = P83.pickerPriceOk();
+    const warn = mask.querySelector('#p83PriceWarn');
+    if (warn) warn.style.display = ok ? 'none' : '';
+    const btn = mask.querySelector('#p83PickOk');
+    if (btn) btn.disabled = !P83.picker.sel.length || !ok;
+  };
   const multEl = mask.querySelector('#p83PickMult');
   if (multEl) multEl.oninput = function () { P83.picker.multiplier = Math.max(0.1, Math.min(10, Number(multEl.value) || 1)); };
   /* p100：改数量只更新状态与合计，不重绘面板，避免输入框失焦 */
@@ -1000,20 +1030,26 @@ P83.renderPicker = function () {
     const st = P83.stall.my;
     if (!st) return;
     const chosenNow = P83.pickerAll().filter(function (it) { return P83.picker.sel.indexOf(it.key) >= 0; });
-    if (!chosenNow.length) return;
+    if (!chosenNow.length) { toast('请先选择要上架的物品', '#ffb08a'); return; }
+    const mode = P83.picker.priceMode;
+    const unitPrice = Math.round(Number(P83.picker.unitPrice) || 0);
+    /* p102：单价模式未填价时留在面板并明确提示，不再静默按 100 金提交 */
+    if (mode === 'unit' && unitPrice < 10) {
+      const warn = mask.querySelector('#p83PriceWarn');
+      if (warn) warn.style.display = '';
+      if (priceEl) priceEl.focus();
+      toast('请先填写单价（至少 10 金币），未填价不能上架', '#ffb08a');
+      return;
+    }
     const list = chosenNow.map(function (it) {
       if (it.kind === 'equip') return { kind: 'equip', uid: it.uid, base: P83.pickerBase(it, 1) };
       const count = P83.pickerQty(it);
       return { kind: it.kind, itemId: it.itemId, count: count, base: P83.pickerBase(it, count) };
     });
-    const mode = P83.picker.priceMode;
-    if (mode === 'unit' && Math.round(Number(P83.picker.unitPrice) || 0) < 10) {
-      toast('单价至少 10 金币', '#ffb08a'); return;
-    }
     Audio2.click();
     Net.send({
       t: 'stallAddBatch', reqId: P83.req(), stallId: st.id, items: list,
-      priceMode: mode, unitPrice: Math.round(Number(P83.picker.unitPrice) || 100),
+      priceMode: mode, unitPrice: unitPrice,
       multiplier: Math.max(0.1, Math.min(10, Number(P83.picker.multiplier) || 1)),
       mergeSame: !!P83.picker.mergeSame
     });
@@ -1343,6 +1379,7 @@ Net.on('stallEnded', function (m) {
 /* ---------- p89：离线摆摊汇总（上线弹一次，确认后不再重复） ---------- */
 P83.openSummary = function (m) {
   if (!m || !m.stallId) return;
+  if (P83.stall.summaryAcked === m.stallId) return;
   P83.stall.summary = m;
   const old = document.querySelector('.p83-summary-mask');
   if (old) old.remove();
@@ -1376,7 +1413,11 @@ P83.openSummary = function (m) {
         '<button class="btn sm gold" id="p83SumOk">确 认</button></div>' +
     '</div>';
   (document.getElementById('ui') || document.body).appendChild(mask);
+  let closed = false;
   const close = function () {
+    if (closed) return;
+    closed = true;
+    P83.stall.summaryAcked = m.stallId;
     Net.send({ t: 'stallSummaryAck', reqId: P83.req(), stallId: m.stallId });
     mask.remove();
     if (P83._escSummary) { Screens.removeEsc(P83._escSummary); P83._escSummary = null; }
@@ -1388,7 +1429,12 @@ P83.openSummary = function (m) {
   if (P83._escSummary) Screens.removeEsc(P83._escSummary);
   P83._escSummary = Screens.pushEsc(function () { close(); return true; });
 };
-Net.on('stallSummary', function (m) { P83.openSummary(m); });
+Net.on('stallSummary', function (m) {
+  /* p102：先暂存，等大厅可见再弹；标题页/战斗中不打扰 */
+  if (!m || !m.stallId) return;
+  P83.stall.summary = m;
+  P83.maybeOpenSummary();
+});
 /* 卖家收到议价 / 议价超时 */
 Net.on('stallOffer', function (m) {
   if (!m) return;

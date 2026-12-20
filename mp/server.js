@@ -319,6 +319,8 @@ function handleShopBuy(session, msg) {
   const pid = session.pid;
   const conn = session.conn;
   if (!pid) return conn.send({ t: 'shopAck', ok: false, code: 'NO_LOGIN', msg: '请先登录' });
+  /* p102：成功回包统一带上服务端堆叠账本，客户端据此校准行囊显示 */
+  const shopStackMe = function () { return hall.stalls ? hall.stalls.stackState(pid) : null; };
   const q = msg.kind === 'revive' ? pillShop.quote(msg.kind, msg.id, msg.count) : shop.quote(msg.kind, msg.id, msg.count);
   if (!q) return conn.send({ t: 'shopAck', ok: false, code: 'BAD_ITEM', msg: '商品不存在' });
   /* p72b：还魂丹先校验库存上限，避免扣费后溢出 */
@@ -340,14 +342,14 @@ function handleShopBuy(session, msg) {
       hall.wallet.credit(pid, q.price, 'shop', 'refund:revive');
       return conn.send({ t: 'shopAck', ok: false, code: add.code, msg: add.msg, owned: add.owned });
     }
-    conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name, owned: add.owned });
+    conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name, owned: add.owned, me: shopStackMe() });
     conn.send(pillShop.stateOf(pid));
     return;
   }
   /* p52：钥匙购买直接入服务端钥匙账本，不再走客户端本地钥匙 */
   if (q.kind === 'key') {
     hall.keys.add(pid, q.id, q.count);
-    conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name });
+    conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name, me: shopStackMe() });
     return;
   }
   /* p61.1：装备购买由服务端生成 uid 并立即落档案，刷新/重连/换端都能恢复 */
@@ -358,7 +360,7 @@ function handleShopBuy(session, msg) {
       return conn.send({ t: 'shopAck', ok: false, code: 'INV_FULL', msg: '装备栏已满，已退回金币' });
     }
     conn.send({ t: 'loot', from: 'shop', items: [{ kind: 'equip', tplId: q.id, uid: item.uid }] });
-    conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: 1, price: q.price, name: q.name, uid: item.uid });
+    conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: 1, price: q.price, name: q.name, uid: item.uid, me: shopStackMe() });
     return;
   }
   /* p91：药水/卷轴由服务端账本入账，摆摊上架数量以账本为准 */
@@ -366,7 +368,7 @@ function handleShopBuy(session, msg) {
     try { stacks.grant(pid, q.kind, q.id, q.count); } catch (e) {}
   }
   conn.send({ t: 'loot', from: 'shop', items: shop.goodsOf(q) });
-  conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name });
+  conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name, me: shopStackMe() });
 }
 
 function handleTalentBuy(session, msg) {
@@ -1142,7 +1144,9 @@ function handleMessage(session, msg) {
       const lvProf = leveling.ensureProfile(pid);
       conn.send({
         t: 'hello', pid, publicId: ar.publicId, token: ar.token, profile: prof, mode: LEGACY_ROOMS ? 'legacy' : 'hall',
-        level: lvProf.level, exp: lvProf.exp || 0, need: leveling.expNeed(lvProf.level)
+        level: lvProf.level, exp: lvProf.exp || 0, need: leveling.expNeed(lvProf.level),
+        /* p102：登录即下发服务端堆叠账本，客户端行囊按 me.stacks 校准（买完/刷新后都不丢） */
+        me: hall.stalls ? hall.stalls.stackState(pid) : null
       });
       /* p61.1：下发服务端装备账本；客户端合并缺失装备后回传完整快照 */
       conn.send(Object.assign({ t: 'invState' }, inventory.snapshot(pid)));

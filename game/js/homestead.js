@@ -67,6 +67,11 @@ Homestead.openPanel = function () {
 };
 Homestead.closePanel = function () {
   Homestead.open = false;
+  Homestead.dragging = false;
+  /* p79：拖拽幽灵格挂在 #ui 上，关闭面板时必须一起移除，否则会残留在主页/地图上 */
+  Homestead.hideGhost();
+  const ghost = document.querySelector('.hs-ghost');
+  if (ghost) ghost.remove();
   const mask = document.querySelector('.hs-mask');
   if (mask) mask.remove();
   if (Homestead.locked) { Homestead.locked = false; try { unlockUI(); } catch (e) {} }
@@ -954,7 +959,8 @@ Homestead.updateFog = function () {
   const w = Math.max(1, Math.round(fr.width)), h = Math.max(1, Math.round(fr.height));
   const cx = (sr.left - fr.left) + x * scale;
   const cy = (sr.top - fr.top) + y * scale;
-  const rad = Math.max(150, r * scale);
+  /* p79：390 下 367×0.361≈132，旧的 150 下限会把规格半径顶大；只保留最小可见保护 */
+  const rad = Math.max(60, r * scale);
   fow.style.setProperty('--fx', cx.toFixed(1) + 'px');
   fow.style.setProperty('--fy', cy.toFixed(1) + 'px');
   fow.style.setProperty('--fow-r', rad.toFixed(1) + 'px');
@@ -985,11 +991,26 @@ Homestead.updateFog = function () {
   ctx.fill();
   ctx.globalCompositeOperation = 'source-over';
 };
+/* p79：窗口尺寸/横竖屏变化后舞台缩放会变，迷雾画布必须按新尺寸重建，避免拉伸成椭圆 */
+Homestead.bindFogResize = function () {
+  if (Homestead._fogResizeBound) return;
+  Homestead._fogResizeBound = true;
+  const refresh = function () {
+    setTimeout(function () {
+      if (document.querySelector('.hs-fow') && typeof Homestead.updateFog === 'function') Homestead.updateFog();
+    }, 60);
+  };
+  window.addEventListener('resize', refresh);
+  window.addEventListener('orientationchange', function () { setTimeout(refresh, 220); });
+};
 Homestead.visitHud = function () {
+  Homestead.bindFogResize();
   const old = document.querySelector('.hs-hud');
   if (old) old.remove();
   const oldFog = document.querySelector('.hs-fow');
   if (oldFog) oldFog.remove();
+  /* 新画布默认 300×150，缓存键必须重置，否则下一帧会误判“尺寸没变”而不重建 */
+  Homestead._fogKey = '';
   /* p79：提示条每次重进家园都会重建，先清掉旧节点，避免叠 2–3 层 */
   document.querySelectorAll('.hs-vhint').forEach(function (n) { if (n && n.parentNode) n.parentNode.removeChild(n); });
   if (Homestead.visitHintTimer) { clearTimeout(Homestead.visitHintTimer); Homestead.visitHintTimer = 0; }
@@ -1037,6 +1058,8 @@ Homestead.visitHud = function () {
   Homestead.renderHp();
   Homestead.updateFog();
   Homestead.updateHud();
+  /* p79：首次进入时舞台缩放可能还没落到布局上，下一帧再按真实尺寸校准一次 */
+  if (window.requestAnimationFrame) requestAnimationFrame(function () { Homestead.updateFog(); });
 };
 Homestead.updateHud = function () {
   Homestead.applyFloorTag();

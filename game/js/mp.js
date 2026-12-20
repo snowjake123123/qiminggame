@@ -1038,6 +1038,10 @@ Net.on('correct', function (m) {
 Net.on('notice', function (m) {
   if (!m.msg) return;
   toast(m.msg, '#ffb08a');
+  /* p79：明确被拒绝/取消时结束竞技场 pending；“等待对方回应”类提示不能清 */
+  if (MP.arena && MP.arena.pending && /拒绝|超时|取消|不在线|战斗中|冷却|不能挑战|请在竞技场/.test(m.msg)) {
+    MP.clearArenaPending();
+  }
   // 回房失败（房间已解散 / 已经开局）：清掉会话，避免刷新反复重试
   if (/房间不存在|已经开始|房间已满/.test(m.msg)) {
     MP.resuming = false;
@@ -1499,7 +1503,7 @@ MP.renderHall = function () {
 /* p35：竞技场（回合制 1v1）
    - 大厅入口 + 资料卡挑战；对方 30 秒内接受/拒绝
    - 战斗复用回合制界面（TBB），服务端结算 */
-MP.arena = { open: false, rows: [], daily: 0, ask: null, askTimer: 0 };
+MP.arena = { open: false, rows: [], daily: 0, ask: null, askTimer: 0, pending: null, pendingTimer: 0 };
 MP.openArena = function () {
   // p46：入口移到大厅顶部功能带后，任意模式都可打开面板查看；发起挑战仍由服务端校验回合制
   MP.arena.open = true;
@@ -1510,6 +1514,11 @@ MP.closeArena = function () {
   MP.arena.open = false;
   const n = document.querySelector('.arena-mask');
   if (n) n.remove();
+};
+/* p79：挑战发出后保留 pending，30 秒没有 tbState/明确拒绝就提示超时，避免“点了没反应” */
+MP.clearArenaPending = function () {
+  MP.arena.pending = null;
+  if (MP.arena.pendingTimer) { clearTimeout(MP.arena.pendingTimer); MP.arena.pendingTimer = 0; }
 };
 MP.arenaRow = function (r) {
   const hd = heroDef(r.hero);
@@ -1550,9 +1559,19 @@ MP.renderArena = function (d) {
     b.onclick = function (e) {
       e.stopPropagation();
       Audio2.click();
-      Net.send({ t: 'arenaChallenge', pid: b.dataset.pid });
-      /* p79：入口不再静默 —— 至少给出“已发出”的反馈，服务端拒绝会再补一条具体原因 */
-      toast('已发起挑战 · 等待对手回应', '#ffe0a0');
+      if (MP.arena.pending) { toast('挑战已发出 · 请等待对方回应', '#ffe0a0'); return; }
+      const pid = b.dataset.pid;
+      Net.send({ t: 'arenaChallenge', pid: pid });
+      MP.arena.pending = { pid: pid, at: Date.now() };
+      if (MP.arena.pendingTimer) clearTimeout(MP.arena.pendingTimer);
+      MP.arena.pendingTimer = setTimeout(function () {
+        if (!MP.arena.pending) return;
+        MP.arena.pending = null;
+        MP.arena.pendingTimer = 0;
+        toast('挑战 30 秒未回应 · 已超时，可重新发起', '#ffb08a');
+      }, 32000);
+      /* p79：入口不再静默 —— 先给出“已发出”，服务端拒绝/开战会再补具体反馈 */
+      toast('已发起挑战 · 等待对手回应（30 秒）', '#ffe0a0');
       MP.closeArena();
     };
   });
@@ -1595,6 +1614,9 @@ MP.showArenaAsk = function (m) {
 };
 Net.on('arenaList', function (m) { if (MP.arena.open) MP.renderArena(m); });
 Net.on('arenaAsk', function (m) { MP.showArenaAsk(m); });
+/* p79：收到竞技场开战状态/结束包即视为挑战成功，撤掉超时计时 */
+Net.on('tbState', function (m) { if (m && m.arena && MP.clearArenaPending) MP.clearArenaPending(); });
+Net.on('tbEnd', function (m) { if (m && m.arena && MP.clearArenaPending) MP.clearArenaPending(); });
 /* p67：竞技场地图 队伍 PK 邀请 / 轮次 / 结束 */
 /* p72：战斗中收到 PK 邀请先收进角标，避免弹窗盖住回合制战斗 */
 MP.pkPending = null;
@@ -2344,6 +2366,11 @@ MP.onSnap = function (s) {
   }
   /* p76：其它界面清理 #ui 后，家园 HUD / 迷雾需要在下一帧补回 */
   if (MP.home && typeof Homestead !== 'undefined' && !document.querySelector('.hs-hud')) Homestead.visitHud();
+  /* p79：家园生命条与迷雾圆心都以服务端快照为准，落点更新时同步刷新 */
+  if (MP.home && typeof Homestead !== 'undefined') {
+    if (typeof Homestead.renderHp === 'function') Homestead.renderHp();
+    if (typeof Homestead.updateFog === 'function') Homestead.updateFog();
+  }
   for (const p of s.players) {
     if (p.pid === MP.pid) continue;
     let peer = MP.peers[p.pid];

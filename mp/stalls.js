@@ -420,6 +420,8 @@ class StallManager {
       wallet: { gold: state.gold, diamond: state.diamond, imported: state.imported },
       /* p91：服务端权威堆叠数量，客户端只做展示 */
       stacks: stacks.summary(pid),
+      /* p100：首次迁移完成后，客户端可按 me.stacks 全量校准背包显示 */
+      stacksReady: !!prof.stackImportedAt,
       serverTs: this.now()
     };
   }
@@ -1029,7 +1031,9 @@ class StallManager {
       name: itemName, count: int(entry.count || 1), price: price,
       item: entry.kind === 'equip' ? Object.assign({ uid: trade.delivered ? trade.delivered.uid : 0 }, items.viewOf(entry.snapshot)) : null,
       channel: trade.channel, mailId: trade.mailId || '',
-      wallet: this.hall.wallet.state(buyerPid)
+      wallet: this.hall.wallet.state(buyerPid),
+      /* p100：购买后返回服务端权威堆叠，客户端据此校准背包显示 */
+      me: this.me(buyerPid)
     };
   }
   buy(session, msg) {

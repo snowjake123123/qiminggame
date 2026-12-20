@@ -1,0 +1,14 @@
+# p92：千层魔塔服务端日志轮转
+# ws.log / web.log 按天切分，保留 14 天，压缩；进程仍持有原文件句柄时用 copytruncate。
+/opt/qiminggame/logs/ws.log
+/opt/qiminggame/logs/web.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    dateext
+    dateformat -%Y%m%d
+}

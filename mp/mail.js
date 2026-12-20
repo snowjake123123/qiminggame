@@ -3,6 +3,7 @@
    - 离线私聊、离线好友申请补发；已读状态；容量上限
    - 附件领取走服务端钱包与掉落包，领取幂等，防重复领取 */
 const store = require('./store');
+const authIds = require('./auth');
 /* p91：药水/卷轴/锻造材料附件领取时进入服务端账本（摆摊退回已即时入账的标 granted，不重复） */
 const stacks = require('./stacks');
 
@@ -158,7 +159,8 @@ class Mail {
       kind: 'pm', from: { pid: from.pid, name: clean(from.name, 12) },
       title: '私聊消息 · ' + clean(from.name, 12),
       body: clean(text, TEXT_MAX),
-      refId: 'pm:' + from.pid
+      /* p93：refId 会原样下发，不能内嵌内部 pid，改用对外 publicId */
+      refId: 'pm:' + (authIds.publicIdOf(from.pid) || '')
     });
   }
   /* 离线好友申请：同一个人只保留一条待处理 */
@@ -174,7 +176,7 @@ class Mail {
       title: '好友申请',
       body: clean(from.name, 12) + ' 请求添加你为好友',
       action: { type: 'friend', pid: from.pid, name: clean(from.name, 12), state: 'pending' },
-      refId: 'friend:' + from.pid
+      refId: 'friend:' + (authIds.publicIdOf(from.pid) || '')
     });
   }
   resolveFriend(pid, fromPid, state) {

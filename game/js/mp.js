@@ -50,6 +50,19 @@ MP.escName = function (v) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 };
 MP.stats = function () { return playerStats(MP.hero); };
+/* p93：他人统一用 publicId 寻址，自己保留内部 pid（服务端按 viewer 区分）。
+   peerKey 接受「id 字符串」或「服务端下发的玩家对象」，永远返回可直接用于寻址的键。 */
+MP.peerKey = function (v) {
+  if (!v) return '';
+  if (typeof v === 'string') return v;
+  if (v.pid && String(v.pid) === String(MP.pid)) return String(v.pid);
+  return String(v.publicId || v.pid || '');
+};
+MP.isSelf = function (v) {
+  if (v == null || v === '') return false;
+  const id = (typeof v === 'string') ? v : String(v.pid || '');
+  return !!id && id === String(MP.pid);
+};
 MP.build = function () {
   const b = playerBuild(MP.hero);
   // 告知服务端本角色装备覆盖了哪些 Buff 词条，服务端按同一套 Buff 公式结算
@@ -528,6 +541,10 @@ MP.openMailDetail = function (id) {
   if (m.kind === 'friend' && m.action && m.action.state === 'pending') {
     buttons.push({ label: '通 过', cls: 'gold', fn: function () { MP.mailAction(id, 'accept'); } });
     buttons.push({ label: '拒 绝', fn: function () { MP.mailAction(id, 'decline'); } });
+  }
+  /* p94：拍卖离线提醒邮件带「前往交易所」链接 */
+  if (m.action && m.action.type === 'auction' && MP.auction && MP.auction.gotoMail) {
+    buttons.push({ label: '前 往 交 易 所', cls: 'gold', fn: function () { MP.auction.gotoMail(m.action); return true; } });
   }
   buttons.push({ label: '删 除', fn: function () { MP.mailDelete(id); } });
   buttons.push({ label: '关 闭' });
@@ -1080,6 +1097,11 @@ Net.on('notice', function (m) {
     MP.clearSession();
   }
 });
+/* p93：服务端拒绝伪造/失效的身份标识（publicId 无法还原）时给出明确提示 */
+Net.on('peerErr', function (m) {
+  toast((m && m.msg) || '身份标识无效或已失效，请刷新页面重试', '#ff8a6a');
+  if (MP.arena && MP.arena.pending) MP.clearArenaPending();
+});
 /* p47：服务端权威等级/经验，升级后同步本地存档与大厅展示 */
 Net.on('levelState', function (m) { MP.applyLevelState(m); });
 /* p49 G2：钱包 / 商店 / 宝箱 / 天赋回包 */
@@ -1242,12 +1264,13 @@ Net.on('instEntered', function (m) {
 });
 Net.on('peerLeft', function (m) {
   if (!m || !m.pid) return;
-  delete MP.peers[m.pid];
+  const key = MP.peerKey(m.pid);
+  delete MP.peers[key];
   if (MP.hud) MP.updateHud();
   if (MP.active) {
     const why = m.reason === 'timeout' ? '断线超时，已离开本层' : m.reason === 'kick' ? '被移出房间' : (MP.mode === 'hall' ? '离开了本层' : '离开了房间');
     toast((m.name || '队友') + why, '#e0aa3c');
-    if (MP.snap) MP.snap.players = MP.snap.players.filter(function (p) { return p.pid !== m.pid; });
+    if (MP.snap) MP.snap.players = MP.snap.players.filter(function (p) { return MP.peerKey(p.pid) !== key; });
   } else if (MP.room) {
     MP.renderRoom();
   }
@@ -2521,6 +2544,7 @@ MP.onSnap = function (s) {
   if (s.diff && MP.layout) MP.layout.diff = s.diff;
   // p42：本层人数包含 AI，与实际看到的人头一致
   MP.floorCount = s.players.length;
+  const prevHp = S.hp;
   const me = s.players.find(function (p) { return p.pid === MP.pid; });
   if (me) {
     MP.selfPos = { x: me.x, y: me.y };
@@ -2541,11 +2565,12 @@ MP.onSnap = function (s) {
     if (typeof Homestead.updateFog === 'function') Homestead.updateFog();
   }
   for (const p of s.players) {
-    if (p.pid === MP.pid) continue;
-    let peer = MP.peers[p.pid];
+    if (MP.isSelf(p.pid)) continue;
+    const key = MP.peerKey(p);
+    let peer = MP.peers[key];
     if (!peer) {
-      peer = MP.peers[p.pid] = {
-        pid: p.pid, rx: (p.x + 0.5) * TILE, ry: (p.y + 0.5) * TILE,
+      peer = MP.peers[key] = {
+        pid: key, rx: (p.x + 0.5) * TILE, ry: (p.y + 0.5) * TILE,
         x: p.x, y: p.y, queue: [], moving: false, dir: p.dir || 'down'
       };
     } else if (p.x !== peer.x || p.y !== peer.y) {
@@ -2572,7 +2597,7 @@ MP.onSnap = function (s) {
     }
   }
   // 队友被移出/掉线后，快照里不再出现 → 立即清理残留，避免 HUD 与画面残留
-  const aliveIds = new Set(s.players.map(function (p) { return p.pid; }));
+  const aliveIds = new Set(s.players.filter(function (p) { return !MP.isSelf(p.pid); }).map(function (p) { return MP.peerKey(p); }));
   for (const id in MP.peers) {
     if (!aliveIds.has(id)) delete MP.peers[id];
   }
@@ -2585,7 +2610,8 @@ MP.onSnap = function (s) {
     if (ent && ent.mon) { ent.mon.hp = m.hp; ent.mon.maxHp = m.maxHp; ent.mon.hpMax = m.maxHp; }
   }
   MP.syncDrops(s.drops || []);
-  if (typeof updateHUD === 'function') updateHUD();
+  /* p92：地图 HUD 只在生命变化时刷新；金币/装备等由各自事件触发，避免 10Hz 全量重建 */
+  if (S.hp !== prevHp && typeof updateHUD === 'function') updateHUD();
   MP.updateHud();
 };
 
@@ -2928,6 +2954,8 @@ MP.setHudFold = function (v) {
   MP.hudCollapsed = !!v;
   try { localStorage.setItem(MP.HUD_FOLD_KEY, MP.hudCollapsed ? '1' : '0'); } catch (e) {}
   MP.applyHudFold();
+  /* p92：折叠期间跳过队伍/同行渲染，展开时强制补一次完整 HUD */
+  MP.updateHud(true);
 };
 MP.applyHudFold = function () {
   const hud = MP.hud;
@@ -2955,6 +2983,11 @@ MP.attachHud = function () {
     '</div>';
   MapScreen.root.appendChild(hud);
   MP.hud = hud;
+  MP.hudRefs = null;
+  MP.hudRows = { team: {}, peer: {} };
+  MP.hudOrder = { team: '', peer: '' };
+  MP.hudOrderAt = { team: 0, peer: 0 };
+  MP.hudEmpty = { team: null, peer: null };
   if (typeof Social !== 'undefined') Social.attach();
   const tab = hud.querySelector('#mpHudToggle');
   if (tab) tab.onclick = function (e) {
@@ -2991,80 +3024,103 @@ MP.attachHud = function () {
   MP.updateHud();
   MP.applyHudFold();
 };
-MP.updateHud = function () {
+MP.updateHud = function (force) {
   const hud = MP.hud;
   if (!hud || !hud.isConnected) return;
-  const floorNode = hud.querySelector('#mpHudFloor');
-  if (floorNode) floorNode.textContent = MP.cave
-    ? ('洞窟 Lv.' + (MP.layout ? MP.layout.floor : (S.floor || 1)))
-    : ('第 ' + (MP.layout ? MP.layout.floor : (S.floor || 1)) + ' 层');
-  const countNode = hud.querySelector('#mpHudCount');
+  const refs = MP.hudRefs && MP.hudRefs.hud === hud ? MP.hudRefs : MP.initHudRefs(hud);
+  const floorNode = refs.floor;
+  if (floorNode) {
+    MP.hudText(floorNode, MP.cave
+      ? ('洞窟 Lv.' + (MP.layout ? MP.layout.floor : (S.floor || 1)))
+      : ('第 ' + (MP.layout ? MP.layout.floor : (S.floor || 1)) + ' 层'));
+  }
+  const countNode = refs.count;
   if (countNode) {
-    if (MP.cave) countNode.textContent = '洞窟 · 队伍 ' + (MP.team ? MP.team.members.length : 1) + ' 人';
-    else if (MP.arenaMap) countNode.textContent = '竞技场 · ' + (MP.floorCount || 1) + ' 人';
-    else if (MP.mode === 'hall') countNode.textContent = '本层 ' + (MP.floorCount || 1) + ' 人' + (MP.team ? ' · 队伍 ' + (MP.team.members || []).length + '/4' : '');
-    else countNode.innerHTML = '房间 <b>' + (MP.room ? MP.room.code : (MP.code || '----')) + '</b>';
+    if (MP.cave) MP.hudText(countNode, '洞窟 · 队伍 ' + (MP.team ? MP.team.members.length : 1) + ' 人');
+    else if (MP.arenaMap) MP.hudText(countNode, '竞技场 · ' + (MP.floorCount || 1) + ' 人');
+    else if (MP.mode === 'hall') MP.hudText(countNode, '本层 ' + (MP.floorCount || 1) + ' 人' + (MP.team ? ' · 队伍 ' + (MP.team.members || []).length + '/4' : ''));
+    else MP.hudHtml(countNode, '房间 <b>' + (MP.room ? MP.room.code : (MP.code || '----')) + '</b>');
   }
   // p48：洞窟与模式切换按钮已从层人数卡片移除，洞窟改走地图入口
-  const swNode = hud.querySelector('#mpHudSwitch');
-  if (swNode) swNode.style.display = MP.cave ? 'none' : '';
+  const swNode = refs.switchBtn;
+  if (swNode) {
+    const show = MP.cave ? 'none' : '';
+    if (swNode.style.display !== show) swNode.style.display = show;
+  }
   /* p56：洞窟内「离开」与「上楼」由地图顶栏/出口承担，HUD 不再重复 */
-  const stairNode = hud.querySelector('#mpHudStairs');
-  if (stairNode) stairNode.style.display = (MP.cave || MP.arenaMap) ? 'none' : '';
+  const stairNode = refs.stairs;
+  if (stairNode) {
+    const show = (MP.cave || MP.arenaMap) ? 'none' : '';
+    if (stairNode.style.display !== show) stairNode.style.display = show;
+  }
   /* p51：洞窟内离层按钮文案改为「离开洞窟」，避免与大厅概念混淆 */
-  const leaveNode = hud.querySelector('#mpHudLeave');
+  const leaveNode = refs.leave;
   if (leaveNode) {
-    leaveNode.style.display = MP.cave ? 'none' : '';
-    leaveNode.textContent = MP.mode === 'hall' ? '回大厅' : '离开';
+    const show = MP.cave ? 'none' : '';
+    if (leaveNode.style.display !== show) leaveNode.style.display = show;
+    MP.hudText(leaveNode, MP.mode === 'hall' ? '回大厅' : '离开');
   }
   // 折叠态窄条也要有信息量：队伍人数 / 本层人数 / 房间码
-  const tabTxt = hud.querySelector('#mpHudTabTxt');
+  const tabTxt = refs.tabTxt;
   if (tabTxt) {
-    if (MP.cave) tabTxt.textContent = '洞窟·' + ((MP.team && MP.team.members ? MP.team.members.length : 1)) + '人';
-    else if (MP.arenaMap) tabTxt.textContent = '竞技场 ' + (MP.floorCount || 1) + '人';
-    else if (MP.mode === 'hall' && MP.team) tabTxt.textContent = '队伍' + (MP.team.members || []).length + '/4';
-    else if (MP.mode === 'hall') tabTxt.textContent = '本层 ' + (MP.floorCount || 1) + ' 人';
-    else tabTxt.textContent = '房间' + (MP.room ? MP.room.code : (MP.code || '----'));
+    if (MP.cave) MP.hudText(tabTxt, '洞窟·' + ((MP.team && MP.team.members ? MP.team.members.length : 1)) + '人');
+    else if (MP.arenaMap) MP.hudText(tabTxt, '竞技场 ' + (MP.floorCount || 1) + '人');
+    else if (MP.mode === 'hall' && MP.team) MP.hudText(tabTxt, '队伍' + (MP.team.members || []).length + '/4');
+    else if (MP.mode === 'hall') MP.hudText(tabTxt, '本层 ' + (MP.floorCount || 1) + ' 人');
+    else MP.hudText(tabTxt, '房间' + (MP.room ? MP.room.code : (MP.code || '----')));
   }
-  const teamNode = hud.querySelector('#mpHudTeam');
+  /* p92：折叠时队伍/同行玩家被 CSS 隐藏，跳过整段渲染；展开时 force 补一次 */
+  if (MP.hudFold() && !force) {
+    MP.hudUpdateStairs(stairNode);
+    return;
+  }
+  const teamNode = refs.team;
   if (teamNode) {
+    const head = refs.teamHead;
+    const rowsEl = refs.teamRows;
     if (MP.mode === 'hall' && MP.team) {
+      if (head) head.style.display = '';
       const members = MP.team.members || [];
-      teamNode.innerHTML = '<div class="mp-team-head"><span>队伍 ' + members.length + '/4</span>' +
+      const headHtml = '<span>队伍 ' + members.length + '/4</span>' +
         (MP.team.leader === MP.pid ? '<button class="mp-team-manage" data-teammanage>队伍管理</button>' : '') +
-        '<button class="mp-team-leave" data-teamleave>退出队伍</button></div>' +
-        members.map(function (m) {
-          const peer = MP.peers[m.pid];
-          const hp = peer ? peer.hp : m.hp;
-          const hpMax = peer ? peer.hpMax : m.hpMax;
-          const ratio = clamp((hp || 0) / Math.max(1, hpMax || 1), 0, 1);
-          const hd = heroDef(m.hero);
-          return '<div class="mp-hud-p">' +
-            '<span class="mp-team-name" style="color:' + (m.pid === MP.pid ? '#ffe0a0' : hd.tone) + '">' + (m.leader ? '★ ' : '') + (m.name || '队友') + (m.floor && m.floor !== MP.floor ? '<i class="mp-other-floor">第' + m.floor + '层</i>' : '') + '</span>' +
-            '<i class="mp-hud-hp"><b style="width:' + (ratio * 100) + '%' + (m.down ? ';background:#7a2a22' : '') + '"></b></i>' +
-            '<span class="mp-hud-num">' + fmt(hp || 0) + '</span></div>';
-        }).join('');
+        '<button class="mp-team-leave" data-teamleave>退出队伍</button>';
+      MP.hudHtml(head, headHtml);
+      const rows = members.map(function (m) {
+        /* p93：队友统一用 peerKey（他人为 publicId，自己保留内部 pid） */
+        const peer = MP.peers[MP.peerKey(m)];
+        const hp = peer ? peer.hp : m.hp;
+        const hpMax = peer ? peer.hpMax : m.hpMax;
+        const hd = heroDef(m.hero);
+        return {
+          key: MP.peerKey(m), name: m.name || '队友', color: MP.isSelf(m.pid) ? '#ffe0a0' : hd.tone,
+          leader: !!m.leader, floor: (m.floor && m.floor !== MP.floor) ? m.floor : 0,
+          hp: hp || 0, hpMax: hpMax || 1, down: !!m.down
+        };
+      });
+      MP.hudSync(rowsEl, 'team', rows);
     } else if (MP.mode === 'hall') {
-      teamNode.innerHTML = '<div class="mp-hud-empty"><span class="p59-nw">未组队</span><span>点同层玩家邀请</span></div>';
+      if (head) head.style.display = 'none';
+      MP.hudSync(rowsEl, 'team', [], '<span class="p59-nw">未组队</span><span>点同层玩家邀请</span>');
     } else {
-      teamNode.innerHTML = '';
+      if (head) head.style.display = 'none';
+      MP.hudSync(rowsEl, 'team', []);
     }
   }
-  const peerNode = hud.querySelector('#mpHudPeer');
+  const peerNode = refs.peer;
   if (peerNode) {
     if (MP.mode !== 'hall') {
-      const list = Object.values(MP.peers);
-      peerNode.innerHTML = list.length ? list.map(function (p) {
+      const rows = Object.values(MP.peers).map(function (p) {
         const hd = heroDef(p.hero);
-        const ratio = clamp((p.hp || 0) / Math.max(1, p.hpMax || 1), 0, 1);
-        return '<div class="mp-hud-p"><span style="color:' + hd.tone + '">' + MP.escName(p.name || '队友') + '</span>' +
-          '<i class="mp-hud-hp"><b style="width:' + (ratio * 100) + '%' + (p.down ? ';background:#7a2a22' : '') + '"></b></i>' +
-          '<span class="mp-hud-num">' + fmt(p.hp || 0) + '</span></div>';
-      }).join('') : '<div class="mp-hud-empty">等待队友加入…</div>';
+        return {
+          key: p.pid, name: p.name || '队友', color: hd.tone,
+          hp: p.hp || 0, hpMax: p.hpMax || 1, down: !!p.down, invite: false
+        };
+      });
+      MP.hudSync(peerNode, 'peer', rows, '等待队友加入…');
     } else {
       const me = MP.selfPos;
       const mateIds = {};
-      if (MP.team && MP.team.members) MP.team.members.forEach(function (m) { mateIds[m.pid] = 1; });
+      if (MP.team && MP.team.members) MP.team.members.forEach(function (m) { mateIds[MP.peerKey(m)] = 1; });
       const list = Object.values(MP.peers)
         .filter(function (p) { return !mateIds[p.pid]; })
         .sort(function (a, b) {
@@ -3072,32 +3128,178 @@ MP.updateHud = function () {
           const db = me ? Math.abs(b.x - me.x) + Math.abs(b.y - me.y) : 0;
           return da - db;
         }).slice(0, 6);
-      if (!list.length) {
-        peerNode.innerHTML = '<div class="mp-hud-empty">同层暂无其他玩家</div>';
-      } else {
-        peerNode.innerHTML = list.map(function (p) {
-          const hd = heroDef(p.hero);
-          const ratio = clamp((p.hp || 0) / Math.max(1, p.hpMax || 1), 0, 1);
-          return '<div class="mp-hud-p mp-invite-row" data-invite="' + p.pid + '" title="点击查看资料 / 组队 / 交易">' +
-            '<span style="color:' + hd.tone + '">' + MP.escName(p.name || '玩家') + '</span>' +
-            '<i class="mp-hud-hp"><b style="width:' + (ratio * 100) + '%' + (p.down ? ';background:#7a2a22' : '') + '"></b></i>' +
-            '<span class="mp-hud-num">' + fmt(p.hp || 0) + '</span></div>';
-        }).join('');
-      }
+      const rows = list.map(function (p) {
+        const hd = heroDef(p.hero);
+        return {
+          key: MP.peerKey(p), name: p.name || '玩家', color: hd.tone,
+          hp: p.hp || 0, hpMax: p.hpMax || 1, down: !!p.down, invite: true
+        };
+      });
+      MP.hudSync(peerNode, 'peer', rows, '同层暂无其他玩家');
+
     }
   }
-  const btn = hud.querySelector('#mpHudStairs');
+  MP.hudUpdateStairs(stairNode);
+};
+/* p92：HUD 差量更新基础设施。节点只建一次，之后只改真正变化的文本 / 血条宽度。 */
+MP.hudText = function (node, text) {
+  if (node && (node.__p92t !== text || node.__p92h != null)) {
+    node.textContent = text;
+    node.__p92t = text;
+    node.__p92h = null;
+  }
+};
+MP.hudHtml = function (node, html) {
+  if (node && node.__p92h !== html) {
+    node.innerHTML = html;
+    node.__p92h = html;
+    node.__p92t = null;
+  }
+};
+MP.initHudRefs = function (hud) {
+  const teamNode = hud.querySelector('#mpHudTeam');
+  let teamHead = null, teamRows = null;
+  if (teamNode) {
+    teamHead = document.createElement('div');
+    teamHead.className = 'mp-team-head';
+    teamHead.style.display = 'none';
+    teamRows = document.createElement('div');
+    teamRows.className = 'mp-hud-team-rows';
+    teamNode.appendChild(teamHead);
+    teamNode.appendChild(teamRows);
+  }
+  MP.hudRefs = {
+    hud: hud,
+    floor: hud.querySelector('#mpHudFloor'),
+    count: hud.querySelector('#mpHudCount'),
+    switchBtn: hud.querySelector('#mpHudSwitch'),
+    stairs: hud.querySelector('#mpHudStairs'),
+    leave: hud.querySelector('#mpHudLeave'),
+    tabTxt: hud.querySelector('#mpHudTabTxt'),
+    team: teamNode,
+    teamHead: teamHead,
+    teamRows: teamRows,
+    peer: hud.querySelector('#mpHudPeer')
+  };
+  MP.hudRows = { team: {}, peer: {} };
+  MP.hudOrder = { team: '', peer: '' };
+  MP.hudOrderAt = { team: 0, peer: 0 };
+  MP.hudEmpty = { team: null, peer: null };
+  return MP.hudRefs;
+};
+MP.hudMakeRow = function (kind, key) {
+  const row = document.createElement('div');
+  row.className = 'mp-hud-p';
+  row.dataset.hudKey = key;
+  if (kind === 'team') {
+    row.innerHTML = '<span class="mp-team-name"><b class="mp-team-star">★ </b><span class="mp-team-txt"></span><i class="mp-other-floor"></i></span>' +
+      '<i class="mp-hud-hp"><b></b></i><span class="mp-hud-num"></span>';
+    row.__txt = row.querySelector('.mp-team-txt');
+    row.__star = row.querySelector('.mp-team-star');
+    row.__floor = row.querySelector('.mp-other-floor');
+    row.__name = row.querySelector('.mp-team-name');
+  } else {
+    row.innerHTML = '<span class="mp-peer-name"><span class="mp-peer-txt"></span></span>' +
+      '<i class="mp-hud-hp"><b></b></i><span class="mp-hud-num"></span>';
+    row.__txt = row.querySelector('.mp-peer-txt');
+    row.__name = row.querySelector('.mp-peer-name');
+  }
+  row.__hp = row.querySelector('.mp-hud-hp b');
+  row.__num = row.querySelector('.mp-hud-num');
+  return row;
+};
+MP.hudUpdateRow = function (row, d, kind) {
+  MP.hudText(row.__txt, d.name);
+  if (row.__name && row.__name.style.color !== d.color) row.__name.style.color = d.color;
+  if (row.__star) {
+    const show = d.leader ? '' : 'none';
+    if (row.__star.style.display !== show) row.__star.style.display = show;
+  }
+  if (row.__floor) {
+    if (d.floor) {
+      MP.hudText(row.__floor, '第' + d.floor + '层');
+      if (row.__floor.style.display === 'none') row.__floor.style.display = '';
+    } else if (row.__floor.style.display !== 'none') {
+      row.__floor.style.display = 'none';
+    }
+  }
+  if (kind === 'peer') {
+    const invite = !!d.invite;
+    if (row.classList.contains('mp-invite-row') !== invite) row.classList.toggle('mp-invite-row', invite);
+    if (invite) row.setAttribute('data-invite', d.key); else row.removeAttribute('data-invite');
+    if (invite && !row.title) row.title = '点击查看资料 / 组队 / 交易';
+  }
+  const ratio = clamp((d.hp || 0) / Math.max(1, d.hpMax || 1), 0, 1);
+  const w = (ratio * 100).toFixed(1) + '%';
+  if (row.__hp) {
+    if (row.__hp.style.width !== w) row.__hp.style.width = w;
+    const bg = d.down ? '#7a2a22' : '';
+    if (row.__hp.style.background !== bg && (bg || row.__hp.style.background)) row.__hp.style.background = bg;
+  }
+  MP.hudText(row.__num, fmt(d.hp || 0));
+};
+MP.hudSync = function (container, kind, rows, emptyHtml) {
+  if (!container) return;
+  const map = (MP.hudRows && MP.hudRows[kind]) || (MP.hudRows[kind] = {});
+  const seen = {};
+  let membershipChanged = false;
+  for (const d of rows) {
+    seen[d.key] = 1;
+    let row = map[d.key];
+    if (!row) {
+      row = MP.hudMakeRow(kind, d.key);
+      map[d.key] = row;
+      container.appendChild(row);
+      membershipChanged = true;
+    }
+    MP.hudUpdateRow(row, d, kind);
+  }
+  for (const key of Object.keys(map)) {
+    if (!seen[key]) { map[key].remove(); delete map[key]; membershipChanged = true; }
+  }
+  /* 空态节点按需创建，内容不变不写 DOM */
+  let empty = MP.hudEmpty[kind];
+  if (!rows.length && emptyHtml) {
+    if (!empty || !empty.isConnected) {
+      empty = document.createElement('div');
+      empty.className = 'mp-hud-empty';
+      container.appendChild(empty);
+      MP.hudEmpty[kind] = empty;
+    }
+    MP.hudHtml(empty, emptyHtml);
+  } else if (empty && empty.isConnected) {
+    empty.remove();
+    MP.hudEmpty[kind] = null;
+  }
+  const order = rows.map(function (d) { return d.key; }).join('|');
+  const now = Date.now();
+  if (membershipChanged || MP.hudOrder[kind] !== order) {
+    const throttle = kind === 'peer' && !membershipChanged && now - (MP.hudOrderAt[kind] || 0) < 1000;
+    if (!throttle) {
+      let idx = 0;
+      for (const d of rows) {
+        const row = map[d.key];
+        const ref = container.children[idx] || null;
+        if (ref !== row) container.insertBefore(row, ref);
+        idx++;
+      }
+      MP.hudOrder[kind] = order;
+      MP.hudOrderAt[kind] = now;
+    }
+  }
+};
+MP.hudUpdateStairs = function (btn) {
   if (!btn) return;
   // p46：洞窟内没有楼梯，按钮改为离开洞窟（仅队长可带队离开）
   if (MP.cave) {
     const isLead = !MP.team || MP.team.leader === MP.pid;
-    btn.textContent = isLead ? '离开洞窟' : '队长带队离开';
+    MP.hudText(btn, isLead ? '离开洞窟' : '队长带队离开');
     btn.disabled = !isLead;
     return;
   }
   const open = MP.stairs && MP.stairs.open;
   if (MP.mode === 'hall') {
-    btn.textContent = open ? '上楼' : '清层后可上楼';
+    MP.hudText(btn, open ? '上楼' : '清层后可上楼');
     btn.disabled = !open;
     return;
   }
@@ -3106,12 +3308,12 @@ MP.updateHud = function () {
   const vote = MP.stairs && MP.stairs.votes ? MP.stairs.votes : [];
   const voted = vote.indexOf(MP.pid) >= 0;
   if (isHost) {
-    if (vote.length) { btn.textContent = '等待队友同意'; btn.disabled = true; }
-    else { btn.textContent = open ? '发起上楼' : '清层后可上楼'; btn.disabled = !open; }
+    if (vote.length) { MP.hudText(btn, '等待队友同意'); btn.disabled = true; }
+    else { MP.hudText(btn, open ? '发起上楼' : '清层后可上楼'); btn.disabled = !open; }
   } else {
-    if (vote.length && !voted) { btn.textContent = '同意上楼'; btn.disabled = false; }
-    else if (vote.length) { btn.textContent = '已同意 · 等待房主'; btn.disabled = true; }
-    else { btn.textContent = '等待房主发起'; btn.disabled = true; }
+    if (vote.length && !voted) { MP.hudText(btn, '同意上楼'); btn.disabled = false; }
+    else if (vote.length) { MP.hudText(btn, '已同意 · 等待房主'); btn.disabled = true; }
+    else { MP.hudText(btn, '等待房主发起'); btn.disabled = true; }
   }
 };
 /* p45：队伍管理抽屉 —— 队长可请离真人/AI 成员（战斗外），二次确认 */
@@ -3135,7 +3337,7 @@ MP.openTeamManage = function () {
       (m.online === false ? '<i class="mp-tm-tag off">离线</i>' : '') +
       (m.leader ? '<i class="mp-tm-tag lead">队长</i>' : '') +
       (isLeader && !self
-        ? '<button class="mp-tm-kick" data-kick="' + m.pid + '" data-name="' + MP.escName(m.name || '队友') + '"' + (canKick ? '' : ' disabled') + '>' + (inBattle ? '战斗中' : '请离') + '</button>'
+        ? '<button class="mp-tm-kick" data-kick="' + MP.peerKey(m) + '" data-name="' + MP.escName(m.name || '队友') + '"' + (canKick ? '' : ' disabled') + '>' + (inBattle ? '战斗中' : '请离') + '</button>'
         : '<span class="mp-tm-cant">' + (isLeader ? '' : '仅队长可管理') + '</span>') +
       '</div>';
   }).join('');
@@ -3189,7 +3391,7 @@ MP.confirmKick = function (pid, name) {
   cf.onclick = function (e) { if (e.target === cf) closeCf(); };
   cf.querySelector('#mpTmNo').onclick = function () { closeCf(); };
   cf.querySelector('#mpTmYes').onclick = function () {
-    Net.send({ t: 'teamKick', targetPid: pid });
+    Net.send({ t: 'teamKick', targetPid: MP.peerKey(pid) });
     closeCf();
     toast('正在请离…', '#e0aa3c');
   };
@@ -3368,7 +3570,8 @@ MP.hitPeer = function (cx, cy, view) {
   return best;
 };
 MP.clickPeer = function (pid) {
-  if (!pid || pid === MP.pid) return;
+  pid = MP.peerKey(pid);
+  if (!pid || MP.isSelf(pid)) return;
   if (MP.mode !== 'hall') return;
   /* p67：竞技场地图点击玩家弹交互菜单；普通楼层仍走资料卡 */
   if (MP.arenaMap) { MP.peerMenu(pid); return; }
@@ -3382,7 +3585,7 @@ MP.clickPeer = function (pid) {
 };
 /* p67：竞技场地图玩家交互菜单（挑战 / 组队 / 交易 / 资料 / 聊天 / 队伍 PK） */
 MP.peerMenu = function (pid) {
-  const p = MP.peers[pid];
+  const p = MP.peers[MP.peerKey(pid)];
   if (!p) return;
   const old = document.querySelector('.arena-peer-mask');
   if (old) old.remove();
@@ -3692,13 +3895,13 @@ MP.onHit = function (m) {
   const ent = MapScreen.entities && MapScreen.entities.find(function (e) { return e.id === m.target; });
   const x = ent ? (ent.x + 0.5) * TILE : (m.x + 0.5) * TILE;
   const y = ent ? ent.y * TILE + 30 : m.y * TILE + 30;
-  const mine = m.by === MP.pid;
+  const mine = MP.isSelf(m.by);
   floatText(x + (mine ? -18 : 18), y, (m.crit ? '暴击 ' : '') + '-' + fmt(m.dmg), mine ? '#ffe0a0' : '#ff9b6a', m.crit ? 40 : 30);
   burst(x, y + 24, m.crit ? '#ffd06a' : '#ff6a4a', m.crit ? 12 : 6);
   // 攻击者对应的角色特效：自己与队友都按 p.hero 绘制
   let fxHero = S.hero;
   if (!mine) {
-    const pp = Object.values(MP.peers).find(function (p) { return p.pid === m.by; });
+    const pp = Object.values(MP.peers).find(function (p) { return MP.peerKey(p.pid) === MP.peerKey(m.by); });
     if (pp) {
       fxHero = pp.hero || 'sheng';
       pp.atk = 1;
@@ -3714,7 +3917,7 @@ MP.onHit = function (m) {
   else if (mine) Audio2.beep(240, 0.05, 'square', 0.04);
 };
 MP.onHitPlayer = function (m) {
-  if (m.pid === MP.pid) {
+  if (MP.isSelf(m.pid)) {
     S.hp = Math.max(1, m.hp);
     MP.rememberHp();
     floatText(MapScreen.hx, MapScreen.hy - 40, '-' + fmt(m.dmg), '#ff6a4a', 32);
@@ -3723,7 +3926,7 @@ MP.onHitPlayer = function (m) {
     updateHUD();
   } else {
     const list = Object.values(MP.peers);
-    const p = list.find(function (x) { return x.pid === m.pid; }) || list[0];
+    const p = list.find(function (x) { return MP.peerKey(x.pid) === MP.peerKey(m.pid); }) || list[0];
     if (p) {
       floatText(p.rx, p.ry - 40, '-' + fmt(m.dmg), '#ff6a4a', 28);
       p.hp = m.hp; p.hpMax = m.hpMax;
@@ -3771,14 +3974,14 @@ MP.onKill = function (m) {
   const name = m.name || '魔物';
   // 击杀强化反馈：击杀者角色特效放大一档
   let killHero = S.hero;
-  if (m.owner !== MP.pid) {
-    const pp = Object.values(MP.peers).find(function (p) { return p.pid === m.owner; });
+  if (!MP.isSelf(m.owner)) {
+    const pp = Object.values(MP.peers).find(function (p) { return MP.peerKey(p.pid) === MP.peerKey(m.owner); });
     if (pp) killHero = pp.hero || 'sheng';
   }
   MP.pushFx(killHero, (m.x + 0.5) * TILE, m.y * TILE + 54, 130, false, true);
   const firstTxt = m.first === false ? ' · 本轮首杀奖励已用尽，仅金币' : '';
-  if (m.drops && m.drops.length) toast('击杀 ' + name + ' · 战利品已掉落' + firstTxt, m.owner === MP.pid ? '#ffe0a0' : '#c8b89a');
-  else toast('击杀 ' + name, m.owner === MP.pid ? '#ffe0a0' : '#c8b89a');
+  if (m.drops && m.drops.length) toast('击杀 ' + name + ' · 战利品已掉落' + firstTxt, MP.isSelf(m.owner) ? '#ffe0a0' : '#c8b89a');
+  else toast('击杀 ' + name, MP.isSelf(m.owner) ? '#ffe0a0' : '#c8b89a');
   burst((m.x + 0.5) * TILE, m.y * TILE + 40, '#ffd590', 20);
   Audio2.coin();
   updateHUD();
@@ -3912,7 +4115,7 @@ MP.applyServerInventory = function (m) {
 };
 MP.onDown = function (m) {
   MP.stopAttack();
-  if (m.pid === MP.pid) {
+  if (MP.isSelf(m.pid)) {
     MapScreen.mpDown = true;
     MapScreen.reviveAt = 0;
     S.hp = 0;
@@ -3926,7 +4129,7 @@ MP.onDown = function (m) {
   }
 };
 MP.onRevive = function (m) {
-  if (m.pid === MP.pid) {
+  if (MP.isSelf(m.pid)) {
     MapScreen.mpDown = false;
     MapScreen.reviveAt = Date.now();
     S.hp = m.hp;
@@ -3987,7 +4190,7 @@ MP.onStairsVote = function (m) {
     return;
   }
   MP.updateHud();
-  if (m.by === MP.pid) {
+  if (MP.isSelf(m.by)) {
     toast('已发起上楼 · 等待队友同意','#ffe0a0');
     return;
   }

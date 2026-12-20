@@ -719,6 +719,10 @@ function handleMessage(session, msg) {
       case 'spectateLeave':
         hall.spectate.leave(session, msg);
         return;
+      /* p99：观战帧缺口重同步（客户端发现 seq 跳号后请求快照） */
+      case 'spectateSync':
+        hall.spectate.resync(session, msg);
+        return;
       case 'talentBuy':
         handleTalentBuy(session, msg);
         return;

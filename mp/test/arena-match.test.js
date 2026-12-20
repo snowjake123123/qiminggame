@@ -106,4 +106,45 @@ eq(bad.ok, false, '高段拒绝挑战');
 ok(bad.msg.indexOf('段位') >= 0, '拒绝原因说明段位');
 eq(m.allowChallenge(me1, { level: 3, power: 66000 }).ok, false, '同段但战力超窗拒绝');
 
+/* 9. p85：竞技场常驻 AI 覆盖各段位 + 战力按段位校准 */
+const plan = m.aiPlan(12);
+eq(plan.length, 12, 'AI 名单 12 人');
+const planBrackets = new Set(plan.map(function (x) { return x.bracket; }));
+for (const b of m.BRACKETS) ok(planBrackets.has(b.id), 'AI 覆盖段位 ' + b.name);
+ok(m.aiPower(15) < 1500, '白银 AI 战力不再是 3148');
+ok(m.aiPower(15) > 300, '白银 AI 战力仍具备基础强度');
+/* 各段位 AI 与同等级真人裸装战力同量级（战力窗口内） */
+for (const b of m.BRACKETS) {
+  const p = m.aiPower(m.aiLevelForBracket(m.bracketIndex(b.minLevel)));
+  const me = { level: b.minLevel, power: p };
+  ok(m.windowOf(me.power).min <= p && p <= m.windowOf(me.power).max, b.name + ' AI 战力在玩家窗口内');
+}
+
+/* 10. p85：同段 AI 不受战力窗口限制（保底任意段位有 AI 可打） */
+const strongAi = [{ id: 's1', level: 12, power: 3148 }, { id: 's2', level: 15, power: 4200 }];
+const selRelax = m.selectAi(strongAi, { level: 12, power: 639 }, 8);
+eq(selRelax.list.length, 2, 'Lv12 低战力仍能拿到同段 AI');
+eq(selRelax.aiRelaxed, true, '标记 AI 放宽');
+const fRelax = m.filterRows([
+  { pid: 'me', self: true, level: 12, power: 639 },
+  { pid: 'ai1', level: 12, power: 3148, ai: true }
+], { level: 12, power: 639 });
+eq(fRelax.rows.length, 2, '面板保留同段 AI');
+eq(fRelax.rows[1].aiRelaxed, true, '面板 AI 行标记放宽');
+eq(fRelax.match.aiRelaxed, true, '面板表头标记放宽');
+ok(fRelax.match.hint.indexOf('AI') >= 0, '放宽提示说明 AI');
+/* 真人对手仍严格按窗口过滤 */
+const fHuman = m.filterRows([
+  { pid: 'me', self: true, level: 12, power: 639 },
+  { pid: 'human', level: 12, power: 3148 }
+], { level: 12, power: 639 });
+eq(fHuman.rows.length, 1, '真人对手仍受战力窗口限制');
+/* 服务端校验：同段 AI 可挑战，越段 AI 仍拒绝 */
+const chAi = m.allowChallenge({ level: 12, power: 639 }, { level: 15, power: 3148 }, true);
+eq(chAi.ok, true, '同段 AI 可挑战（放宽战力）');
+eq(chAi.aiRelaxed, true, '挑战结果标记放宽');
+eq(m.allowChallenge({ level: 12, power: 639 }, { level: 12, power: 3148 }).ok, false, '真人仍受战力窗口限制');
+eq(m.allowChallenge({ level: 1, power: 583 }, { level: 80, power: 900 }, true).ok, false, '越段 AI 仍拒绝');
+eq(m.allowChallenge({ level: 12, power: 639 }, { level: 35, power: 756 }, true, true).ok, true, 'AI 团队战允许跨段');
+
 console.log('arena-match 单测通过：' + n + ' 项');

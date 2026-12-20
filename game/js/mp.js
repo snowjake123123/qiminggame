@@ -1528,7 +1528,8 @@ MP.arenaRow = function (r) {
   return '<div class="arena-row' + (r.self ? ' me' : '') + '">' +
     '<i class="arena-dot" style="background:' + hd.tone + '"></i>' +
     '<div class="arena-id"><div class="arena-name">' + MP.escName(r.name || '玩家') + '</div>' +
-      '<div class="arena-sub">' + hd.name + ' · Lv.' + (r.level || 1) + (r.floor ? ' · 最高 ' + r.floor + ' 层' : '') + ' · 胜场 ' + (r.wins || 0) + '</div></div>' +
+      '<div class="arena-sub">' + hd.name + ' · Lv.' + (r.level || 1) + (r.floor ? ' · 最高 ' + r.floor + ' 层' : '') + ' · 胜场 ' + (r.wins || 0) +
+        (r.ai ? ' · AI' : '') + (r.aiRelaxed ? ' · 已放宽战力' : '') + '</div></div>' +
     '<div class="arena-pw"><span>战力</span><b>' + fmt(r.power || 0) + '</b></div>' +
     '<div class="arena-state">' + tag + '</div>' +
     '<button class="btn sm gold arena-go" data-pid="' + MP.escName(r.pid) + '"' + (dis ? ' disabled' : '') + '>挑 战</button>' +
@@ -1537,8 +1538,17 @@ MP.arenaRow = function (r) {
 MP.renderArena = function (d) {
   const old = document.querySelector('.arena-mask');
   if (old) old.remove();
-  if (d) { MP.arena.rows = d.rows || []; MP.arena.daily = d.daily || 0; }
+  if (d) {
+    MP.arena.rows = d.rows || [];
+    MP.arena.daily = d.daily || 0;
+    MP.arena.match = d.match || null;
+  }
   const rows = MP.arena.rows;
+  const match = MP.arena.match;
+  /* p85：同段 AI 放宽战力窗口时在面板上明确说明，避免玩家误以为没对手 */
+  const aiNote = match && match.aiRelaxed
+    ? '<div class="arena-note arena-note-ai">同段 AI 已放宽战力窗口 · 任意段位都有可打的对手（AI 战力按段位校准）</div>'
+    : '';
   const mask = el('div', 'modal-mask arena-mask');
   mask.innerHTML =
     '<div class="panel modal arena-panel">' +
@@ -1546,6 +1556,7 @@ MP.renderArena = function (d) {
       '<div class="arena-head"><b>竞 技 场 · 1v1</b><span class="arena-tip">回合制模式 · 今日前 3 场全额</span>' +
         '<button class="rk-close" id="arClose">×</button></div>' +
       '<div class="arena-note">今日第 <b id="arDaily">' + MP.arena.daily + '</b> 场 · 前 3 场全额 · 超出后奖励 ×0.2（至少 1） · 同对手 10 分钟冷却 · 认输判负</div>' +
+      aiNote +
       '<div class="arena-list">' + (rows.length ? rows.map(MP.arenaRow).join('')
         : '<div class="rank-empty">' + (d ? '当前回合制大厅没有其他在线玩家' : '加载中…') + '</div>') + '</div>' +
       '<div class="arena-foot"><button class="btn sm ghost" id="arRefresh">刷 新</button>' +
@@ -3255,7 +3266,8 @@ MP.peerMenu = function (pid) {
   if (old) old.remove();
   const mate = !!(MP.team && p.team && MP.team.id === p.team);
   const lead = !!(MP.team && MP.team.leader === MP.pid);
-  const canPk = lead && !!p.leader && !!p.team && (!MP.team || MP.team.id !== p.team) && !p.pkBusy;
+  /* p85：竞技场 AI 也能作为团队战对手（服务端会按我方人数即时组 2/3/4 人 AI 队） */
+  const canPk = lead && !p.pkBusy && (!MP.team || MP.team.id !== p.team) && (!!p.bot || (!!p.leader && !!p.team));
   const hd = heroDef(p.hero);
   const ratio = clamp((p.hp || 0) / Math.max(1, p.hpMax || 1), 0, 1);
   const mask = el('div', 'modal-mask arena-peer-mask show');

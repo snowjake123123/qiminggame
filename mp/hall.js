@@ -22,6 +22,8 @@ const { HomeManager } = require('./homestead');
 const { StallManager } = require('./stalls');
 const { Spectate } = require('./spectate');
 const aiProfiles = require('./aiprofiles');
+/* p85：竞技场常驻 AI 的段位分布与战力校准 */
+const arenaMatch = require('./arena-match');
 const llm = require('./llm');
 const Claim = require('./claim');
 const TBC = require('./tbconfig');
@@ -35,10 +37,20 @@ function affixBuffsOf(build) {
 }
 
 const TEAM_MAX = 4;
+/* p85：竞技场常驻 AI 名单——总 12 人，其中至少 8 个自由身
+   （两名真人各带 3 个 AI 也能凑出 4v4；其余 4 人组成两支 2 人队） */
+const ARENA_AI_TOTAL = 12;
+const ARENA_AI_FREE = 8;
+/* 竞技场看台内侧可站位；不够用时 placeBot 会兜底找空格 */
+const ARENA_BOT_SPOTS = [
+  [3, 10], [4, 10], [5, 10], [6, 10], [8, 10], [9, 10], [10, 10], [11, 10],
+  [3, 9], [5, 9], [9, 9], [11, 9], [4, 8], [10, 8], [6, 8], [8, 8]
+];
+const ARENA_BOT_SUFFIX = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸', '子', '丑', '寅', '卯'];
 const LOCK_MS = 12000;        // 怪物锁定：最后一次同队命中后 12 秒
 const PROTECT_MS = 30000;     // 掉落袋队伍保护 30 秒
 const DROP_KEEP_MS = 120000;  // 保护期结束后再保留 120 秒，到期销毁
-const OFFLINE_GRACE_MS = 25000; // 掉线保留 25 秒，用于刷新回层
+const OFFLINE_GRACE_MS = Math.max(800, parseInt(process.env.QM_OFFLINE_GRACE_MS || '', 10) || 25000); // 掉线保留 25 秒，用于刷新回层
 /* p63：楼层排队票据有效期，超时由 Hall.tick 释放，避免客户端卡在排队面板 */
 const QUEUE_TTL_MS = Math.max(30000, parseInt(process.env.QM_QUEUE_TTL || '', 10) || 180000);
 const DEFAULT_CAP = 30;
@@ -314,22 +326,36 @@ class Floor {
       }
     }
   }
-  /* p68：竞技场 AI 玩家：常驻共享擂台，两人一队，行为由 Arena.tickArenaBots 驱动 */
+  /* p68：竞技场 AI 玩家：常驻共享擂台，行为由 Arena.tickArenaBots 驱动
+     p85：名单扩到 12 人并按段位分布——
+       · 前 8 人自由身，覆盖凡铁~星耀，保证两名真人各带 3 个 AI 也能开 4v4
+       · 后 4 人组成两支 2 人队，供 KOF / 团队战挑战（团队战会按人数动态补到 3/4 人） */
   spawnArenaBots() {
-    /* 已有 6 个竞技场 AI 就不重复生成；楼层重建/清场后再次进入会补齐 */
-    let alive = 0;
-    for (const p of this.players.values()) if (p.bot && p.arenaAI) alive++;
-    if (alive >= 6) return;
-    const spots = [[4, 10], [5, 10], [9, 10], [10, 10], [5, 9], [9, 9], [3, 10], [11, 10]];
-    const made = [];
-    for (let i = 0; i < 6; i++) {
+    const total = ARENA_AI_TOTAL;
+    const plan = arenaMatch.aiPlan(Math.max(total, ARENA_AI_FREE + 4));
+    const spots = ARENA_BOT_SPOTS;
+    for (let i = 0; i < total; i++) {
+      const item = plan[i] || plan[plan.length - 1];
       const pid = 'ai_arena_' + this.floor + '_' + i;
-      if (this.hall.players.has(pid)) { made.push(this.hall.players.get(pid)); continue; }
+      const exist = this.hall.players.get(pid);
+      if (exist && exist.bot && exist.arenaAI) {
+        /* 已有 AI：按最新段位方案同步等级/战力，保留当前位置与队伍 */
+        const st = arenaMatch.aiStats(item.level);
+        exist.level = item.level;
+        exist.stats = st;
+        exist.hpMax = st.hpMax;
+        exist.hp = Math.min(st.hpMax, Math.max(1, exist.hp || st.hpMax));
+        exist.maxFloor = Math.max(exist.maxFloor || 1, this.floor);
+        if (exist.card) { exist.card.level = item.level; exist.card.bracket = item.bracket; }
+        if (!this.players.has(pid)) this.players.set(pid, exist);
+        exist.floor = this;
+        continue;
+      }
       const prof = aiProfiles.get(pid) || aiProfiles.save(pid, {}) || {};
-      aiProfiles.save(pid, { floor: this.floor, mode: 'arena' });
-      const level = Math.max(6, Number(prof.level) || 12);
-      const st = aiProfiles.levelStats(level);
-      const suffix = ['甲', '乙', '丙', '丁', '戊', '己'][i] || (i + 1);
+      aiProfiles.save(pid, { floor: this.floor, mode: 'arena', level: item.level });
+      const level = item.level;
+      const st = arenaMatch.aiStats(level);
+      const suffix = ARENA_BOT_SUFFIX[i] || (i + 1);
       const rawName = (prof.name || BOT_NAMES[(this.floor + i * 3) % BOT_NAMES.length]) + '·' + suffix;
       const name = cleanName(rawName, rawName);
       const gear = (prof.gear && prof.gear.length ? prof.gear : aiProfiles.gearFor(this.floor, level)).map(g => ({
@@ -349,8 +375,9 @@ class Floor {
         arenaSayAt: Date.now() + 9000 + i * 4000,
         arenaChalAt: Date.now() + 7000 + i * 2500,
         arenaKofAt: Date.now() + 16000 + i * 5000,
+        arenaBracket: item.bracket,
         card: {
-          level, name, talents: { atk: 4, def: 4, hp: 4 }, gear
+          level, name, bracket: item.bracket, talents: { atk: 4, def: 4, hp: 4 }, gear
         },
         send() {}
       };
@@ -359,17 +386,56 @@ class Floor {
       else this.placeBot(bot);
       this.players.set(pid, bot);
       this.hall.players.set(pid, bot);
-      made.push(bot);
     }
-    // 两人一队：前 4 个 AI 组成两支队伍，后 2 个自由身，方便真人邀请组队
-    for (let i = 0; i + 1 < Math.min(made.length, 4); i += 2) {
-      const lead = made[i], mate = made[i + 1];
+    /* 后 4 个 AI 两人一队；其余保持自由身，方便真人邀请组 3/4 人队 */
+    const teamBase = Math.max(0, total - 4);
+    for (let i = teamBase; i + 1 < total; i += 2) {
+      const lead = this.hall.players.get('ai_arena_' + this.floor + '_' + i);
+      const mate = this.hall.players.get('ai_arena_' + this.floor + '_' + (i + 1));
       if (!lead || !mate || lead.teamId || mate.teamId) continue;
       const team = this.hall.newTeam(lead.pid);
       team.members.add(mate.pid);
       lead.teamId = team.id;
       mate.teamId = team.id;
     }
+  }
+  /* p85：按需追加自由 AI（AI 队伍动态补足 / 自由池被真人带满后仍能继续邀请） */
+  ensureArenaAi(extra) {
+    const want = Math.max(1, Math.min(8, Math.round(Number(extra) || 1)));
+    this.spawnArenaBots();
+    let free = 0;
+    for (const p of this.players.values()) if (p.bot && p.arenaAI && !p.teamId) free++;
+    let i = ARENA_AI_TOTAL;
+    let made = 0;
+    while (free < want && made < 24) {
+      const pid = 'ai_arena_' + this.floor + '_' + i;
+      i++;
+      if (this.hall.players.has(pid)) continue;
+      const item = arenaMatch.aiPlan(i + 1)[i] || arenaMatch.aiPlan(8)[0];
+      const st = arenaMatch.aiStats(item.level);
+      const suffix = ARENA_BOT_SUFFIX[i % ARENA_BOT_SUFFIX.length] || (i + 1);
+      const rawName = (BOT_NAMES[(this.floor + i * 3) % BOT_NAMES.length]) + '·' + suffix;
+      const name = cleanName(rawName, rawName);
+      const bot = {
+        pid, profId: pid, name, hero: ['sheng', 'wu', 'jin', 'li'][i % 4],
+        bot: true, arenaAI: true, level: item.level, maxFloor: Math.max(this.floor, item.level),
+        mode: 'arena', stats: st, hp: st.hpMax, hpMax: st.hpMax,
+        x: -1, y: -1, dir: 'down', down: false, downUntil: 0, lastAttack: 0, guardUsed: false,
+        teamId: null, session: null, ws: null, offlineSince: 0, affixBuffs: [], procBonusByBuff: {},
+        floor: this, wallet: 0, exp: 0, kills: 0, attitude: '平静', learnSpring: true, revivePills: 2,
+        arenaThinkAt: Date.now() + 1500, arenaSayAt: Date.now() + 12000,
+        arenaChalAt: Date.now() + 9000, arenaKofAt: Date.now() + 20000,
+        arenaBracket: item.bracket,
+        card: { level: item.level, name, bracket: item.bracket, talents: { atk: 4, def: 4, hp: 4 }, gear: [] },
+        send() {}
+      };
+      this.placeBot(bot);
+      this.players.set(pid, bot);
+      this.hall.players.set(pid, bot);
+      free++;
+      made++;
+    }
+    return free;
   }
 
   /* p47：优先回到离开时的格子；被占用时在附近找空位，实在没有才回出生点 */
@@ -2545,6 +2611,8 @@ class Hall {
     // p42：回到大厅后允许立即切换模式，不把进层时的模式冷却带到大厅
     session.lastModeAt = 0;
     session.conn.send({ t: 'floorLeft' });
+    /* p85：真人队长离开竞技场地图时，立即释放其 AI 队友，回到自由池可再次邀请 */
+    this.releaseArenaBotTeam(session.pid, 'leave-floor');
     this.notify();
     if (p) this.broadcastTeam(p.teamId);
     this.broadcastQueueAll();
@@ -2565,6 +2633,8 @@ class Hall {
     if (this.arena) this.arena.leave(session.pid);
     if (this.arena) this.arena.cancelPending(session.pid, '玩家离开');
     if (this.arena) this.arena.cancelKofFor(session.pid, '玩家离开');
+    /* p85：退出大厅/下线时一并清掉 AI 队友的队伍归属，避免旧 teamId 占着自由 AI */
+    this.releaseArenaBotTeam(session.pid, 'leave-hall');
     if (session.floorRef) this.detach(session);
     this.social.onPlayerGone(session.pid, 'leave');
     const p = this.players.get(session.pid);
@@ -2880,6 +2950,76 @@ class Hall {
     const lead = this.players.get(team.leader);
     return !!(lead && !lead.bot);
   }
+  /* p85：释放队伍里的竞技场 AI 队员，清掉旧 teamId
+     —— 真人队长离线/退出竞技场后，AI 不再占着「自由 AI」导致别人无法邀请 */
+  releaseArenaBotsOfTeam(team, reason) {
+    if (!team) return 0;
+    let released = 0;
+    for (const pid of Array.from(team.members)) {
+      const q = this.players.get(pid);
+      if (!q || !q.bot || !q.arenaAI) continue;
+      team.members.delete(pid);
+      q.teamId = null;
+      q.follow = false;
+      q.followLeader = null;
+      q.pkBusy = false;
+      q.pkKind = null;
+      /* 被带去普通楼层的竞技场 AI 释放后回到竞技场，避免留在 PvE 楼层游荡 */
+      if (q.floor && q.floor.mode !== 'arena') {
+        try { this.moveBotWithTeam(q, 1, 'arena'); } catch (e) { /* 回场失败不影响释放 */ }
+      }
+      released++;
+    }
+    if (!released) return 0;
+    team.revision = (team.revision || 0) + 1;
+    let leftHuman = false;
+    for (const pid of team.members) {
+      const q = this.players.get(pid);
+      if (q && !q.bot) { leftHuman = true; break; }
+    }
+    if (!leftHuman) {
+      /* 只剩 AI 或空队：整队解散，确保没有残留 teamId */
+      for (const pid of team.members) {
+        const q = this.players.get(pid);
+        if (q) q.teamId = null;
+      }
+      team.members.clear();
+      this.teams.delete(team.id);
+    }
+    console.log('[arena][bot-release] team=' + team.id + ' reason=' + (reason || '') + ' released=' + released);
+    this.notify();
+    return released;
+  }
+  releaseArenaBotTeam(leaderPid, reason) {
+    const pid = String(leaderPid || '');
+    if (!pid) return 0;
+    let n = 0;
+    for (const team of Array.from(this.teams.values())) {
+      if (team.leader !== pid) continue;
+      n += this.releaseArenaBotsOfTeam(team, reason);
+    }
+    return n;
+  }
+  /* 兜底巡检：队长已离线/已离开竞技场地图时，AI 队友一律回到自由身 */
+  sweepArenaBotTeams() {
+    const now = Date.now();
+    if (now - (this.lastArenaBotSweep || 0) < 2000) return;
+    this.lastArenaBotSweep = now;
+    for (const team of Array.from(this.teams.values())) {
+      let hasArenaBot = false;
+      for (const pid of team.members) {
+        const q = this.players.get(pid);
+        if (q && q.bot && q.arenaAI) { hasArenaBot = true; break; }
+      }
+      if (!hasArenaBot) continue;
+      const lead = this.players.get(team.leader);
+      if (!lead) { this.releaseArenaBotsOfTeam(team, 'leader-gone'); continue; }
+      if (lead.bot) continue;
+      const inArena = !!(lead.floor && (lead.floor.mode === 'arena' || (lead.floor.layout && lead.floor.layout.arena)));
+      const online = !!(lead.ws && !lead.ws.closed);
+      if (!inArena || !online) this.releaseArenaBotsOfTeam(team, 'leader-left');
+    }
+  }
   leaveTeam(p, silent) {
     if (!p || !p.teamId) return;
     const team = this.teams.get(p.teamId);
@@ -2928,6 +3068,8 @@ class Hall {
     this.social.onPlayerGone(session.pid, 'offline');
     // p35：竞技场战斗掉线，30 秒内可重连，超时判负
     this.arena.onOffline(session.pid);
+    /* p85：队长离线即刻释放 AI 队友（不等 25 秒回收），避免自由 AI 被旧队伍占用 */
+    this.releaseArenaBotTeam(session.pid, 'offline');
     if (this.arena.inBattle(session.pid)) {
       p.ws = null;
       p.offlineSince = Date.now();
@@ -3096,6 +3238,8 @@ class Hall {
     const now = Date.now();
     /* p49 hotfix：每个 tick 子步骤独立兜底，任何一层/一场异常都不能冻结全局战斗计时器 */
     try { this.enforceTeamFloors(); } catch (e) { console.error('[hall] enforceTeamFloors error', e && e.message); }
+    /* p85：兜底巡检竞技场 AI 队伍归属（队长离线/离场后不会长期占用自由 AI） */
+    try { this.sweepArenaBotTeams(); } catch (e) { console.error('[hall] sweepArenaBotTeams error', e && e.message); }
     /* p63：楼层排队兜底超时——到点主动释放票据并通知客户端，避免面板永远停在排队中 */
     try {
       for (const [qkey, q] of Array.from(this.queues.entries())) {

@@ -705,6 +705,8 @@ class ArenaTeamBattle {
         scores: [0, 0], reason: reasonText || '团队战结束', serverNow: now
       });
     }
+    /* p85：临时拼出来的纯 AI 队打完即拆，释放回竞技场自由池 */
+    try { if (this.arena.releaseAiAssemblyTeams) this.arena.releaseAiAssemblyTeams(); } catch (e) {}
     try { this.arena.hall.notify(); } catch (e) {}
     this.cur = null;
   }

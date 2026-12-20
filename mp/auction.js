@@ -43,6 +43,12 @@ const REQ_KEEP_MS = 10 * 60 * 1000;
 const RETURN_RETRY_MS = 60000;
 const PER_PAGE = 15;
 const SINK_PID = '__auction_sink__';
+/* p94：求购放宽匹配 / 离线邮件 / 寄卖历史 */
+const MATCH_EXACT = 2;
+const MATCH_RELAX = 1;
+const SUPPLY_CAND_MAX = 40;
+const HISTORY_MAX = 50;
+const HISTORY_PER_PAGE = 10;
 
 const ERR_MSG = {
   E_NO_WALLET: '请先完成资产迁移',
@@ -121,6 +127,23 @@ function repLimits(score) {
   if (score < 60) return { maxActive: 2, sellDay: 5, wantedActive: 1, wantedDay: 2, low: true };
   return { maxActive: MAX_ACTIVE, sellDay: SELL_PER_DAY, wantedActive: MAX_WANTED_ACTIVE, wantedDay: WANTED_PER_DAY, low: false };
 }
+/* p94：求购匹配 —— 品质必须一致；模板相同为严格匹配，否则同部位（武器按类别）可放宽 */
+function slotGroupOf(slot) {
+  const s = String(slot == null ? '' : slot);
+  return s === 'weapon' ? 'weapon' : s;
+}
+function matchLevel(order, snapshot) {
+  if (!order || !snapshot) return 0;
+  if (int(snapshot.rarity) !== int(order.rarity)) return 0;
+  if (int(snapshot.tplId) === int(order.tplId)) return MATCH_EXACT;
+  if (slotGroupOf(snapshot.slot) === slotGroupOf(order.slot)) return MATCH_RELAX;
+  return 0;
+}
+function matchPct(level, slot) {
+  if (level === MATCH_EXACT) return 100;
+  if (level === MATCH_RELAX) return slotGroupOf(slot) === 'weapon' ? 70 : 80;
+  return 0;
+}
 function cleanWatch(v) {
   const out = { listings: {}, tpls: {} };
   if (!v || typeof v !== 'object') return out;
@@ -190,6 +213,64 @@ class Auction {
     try { store.auctionJournalAdd(Object.assign({
       sellerPid: '', buyerPid: '', listingId: '', itemId: ''
     }, entry || {})); } catch (e) {}
+  }
+  /* ---------- p94：在线推送 / 离线邮件 ----------
+     在线只走即时推送；离线写站内邮件（带 action 链接与物品摘要），避免同时收到两份提醒。
+     noticeOnce 以落盘 flags.notices 去重，重启后不会重复补发同一事件。 */
+  isOnline(pid) {
+    if (!pid) return false;
+    try {
+      if (this.hall.social && typeof this.hall.social.isOnline === 'function') {
+        return !!this.hall.social.isOnline(pid);
+      }
+    } catch (e) {}
+    const p = this.hall.players && this.hall.players.get(pid);
+    return !!(p && (p.ws || p.conn));
+  }
+  noticeOnce(container, key) {
+    if (!container || !key) return true;
+    container.flags = container.flags || {};
+    const sent = (container.flags.notices && typeof container.flags.notices === 'object') ? container.flags.notices : {};
+    if (sent[key]) return false;
+    sent[key] = this.now();
+    const keys = Object.keys(sent);
+    if (keys.length > 30) {
+      keys.sort(function (a, b) { return sent[a] - sent[b]; });
+      for (let i = 0; i < keys.length - 30; i++) delete sent[keys[i]];
+    }
+    container.flags.notices = sent;
+    return true;
+  }
+  auctionMail(pid, opts) {
+    if (!pid) return { ok: false, code: 'NO_PID' };
+    try {
+      return this.hall.mail.add(pid, {
+        kind: 'system',
+        title: opts.title,
+        body: opts.body,
+        refId: opts.refId ? String(opts.refId) : '',
+        action: { type: 'auction', tab: opts.tab || 'bid', id: String(opts.id || '') }
+      });
+    } catch (e) {
+      return { ok: false, code: 'MAIL_FAILED' };
+    }
+  }
+  notifyOrMail(pid, payload, mail) {
+    if (!pid) return 'skip';
+    /* 推送对离线玩家是空操作，保留可让测试与观测看到事件 */
+    this.push(pid, payload);
+    if (this.isOnline(pid)) return 'push';
+    const r = this.auctionMail(pid, mail || {});
+    return r && r.ok ? 'mail' : 'mail_failed';
+  }
+  matchInfo(order, snapshot) {
+    const lv = matchLevel(order, snapshot);
+    if (!lv) return { level: 0, label: '不匹配', pct: 0, exact: false };
+    return {
+      level: lv, exact: lv === MATCH_EXACT,
+      label: lv === MATCH_EXACT ? '严格匹配' : '同品质放宽',
+      pct: matchPct(lv, snapshot && snapshot.slot)
+    };
   }
   beginReq(session, msg) {
     const pid = session && session.pid;
@@ -476,6 +557,11 @@ class Auction {
       id: o.id, kind: 'wanted',
       buyerPid: o.buyerPid, buyerName: o.buyerName,
       tplId: o.tplId, name: o.itemName, slot: o.slot, rarity: o.rarity,
+      /* p94：放宽匹配口径，客户端据此展示「严格 / 同品质放宽」 */
+      match: {
+        tplId: int(o.tplId), rarity: int(o.rarity),
+        slot: String(o.slot || ''), slotGroup: slotGroupOf(o.slot)
+      },
       qty: int(o.qty), filled: int(o.filled), remainQty: Math.max(0, int(o.qty) - int(o.filled)),
       unitPrice: int(o.unitPrice), total: int(o.total), escrowGold: int(o.escrowGold),
       status: o.status, createdAt: o.createdAt, expireAt: o.expireAt,
@@ -600,6 +686,73 @@ class Auction {
       wantedRows: tab === 'mine' ? wantedRows.slice(-PER_PAGE).map(function (o) { return self.wantedView(o, pid); }) : [],
       total: total, page: page, pages: pages,
       me: this.me(pid), watch: this.watchCounts(pid), serverTs: now
+    });
+  }
+
+  /* ---------- p94：我的寄卖历史 ----------
+     由挂单落盘数据推导事件流（上架 / 成交 / 到期退回 / 取消），不额外维护索引；
+     按事件时间倒序，最多保留最近 50 条，分页下发。买家只展示昵称，不暴露内部 pid。 */
+  historyOf(pid) {
+    const out = [];
+    for (const l of store.auctionsAll()) {
+      if (!l || l.sellerPid !== pid) continue;
+      const snap = l.snapshot || {};
+      const item = {
+        name: String(snap.name || '装备'), tplId: int(snap.tplId),
+        rarity: int(snap.rarity), slot: String(snap.slot || ''),
+        enh: int(snap.enh), power: int(snap.power)
+      };
+      const mode = modeOf(l);
+      const listed = int(l.startPrice != null ? l.startPrice : l.price);
+      out.push({
+        type: 'listed', at: int(l.createdAt), listingId: l.id, mode: mode,
+        item: item, price: listed, fee: int(l.fee), tax: 0, net: 0,
+        buyerName: '', detail: mode === MODES.BID ? '竞拍上架' : '一口价上架'
+      });
+      if (l.soldAt) {
+        const st = l.settlement || {};
+        out.push({
+          type: 'sold', at: int(l.soldAt), listingId: l.id, mode: mode,
+          item: item,
+          price: int(st.buyerPaid != null ? st.buyerPaid : l.price),
+          fee: int(l.fee),
+          tax: int(st.tax != null ? st.tax : l.tax),
+          net: int(st.sellerNet != null ? st.sellerNet : l.net),
+          buyerName: String(l.buyerName || (l.buyerPid ? this.profileName(l.buyerPid) : '')),
+          detail: st.by === 'deadline' ? '竞价到期成交' : (mode === MODES.BID ? '竞价成交' : '一口价成交')
+        });
+      }
+      if (l.cancelledAt) {
+        out.push({
+          type: 'cancelled', at: int(l.cancelledAt), listingId: l.id, mode: mode,
+          item: item, price: int(l.price), fee: int(l.fee), tax: 0, net: 0,
+          buyerName: '', detail: '卖家取消'
+        });
+      } else if (l.expiredAt || l.status === 'expired' || l.status === 'returned') {
+        out.push({
+          type: 'expired', at: int(l.expiredAt || l.returnedAt || l.createdAt), listingId: l.id, mode: mode,
+          item: item, price: int(l.price), fee: int(l.fee), tax: 0, net: 0,
+          buyerName: '', detail: '到期退回'
+        });
+      }
+    }
+    out.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    return out.slice(0, HISTORY_MAX);
+  }
+  history(session, msg) {
+    const pid = session && session.pid;
+    if (!pid) return this.err(session, '', 'E_BAD_REQ');
+    msg = msg || {};
+    const rows = this.historyOf(pid);
+    const total = rows.length;
+    const pages = Math.max(1, Math.ceil(total / HISTORY_PER_PAGE));
+    const page = clamp(int(msg.page) || 1, 1, pages);
+    this.send(session, {
+      t: 'auctionHistoryState', reqId: String(msg.reqId || ''), tab: 'history',
+      rows: rows.slice((page - 1) * HISTORY_PER_PAGE, page * HISTORY_PER_PAGE),
+      total: total, page: page, pages: pages,
+      pageSize: HISTORY_PER_PAGE, max: HISTORY_MAX,
+      me: this.me(pid), serverTs: this.now()
     });
   }
 
@@ -936,16 +1089,15 @@ class Auction {
   outbidNotice(prev, listing, text) {
     if (!prev || !prev.pid) return;
     const name = listing.snapshot && listing.snapshot.name || '装备';
-    try {
-      this.hall.mail.system(prev.pid, {
-        title: '拍卖出价退回',
-        body: '你在「' + name + '」的出价 ' + int(prev.amount) + ' 金币已被超越，金币已全额退回钱包。' + text,
-        refId: listing.id
-      });
-    } catch (e) {}
-    this.push(prev.pid, {
+    /* p94：出价被超越 —— 在线只推送，离线写邮件；同一笔出价只提醒一次 */
+    if (!this.noticeOnce(listing, 'outbid:' + prev.pid + ':' + int(prev.at) + ':' + int(prev.amount))) return;
+    this.notifyOrMail(prev.pid, {
       t: 'auctionOutbid', listingId: listing.id, amount: int(prev.amount),
       current: int(listing.currentPrice), msg: text
+    }, {
+      title: '拍卖出价退回',
+      body: '你在「' + name + '」的出价 ' + int(prev.amount) + ' 金币已被超越，金币已全额退回钱包。' + (text || ''),
+      refId: listing.id, tab: 'bid', id: listing.id
     });
   }
   writeTax(refId, tax, now) {
@@ -1175,6 +1327,58 @@ class Auction {
       wallet: this.hall.wallet.state(pid)
     });
   }
+  /* ---------- p94：求购供货候选（放宽匹配 + 匹配度 + 差价） ---------- */
+  supplyCandidates(session, msg) {
+    const pid = session && session.pid;
+    if (!pid) return this.err(session, '', 'E_BAD_REQ');
+    msg = msg || {};
+    const now = this.now();
+    const order = store.wantedOf(String(msg.wantedId || msg.id || ''));
+    if (!order) return this.err(session, msg.reqId, 'E_WANTED_REMAIN');
+    if (order.status !== 'active' || now >= order.expireAt) return this.err(session, msg.reqId, 'E_AUCTION_ENDED');
+    if (order.buyerPid === pid) return this.err(session, msg.reqId, 'E_WANTED_OWN');
+    const social = this.hall.social;
+    const equipped = social && social.inv.get(pid) ? social.inv.get(pid).equipped : null;
+    const snap = inventory.snapshot(pid);
+    const unitPrice = int(order.unitPrice);
+    const tax = taxOf(unitPrice);
+    const rows = [];
+    for (const it of (snap.items || [])) {
+      if (!it || it.tplId == null || it.uid == null) continue;
+      if (it.slot) continue;
+      const uid = String(it.uid);
+      if (equipped && equipped.has(uid)) continue;
+      if (items.isEscrowedOrigin(pid, uid)) continue;
+      if (social && social.locks.has(social.lockKey(pid, uid))) continue;
+      const check = items.snapshotOfItem(it);
+      if (!check.ok) continue;
+      const mi = this.matchInfo(order, check.snapshot);
+      if (!mi.level) continue;
+      const tpl = items.tplOf(check.snapshot.tplId);
+      const refPrice = Math.max(0, int(tpl && tpl.price));
+      rows.push({
+        uid: uid, item: items.viewOf(check.snapshot),
+        match: mi.label, matchPct: mi.pct, exact: mi.exact,
+        refPrice: refPrice, priceDiff: unitPrice - refPrice,
+        unitPrice: unitPrice, tax: tax, net: Math.max(0, unitPrice - tax),
+        remainQty: Math.max(0, int(order.qty) - int(order.filled))
+      });
+    }
+    /* 严格匹配优先；同档按差价绝对值、战力排序，贴合玩家「先卖最像的」直觉 */
+    rows.sort(function (a, b) {
+      if (a.exact !== b.exact) return a.exact ? -1 : 1;
+      if (a.matchPct !== b.matchPct) return b.matchPct - a.matchPct;
+      const da = Math.abs(a.priceDiff), db = Math.abs(b.priceDiff);
+      if (da !== db) return da - db;
+      return int(b.item && b.item.power) - int(a.item && a.item.power);
+    });
+    this.send(session, {
+      t: 'auctionSupplyView', reqId: String(msg.reqId || ''), wantedId: order.id,
+      order: this.wantedView(order, pid),
+      rows: rows.slice(0, SUPPLY_CAND_MAX), total: rows.length,
+      serverTs: now
+    });
+  }
   wantedSupply(session, msg) {
     const pid = session && session.pid;
     const reqId = this.beginReq(session, msg);
@@ -1216,10 +1420,16 @@ class Auction {
       }
       const check = items.snapshotOfItem(invItem);
       if (!check.ok) return this.err(session, reqId, check.code || 'E_ITEM_INVALID');
-      if (int(check.snapshot.tplId) !== int(order.tplId) || int(check.snapshot.rarity) !== int(order.rarity)) {
+      /* p94：品质必须一致；模板不同但同部位（武器按类别）允许放宽匹配 */
+      const mi = this.matchInfo(order, check.snapshot);
+      if (!mi.level) {
         return this.err(session, reqId, 'E_ITEM_MISMATCH', { tplId: order.tplId });
       }
-      picks.push({ uid: uid, snapshot: check.snapshot });
+      const refTpl = items.tplOf(check.snapshot.tplId);
+      picks.push({
+        uid: uid, snapshot: check.snapshot, match: mi,
+        refPrice: Math.max(0, int(refTpl && refTpl.price))
+      });
     }
     const gross = uids.length * int(order.unitPrice);
     if (int(order.escrowGold) < gross) return this.err(session, reqId, 'E_WANTED_REMAIN');
@@ -1308,6 +1518,10 @@ class Auction {
       sid: sid, sellerPid: pid, sellerName: this.profileName(pid),
       qty: uids.length, unitPrice: int(order.unitPrice),
       gross: gross, tax: tax, net: net, itemIds: itemIds,
+      /* p94：记录本笔供货的匹配口径，便于对账与客服复核 */
+      matches: picks.map(function (p) {
+        return { uid: p.uid, pct: p.match.pct, label: p.match.label, priceDiff: int(order.unitPrice) - int(p.refPrice) };
+      }),
       delivery: { bag: delivered.filter(function (x) { return x.channel === 'bag'; }).length, mail: mailId ? mailItems.length : 0 },
       at: now, txSeller: credit.tx && credit.tx.id
     }]).slice(-50);
@@ -1330,21 +1544,37 @@ class Auction {
       txSeller: credit.tx && credit.tx.id
     });
     try { store.flush(); } catch (e) {}
-    this.push(order.buyerPid, {
-      t: 'auctionWantedFilled', wantedId: order.id, qty: uids.length,
-      filled: order.filled, status: order.status,
-      items: delivered.map(function (x) {
-        const snap = x.snapshot || {};
-        return {
-          channel: x.channel, uid: x.uid || 0, name: snap.name, tplId: snap.tplId,
-          stats: snap.stats || null, enh: snap.enh || 0, affixes: snap.affixes || []
-        };
-      })
-    });
+    /* p94：求购被满足 —— 在线即时推送，离线写站内邮件（同一次供货只提醒一次） */
+    if (this.noticeOnce(order, 'filled:' + sid)) {
+      const names = delivered.map(function (x) { return (x.snapshot && x.snapshot.name) || '装备'; });
+      const brief = names.slice(0, 5).join('、') + (names.length > 5 ? ' 等' : '');
+      this.notifyOrMail(order.buyerPid, {
+        t: 'auctionWantedFilled', wantedId: order.id, qty: uids.length,
+        filled: order.filled, status: order.status,
+        items: delivered.map(function (x) {
+          const snap = x.snapshot || {};
+          return {
+            channel: x.channel, uid: x.uid || 0, name: snap.name, tplId: snap.tplId,
+            stats: snap.stats || null, enh: snap.enh || 0, affixes: snap.affixes || []
+          };
+        })
+      }, {
+        title: order.status === 'done' ? '求购已完成' : '求购已到货',
+        body: '你求购的「' + order.itemName + '」到货 ' + uids.length + ' 件' +
+          (brief ? '：' + brief : '') + '，进度 ' + int(order.filled) + '/' + int(order.qty) + '。',
+        refId: order.id, tab: 'wanted', id: order.id
+      });
+    }
     this.send(session, {
       t: 'auctionSupplyAck', reqId: reqId, ok: true, wantedId: order.id,
       qty: uids.length, gross: gross, tax: tax, net: net,
       itemIds: itemIds, mailId: mailId, pending: pending,
+      matches: picks.map(function (p) {
+        return {
+          uid: p.uid, match: p.match.label, matchPct: p.match.pct, exact: p.match.exact,
+          priceDiff: int(order.unitPrice) - int(p.refPrice)
+        };
+      }),
       order: this.wantedView(order, pid),
       wallet: this.hall.wallet.state(pid)
     });
@@ -1496,10 +1726,16 @@ class Auction {
         if (!pid || pid === l.sellerPid || l.flags.watchNotified[pid]) continue;
         l.flags.watchNotified[pid] = now;
         changed = true;
-        this.push(pid, {
+        const price = modeOf(l) === MODES.BID ? int((l.topBid && l.topBid.amount) || l.startPrice) : int(l.price);
+        /* p94：关注的拍卖即将结束 —— 在线推送，离线邮件（同一挂单对同一玩家只提醒一次） */
+        this.notifyOrMail(pid, {
           t: 'auctionWatchEnding', listingId: l.id, itemName: l.snapshot && l.snapshot.name,
-          mode: modeOf(l), remainMs: remain,
-          currentPrice: modeOf(l) === MODES.BID ? int((l.topBid && l.topBid.amount) || l.startPrice) : int(l.price)
+          mode: modeOf(l), remainMs: remain, currentPrice: price
+        }, {
+          title: '关注的拍卖即将结束',
+          body: '你关注的「' + ((l.snapshot && l.snapshot.name) || '装备') + '」将在 ' +
+            Math.max(1, Math.round(remain / 60000)) + ' 分钟后结束，当前价 ' + price + ' 金币。',
+          refId: l.id, tab: 'bid', id: l.id
         });
       }
       if (changed) store.auctionSave(l);
@@ -1909,5 +2145,6 @@ class Auction {
 module.exports = {
   Auction, MAX_ACTIVE, EXPIRE_MS, TAX_RATE, MIN_PRICE, MAX_PRICE,
   RARITY_CAP, LEVEL_MIN, PER_PAGE, priceCap, feeOf, taxOf, ERR_MSG,
-  MODES, DURATIONS, MAX_WANTED_ACTIVE, WANTED_QTY_MAX, WATCH_REMIND_MS
+  MODES, DURATIONS, MAX_WANTED_ACTIVE, WANTED_QTY_MAX, WATCH_REMIND_MS,
+  MATCH_EXACT, MATCH_RELAX, HISTORY_MAX, HISTORY_PER_PAGE, slotGroupOf, matchLevel
 };

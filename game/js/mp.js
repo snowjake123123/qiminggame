@@ -552,6 +552,10 @@ MP.openMailDetail = function (id) {
     buttons.push({ label: '通 过', cls: 'gold', fn: function () { MP.mailAction(id, 'accept'); } });
     buttons.push({ label: '拒 绝', fn: function () { MP.mailAction(id, 'decline'); } });
   }
+  /* p94：拍卖离线提醒邮件带「前往交易所」链接 */
+  if (m.action && m.action.type === 'auction' && MP.auction && MP.auction.gotoMail) {
+    buttons.push({ label: '前 往 交 易 所', cls: 'gold', fn: function () { MP.auction.gotoMail(m.action); return true; } });
+  }
   buttons.push({ label: '删 除', fn: function () { MP.mailDelete(id); } });
   buttons.push({ label: '关 闭' });
   MP.renderMail();

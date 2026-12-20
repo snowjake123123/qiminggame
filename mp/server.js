@@ -118,6 +118,15 @@ hall.keys.attachNotifier(function (pid, payload) {
     if (s.pid === pid && s.conn) s.conn.send(payload);
   }
 });
+/* p95：竞技场段位与赛季（独立模块，复用 hall 的 wallet / mail；server 只做注册与事件转发） */
+const { Season } = require('./season');
+const season = new Season({
+  hall: hall,
+  notify: function (pid, payload) {
+    for (const s of sessions) if (s.pid === pid && s.conn) s.conn.send(payload);
+  }
+});
+hall.season = season;
 /* 管理/补偿入口：需配置 QM_ADMIN_TOKEN；未配置时接口关闭 */
 const ADMIN_TOKEN = process.env.QM_ADMIN_TOKEN || '';
 
@@ -172,6 +181,7 @@ const server = http.createServer((req, res) => {
       moderation: LEGACY_ROOMS ? null : moderation.stats(),
       stalls: LEGACY_ROOMS ? null : hall.stalls.stats(),
       spectate: LEGACY_ROOMS ? null : hall.spectate.stats(),
+      season: LEGACY_ROOMS ? null : season.stats(),
       store: store.stats(),
       wallet: store.walletTotals(),
       ai: aiProfiles.stats(),
@@ -644,6 +654,13 @@ function handleMessage(session, msg) {
       case 'auctionWantedCancel':
         auction.wantedCancel(session, msg);
         return;
+      /* p94：求购放宽匹配候选 / 我的寄卖历史 */
+      case 'auctionSupplyCandidates':
+        auction.supplyCandidates(session, msg);
+        return;
+      case 'auctionHistory':
+        auction.history(session, msg);
+        return;
       /* ---- p83：摆摊（竞技场 / 大厅即时小额交易） ---- */
       case 'stallOpen':
         hall.stalls.open(session, msg);
@@ -814,6 +831,16 @@ function handleMessage(session, msg) {
       /* ---- p35：竞技场 1v1 ---- */
       case 'arenaList':
         conn.send(hall.arena.list(session));
+        return;
+      /* p95：赛季段位 / 排名 / 奖励领取（奖励走现有邮箱与钱包，幂等） */
+      case 'seasonInfo':
+        conn.send(Object.assign({ t: 'seasonInfo', ts: Date.now() }, season.info(session.pid)));
+        return;
+      case 'seasonRank':
+        conn.send(Object.assign({ ts: Date.now() }, season.rankPayload(session.pid, msg.scope, msg.page)));
+        return;
+      case 'seasonClaim':
+        conn.send(Object.assign({ t: 'seasonClaimAck', ts: Date.now() }, season.claim(session.pid, msg.seasonId)));
         return;
       case 'arenaChallenge':
         hall.arena.challenge(session, String(msg.pid || ''));
@@ -1378,14 +1405,22 @@ if (!LEGACY_ROOMS) {
   /* p71：举报临时限制到期清理（惰性判定之外的兜底） */
   const mt = setInterval(() => moderation.tick(), 30000);
   if (mt.unref) mt.unref();
+  /* p95：赛季到期扫描（每分钟一次；正常切季由 season.ensure 惰性推进） */
+  const st = setInterval(() => {
+    try { season.ensure(); season.deliverRewards(season.state.archive[season.state.archive.length - 1]); }
+    catch (e) { console.error('[season] tick failed', e.message); }
+  }, 60000);
+  if (st.unref) st.unref();
 }
 
-process.on('SIGTERM', () => { log('SIGTERM, flush & exit'); store.flush(); aiProfiles.flush(); process.exit(0); });
-process.on('SIGINT', () => { log('SIGINT, flush & exit'); store.flush(); aiProfiles.flush(); process.exit(0); });
+process.on('SIGTERM', () => { log('SIGTERM, flush & exit'); store.flush(); aiProfiles.flush(); try { season.flush(); } catch (e) {} process.exit(0); });
+process.on('SIGINT', () => { log('SIGINT, flush & exit'); store.flush(); aiProfiles.flush(); try { season.flush(); } catch (e) {} process.exit(0); });
 process.on('uncaughtException', (e) => { console.error('[fatal]', e); });
 process.on('unhandledRejection', (e) => { console.error('[rejection]', e); });
 
 store.load();
+/* p95：赛季定位 / 跨季结算（必须在 store.load 之后，奖励要写邮箱与钱包） */
+try { season.ensure(); season.deliverRewards(season.state.archive[season.state.archive.length - 1]); } catch (e) { console.error('[season] init failed', e.message); }
 /* p66：加载后恢复在售挂单 / 过期退回 / 半成交对账；顺序必须在 store.load 之后 */
 try { auction.recover(); } catch (e) { console.error('[auction] recover failed', e.message); }
 /* p70：家园恢复（负托管修正 / 超时实例过期 / 旧实例清理） */

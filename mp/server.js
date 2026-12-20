@@ -75,11 +75,29 @@ const moderation = new Moderation({
   }
 });
 hall.moderation = moderation;
-/* p91：身份令牌。hello 时校验令牌与 pid 的绑定，公开快照改用 publicId */
+/* p91/p96：身份令牌。hello 时校验令牌与 pid 的绑定，公开快照改用 publicId */
 const auth = new Auth({
   sessions: function () { return sessions; },
   audit: function (e) {
-    try { store.addLedger({ ts: e.at, source: 'auth', action: e.kind, owner: e.pid, why: e.why }); } catch (err) {}
+    try {
+      store.addLedger({
+        ts: e.at, source: 'auth', action: e.kind, owner: e.pid, why: e.why,
+        ip: e.ip || '', fp: e.source || '', lastPid: e.lastPid || ''
+      });
+    } catch (err) {}
+  },
+  /* p96：legacy 重绑成功后立即吊销该 pid 的其它在线会话（旧令牌已同步轮换） */
+  revoke: function (pid, keep) {
+    for (const s of sessions) {
+      if (!s || s === keep || s.pid !== pid) continue;
+      s.authed = false;
+      s.token = '';
+      s.pid = '';
+      try {
+        s.conn.send({ t: 'helloErr', code: 'E_AUTH_REVOKED', msg: '账号已在其他设备重新绑定，本连接已失效，请刷新页面' });
+      } catch (e) {}
+      try { s.conn.close(4001, 'rebound'); } catch (e) {}
+    }
   }
 });
 /* p49 G2：钱包变动实时推送在线玩家；离线玩家上线时由 hello 拉取快照 */
@@ -1071,7 +1089,9 @@ function handleMessage(session, msg) {
       /* p91：先校验会话令牌与 pid 的绑定关系；公开快照不再回传可冒用的 pid */
       const authMsg = {
         pid: String(msg.pid || '').slice(0, 40) || ('p' + Math.random().toString(36).slice(2, 10)),
-        token: msg.token || msg.authToken || ''
+        token: msg.token || msg.authToken || '',
+        /* p96：客户端本机持久化的设备指纹，参与 legacy 重绑的来源校验 */
+        deviceId: String(msg.deviceId || msg.device || '').slice(0, 128)
       };
       const ar = auth.authenticate(session, authMsg);
       if (!ar.ok) {
@@ -1305,10 +1325,15 @@ function handleMessage(session, msg) {
 }
 
 const conns = attach(server, '/ws', (conn) => {
+  const req = conn.req || {};
+  const hdr = req.headers || {};
   const session = {
     conn, pid: '', name: '', hero: 'sheng', maxFloor: 1, stats: null, build: null,
     mode: 'click', lastModeAt: 0, queueMode: '',
-    room: null, roomRef: null, floorRef: null, floorNum: 0, queueFloor: 0, inHall: false
+    room: null, roomRef: null, floorRef: null, floorNum: 0, queueFloor: 0, inHall: false,
+    /* p96：来源指纹（仅服务端使用，不进入任何下行帧） */
+    ip: String((req.socket && req.socket.remoteAddress) || 'unknown').replace(/^::ffff:/i, ''),
+    ua: String(hdr['user-agent'] || '').slice(0, 160)
   };
   sessions.add(session);
   /* p93：所有下行帧统一过脱敏层（含广播、定时推送、观战帧、摊位地图广播） */

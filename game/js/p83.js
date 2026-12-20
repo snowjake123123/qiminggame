@@ -277,7 +277,8 @@ P83.openStall = function () {
   P83.stall.open = true;
   P83.stall.tab = 'mine';
   P83.stall.loading = true;
-  Net.send({ t: 'stallMine', reqId: P83.req() });
+  /* p96：首次进入摆摊就上报当前背包快照，服务端据此建立权威账本 */
+  Net.send({ t: 'stallMine', reqId: P83.req(), stacks: P83.stackSnapshot() });
   P83.renderStall();
 };
 P83.closeStall = function () {
@@ -1169,7 +1170,7 @@ Net.on('stallBuyAck', function (m) {
 Net.on('stallSold', function (m) {
   if (!m) return;
   toast('摊位成交 · 「' + (m.name || '商品') + '」实收 ' + P83.fmt(m.net || 0) + ' 金币', '#ffe0a0');
-  Net.send({ t: 'stallMine', reqId: P83.req() });
+  Net.send({ t: 'stallMine', reqId: P83.req(), stacks: P83.stackSnapshot() });
 });
 Net.on('stallEnded', function (m) {
   P83.stall.my = null;
@@ -1235,7 +1236,7 @@ Net.on('stallOffer', function (m) {
     if (m.expired) toast('有一条议价已超时失效', '#c8b89a');
     else toast('收到议价 · 「' + P83.esc(m.itemName || '商品') + '」出价 ' + P83.fmt(m.price || 0) +
       ' 金币 · 60 秒内回应', '#ffe0a0');
-    Net.send({ t: 'stallMine', reqId: P83.req() });
+    Net.send({ t: 'stallMine', reqId: P83.req(), stacks: P83.stackSnapshot() });
   }
 });
 /* 买家收到议价结果（接受 / 拒绝 / 超时 / 取消） */
@@ -1246,7 +1247,7 @@ Net.on('stallOfferResult', function (m) {
     P83.stall.viewLoading = true;
     Net.send({ t: 'stallGet', reqId: P83.req(), stallId: P83.stall.view.id });
   }
-  if (P83.stall.open) Net.send({ t: 'stallMine', reqId: P83.req() });
+  if (P83.stall.open) Net.send({ t: 'stallMine', reqId: P83.req(), stacks: P83.stackSnapshot() });
 });
 Net.on('stallLedger', function (m) {
   P83.stall.ledger = (m && m.rows) || [];

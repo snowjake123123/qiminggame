@@ -21,7 +21,9 @@ const MP = {
   /* p70：家园访客状态（进入后由 layout.home 填充） */
   home: null, _homeReconnect: false,
   /* p91：服务端会话令牌；登录时下发，重连必须带回，公开 id 仅用于展示 */
-  token: '', publicId: ''
+  token: '', publicId: '',
+  /* p96：本机设备指纹，legacy 重绑时证明来源 */
+  deviceId: ''
 };
 
 MP.storageKey = 'qianceng_mota_mp_v1';
@@ -109,6 +111,11 @@ MP.loadIdentity = function () {
   try { d = JSON.parse(localStorage.getItem(MP.storageKey) || 'null'); } catch (e) {}
   if (!d || !d.pid) d = { pid: 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3), name: '' };
   MP.pid = d.pid;
+  /* p96：本机设备指纹（只用于服务端 legacy 重绑的来源校验，不对外展示） */
+  if (!d.device) {
+    d.device = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+  }
+  MP.deviceId = String(d.device);
   /* p91：读取服务端会话令牌；pid 变更（换号/清档）时旧令牌作废，走一次安全重绑 */
   try {
     const a = JSON.parse(localStorage.getItem(MP.authKey) || 'null');
@@ -139,7 +146,10 @@ MP.loadIdentity = function () {
 };
 MP.saveIdentity = function () {
   try {
-    localStorage.setItem(MP.storageKey, JSON.stringify({ pid: MP.pid, name: MP.name, hero: MP.hero, combat: MP.combatMode, level: MP.level || 1, exp: MP.exp || 0 }));
+    localStorage.setItem(MP.storageKey, JSON.stringify({
+      pid: MP.pid, name: MP.name, hero: MP.hero, combat: MP.combatMode,
+      level: MP.level || 1, exp: MP.exp || 0, device: MP.deviceId || ''
+    }));
   } catch (e) {}
 };
 /* p91：令牌只存本机，用于重连时证明身份；服务端只保存哈希 */
@@ -761,7 +771,8 @@ MP.queueAction = function (fn) {
 MP.hello = function () {
   /* p69：联机必须建立在单人存档之上，握手不再伪造「已开局」存档 */
   Net.send({
-    t: 'hello', pid: MP.pid, token: MP.token || undefined, name: MP.name, hero: MP.hero,
+    t: 'hello', pid: MP.pid, token: MP.token || undefined, deviceId: MP.deviceId || undefined,
+    name: MP.name, hero: MP.hero,
     level: MP.level || 1, exp: MP.exp || 0, maxFloor: S.maxFloor || 1, stats: MP.stats(), build: MP.build(), card: MP.cardInfo()
   });
 };

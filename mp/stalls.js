@@ -295,14 +295,16 @@ class StallManager {
     try { return stacks.available(pid, kind, id); }
     catch (e) { return 0; }
   }
-  /* p91：不再接受客户端覆盖服务端档案；只在首次迁移时导入一次，之后只减不增 */
+  /* p91：不再接受客户端覆盖服务端档案；只在首次迁移时导入一次，之后只减不增
+     p96：首次迁移放在“首次进入摆摊 / 开业”，按当时背包真实数量建立权威账本 */
   syncStacks(pid, reported) {
     try {
-      stacks.importOnce(pid, reported);
-      return stacks.syncClient(pid, reported);
+      const imp = stacks.importOnce(pid, reported);
+      const sync = stacks.syncClient(pid, reported);
+      return Object.assign({ imported: !!imp.imported, from: imp.from || '' }, sync);
     } catch (e) {
       console.error('[stall] stack sync failed', e.message);
-      return { ok: false, lowered: {} };
+      return { ok: false, lowered: {}, imported: false, from: '' };
     }
   }
 
@@ -447,7 +449,7 @@ class StallManager {
     if (!spot) return this.err(session, reqId, 'E_STALL_FULL');
     const dur = clamp(int(msg.durationMin) || DEFAULT_DURATION_MIN, MIN_DURATION_MIN, MAX_DURATION_MIN);
     const name = cleanName(msg.name, 12) || (this.profileName(pid).slice(0, 8) + '的摊位');
-    this.syncStacks(pid, msg.stacks);
+    const mig = this.syncStacks(pid, msg.stacks);
     const stall = {
       id: store.stallSeqNext(),
       ownerPid: pid,
@@ -470,6 +472,10 @@ class StallManager {
       stallDay: prof.stallDay, stallDayCount: int(prof.stallDayCount) + 1, stallLastAt: now
     });
     this.journal({ kind: 'open', state: 'open', ownerPid: pid, stallId: stall.id, name: name, x: spot.x, y: spot.y, durationMin: dur });
+    /* p96：记录首次账本迁移来源，便于对账（只审计，不参与客户端展示） */
+    if (mig && mig.imported) {
+      this.journal({ kind: 'migrate', state: 'done', ownerPid: pid, stallId: stall.id, from: mig.from, stacks: stacks.summary(pid) });
+    }
     try { store.flush(); } catch (e) {}
     this.send(session, {
       t: 'stallAck', op: 'open', reqId: reqId, ok: true,
@@ -1351,6 +1357,11 @@ class StallManager {
   mine(session, msg) {
     const pid = session && session.pid;
     if (!pid) return this.err(session, '', 'E_BAD_REQ');
+    /* p96：首次进入摆摊面板即按当前背包建立权威账本（与开业共用同一迁移入口） */
+    const mig = this.syncStacks(pid, msg && msg.stacks);
+    if (mig && mig.imported) {
+      this.journal({ kind: 'migrate', state: 'done', ownerPid: pid, from: mig.from, stacks: stacks.summary(pid) });
+    }
     const stall = this.myStall(pid);
     this.send(session, {
       t: 'stallState', reqId: String(msg && msg.reqId || ''), ok: true,

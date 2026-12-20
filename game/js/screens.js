@@ -1692,7 +1692,10 @@ function tapThroughOnce(clientX,clientY){
 
 /* ---------- 确认 / 通用弹窗 ---------- */
 Screens.confirm=function(opt){
-  const mask=el('div','modal-mask');
+  /* p96：确认框必须浮在摆摊 / 议价 / 结算等弹层之上，并独占指针命中 */
+  const mask=el('div','modal-mask confirm-mask');
+  mask.style.zIndex='70';
+  mask.style.pointerEvents='auto';
   mask.innerHTML='<div class="panel modal" style="width:780px">'+
     '<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>'+
     '<h3>'+opt.title+'</h3><div class="msub">'+(opt.sub||'')+'</div>'+

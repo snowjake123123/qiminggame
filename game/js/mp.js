@@ -1635,44 +1635,145 @@ Net.on('arenaAsk', function (m) { MP.showArenaAsk(m); });
 Net.on('tbState', function (m) { if (m && m.arena && MP.clearArenaPending) MP.clearArenaPending(); });
 Net.on('tbEnd', function (m) { if (m && m.arena && MP.clearArenaPending) MP.clearArenaPending(); });
 /* p67：竞技场地图 队伍 PK 邀请 / 轮次 / 结束 */
-/* p72：战斗中收到 PK 邀请先收进角标，避免弹窗盖住回合制战斗 */
-MP.pkPending = null;
+/* p90：邀请队列化。此前每条 pkAsk 都直接弹 modal 并 lockUI，AI 队伍一多就互相覆盖，
+   还会盖住排行榜、队伍管理与请离确认。现在：
+   - 同一时间最多一张邀请卡，其余排队；同 fromPid + 模式 + 队伍名去重
+   - 单条 10 秒倒计时，超时自动拒绝；卡片不再 lockUI，不阻塞其他面板与确认框
+   - 战斗中只进队列并显示角标；设置关闭 AI 邀请后，AI/陪练邀请直接拒绝 */
+MP.pkInvite = {
+  maxMs: 10000,
+  queue: [],
+  current: null,
+  key: function (m) {
+    const mode = m && (m.mode || (m.teamBattle ? 'team' : 'kof'));
+    return String((m && m.fromPid) || '') + '|' + String(mode || '') + '|' + String((m && m.teamName) || '');
+  },
+  isAi: function (m) {
+    if (!m) return false;
+    if (m.ai === true || m.bot === true) return true;
+    return /^(ai_|rk_)/i.test(String(m.fromPid || ''));
+  },
+  add: function (m, now) {
+    if (!m || !m.fromPid) return false;
+    const key = this.key(m);
+    if (this.current && this.key(this.current) === key) return false;
+    if (this.queue.some(function (x) { return x.key === key; })) return false;
+    this.queue.push({ m: m, key: key, at: Number(now) || Date.now() });
+    return true;
+  },
+  next: function (now) {
+    now = Number(now) || Date.now();
+    while (this.queue.length) {
+      const item = this.queue.shift();
+      /* 排队期间已超过 10 秒的邀请直接作废，避免战斗结束后补弹一堆过期邀请 */
+      if (now - item.at > this.maxMs) continue;
+      this.current = item.m;
+      return item.m;
+    }
+    return null;
+  },
+  count: function () { return this.queue.length + (this.current ? 1 : 0); },
+  done: function () { this.current = null; },
+  clear: function () { this.queue.length = 0; this.current = null; }
+};
+MP.pkInviteTimer = 0;
 MP.pkBadge = function (show) {
   const old = document.querySelector('.pk-badge');
   if (old) old.remove();
   if (!show) return;
-  const b = el('div', 'pk-badge', '<b>队伍 PK 邀请</b><span>战斗结束后处理 · 点此立即查看</span>');
+  const n = MP.pkInvite.count();
+  if (!n) return;
+  const b = el('div', 'pk-badge', '<b>队伍 PK 邀请</b><span>' + (n > 1 ? '待处理 ' + n + ' 条 · ' : '') + '战斗结束后逐条处理</span>');
   b.onclick = function () {
     Audio2.click();
-    const m = MP.pkPending;
-    MP.pkPending = null;
-    MP.pkBadge(false);
-    if (m) MP.showPkAsk(m);
+    toast('战斗结束后会逐条弹出邀请', '#ffd88a');
   };
   document.getElementById('ui').appendChild(b);
 };
 /* p73：战斗结束不再用固定 1.2s 猜 TBB.active（结算面板开着时邀请永远弹不出来）。
    结束包只做标记，等结算面板关闭（TBB.close 回调）后再补弹；回大厅/主动关闭则清理。 */
 MP.onTbClosed = function () {
-  if (!MP.pkPending) return;
-  if (typeof TBB !== 'undefined' && TBB.active) return;
-  const m = MP.pkPending;
-  MP.pkPending = null;
+  if (MP.pkInviteTimer) return;
+  if (!MP.pkInvite.count()) { MP.pkBadge(false); return; }
   MP.pkBadge(false);
-  setTimeout(function () { MP.showPkAsk(m); }, 220);
+  setTimeout(function () { MP.pumpPkQueue(); }, 220);
 };
 MP.clearPkPending = function () {
-  MP.pkPending = null;
+  if (MP.pkInviteTimer) { clearInterval(MP.pkInviteTimer); MP.pkInviteTimer = 0; }
+  const card = document.querySelector('.pk-invite-card');
+  if (card) card.remove();
+  MP.pkInvite.clear();
   MP.pkBadge(false);
 };
 Net.on('tbEnd', function () {
-  if (!MP.pkPending) return;
+  if (!MP.pkInvite.count()) return;
   /* 战斗界面已经关掉（如刷新重连后收到结束包）时直接补弹；否则交给 TBB.close */
   setTimeout(function () {
     if (typeof TBB === 'undefined' || !TBB.active) MP.onTbClosed();
   }, 300);
 });
-MP.showPkAsk = function (m) {
+MP.showPkInvite = function (m) {
+  if (!m || !m.fromPid) return;
+  const old = document.querySelector('.pk-invite-card');
+  if (old) old.remove();
+  const teamMode = m.mode === 'team' || !!m.teamBattle;
+  const card = el('div', 'pk-invite-card');
+  card.innerHTML =
+    '<div class="pkiv-head"><b>' + (teamMode ? '同 屏 团 队 战 邀 请' : '队 伍 P K 邀 请') + '</b>' +
+      '<span class="pkiv-cd" id="pkivCd">10s</span></div>' +
+    '<div class="pkiv-line">' + MP.escName(m.teamName || m.fromName || '对方队伍') + ' · ' + (m.fromSize || 1) + ' 人</div>' +
+    '<div class="pkiv-line dim">' + (teamMode ? '全队同屏 · 速度序行动 · 倒地可救' : '擂台 KOF · 双方轮流 1v1') +
+      ' · 10 秒未处理自动拒绝</div>' +
+    '<div class="pkiv-btns">' +
+      '<button class="btn ghost" data-pk="0">拒 绝</button>' +
+      '<button class="btn gold" data-pk="1">接 受</button>' +
+    '</div>';
+  document.getElementById('ui').appendChild(card);
+  let left = Math.max(1, Math.round(MP.pkInvite.maxMs / 1000));
+  if (MP.pkInviteTimer) { clearInterval(MP.pkInviteTimer); MP.pkInviteTimer = 0; }
+  MP.pkInviteTimer = setInterval(function () {
+    left--;
+    const n = card.querySelector('#pkivCd');
+    if (n) n.textContent = Math.max(0, left) + 's';
+    if (left <= 0) MP.answerPkInvite(false, true);
+  }, 1000);
+  card.querySelectorAll('[data-pk]').forEach(function (b) {
+    b.onclick = function () {
+      Audio2.click();
+      MP.answerPkInvite(b.dataset.pk === '1', false);
+    };
+  });
+};
+MP.answerPkInvite = function (ok, expired) {
+  const m = MP.pkInvite.current;
+  if (!m) return;
+  if (MP.pkInviteTimer) { clearInterval(MP.pkInviteTimer); MP.pkInviteTimer = 0; }
+  const card = document.querySelector('.pk-invite-card');
+  if (card) card.remove();
+  MP.pkInvite.done();
+  Net.send({ t: 'pkAnswer', fromPid: m.fromPid, ok: !!ok });
+  if (ok) {
+    /* 接受后服务端会作废其他待处理邀请，本地队列也逐条拒绝，避免结束后补弹 */
+    while (MP.pkInvite.queue.length) {
+      const it = MP.pkInvite.queue.shift();
+      Net.send({ t: 'pkAnswer', fromPid: it.m.fromPid, ok: false });
+    }
+  }
+  if (expired) toast('队伍 PK 邀请已超时 · 自动拒绝', '#c8b89a');
+  setTimeout(function () { MP.pumpPkQueue(); }, 140);
+};
+MP.pumpPkQueue = function (force) {
+  if (MP.pkInviteTimer || MP.pkInvite.current) return;
+  if (!force && typeof TBB !== 'undefined' && TBB.active) {
+    MP.pkBadge(MP.pkInvite.count() > 0);
+    return;
+  }
+  const m = MP.pkInvite.next();
+  if (!m) { MP.pkBadge(false); return; }
+  MP.pkBadge(false);
+  MP.showPkInvite(m);
+};
+MP.enqueuePkAsk = function (m) {
   if (!m || !m.fromPid) return;
   /* p80：已在团队战/竞技场战斗中，自动拒绝迟到的队伍 PK 邀请，避免弹窗盖住战斗界面 */
   if (MP.pkBusy) {
@@ -1680,50 +1781,40 @@ MP.showPkAsk = function (m) {
     toast('团队战中，已自动拒绝队伍 PK 邀请', '#ffb08a');
     return;
   }
-  const old = document.querySelector('.arena-pk-mask');
-  if (old) old.remove();
-  const teamMode = m.mode === 'team' || !!m.teamBattle;
-  const mask = el('div', 'modal-mask arena-pk-mask show');
-  mask.innerHTML =
-    '<div class="panel modal arena-peer-panel arena-pk-panel">' +
-      '<div class="ap-head"><b class="gold-text">' + (teamMode ? '同 屏 团 队 战' : '队 伍 P K') + '</b><span>对方队长发起挑战</span></div>' +
-      '<div class="ap-pk-line">' + MP.escName(m.teamName || m.fromName || '对方队伍') + ' · ' + (m.fromSize || 1) + ' 人</div>' +
-      '<div class="ap-pk-line dim">' + (teamMode
-        ? '规则：全队同屏（2–4 人）· 速度序行动 · 每回合选择敌方目标 · 倒地可被队友救起 · 全队倒地判负'
-        : '规则：擂台制 KOF · 双方轮流 1v1 · 全员淘汰判负 · 战斗中不离场') + '</div>' +
-      '<div class="ap-btns">' +
-        '<button class="btn gold" data-pk="1">接 受</button>' +
-        '<button class="btn ghost" data-pk="0">拒 绝</button>' +
-      '</div>' +
-    '</div>';
-  document.getElementById('ui').appendChild(mask);
-  lockUI();
-  const close = function () { if (mask.parentNode) { hideLayer(mask); unlockUI(); } };
-  mask.addEventListener('click', function (e) {
-    const b = e.target.closest('[data-pk]');
-    if (!b) return;
-    Audio2.click();
-    const ok = b.dataset.pk === '1';
-    close();
-    Net.send({ t: 'pkAnswer', fromPid: m.fromPid, ok: ok });
-  });
-};
-Net.on('pkAsk', function (m) {
-  if (!m || !m.fromPid) return;
-  if (typeof TBB !== 'undefined' && TBB.active) {
-    MP.pkPending = m;
-    MP.pkBadge(true);
-    toast('战斗中的队伍 PK 邀请已暂存 · 结束后处理', '#ffd88a');
+  if (MP.pkInvite.isAi(m) && typeof S !== 'undefined' && S.aiInviteOff) {
+    Net.send({ t: 'pkAnswer', fromPid: m.fromPid, ok: false });
     return;
   }
-  MP.showPkAsk(m);
+  if (!MP.pkInvite.add(m)) return;
+  if (typeof TBB !== 'undefined' && TBB.active) {
+    MP.pkBadge(true);
+    toast('战斗中的队伍 PK 邀请已暂存 · 结束后逐条处理（' + MP.pkInvite.count() + ' 条）', '#ffd88a');
+    return;
+  }
+  MP.pumpPkQueue();
+};
+MP.setAiInviteOff = function (off) {
+  if (typeof S !== 'undefined') { S.aiInviteOff = !!off; if (typeof save === 'function') save(); }
+  if (!off) return;
+  const keep = [];
+  MP.pkInvite.queue.forEach(function (it) {
+    if (MP.pkInvite.isAi(it.m)) Net.send({ t: 'pkAnswer', fromPid: it.m.fromPid, ok: false });
+    else keep.push(it);
+  });
+  MP.pkInvite.queue = keep;
+  if (MP.pkInvite.current && MP.pkInvite.isAi(MP.pkInvite.current)) MP.answerPkInvite(false, false);
+  MP.pkBadge(MP.pkInvite.count() > 0);
+};
+MP.showPkAsk = MP.enqueuePkAsk;
+Net.on('pkAsk', function (m) {
+  if (!m || !m.fromPid) return;
+  MP.enqueuePkAsk(m);
 });
 Net.on('pkStart', function (m) {
   if (!m) return;
   MP.pkBusy = true;
-  /* p80：开战即撤掉迟到的 PK 邀请弹窗，避免遮挡同屏战斗 */
-  const ask = document.querySelector('.arena-pk-mask');
-  if (ask) ask.remove();
+  /* p80/p90：开战即清掉迟到的 PK 邀请卡与队列，避免遮挡同屏战斗 */
+  MP.clearPkPending();
   if (m.teamBattle) {
     toast('同屏团队战开始 · ' + ((m.teams && m.teams[0] && m.teams[0].name) || '我方') + ' ' + ((m.teamSizes && m.teamSizes[0]) || '?') + ' 人 vs ' +
       ((m.teams && m.teams[1] && m.teams[1].name) || '对手') + ' ' + ((m.teamSizes && m.teamSizes[1]) || '?') + ' 人', '#ffd88a');
@@ -1756,8 +1847,7 @@ Net.on('pkEnd', function (m) {
 Net.on('tbState', function (m) {
   if (!m || !m.teamBattle) return;
   MP.pkBusy = true;
-  const ask = document.querySelector('.arena-pk-mask');
-  if (ask) ask.remove();
+  MP.clearPkPending();
   if (MP.peers) for (const id in MP.peers) MP.peers[id].pkBusy = true;
 });
 Net.on('tbEnd', function (m) {

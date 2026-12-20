@@ -6,7 +6,7 @@ const S = {
   equipped:{weapon:null,armor:null,helmet:null,shoe:null,necklace:null,ring:null},
   bag:[], cleared:{}, storyDone:{}, votes:[],
   relicExchanged:false, lock100Open:false,
-  inDungeon:null, muted:false, musicOff:false, sfxOff:false, quality:'high', started:false, clearedGame:false,
+  inDungeon:null, muted:false, musicOff:false, sfxOff:false, quality:'high', aiInviteOff:false, started:false, clearedGame:false,
   talents:{atk:0,def:0,hp:0}, guideStep:0, autoMode:'steady',
   hero:'sheng', name:'', finalChoice:null, level:1, exp:0,
   statsCache:null,
@@ -652,7 +652,7 @@ function save(){
       px:solo?solo.px:S.px,py:solo?solo.py:S.py,equipped:S.equipped,bag:S.bag,cleared:S.cleared,
       storyDone:S.storyDone,votes:S.votes,relicExchanged:S.relicExchanged,
       lock100Open:S.lock100Open,inDungeon:solo?solo.inDungeon:S.inDungeon,muted:S.muted,
-      musicOff:!!S.musicOff,sfxOff:!!S.sfxOff,quality:S.quality==='low'?'low':'high',
+      musicOff:!!S.musicOff,sfxOff:!!S.sfxOff,quality:S.quality==='low'?'low':'high',aiInviteOff:!!S.aiInviteOff,
       started:S.started,clearedGame:S.clearedGame,
       talents:S.talents,guideStep:S.guideStep,autoMode:S.autoMode,sys:S.sys,hero:S.hero,
       name:S.name||'', level:S.level||1,exp:S.exp||0,ver:6,
@@ -682,7 +682,7 @@ function load(){
     S.lock100Open=!!d.lock100Open;
     S.inDungeon=d.inDungeon||null;
     S.muted=!!d.muted;
-    S.musicOff=!!d.musicOff; S.sfxOff=!!d.sfxOff; S.quality=d.quality==='low'?'low':'high';
+    S.musicOff=!!d.musicOff; S.sfxOff=!!d.sfxOff; S.quality=d.quality==='low'?'low':'high'; S.aiInviteOff=!!d.aiInviteOff;
     S.clearedGame=!!d.clearedGame;
     S.talents=Object.assign({atk:0,def:0,hp:0},d.talents||{});
     S.guideStep=d.guideStep||0;

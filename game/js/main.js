@@ -5,31 +5,46 @@
    避免逐个类打补丁时漏掉新界面。桌面缩放接近 1 时直接跳过。
    p84：只抬字号会把原本按 22/30 设计的盒子挤爆，所以抬字后必须联动
    容器与换行——文本仍超出盒子时打 p84-wrap 允许折行，按钮则打 p84-grow
-   按最长文案撑开最小宽度；热区与列宽由 style.css 的 p84 窄屏包统一处理。 */
+   按最长文案撑开最小宽度；热区与列宽由 style.css 的 p84 窄屏包统一处理。
+   p86：抬字必须可逆。聊天输入框弹出手机键盘时视口变矮、舞台缩放变小，
+   字号会被抬到 54px 一档；键盘收起后缩放回到 0.361，旧的内联字号
+   因为“已 ≥ 下限”不会再被处理，于是大厅文字一直停在 54px 并把卡片撑爆。
+   现在每次适配前先把内联字号整批还原成原始值（含元素自带的内联字号），
+   再按当前缩放重新抬升，缩放回升时字号自动回落。 */
 const P72 = { minVisual: 12.2, raf: 0, obs: null, fixing: false };
 window.P72 = P72;
 P72.hasOwnText = function (e) {
   for (const n of e.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) return true;
   return false;
 };
-/* p84：从窄屏转回宽屏时撤掉内联字号，避免旋转/缩放后大字残留 */
+/* p84/p86：撤掉抬升，恢复元素原本的内联 font-size（可能本来就是空的） */
+P72.revert = function (stage) {
+  for (const e of stage.querySelectorAll('[data-p84-lift]')) {
+    const base = e.getAttribute('data-p84-fs');
+    const prio = e.getAttribute('data-p84-fsp') || '';
+    if (base) e.style.setProperty('font-size', base, prio);
+    else e.style.removeProperty('font-size');
+    e.classList.remove('p84-wrap', 'p84-grow');
+    e.removeAttribute('data-p84-lift');
+    e.removeAttribute('data-p84-fs');
+    e.removeAttribute('data-p84-fsp');
+  }
+};
 P72.reset = function () {
   const stage = document.getElementById('stage');
   if (!stage) return;
-  for (const e of stage.querySelectorAll('[data-p84-lift]')) {
-    e.style.removeProperty('font-size');
-    e.classList.remove('p84-wrap', 'p84-grow');
-    e.removeAttribute('data-p84-lift');
-  }
+  P72.revert(stage);
 };
 P72.apply = function () {
-  /* 只对手机窄屏生效：桌面矮窗口缩放虽小，但布局仍是桌面版，不能整体放大字号 */
-  if (window.innerWidth > 560) { P72.reset(); return; }
   const stage = document.getElementById('stage');
   if (!stage) return;
+  /* 每次重算前先还原，保证判断依据始终是设计字号而不是上一次抬升后的值 */
+  P72.revert(stage);
+  /* 只对手机窄屏生效：桌面矮窗口缩放虽小，但布局仍是桌面版，不能整体放大字号 */
+  if (window.innerWidth > 560) return;
   const m = new DOMMatrixReadOnly(getComputedStyle(stage).transform);
   const s = m.a || 1;
-  if (s > 0.9) { P72.reset(); return; }
+  if (s > 0.9) return;
   const min = Math.ceil(P72.minVisual / s);
   for (const e of stage.querySelectorAll('*')) {
     if (!P72.hasOwnText(e)) continue;
@@ -37,6 +52,9 @@ P72.apply = function () {
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
     const fs = parseFloat(cs.fontSize) || 0;
     if (fs > 0 && fs < min - 0.5) {
+      /* 记住元素原本的内联字号，回落时原样还回去，不吞掉页面自己写的样式 */
+      e.setAttribute('data-p84-fs', e.style.getPropertyValue('font-size'));
+      e.setAttribute('data-p84-fsp', e.style.getPropertyPriority('font-size'));
       e.style.setProperty('font-size', min + 'px', 'important');
       e.setAttribute('data-p84-lift', '');
     }

@@ -1,0 +1,56 @@
+{
+ "base": "http://114.55.154.26:18081/",
+ "390x844": {
+  "hall": {
+   "scale": 0.3611,
+   "allowedLift": 34,
+   "liftMax": 34
+  },
+  "keyboard": {
+   "scale": 0.2281,
+   "allowedLift": 54,
+   "liftMax": 54
+  },
+  "afterChat": {
+   "scale": 0.3611,
+   "allowedLift": 34,
+   "liftMax": 54,
+   "chatResidue": 0
+  }
+ },
+ "472x1024": {
+  "hall": {
+   "scale": 0.437,
+   "allowedLift": 28,
+   "liftMax": 28
+  },
+  "keyboard": {
+   "scale": 0.2771,
+   "allowedLift": 45,
+   "liftMax": 45
+  },
+  "afterChat": {
+   "scale": 0.437,
+   "allowedLift": 28,
+   "liftMax": 45,
+   "chatResidue": 0
+  }
+ },
+ "daily390": {
+  "widthRatio": 0.347,
+  "panelW": 135.2,
+  "panelH": 501.0,
+  "subW": 83.2,
+  "subH": 89.0,
+  "close": 44.1
+ },
+ "daily472": {
+  "widthRatio": 0.42,
+  "panelW": 198.0,
+  "panelH": 495.5,
+  "subW": 135.1,
+  "subH": 76.0,
+  "close": 53.3
+ },
+ "note": "线上 p84 实测：聊天关闭后字号停留在键盘态 54px/45px；每日任务面板只占舞台 34.7%/42% 宽"
+}

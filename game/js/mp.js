@@ -984,6 +984,12 @@ Net.on('homeClaimAck', function (m) { if (typeof Homestead !== 'undefined') Home
 Net.on('homeLeft', function (m) { if (typeof Homestead !== 'undefined') Homestead.onLeft(m); });
 Net.on('homeVisitsAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onVisits(m); });
 Net.on('homeListAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onList(m); });
+/* p88：家园点赞 / 留言 / 排行 */
+Net.on('homeLikeAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onLikeAck(m); });
+Net.on('homeCommentAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onCommentAck(m); });
+Net.on('homeCommentsAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onComments(m); });
+Net.on('homeCommentDeleteAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onCommentDelete(m); });
+Net.on('homeRankData', function (m) { if (typeof Homestead !== 'undefined') Homestead.onRank(m); });
 Net.on('homeTrap', function (m) { if (typeof Homestead !== 'undefined') Homestead.onTrap(m); });
 Net.on('homePoison', function (m) { if (typeof Homestead !== 'undefined') Homestead.onPoison(m); });
 Net.on('homeHealAck', function (m) { if (typeof Homestead !== 'undefined') Homestead.onHealAck(m); });

@@ -644,7 +644,8 @@ function auditRows() {
     const helloBlock = mpSrc.slice(helloStart, mpSrc.indexOf("Net.on('room'", helloStart));
     ok(/String\(m\.pid\) !== String\(MP\.pid\)[\s\S]{0,120}MP\.saveIdentity\(\)/.test(helloBlock), 'p103：内存 pid 切换后立即写回本地身份');
     ok(/MP\.saveIdentity\(\)[\s\S]{0,400}MP\.saveToken/.test(helloBlock), 'p103：先切 pid 再保存令牌，本地存储不再保留临时 pid');
-    ok(/m\.claimed && m\.profile && m\.profile\.name[\s\S]{0,260}S\.name = MP\.name/.test(helloBlock), 'p103：认领后把老档案昵称写回本机存档');
+    ok(/m\.profile && m\.profile\.name[\s\S]{0,320}S\.name = MP\.name/.test(helloBlock), 'p104：服务端档案昵称写回本机存档');
+    ok(!/m\.claimed && m\.profile/.test(helloBlock), 'p104：普通令牌登录同样同步档案昵称（不再只在认领时同步）');
     const serverSrc = fs.readFileSync(path.join(ROOT, 'mp', 'server.js'), 'utf8');
     ok(/const claiming = !!ar\.claimed/.test(serverSrc), 'p103：服务端 hello 区分认领路径');
     ok(/const keepName = !!oldName/.test(serverSrc), 'p104：档案已有昵称时任何登录都不写入客户端临时昵称');

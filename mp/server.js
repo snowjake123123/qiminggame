@@ -18,6 +18,8 @@ const items = require('./items');
 const { Auction } = require('./auction');
 const { Daily } = require('./daily');
 const { Moderation } = require('./moderation');
+const { Auth } = require('./auth');
+const stacks = require('./stacks');
 const G = require('./gamedata');
 
 const PORT = parseInt(process.env.QM_PORT || '18082', 10);
@@ -71,6 +73,13 @@ const moderation = new Moderation({
   }
 });
 hall.moderation = moderation;
+/* p91：身份令牌。hello 时校验令牌与 pid 的绑定，公开快照改用 publicId */
+const auth = new Auth({
+  sessions: function () { return sessions; },
+  audit: function (e) {
+    try { store.addLedger({ ts: e.at, source: 'auth', action: e.kind, owner: e.pid, why: e.why }); } catch (err) {}
+  }
+});
 /* p49 G2：钱包变动实时推送在线玩家；离线玩家上线时由 hello 拉取快照 */
 hall.wallet.attachNotifier(function (pid, payload) {
   for (const s of sessions) {
@@ -313,6 +322,10 @@ function handleShopBuy(session, msg) {
     conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: 1, price: q.price, name: q.name, uid: item.uid });
     return;
   }
+  /* p91：药水/卷轴由服务端账本入账，摆摊上架数量以账本为准 */
+  if (q.kind === 'potion' || q.kind === 'scroll') {
+    try { stacks.grant(pid, q.kind, q.id, q.count); } catch (e) {}
+  }
   conn.send({ t: 'loot', from: 'shop', items: shop.goodsOf(q) });
   conn.send({ t: 'shopAck', ok: true, kind: q.kind, id: q.id, count: q.count, price: q.price, name: q.name });
 }
@@ -404,7 +417,10 @@ function handleChestOpen(session, msg) {
       const r = G.rollChest(st.level);
       gold += Math.max(0, Math.round(r.gold || 0));
       diamond += Math.max(0, Math.round(r.diamond || 0));
-      (r.potions || []).forEach(x => items.push({ kind: 'potion', id: x.id, count: x.count }));
+      (r.potions || []).forEach(x => {
+        items.push({ kind: 'potion', id: x.id, count: x.count });
+        try { stacks.grant(pid, 'potion', x.id, x.count); } catch (e) {}
+      });
       /* p52：开箱钥匙直接进服务端钥匙账本，不进掉落包 */
       (r.keys || []).forEach(x => hall.keys.add(pid, x.id, x.count || 1));
       (r.equips || []).forEach(tpl => { if (tpl) items.push({ kind: 'equip', tplId: tpl }); });
@@ -418,6 +434,22 @@ function handleMessage(session, msg) {
   const conn = session.conn;
   const t = msg.t;
   const hallMode = !LEGACY_ROOMS;
+  /* p91：客户端从公开快照拿到的是 publicId，回传时统一还原成内部 pid。
+     hello 不走这里（令牌校验自己解析 pid）。 */
+  if (t !== 'hello' && session && session.authed) {
+    const KEYS = ['pid', 'fromPid', 'targetPid', 'homePid', 'friendPid', 'peerPid', 'target'];
+    for (const k of KEYS) {
+      if (typeof msg[k] !== 'string' || !msg[k]) continue;
+      const resolved = auth.resolveId(msg[k]);
+      if (resolved !== msg[k]) msg[k] = resolved;
+    }
+  }
+
+  if (t !== 'hello' && session && !session.pid) {
+    if (t === 'ping') { conn.send({ t: 'pong', ts: Date.now() }); return; }
+    conn.send({ t: 'helloErr', code: 'E_AUTH_REQUIRED', msg: '请先完成身份握手' });
+    return;
+  }
 
   // 大厅模式消息
   if (hallMode) {
@@ -996,8 +1028,22 @@ function handleMessage(session, msg) {
   // 房间制（LEGACY_ROOMS=1）或公共消息
   switch (t) {
     case 'hello': {
-      const pid = String(msg.pid || '').slice(0, 40) || ('p' + Math.random().toString(36).slice(2, 10));
+      /* p91：先校验会话令牌与 pid 的绑定关系；公开快照不再回传可冒用的 pid */
+      const authMsg = {
+        pid: String(msg.pid || '').slice(0, 40) || ('p' + Math.random().toString(36).slice(2, 10)),
+        token: msg.token || msg.authToken || ''
+      };
+      const ar = auth.authenticate(session, authMsg);
+      if (!ar.ok) {
+        conn.send({ t: 'helloErr', code: ar.code || 'E_AUTH', msg: '身份校验失败，请刷新页面使用最新客户端重试' });
+        log('hello rejected', authMsg.pid, ar.code || 'E_AUTH');
+        return;
+      }
+      const pid = ar.pid;
       session.pid = pid;
+      session.authed = true;
+      session.token = ar.token;
+      session.publicId = ar.publicId;
       /* p69：客户端每次握手都带单人昵称，校验通过即以它为准（老账号的联机昵称被覆盖） */
       const nick = normNick(msg.name);
       if (nick) session.name = nick;
@@ -1031,7 +1077,7 @@ function handleMessage(session, msg) {
       /* p51：等级/经验以服务端档案为准，登录即下发，避免大厅沿用本地被篡改的等级 */
       const lvProf = leveling.ensureProfile(pid);
       conn.send({
-        t: 'hello', pid, profile: prof, mode: LEGACY_ROOMS ? 'legacy' : 'hall',
+        t: 'hello', pid, publicId: ar.publicId, token: ar.token, profile: prof, mode: LEGACY_ROOMS ? 'legacy' : 'hall',
         level: lvProf.level, exp: lvProf.exp || 0, need: leveling.expNeed(lvProf.level)
       });
       /* p61.1：下发服务端装备账本；客户端合并缺失装备后回传完整快照 */

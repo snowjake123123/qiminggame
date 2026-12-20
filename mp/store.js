@@ -27,7 +27,9 @@ const FILES = {
   stalls: path.join(DATA_DIR, 'stalls.json'),
   stallJournal: path.join(DATA_DIR, 'stall-journal.json'),
   /* p88：家园点赞 / 访客留言 / 点赞每日额度 */
-  homeSocial: path.join(DATA_DIR, 'home-social.json')
+  homeSocial: path.join(DATA_DIR, 'home-social.json'),
+  /* p91：身份令牌与不透明 publicId 绑定 */
+  auth: path.join(DATA_DIR, 'auth.json')
 };
 
 let profiles = {};
@@ -52,6 +54,98 @@ let stalls = { seq: 0, list: {} };
 let stallJournal = { entries: [] };
 /* p88：家园社交（点赞 / 留言） */
 let homeSocial = { seq: 0, likes: {}, comments: {}, voterDay: {} };
+/* p91：账号 -> { publicId, tokenHash, ... }；只存令牌哈希，原文只下发一次 */
+let auth = { v: 1, accounts: {} };
+let authRevNo = 0;
+/* p91：原子提交层
+   - 单文件：临时文件 + fsync + rename + 目录 fsync
+   - 多文件：先写 prepare journal（含本次全部新内容并 fsync），再逐个原子落盘，
+     最后写 commit 标记并清理；启动时只要 journal 还在就整体重放（幂等），
+     保证钱包 / 拍卖 / 摆摊 / 邮件等跨文件数据不丢一半。
+   - 崩溃注入：__setCrashAt(n) 在第 n 次文件系统写操作前抛错，供测试模拟断电。 */
+const JOURNAL = path.join(DATA_DIR, 'commit-journal.json');
+const JOURNAL_TMP = JOURNAL + '.tmp';
+const JOURNAL_COMMIT = path.join(DATA_DIR, 'commit-journal.commit');
+let crashAt = 0;
+let crashOps = 0;
+function __setCrashAt(n) { crashAt = Math.max(0, Number(n) || 0); crashOps = 0; }
+function crashTick() {
+  if (!crashAt) return;
+  crashOps++;
+  if (crashOps >= crashAt) { crashAt = 0; throw new Error('QM_INJECTED_CRASH'); }
+}
+function fsyncDir(dir) {
+  let fd = null;
+  try { fd = fs.openSync(dir, 'r'); fs.fsyncSync(fd); } catch (e) {}
+  finally { if (fd != null) { try { fs.closeSync(fd); } catch (e) {} } }
+}
+function writeFileDurable(file, text) {
+  const fd = fs.openSync(file, 'w');
+  try {
+    fs.writeSync(fd, text);
+    fs.fsyncSync(fd);
+  } finally {
+    try { fs.closeSync(fd); } catch (e) {}
+  }
+}
+function atomicWriteText(file, text) {
+  const tmp = file + '.tmp';
+  crashTick();
+  writeFileDurable(tmp, text);
+  crashTick();
+  fs.renameSync(tmp, file);
+  crashTick();
+  fsyncDir(path.dirname(file));
+}
+function atomicWrite(file, data) {
+  atomicWriteText(file, JSON.stringify(data, null, 0));
+}
+function journalWrite(files, id) {
+  const rec = { v: 1, id: id, at: Date.now(), files: files };
+  crashTick();
+  writeFileDurable(JOURNAL_TMP, JSON.stringify(rec));
+  crashTick();
+  fs.renameSync(JOURNAL_TMP, JOURNAL);
+  crashTick();
+  fsyncDir(DATA_DIR);
+  return rec;
+}
+function journalCommit(id) {
+  crashTick();
+  writeFileDurable(JOURNAL_COMMIT, String(id || ''));
+  crashTick();
+  fsyncDir(DATA_DIR);
+}
+function journalCleanup() {
+  try { fs.unlinkSync(JOURNAL_COMMIT); } catch (e) {}
+  try { fs.unlinkSync(JOURNAL); } catch (e) {}
+  try { fs.unlinkSync(JOURNAL_TMP); } catch (e) {}
+  crashTick();
+  fsyncDir(DATA_DIR);
+}
+/* 启动恢复：journal 存在说明上次提交未走完，整体重放（内容幂等，不会重复记账） */
+function recoverJournal() {
+  let raw = null;
+  try { raw = fs.readFileSync(JOURNAL, 'utf8'); } catch (e) { return { recovered: false }; }
+  let rec = null;
+  try { rec = JSON.parse(raw); } catch (e) {
+    try { fs.renameSync(JOURNAL, JOURNAL + '.corrupt-' + Date.now()); } catch (e2) {}
+    return { recovered: false, corrupt: true };
+  }
+  if (!rec || !rec.files || typeof rec.files !== 'object') {
+    try { fs.renameSync(JOURNAL, JOURNAL + '.corrupt-' + Date.now()); } catch (e) {}
+    return { recovered: false, corrupt: true };
+  }
+  let n = 0;
+  for (const file of Object.keys(rec.files)) {
+    try { atomicWriteText(file, String(rec.files[file])); n++; }
+    catch (e) { console.error('[store] journal replay failed', file, e.message); }
+  }
+  journalCleanup();
+  console.warn('[store] journal replay id=' + rec.id + ' files=' + n);
+  return { recovered: true, id: rec.id, files: n };
+}
+
 let ledgerDirty = false;
 let roomsDirty = false;
 let tradesDirty = false;
@@ -69,6 +163,7 @@ let homeJournalDirty = false;
 let stallsDirty = false;
 let stallJournalDirty = false;
 let homeSocialDirty = false;
+let authDirty = false;
 let saveTimer = null;
 
 function ensureDir() {
@@ -78,17 +173,13 @@ function readJSON(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return fallback; }
 }
 function writeJSON(file, data) {
-  const tmp = file + '.tmp';
-  try {
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 0));
-    fs.renameSync(tmp, file);
-  } catch (e) {
-    console.error('[store] 写入失败', file, e.message);
-  }
+  try { atomicWrite(file, data); }
+  catch (e) { console.error('[store] 写入失败', file, e.message); }
 }
 
 function load() {
   ensureDir();
+  try { recoverJournal(); } catch (e) { console.error('[store] journal recover failed', e.message); }
   profiles = readJSON(FILES.profiles, {}) || {};
   rooms = readJSON(FILES.rooms, {}) || {};
   ledger = readJSON(FILES.drops, []) || [];
@@ -144,6 +235,12 @@ function load() {
   if (!homeSocial.comments || typeof homeSocial.comments !== 'object' || Array.isArray(homeSocial.comments)) homeSocial.comments = {};
   if (!homeSocial.voterDay || typeof homeSocial.voterDay !== 'object' || Array.isArray(homeSocial.voterDay)) homeSocial.voterDay = {};
   if (!Number.isFinite(Number(homeSocial.seq))) homeSocial.seq = 0;
+  auth = readJSON(FILES.auth, { v: 1, accounts: {} }) || { v: 1, accounts: {} };
+  if (!auth || typeof auth !== 'object' || !auth.accounts || typeof auth.accounts !== 'object' || Array.isArray(auth.accounts)) {
+    auth = { v: 1, accounts: {} };
+  }
+  if (!Number.isFinite(Number(auth.v))) auth.v = 1;
+  authRevNo++;
 }
 
 function profile(pid) {
@@ -662,31 +759,91 @@ function homeSocialStats() {
   }
   return { likes: likes, comments: comments, homes: Object.keys(homeSocial.likes).length };
 }
+/* ---------- p91：身份绑定持久化 ----------
+   accounts: pid -> { publicId, tokenHash, createdAt, updatedAt, legacy, rebindCount, lastRebindAt }
+   令牌原文不落盘，只存 sha256；publicId 是对外公开的不透明标识 */
+function authAll() { return auth; }
+function authOf(pid) { return auth.accounts[String(pid || '')] || null; }
+function authSave(pid, rec) {
+  const key = String(pid || '');
+  if (!key || !rec) return null;
+  auth.accounts[key] = rec;
+  authRevNo++;
+  authDirty = true;
+  scheduleSave();
+  return rec;
+}
+function authByPublic(publicId) {
+  const key = String(publicId || '');
+  if (!key) return null;
+  for (const pid of Object.keys(auth.accounts)) {
+    const rec = auth.accounts[pid];
+    if (rec && rec.publicId === key) return { pid: pid, rec: rec };
+  }
+  return null;
+}
+function authCount() { return Object.keys(auth.accounts).length; }
+function authRev() { return authRevNo; }
 /* p34：排行榜需要遍历账号档案（只读） */
 function allProfiles() { return profiles; }
 function scheduleSave() {
   if (saveTimer) return;
-  saveTimer = setTimeout(() => { saveTimer = null; flush(); }, 800);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try { flush(); } catch (e) { console.error('[store] 定时落盘失败', e.message); }
+  }, 800);
 }
+function dirtyRows() {
+  const rows = [];
+  function add(flag, file, data) { if (flag) rows.push({ file: file, data: data }); }
+  add(ledgerDirty, FILES.drops, ledger);
+  add(roomsDirty, FILES.rooms, rooms);
+  add(tradesDirty, FILES.trades, tradeJournal);
+  add(reportsDirty, FILES.reports, reports);
+  add(chatDirty, FILES.chat, chatHistory || {});
+  add(walletDirty, FILES.walletTx, walletTxs);
+  add(mailDirty, FILES.mail, mails);
+  add(auctionDirty, FILES.auctions, auctions);
+  add(escrowDirty, FILES.escrow, escrow);
+  add(auctionJournalDirty, FILES.auctionJournal, auctionJournal);
+  add(wantedDirty, FILES.wanted, wanted);
+  add(homesDirty, FILES.homes, homes);
+  add(homeVisitsDirty, FILES.homeVisits, homeVisits);
+  add(homeJournalDirty, FILES.homeJournal, homeJournal);
+  add(stallsDirty, FILES.stalls, stalls);
+  add(stallJournalDirty, FILES.stallJournal, stallJournal);
+  add(homeSocialDirty, FILES.homeSocial, homeSocial);
+  add(authDirty, FILES.auth, auth);
+  /* 档案始终落盘（钱包余额 / 等级 / 钥匙 / 堆叠账本都在这里） */
+  rows.push({ file: FILES.profiles, data: profiles });
+  return rows;
+}
+function clearDirty() {
+  ledgerDirty = false; roomsDirty = false; tradesDirty = false; reportsDirty = false;
+  chatDirty = false; walletDirty = false; mailDirty = false; auctionDirty = false;
+  escrowDirty = false; auctionJournalDirty = false; wantedDirty = false;
+  homesDirty = false; homeVisitsDirty = false; homeJournalDirty = false;
+  stallsDirty = false; stallJournalDirty = false; homeSocialDirty = false; authDirty = false;
+}
+/* 两阶段提交：prepare journal → 各文件原子写 → commit 标记 → 清理 */
 function flush() {
-  if (ledgerDirty) { writeJSON(FILES.drops, ledger); ledgerDirty = false; }
-  if (roomsDirty) { writeJSON(FILES.rooms, rooms); roomsDirty = false; }
-  if (tradesDirty) { writeJSON(FILES.trades, tradeJournal); tradesDirty = false; }
-  if (reportsDirty) { writeJSON(FILES.reports, reports); reportsDirty = false; }
-  if (chatDirty) { writeJSON(FILES.chat, chatHistory || {}); chatDirty = false; }
-  if (walletDirty) { writeJSON(FILES.walletTx, walletTxs); walletDirty = false; }
-  if (mailDirty) { writeJSON(FILES.mail, mails); mailDirty = false; }
-  if (auctionDirty) { writeJSON(FILES.auctions, auctions); auctionDirty = false; }
-  if (escrowDirty) { writeJSON(FILES.escrow, escrow); escrowDirty = false; }
-  if (auctionJournalDirty) { writeJSON(FILES.auctionJournal, auctionJournal); auctionJournalDirty = false; }
-  if (wantedDirty) { writeJSON(FILES.wanted, wanted); wantedDirty = false; }
-  if (homesDirty) { writeJSON(FILES.homes, homes); homesDirty = false; }
-  if (homeVisitsDirty) { writeJSON(FILES.homeVisits, homeVisits); homeVisitsDirty = false; }
-  if (homeJournalDirty) { writeJSON(FILES.homeJournal, homeJournal); homeJournalDirty = false; }
-  if (stallsDirty) { writeJSON(FILES.stalls, stalls); stallsDirty = false; }
-  if (stallJournalDirty) { writeJSON(FILES.stallJournal, stallJournal); stallJournalDirty = false; }
-  if (homeSocialDirty) { writeJSON(FILES.homeSocial, homeSocial); homeSocialDirty = false; }
-  writeJSON(FILES.profiles, profiles);
+  /* 上一次提交若因异常留了 journal，先重放，避免被新事务覆盖 */
+  try { if (fs.existsSync(JOURNAL)) recoverJournal(); } catch (e) {}
+  const rows = dirtyRows();
+  const id = 'j' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  const files = {};
+  for (const r of rows) files[r.file] = JSON.stringify(r.data, null, 0);
+  try {
+    journalWrite(files, id);
+    for (const r of rows) atomicWriteText(r.file, files[r.file]);
+    journalCommit(id);
+    journalCleanup();
+  } catch (e) {
+    console.error('[store] 原子提交失败，保留 journal 待恢复:', e.message);
+    throw e;
+  }
+  clearDirty();
+  return { ok: true, id: id, files: rows.length };
 }
 function stats() {
   return {
@@ -720,5 +877,8 @@ module.exports = {
   homeJournalAdd, homeJournalAll,
   stallSeqNext, stallsAll, stallOf, stallSave, stallPrune, stallJournalAdd, stallJournalAll,
   homeLikeStat, homeLikeSave, homeCommentsOf, homeCommentPush, homeCommentDelete,
-  homeVoterDay, homeVoterDaySet, homeSocialStats
-};
+  homeVoterDay, homeVoterDaySet, homeSocialStats,
+  /* p91：原子提交 / 崩溃注入 / 身份绑定 */
+  atomicWrite, atomicWriteText, recoverJournal, __setCrashAt,
+  journalPaths: { journal: JOURNAL, commit: JOURNAL_COMMIT },
+  authAll, authOf, authSave, authByPublic, authCount, authRev};

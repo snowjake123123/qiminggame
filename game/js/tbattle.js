@@ -32,7 +32,7 @@ TBB.heroTone = function (id) { return TBB.hero(id).tone || '#e8d8bd'; };
    对手使用服务端下发的实际角色。 */
 TBB.artHero = function (heroId, pid) {
   const valid = function (id) { return typeof HERO_DEF !== 'undefined' && !!HERO_DEF[id]; };
-  if (pid && pid === TBB.myPid) {
+  if (pid && TBB.isMe(pid)) {
     if (typeof MP !== 'undefined' && valid(MP.hero)) return MP.hero;
     if (typeof S !== 'undefined' && valid(S.hero)) return S.hero;
   }
@@ -60,6 +60,18 @@ TBB.itemLabel = function (it) {
 };
 
 /* ---------- 生命周期 ---------- */
+/* p93：团队战内的自己仍用内部 pid（服务端按 viewer 保留），他人为 publicId。
+   所有「是不是我」的判断统一走 isMe，避免与 publicId 混用。 */
+TBB.isMe = function (id) {
+  if (id == null || id === '') return false;
+  const v = (typeof id === 'object') ? String(id.pid || '') : String(id);
+  return !!v && v === String(TBB.myPid || '');
+};
+TBB.peerKey = function (v) {
+  if (!v) return '';
+  if (typeof v === 'string') return v;
+  return String(v.pid || '');
+};
 TBB.onState = function (m) {
   if (!m || !m.battle) return;
   const b = m.battle;
@@ -96,7 +108,7 @@ TBB.onState = function (m) {
      覆盖 ack 丢失 / 重复 turnSeq：客户端本地记下的 sentTurn 不能压过服务端权威状态 */
   if (b.me && b.me.canAct) { TBB.sentTurn = 0; TBB.actAt = 0; }
   TBB.deadlineAt = b.deadlineAt ? (b.deadlineAt - TBB.offset) : (Date.now() + (b.remain || 0));
-  const me = (b.members || []).find(function (x) { return x.pid === TBB.myPid; });
+  const me = (b.members || []).find(function (x) { return TBB.isMe(x.pid); });
   if (me) { S.hp = me.down ? 0 : Math.max(1, Math.round(me.hp)); if (typeof updateHUD === 'function') updateHUD(); }
 };
 
@@ -307,10 +319,10 @@ TBB.render = function (b) {
   root.classList.toggle('team-battle', tb);
   const allies = tb ? (b.allies || []) : (b.members || []);
   const foes = tb ? (b.foes || []) : [];
-  const me = allies.find(function (x) { return x.pid === TBB.myPid; }) || (b.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
+  const me = allies.find(function (x) { return TBB.isMe(x.pid); }) || (b.members || []).find(function (x) { return TBB.isMe(x.pid); }) || null;
   const mon = b.monster || {};
   const pvp = !!(b.pvp || b.arena);
-  const myTurn = !!(b.turn && b.turn.kind === 'p' && b.turn.pid === TBB.myPid);
+  const myTurn = !!(b.turn && b.turn.kind === 'p' && TBB.isMe(b.turn.pid));
   /* p80：团队战目标必须始终是存活敌方成员 */
   if (tb) {
     const alive = foes.filter(function (x) { return !x.left && !x.down && x.hp > 0; });
@@ -374,7 +386,7 @@ TBB.render = function (b) {
   orderNode.innerHTML = (b.order || []).map(function (a, i) {
     const cur = b.turn && b.turn.index === i;
     const dead = a.alive === false;
-    const isMe = a.kind === 'p' && a.pid === TBB.myPid;
+    const isMe = a.kind === 'p' && TBB.isMe(a.pid);
     const foe = tb && b.me && a.side != null && a.side !== b.me.side;
     return '<span class="tbx-chip' + (cur ? ' on' : '') + (isMe && !cur ? ' me' : '') + (a.kind === 'm' ? ' mon' : '') + (foe ? ' foe' : '') + (dead ? ' dead' : '') + '">' +
       '<i>' + (a.kind === 'm' ? '兽' : (foe ? '敌' : '侠')) + '</i>' + TBB.esc(a.name || '') + '</span>' +
@@ -397,7 +409,7 @@ TBB.render = function (b) {
     if (mm.protectedBy) tags.push('<i class="tag prot">被保护</i>');
     if (mm.potions > 0) tags.push('<i class="tag pot">药 ' + mm.potions + '</i>');
     let extra = '';
-    if (mm.down && mm.pid !== TBB.myPid && !myDead && canAct) {
+    if (mm.down && !TBB.isMe(mm.pid) && !myDead && canAct) {
       const dist = TBB.slotDistance(me, mm);
       /* p68：回春诀需已学会且本场有剩余次数；还魂丹只能消耗使用者本人的库存 */
       const learned = !!b.me.learnSpring;
@@ -414,15 +426,15 @@ TBB.render = function (b) {
         '<button class="item" data-rescue="item" data-pid="' + mm.pid + '"' + (itemOk ? '' : ' disabled') + '>还魂丹 ' + itemOwn + '</button>' +
         (dist > rescueRange && !itemOk ? '<span class="far">距离过远</span>' : '') +
         '</div>';
-    } else if (!mm.down && mm.pid !== TBB.myPid && canAct) {
+    } else if (!mm.down && !TBB.isMe(mm.pid) && canAct) {
       const dist = TBB.slotDistance(me, mm);
       extra = '<button class="protect-chip" data-protect="' + mm.pid + '"' + (dist <= 2 ? '' : ' disabled') + '>' +
-        (mm.protectedBy === TBB.myPid ? '保护中' : (dist <= 2 ? '保护他' : '距离 ' + dist)) + '</button>';
+        (TBB.isMe(mm.protectedBy) ? '保护中' : (dist <= 2 ? '保护他' : '距离 ' + dist)) + '</button>';
     }
     const mh = TBB.artHero(mm.hero, mm.pid);
-    return '<div class="tbx-mem' + (cur ? ' on' : '') + (mm.down ? ' down' : '') + (mm.pid === TBB.myPid ? ' me' : '') + '">' +
+    return '<div class="tbx-mem' + (cur ? ' on' : '') + (mm.down ? ' down' : '') + (TBB.isMe(mm.pid) ? ' me' : '') + '">' +
       '<div class="face"><img src="art/hero_' + mh + '_down.jpg?v=' + (typeof ART_VER !== 'undefined' ? ART_VER : 'p20') + '" alt="" onerror="this.style.display=\'none\'"><span>' + slotLabel + '</span></div>' +
-      '<div class="body"><div class="nm"><b style="color:' + (mm.pid === TBB.myPid ? '#ffe0a0' : TBB.heroTone(mh)) + '">' + TBB.esc(mm.name || TBB.heroName(mh)) + '</b><i>战力 ' + mm.power + '</i></div>' +
+      '<div class="body"><div class="nm"><b style="color:' + (TBB.isMe(mm.pid) ? '#ffe0a0' : TBB.heroTone(mh)) + '">' + TBB.esc(mm.name || TBB.heroName(mh)) + '</b><i>战力 ' + mm.power + '</i></div>' +
         '<div class="hp"><i style="width:' + (ratio * 100) + '%"></i><span>' + Math.round(mm.hp || 0) + ' / ' + Math.round(mm.hpMax || 0) + '</span></div>' +
         TBB.buffHtml(TBB.mergeBuffs(mm.buffs, mm.pid)) +
         '<div class="tags">' + tags.join('') + '</div>' + extra + '</div></div>';
@@ -471,7 +483,7 @@ TBB.render = function (b) {
       btn.style.display = '';
       if (tb) {
         btn.querySelector('b').textContent = '逃 跑';
-        const isLeader = !b.leaderPid || b.leaderPid === TBB.myPid;
+        const isLeader = !b.leaderPid || TBB.isMe(b.leaderPid);
         const lead = (b.members || []).find(function (x) { return x.pid === b.leaderPid; });
         const leadAble = !!(lead && !lead.down && !lead.offline);
         if (!isLeader && leadAble) {
@@ -483,7 +495,7 @@ TBB.render = function (b) {
         }
       } else {
         btn.querySelector('b').textContent = pvp ? '认 输' : '逃 跑';
-        const isLeader = !b.leaderPid || b.leaderPid === TBB.myPid;
+        const isLeader = !b.leaderPid || TBB.isMe(b.leaderPid);
         const lead = (b.members || []).find(function (x) { return x.pid === b.leaderPid; });
         const leadAble = !!(lead && !lead.down && !lead.offline);
         if (!pvp && !isLeader && leadAble) {
@@ -604,7 +616,7 @@ TBB.tickClock = function (silent) {
   const ring = TBB.root && TBB.root.querySelector('#tbxRing');
   if (!clock) return;
   const b = TBB.battle;
-  const myTurn = b && b.turn && b.turn.kind === 'p' && b.turn.pid === TBB.myPid;
+  const myTurn = b && b.turn && b.turn.kind === 'p' && TBB.isMe(b.turn.pid);
   if (!myTurn || !b.me || !b.me.canAct) {
     clock.textContent = b && b.turn && b.turn.kind === 'm' ? '蓄' : '待';
     if (ring) ring.style.strokeDashoffset = '0';
@@ -638,7 +650,7 @@ TBB.act = function (action, skillIdx) {
     if (hint) hint.innerHTML = action === 'forfeit' ? '正在认输离场…' : '正在请求全队撤离…';
     return;
   }
-  if (!b.turn || b.turn.kind !== 'p' || b.turn.pid !== TBB.myPid || !b.me || !b.me.canAct) return;
+  if (!b.turn || b.turn.kind !== 'p' || !TBB.isMe(b.turn.pid) || !b.me || !b.me.canAct) return;
   if (b.teamBattle) {
     if (!TBB.targetPid) { toast('请先选择敌方目标', '#ff8a6a'); return; }
   } else if (!TBB.target) { toast('请先选择目标', '#ff8a6a'); return; }
@@ -647,7 +659,7 @@ TBB.act = function (action, skillIdx) {
   let skillId = null, skillCat = '';
   if (action === 'skill') {
     // p43：PvE 快照的 members[].skills 才是权威来源；b.me.skills 仅作兜底
-    const me = (b.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
+    const me = (b.members || []).find(function (x) { return TBB.isMe(x.pid); }) || null;
     let list = (me && me.skills && me.skills.length) ? me.skills : ((b.me && b.me.skills) || []);
     if (!list.some(Boolean)) list = [{ id: 'basic', name: '全力一击', cat: 'dmg', ready: true, cd: 0 }];
     const sk = list[skillIdx || 0];
@@ -677,7 +689,7 @@ TBB.act = function (action, skillIdx) {
 TBB.actRescue = function (pid, method) {
   if (!TBB.active || !TBB.battle || TBB.result) return;
   const b = TBB.battle;
-  if (!b.turn || b.turn.kind !== 'p' || b.turn.pid !== TBB.myPid || !b.me || !b.me.canAct) {
+  if (!b.turn || b.turn.kind !== 'p' || !TBB.isMe(b.turn.pid) || !b.me || !b.me.canAct) {
     toast('还没轮到你行动', '#ff8a6a'); return;
   }
   const seq = b.turnSeq || (b.turn && b.turn.seq) || 0;
@@ -708,7 +720,7 @@ TBB.actSelfRevive = function () {
 TBB.actProtect = function (pid) {
   if (!TBB.active || !TBB.battle || TBB.result) return;
   const b = TBB.battle;
-  if (!b.turn || b.turn.kind !== 'p' || b.turn.pid !== TBB.myPid || !b.me || !b.me.canAct) {
+  if (!b.turn || b.turn.kind !== 'p' || !TBB.isMe(b.turn.pid) || !b.me || !b.me.canAct) {
     toast('还没轮到你行动', '#ff8a6a'); return;
   }
   const seq = b.turnSeq || (b.turn && b.turn.seq) || 0;
@@ -931,7 +943,7 @@ TBB.onEnd = function (m) {
     TBB.endBattleId = bid;
     TBB.endClosed = false;
   }
-  const mine = (m.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
+  const mine = (m.members || []).find(function (x) { return TBB.isMe(x.pid); }) || null;
   /* p53：竞技结算按服务端回大厅血量（失败 50%）同步，避免面板关掉后只剩 1 血 */
   if (m.arena && Number(m.hpAfter) > 0) {
     S.hp = Math.max(1, Math.round(Number(m.hpAfter)));
@@ -1017,7 +1029,7 @@ TBB.showResult = function (m) {
   const lvNow = meInfo ? (meInfo.level || 1) : (typeof MP !== 'undefined' ? MP.level || 1 : 1);
   const expNow = meInfo ? (meInfo.exp || 0) : (typeof MP !== 'undefined' ? MP.exp || 0 : 0);
   const expNeed = meInfo ? (meInfo.need || 100) : 100;
-  const mySideMm = tbResult ? (m.members || []).find(function (x) { return x.pid === TBB.myPid; }) : null;
+  const mySideMm = tbResult ? (m.members || []).find(function (x) { return TBB.isMe(x.pid); }) : null;
   const mySide = mySideMm && mySideMm.side != null ? mySideMm.side : 0;
   const memberHtml = (m.members || []).map(function (mm) {
     const ratio = Math.max(0, Math.min(1, (mm.hp || 0) / Math.max(1, mm.hpMax || 1)));
@@ -1208,7 +1220,7 @@ TBB.layout = function (b) {
   }
   let members = side;
   if (pvp) {
-    const mine = side.filter(function (x) { return x.pid === TBB.myPid; });
+    const mine = side.filter(function (x) { return TBB.isMe(x.pid); });
     if (mine.length) members = mine;
   }
   const out = {};
@@ -1238,7 +1250,7 @@ TBB.drawMemberLabel = function (ctx, mm, pos, t) {
   const raw = String(mm.name || TBB.heroName(mm.hero));
   const name = raw.length > 6 ? raw.slice(0, 5) + '…' : raw;
   ctx.font = '700 22px "Noto Serif SC","Songti SC",serif';
-  ctx.fillStyle = isFoe ? 'rgba(255,168,148,.96)' : (mm.pid === TBB.myPid ? '#ffe0a0' : 'rgba(232,224,208,.95)');
+  ctx.fillStyle = isFoe ? 'rgba(255,168,148,.96)' : (TBB.isMe(mm.pid) ? '#ffe0a0' : 'rgba(232,224,208,.95)');
   ctx.shadowColor = 'rgba(0,0,0,.9)';
   ctx.shadowBlur = 6;
   ctx.fillText((mm.leader ? '◆ ' : '') + name, x, y);
@@ -1425,7 +1437,7 @@ TBB.draw = function () {
       return fa - fb || (Number(a.side) || 0) - (Number(b2.side) || 0);
     });
   } else if (pvp) {
-    const mine = sideMembers.filter(x => x.pid === TBB.myPid);
+    const mine = sideMembers.filter(x => TBB.isMe(x.pid));
     if (mine.length) members = mine;
   }
   for (const mm of members) {
@@ -1516,7 +1528,7 @@ TBB.draw = function () {
   if (dying) { ctx.globalAlpha = 1 - deathK; ctx.translate(mx, my); ctx.scale(1 + deathK * 0.06, 1 - deathK * 0.12); ctx.translate(-mx, -my); }
   if (pvp) {
     // p48：对手用服务端下发的实际角色，面向左（朝向我方）
-    const opMm = (b.members || []).find(function (x) { return x.pid !== TBB.myPid; }) || {};
+    const opMm = (b.members || []).find(function (x) { return !TBB.isMe(x.pid); }) || {};
     const oh = TBB.artHero(mon.hero || opMm.hero, opMm.pid);
     try { Art.drawHeroFigure(ctx, Art.heroCutoutKey(oh), mx + lunge, my, msize, t, { hero: oh, dir: 'left', state: 'idle' }); } catch (e) {}
   } else {
@@ -1614,7 +1626,7 @@ TBB.draw = function () {
     if (byMember) {
       const am = (b.members || []).find(function (q) { return q.pid === fx.by; });
       const ah = TBB.artHero(am && am.hero, fx.by);
-      prof = fx.by === TBB.myPid ? P62.profile({ heroId: ah }) : P62.memberProfile(fx.by, ah);
+      prof = TBB.isMe(fx.by) ? P62.profile({ heroId: ah }) : P62.memberProfile(fx.by, ah);
     } else {
       prof = {
         rarity: (mon.tier || 0) >= 2 ? 3 : 1, enh: 0, setMax: 0, count: 0,

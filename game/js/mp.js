@@ -50,6 +50,19 @@ MP.escName = function (v) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 };
 MP.stats = function () { return playerStats(MP.hero); };
+/* p93：他人统一用 publicId 寻址，自己保留内部 pid（服务端按 viewer 区分）。
+   peerKey 接受「id 字符串」或「服务端下发的玩家对象」，永远返回可直接用于寻址的键。 */
+MP.peerKey = function (v) {
+  if (!v) return '';
+  if (typeof v === 'string') return v;
+  if (v.pid && String(v.pid) === String(MP.pid)) return String(v.pid);
+  return String(v.publicId || v.pid || '');
+};
+MP.isSelf = function (v) {
+  if (v == null || v === '') return false;
+  const id = (typeof v === 'string') ? v : String(v.pid || '');
+  return !!id && id === String(MP.pid);
+};
 MP.build = function () {
   const b = playerBuild(MP.hero);
   // 告知服务端本角色装备覆盖了哪些 Buff 词条，服务端按同一套 Buff 公式结算
@@ -1080,6 +1093,11 @@ Net.on('notice', function (m) {
     MP.clearSession();
   }
 });
+/* p93：服务端拒绝伪造/失效的身份标识（publicId 无法还原）时给出明确提示 */
+Net.on('peerErr', function (m) {
+  toast((m && m.msg) || '身份标识无效或已失效，请刷新页面重试', '#ff8a6a');
+  if (MP.arena && MP.arena.pending) MP.clearArenaPending();
+});
 /* p47：服务端权威等级/经验，升级后同步本地存档与大厅展示 */
 Net.on('levelState', function (m) { MP.applyLevelState(m); });
 /* p49 G2：钱包 / 商店 / 宝箱 / 天赋回包 */
@@ -1242,12 +1260,13 @@ Net.on('instEntered', function (m) {
 });
 Net.on('peerLeft', function (m) {
   if (!m || !m.pid) return;
-  delete MP.peers[m.pid];
+  const key = MP.peerKey(m.pid);
+  delete MP.peers[key];
   if (MP.hud) MP.updateHud();
   if (MP.active) {
     const why = m.reason === 'timeout' ? '断线超时，已离开本层' : m.reason === 'kick' ? '被移出房间' : (MP.mode === 'hall' ? '离开了本层' : '离开了房间');
     toast((m.name || '队友') + why, '#e0aa3c');
-    if (MP.snap) MP.snap.players = MP.snap.players.filter(function (p) { return p.pid !== m.pid; });
+    if (MP.snap) MP.snap.players = MP.snap.players.filter(function (p) { return MP.peerKey(p.pid) !== key; });
   } else if (MP.room) {
     MP.renderRoom();
   }
@@ -2542,11 +2561,12 @@ MP.onSnap = function (s) {
     if (typeof Homestead.updateFog === 'function') Homestead.updateFog();
   }
   for (const p of s.players) {
-    if (p.pid === MP.pid) continue;
-    let peer = MP.peers[p.pid];
+    if (MP.isSelf(p.pid)) continue;
+    const key = MP.peerKey(p);
+    let peer = MP.peers[key];
     if (!peer) {
-      peer = MP.peers[p.pid] = {
-        pid: p.pid, rx: (p.x + 0.5) * TILE, ry: (p.y + 0.5) * TILE,
+      peer = MP.peers[key] = {
+        pid: key, rx: (p.x + 0.5) * TILE, ry: (p.y + 0.5) * TILE,
         x: p.x, y: p.y, queue: [], moving: false, dir: p.dir || 'down'
       };
     } else if (p.x !== peer.x || p.y !== peer.y) {
@@ -2573,7 +2593,7 @@ MP.onSnap = function (s) {
     }
   }
   // 队友被移出/掉线后，快照里不再出现 → 立即清理残留，避免 HUD 与画面残留
-  const aliveIds = new Set(s.players.map(function (p) { return p.pid; }));
+  const aliveIds = new Set(s.players.filter(function (p) { return !MP.isSelf(p.pid); }).map(function (p) { return MP.peerKey(p); }));
   for (const id in MP.peers) {
     if (!aliveIds.has(id)) delete MP.peers[id];
   }
@@ -3062,12 +3082,13 @@ MP.updateHud = function (force) {
         '<button class="mp-team-leave" data-teamleave>退出队伍</button>';
       MP.hudHtml(head, headHtml);
       const rows = members.map(function (m) {
-        const peer = MP.peers[m.pid];
+        /* p93：队友统一用 peerKey（他人为 publicId，自己保留内部 pid） */
+        const peer = MP.peers[MP.peerKey(m)];
         const hp = peer ? peer.hp : m.hp;
         const hpMax = peer ? peer.hpMax : m.hpMax;
         const hd = heroDef(m.hero);
         return {
-          key: m.pid, name: m.name || '队友', color: m.pid === MP.pid ? '#ffe0a0' : hd.tone,
+          key: MP.peerKey(m), name: m.name || '队友', color: MP.isSelf(m.pid) ? '#ffe0a0' : hd.tone,
           leader: !!m.leader, floor: (m.floor && m.floor !== MP.floor) ? m.floor : 0,
           hp: hp || 0, hpMax: hpMax || 1, down: !!m.down
         };
@@ -3095,7 +3116,7 @@ MP.updateHud = function (force) {
     } else {
       const me = MP.selfPos;
       const mateIds = {};
-      if (MP.team && MP.team.members) MP.team.members.forEach(function (m) { mateIds[m.pid] = 1; });
+      if (MP.team && MP.team.members) MP.team.members.forEach(function (m) { mateIds[MP.peerKey(m)] = 1; });
       const list = Object.values(MP.peers)
         .filter(function (p) { return !mateIds[p.pid]; })
         .sort(function (a, b) {
@@ -3106,11 +3127,12 @@ MP.updateHud = function (force) {
       const rows = list.map(function (p) {
         const hd = heroDef(p.hero);
         return {
-          key: p.pid, name: p.name || '玩家', color: hd.tone,
+          key: MP.peerKey(p), name: p.name || '玩家', color: hd.tone,
           hp: p.hp || 0, hpMax: p.hpMax || 1, down: !!p.down, invite: true
         };
       });
       MP.hudSync(peerNode, 'peer', rows, '同层暂无其他玩家');
+
     }
   }
   MP.hudUpdateStairs(stairNode);
@@ -3311,7 +3333,7 @@ MP.openTeamManage = function () {
       (m.online === false ? '<i class="mp-tm-tag off">离线</i>' : '') +
       (m.leader ? '<i class="mp-tm-tag lead">队长</i>' : '') +
       (isLeader && !self
-        ? '<button class="mp-tm-kick" data-kick="' + m.pid + '" data-name="' + MP.escName(m.name || '队友') + '"' + (canKick ? '' : ' disabled') + '>' + (inBattle ? '战斗中' : '请离') + '</button>'
+        ? '<button class="mp-tm-kick" data-kick="' + MP.peerKey(m) + '" data-name="' + MP.escName(m.name || '队友') + '"' + (canKick ? '' : ' disabled') + '>' + (inBattle ? '战斗中' : '请离') + '</button>'
         : '<span class="mp-tm-cant">' + (isLeader ? '' : '仅队长可管理') + '</span>') +
       '</div>';
   }).join('');
@@ -3365,7 +3387,7 @@ MP.confirmKick = function (pid, name) {
   cf.onclick = function (e) { if (e.target === cf) closeCf(); };
   cf.querySelector('#mpTmNo').onclick = function () { closeCf(); };
   cf.querySelector('#mpTmYes').onclick = function () {
-    Net.send({ t: 'teamKick', targetPid: pid });
+    Net.send({ t: 'teamKick', targetPid: MP.peerKey(pid) });
     closeCf();
     toast('正在请离…', '#e0aa3c');
   };
@@ -3544,7 +3566,8 @@ MP.hitPeer = function (cx, cy, view) {
   return best;
 };
 MP.clickPeer = function (pid) {
-  if (!pid || pid === MP.pid) return;
+  pid = MP.peerKey(pid);
+  if (!pid || MP.isSelf(pid)) return;
   if (MP.mode !== 'hall') return;
   /* p67：竞技场地图点击玩家弹交互菜单；普通楼层仍走资料卡 */
   if (MP.arenaMap) { MP.peerMenu(pid); return; }
@@ -3558,7 +3581,7 @@ MP.clickPeer = function (pid) {
 };
 /* p67：竞技场地图玩家交互菜单（挑战 / 组队 / 交易 / 资料 / 聊天 / 队伍 PK） */
 MP.peerMenu = function (pid) {
-  const p = MP.peers[pid];
+  const p = MP.peers[MP.peerKey(pid)];
   if (!p) return;
   const old = document.querySelector('.arena-peer-mask');
   if (old) old.remove();
@@ -3868,13 +3891,13 @@ MP.onHit = function (m) {
   const ent = MapScreen.entities && MapScreen.entities.find(function (e) { return e.id === m.target; });
   const x = ent ? (ent.x + 0.5) * TILE : (m.x + 0.5) * TILE;
   const y = ent ? ent.y * TILE + 30 : m.y * TILE + 30;
-  const mine = m.by === MP.pid;
+  const mine = MP.isSelf(m.by);
   floatText(x + (mine ? -18 : 18), y, (m.crit ? '暴击 ' : '') + '-' + fmt(m.dmg), mine ? '#ffe0a0' : '#ff9b6a', m.crit ? 40 : 30);
   burst(x, y + 24, m.crit ? '#ffd06a' : '#ff6a4a', m.crit ? 12 : 6);
   // 攻击者对应的角色特效：自己与队友都按 p.hero 绘制
   let fxHero = S.hero;
   if (!mine) {
-    const pp = Object.values(MP.peers).find(function (p) { return p.pid === m.by; });
+    const pp = Object.values(MP.peers).find(function (p) { return MP.peerKey(p.pid) === MP.peerKey(m.by); });
     if (pp) {
       fxHero = pp.hero || 'sheng';
       pp.atk = 1;
@@ -3890,7 +3913,7 @@ MP.onHit = function (m) {
   else if (mine) Audio2.beep(240, 0.05, 'square', 0.04);
 };
 MP.onHitPlayer = function (m) {
-  if (m.pid === MP.pid) {
+  if (MP.isSelf(m.pid)) {
     S.hp = Math.max(1, m.hp);
     MP.rememberHp();
     floatText(MapScreen.hx, MapScreen.hy - 40, '-' + fmt(m.dmg), '#ff6a4a', 32);
@@ -3899,7 +3922,7 @@ MP.onHitPlayer = function (m) {
     updateHUD();
   } else {
     const list = Object.values(MP.peers);
-    const p = list.find(function (x) { return x.pid === m.pid; }) || list[0];
+    const p = list.find(function (x) { return MP.peerKey(x.pid) === MP.peerKey(m.pid); }) || list[0];
     if (p) {
       floatText(p.rx, p.ry - 40, '-' + fmt(m.dmg), '#ff6a4a', 28);
       p.hp = m.hp; p.hpMax = m.hpMax;
@@ -3947,14 +3970,14 @@ MP.onKill = function (m) {
   const name = m.name || '魔物';
   // 击杀强化反馈：击杀者角色特效放大一档
   let killHero = S.hero;
-  if (m.owner !== MP.pid) {
-    const pp = Object.values(MP.peers).find(function (p) { return p.pid === m.owner; });
+  if (!MP.isSelf(m.owner)) {
+    const pp = Object.values(MP.peers).find(function (p) { return MP.peerKey(p.pid) === MP.peerKey(m.owner); });
     if (pp) killHero = pp.hero || 'sheng';
   }
   MP.pushFx(killHero, (m.x + 0.5) * TILE, m.y * TILE + 54, 130, false, true);
   const firstTxt = m.first === false ? ' · 本轮首杀奖励已用尽，仅金币' : '';
-  if (m.drops && m.drops.length) toast('击杀 ' + name + ' · 战利品已掉落' + firstTxt, m.owner === MP.pid ? '#ffe0a0' : '#c8b89a');
-  else toast('击杀 ' + name, m.owner === MP.pid ? '#ffe0a0' : '#c8b89a');
+  if (m.drops && m.drops.length) toast('击杀 ' + name + ' · 战利品已掉落' + firstTxt, MP.isSelf(m.owner) ? '#ffe0a0' : '#c8b89a');
+  else toast('击杀 ' + name, MP.isSelf(m.owner) ? '#ffe0a0' : '#c8b89a');
   burst((m.x + 0.5) * TILE, m.y * TILE + 40, '#ffd590', 20);
   Audio2.coin();
   updateHUD();
@@ -4088,7 +4111,7 @@ MP.applyServerInventory = function (m) {
 };
 MP.onDown = function (m) {
   MP.stopAttack();
-  if (m.pid === MP.pid) {
+  if (MP.isSelf(m.pid)) {
     MapScreen.mpDown = true;
     MapScreen.reviveAt = 0;
     S.hp = 0;
@@ -4102,7 +4125,7 @@ MP.onDown = function (m) {
   }
 };
 MP.onRevive = function (m) {
-  if (m.pid === MP.pid) {
+  if (MP.isSelf(m.pid)) {
     MapScreen.mpDown = false;
     MapScreen.reviveAt = Date.now();
     S.hp = m.hp;
@@ -4163,7 +4186,7 @@ MP.onStairsVote = function (m) {
     return;
   }
   MP.updateHud();
-  if (m.by === MP.pid) {
+  if (MP.isSelf(m.by)) {
     toast('已发起上楼 · 等待队友同意','#ffe0a0');
     return;
   }

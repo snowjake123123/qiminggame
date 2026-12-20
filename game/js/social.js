@@ -77,12 +77,15 @@ Social.updateBadge = function () {
 
 /* ---------- 资料卡 ---------- */
 Social.openCard = function (pid) {
-  if (!pid) return;
-  Social.cardPid = String(pid);
+  /* p93：他人统一用 publicId 寻址（自己保留内部 pid） */
+  const key = (typeof MP !== 'undefined' && MP.peerKey) ? MP.peerKey(pid) : String(pid || '');
+  if (!key) return;
+  Social.cardPid = key;
   Net.send({ t: 'profileGet', pid: Social.cardPid });
 };
 Social.onProfileCard = function (m) {
-  if (!m || String(m.pid) !== Social.cardPid) return;
+  const got = m && ((typeof MP !== 'undefined' && MP.peerKey) ? MP.peerKey(m.pid) : String(m.pid || ''));
+  if (!m || got !== Social.cardPid) return;
   if (!m.card) { toast(m.reason || '该玩家已离开', '#c8b89a'); return; }
   Social.card = m.card;
   Social.renderCard();
@@ -580,7 +583,7 @@ Social.renderLobbyChat = function () {
   if (!body) return;
   const list = (Social.chat.msgs.world || []).slice(-40);
   body.innerHTML = list.length ? list.map(function (m) {
-    const mine = m.from && m.from.pid === MP.pid;
+    const mine = !!(m.from && MP.isSelf(m.from.pid));
     return '<div class="mpc-msg' + (mine ? ' mine' : '') + '">' +
       '<b>' + Social.esc((m.from && m.from.name) || '玩家') + '</b>' +
       '<span>' + Social.esc(m.text || '') + '</span></div>';
@@ -595,7 +598,7 @@ Social.appendLobbyChat = function (m) {
   const empty = body.querySelector('.mpc-empty');
   if (empty) empty.remove();
   const div = document.createElement('div');
-  const mine = m.from && m.from.pid === MP.pid;
+  const mine = !!(m.from && MP.isSelf(m.from.pid));
   div.className = 'mpc-msg' + (mine ? ' mine' : '');
   div.innerHTML = '<b>' + Social.esc((m.from && m.from.name) || '玩家') + '</b>' +
     '<span>' + Social.esc(m.text || '') + '</span>';
@@ -739,6 +742,7 @@ Social.renderFriends = function () {
 /* ---------- 聊天 ---------- */
 Social.openChat = function (tab, to, name) {
   if (to) {
+    to = (typeof MP !== 'undefined' && MP.peerKey) ? MP.peerKey(to) : String(to);
     Social.chat.cur = String(to);
     if (name) Social.chat.contacts[String(to)] = name;
     if (Social.chat.unread.dm[String(to)]) { Social.chat.unread.dm[String(to)] = 0; Social.updateBadge(); }
@@ -770,13 +774,13 @@ Social.pushMsg = function (m) {
   if (c.seen[m.id]) return;
   c.seen[m.id] = 1;
   if (m.ch === 'dm') {
-    const other = m.from.pid === MP.pid ? m.to : m.from.pid;
+    const other = MP.isSelf(m.from.pid) ? MP.peerKey(m.to) : MP.peerKey(m.from.pid);
     if (!other) return;
     let arr = c.msgs.dm[other];
     if (!arr) { arr = []; c.msgs.dm[other] = arr; }
     arr.push(m);
     if (arr.length > 120) c.msgs.dm[other] = arr.slice(-120);
-    if (m.from.pid !== MP.pid) c.contacts[other] = m.from.name;
+    if (!MP.isSelf(m.from.pid)) c.contacts[other] = m.from.name;
   } else {
     let arr = c.msgs[m.ch];
     if (!arr) { arr = []; c.msgs[m.ch] = arr; }
@@ -802,13 +806,13 @@ Social.onChat = function (m) {
     const u = c.unread;
     if (m.ch === 'world') u.world = (u.world || 0) + 1;
     else if (m.ch === 'team') u.team = (u.team || 0) + 1;
-    else if (m.ch === 'dm' && m.from.pid !== MP.pid) {
-      const other = m.from.pid;
+    else if (m.ch === 'dm' && !MP.isSelf(m.from.pid)) {
+      const other = MP.peerKey(m.from.pid);
       u.dm[other] = (u.dm[other] || 0) + 1;
     }
     Social.updateBadge();
   }
-  if (m.ch === 'dm' && m.from.pid !== MP.pid && (!c.open || c.tab !== 'dm' || c.cur !== m.from.pid)) {
+  if (m.ch === 'dm' && !MP.isSelf(m.from.pid) && (!c.open || c.tab !== 'dm' || c.cur !== MP.peerKey(m.from.pid))) {
     toast(Social.esc(m.from.name) + ' 私聊你：' + Social.esc(m.text.length > 16 ? m.text.slice(0, 16) + '…' : m.text), '#8cc0ff');
   }
 };
@@ -835,9 +839,9 @@ Social.onChatHistory = function (m) {
     // B2-04：重连补发的私聊要能重建联系人列表与未读状态
     list.forEach(function (x) {
       if (!x || !x.from || !x.from.pid) return;
-      const other = x.from.pid === MP.pid ? x.to : x.from.pid;
-      if (!other || other === MP.pid) return;
-      if (x.from.pid !== MP.pid && x.from.name) c.contacts[other] = x.from.name;
+      const other = MP.isSelf(x.from.pid) ? MP.peerKey(x.to) : MP.peerKey(x.from.pid);
+      if (!other || MP.isSelf(other)) return;
+      if (!MP.isSelf(x.from.pid) && x.from.name) c.contacts[other] = x.from.name;
       else if (!c.contacts[other]) c.contacts[other] = '玩家';
     });
     if (!c.contacts[m.to]) c.contacts[m.to] = (list.length && list[0].from && list[0].from.name) || '玩家';
@@ -1010,7 +1014,7 @@ Social.appendMsg = function (m, listBox) {
   const host = listBox || node.querySelector('#scMsgs');
   if (!host) return;
   const body = node.querySelector('#scChatBody');
-  const mine = m.from.pid === MP.pid;
+  const mine = MP.isSelf(m.from.pid);
   const hd = heroDef(m.from.hero);
   const row = document.createElement('div');
   row.className = 'sc-msg' + (mine ? ' mine' : '');

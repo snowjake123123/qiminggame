@@ -19,6 +19,7 @@ const { Auction } = require('./auction');
 const { Daily } = require('./daily');
 const { Moderation } = require('./moderation');
 const { Auth } = require('./auth');
+const pubid = require('./pubid');
 const stacks = require('./stacks');
 const ops = require('./ops');
 const G = require('./gamedata');
@@ -444,14 +445,16 @@ function handleMessage(session, msg) {
   const conn = session.conn;
   const t = msg.t;
   const hallMode = !LEGACY_ROOMS;
-  /* p91：客户端从公开快照拿到的是 publicId，回传时统一还原成内部 pid。
-     hello 不走这里（令牌校验自己解析 pid）。 */
+  /* p91/p93：客户端从公开快照拿到的是 publicId，回传时统一还原成内部 pid。
+     hello 不走这里（令牌校验自己解析 pid）。未知/伪造标识直接报错，不静默进入业务。 */
   if (t !== 'hello' && session && session.authed) {
-    const KEYS = ['pid', 'fromPid', 'targetPid', 'homePid', 'friendPid', 'peerPid', 'target'];
-    for (const k of KEYS) {
-      if (typeof msg[k] !== 'string' || !msg[k]) continue;
-      const resolved = auth.resolveId(msg[k]);
-      if (resolved !== msg[k]) msg[k] = resolved;
+    const r = pubid.resolveInbound(msg, session.pid);
+    if (!r.ok) {
+      conn.send({
+        t: 'peerErr', code: r.code || 'E_PEER_UNKNOWN', field: r.field || '',
+        msg: '身份标识无效或已失效，请刷新页面重试'
+      });
+      return;
     }
   }
 
@@ -1281,6 +1284,8 @@ const conns = attach(server, '/ws', (conn) => {
     room: null, roomRef: null, floorRef: null, floorNum: 0, queueFloor: 0, inHall: false
   };
   sessions.add(session);
+  /* p93：所有下行帧统一过脱敏层（含广播、定时推送、观战帧、摊位地图广播） */
+  pubid.wrapConn(conn, function () { return session.pid; });
   conn.onmessage = (text) => {
     let msg;
     try { msg = JSON.parse(text); } catch (e) { return; }

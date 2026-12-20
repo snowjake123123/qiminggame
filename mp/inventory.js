@@ -153,8 +153,9 @@ function merge(pid, items, removed) {
   return { ok: true, added: added, updated: updated, deleted: deleted, count: count(inv) };
 }
 /* 迁移：旧客户端档案里的装备（card.items / card.gear）首次并入服务端账本
-   p105：只允许「首次建档」种子一次；令牌登录、换设备、刷新都以服务端账本为准，
-   调用方必须显式传 { seed: true }，传 { seed: false } 一律跳过；重复调用由 cardImportedAt 去重 */
+   p105：只允许「首次建档」种子一次；令牌登录、换设备、刷新都以服务端账本为准。
+   登录路径用 { seed: firstBuild }：false 直接跳过，重复调用由 cardImportedAt 去重；
+   省略 opts 仅用于模块级直接调用，同样只生效一次 */
 function importCard(pid, card, opts) {
   if (!pid || !card) return { ok: false };
   opts = opts || {};

@@ -172,7 +172,7 @@ Social.renderCard = function () {
     Audio2.click();
     if (typeof MP === 'undefined') return;
     if (MP.combatMode !== 'turn' && !MP.arenaMap) { toast('请在竞技场地图内发起挑战', '#ffb08a'); return; }
-    Net.send({ t: 'arenaChallenge', pid: Social.cardPid });
+    MP.sendArenaChallenge(Social.cardPid, c.name);
     Social.closeCard();
   };
   mask.querySelector('#scDm').onclick = function () {

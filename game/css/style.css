@@ -3309,6 +3309,15 @@ body.p63-chest-open .guide-box,body.p63-chest-open .mp-hud,body.p63-chest-open .
 .pkiv-line.dim{font-size:21px;color:#a79578;line-height:1.45}
 .pkiv-btns{display:flex;gap:12px;margin-top:2px}
 .pkiv-btns .btn{flex:1;min-height:70px;font-size:27px}
+/* p102：竞技场挑战复用邀请卡，额外提供显式关闭按钮 */
+.pkiv-x{flex:0 0 auto;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,215,160,.35);
+  background:rgba(0,0,0,.3);color:#e8d7b6;font-size:30px;line-height:1;cursor:pointer}
+.pkiv-arena{border-color:rgba(255,150,120,.62)}
+.pkiv-arena .pkiv-head b{color:#ffc8a0}
+/* p102：挑战 loading 小条，不遮挡、不锁 UI */
+.arena-loading{position:absolute;left:50%;bottom:calc(var(--sab,0px) + 150px);transform:translateX(-50%);z-index:57;
+  padding:10px 26px;border-radius:24px;border:1px solid rgba(255,205,130,.5);background:rgba(24,14,8,.94);
+  color:#ffe0a0;font-size:25px;letter-spacing:.04em;pointer-events:none;box-shadow:0 10px 28px rgba(0,0,0,.5)}
 @media (max-width:760px){
   .hs-mask .hs-panel{width:1000px;height:auto;max-height:1700px}
   .hs-grid{width:100%}

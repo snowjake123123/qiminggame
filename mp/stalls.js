@@ -405,6 +405,14 @@ class StallManager {
     }
     return view;
   }
+  /* p102：任意回包都能携带的堆叠账本快照（登录 / 商店购买后同步行囊显示） */
+  stackState(pid) {
+    const prof = store.profile(pid);
+    return {
+      stacks: stacks.summary(pid),
+      stacksReady: !!prof.stackImportedAt
+    };
+  }
   me(pid) {
     const prof = this.dayReset(leveling.ensureProfile(pid));
     const stall = this.myStall(pid);

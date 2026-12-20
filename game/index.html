@@ -11,11 +11,11 @@
 <meta property="og:image" content="art/title.jpg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=20261220p99&b=20261220g">
-<link rel="stylesheet" href="css/p72b.css?v=20261220p99&b=20261220g">
-<link rel="stylesheet" href="css/p71.css?v=20261220p99&b=20261220g">
-<link rel="stylesheet" href="css/p83.css?v=20261220p99&b=20261220g">
-<link rel="stylesheet" href="css/p95.css?v=20261220p99&b=20261220g">
+<link rel="stylesheet" href="css/style.css?v=20261220p102&b=20261220g">
+<link rel="stylesheet" href="css/p72b.css?v=20261220p102&b=20261220g">
+<link rel="stylesheet" href="css/p71.css?v=20261220p102&b=20261220g">
+<link rel="stylesheet" href="css/p83.css?v=20261220p102&b=20261220g">
+<link rel="stylesheet" href="css/p95.css?v=20261220p102&b=20261220g">
 </head>
 <body>
 <div id="backdrop"></div>
@@ -33,13 +33,21 @@
 <script>
 /* 顺序加载脚本并自动重试：弱网下单次连接被重置也不会白屏 */
 (function(){
-  var V='?v=20261220p99&b=20261220g';
+  /* p102：版本串必须真正参与每个资源的请求 URL（含 data/*.json），发版换 v/b 即可强刷 */
+  var V='?v=20261220p102&b=20261220g';
+  window.QM_ASSET_VER=V;
+  window.QM_BUILD='20261220p102';
   var files=['js/rng.js','js/audio.js','js/data.js','js/state.js','js/mods.js','js/buff.js','js/art.js','js/map.js','js/battle.js','js/story.js','js/screens.js','js/guide.js','js/verdict.js','js/skills.js','js/forge.js','js/net.js','js/mp.js','js/social.js','js/p55.js','js/p58.js','js/p62.js','js/p63.js','js/tbattle.js','js/p59.js','js/auction.js','js/homestead.js','js/p72b.js','js/p71.js','js/p83.js','js/season.js','js/main.js'];
   var i=0, tries=0;
+  /* 资源 URL 统一拼接版本：已有查询串用 &，没有用 ?，绝不把 v/b 参数吞掉 */
+  function withVer(url){
+    if(!V) return url;
+    return url.indexOf('?')>=0 ? (url+'&'+V.replace(/^\?/,'')) : (url+V);
+  }
   function load(){
     if(i>=files.length) return;
     var s=document.createElement('script');
-    s.src=files[i]+V;
+    s.src=withVer(files[i]);
     s.onload=function(){ i++; tries=0; load(); };
     s.onerror=function(){
       s.remove();

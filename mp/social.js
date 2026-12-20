@@ -158,8 +158,9 @@ class Social {
     let escrowed = new Set();
     try { escrowed = require('./items').escrowedOriginUids(pid); } catch (e) {}
     /* p61.1：客户端快照先并入服务端装备账本，再从账本补全内存归属，
-       客户端本地存档丢失时也不会把服务端已购装备覆盖掉 */
-    try { inventory.importCard(pid, card); } catch (e) {}
+       客户端本地存档丢失时也不会把服务端已购装备覆盖掉
+       p105：此处不是首次建档，禁止把客户端临时快照导入账本，只从服务端账本兜底 */
+    try { inventory.importCard(pid, card, { seed: false }); } catch (e) {}
     const iv = this.invOf(pid);
     // p49 G2：金币以服务端钱包为准，客户端上报值只在首次迁移时使用
     iv.gold = this.hall.wallet ? this.hall.wallet.state(pid).gold : Math.max(0, Math.round(Number(card.gold) || 0));

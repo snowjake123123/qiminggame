@@ -207,7 +207,14 @@ function seedProfiles(ids) {
       levelVersion: 1, starterExpGranted: true,
       gold: 20000, diamond: 0, walletVersion: 1, walletImportedAt: Date.now(),
       keys: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }, keyVersion: 1, keyImportedAt: Date.now(),
-      signin: { last: '', streak: 0, cycle: 0, total: 0 }, starterGiftAt: 1, revive: 2, stallRep: 60
+      signin: { last: '', streak: 0, cycle: 0, total: 0 }, starterGiftAt: 1, revive: 2, stallRep: 60,
+      /* p105：档案已有装备账本时，令牌登录不再用客户端临时存档导入；
+         这里直接给 p93_a 预置拍卖用的装备，保持本用例原本的「上架」语义 */
+      inv: pid === 'p93_a' ? {
+        v: 1, seq: 1, items: {
+          '810001': { uid: '810001', tplId: 0, enh: 0, stats: null, affixes: [], slot: '', at: 1 }
+        }
+      } : undefined
     };
     TOKENS[pid] = 'p93-token-' + pid + '-0123456789abcdef';
     accounts[pid] = {

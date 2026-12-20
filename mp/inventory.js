@@ -152,9 +152,15 @@ function merge(pid, items, removed) {
   if (added || updated || deleted) persist(pid, inv);
   return { ok: true, added: added, updated: updated, deleted: deleted, count: count(inv) };
 }
-/* 迁移：旧客户端档案里的装备（card.items / card.gear）首次并入服务端账本 */
-function importCard(pid, card) {
+/* 迁移：旧客户端档案里的装备（card.items / card.gear）首次并入服务端账本
+   p105：只允许「首次建档」种子一次；令牌登录、换设备、刷新都以服务端账本为准，
+   调用方必须显式传 { seed: true }，传 { seed: false } 一律跳过；重复调用由 cardImportedAt 去重 */
+function importCard(pid, card, opts) {
   if (!pid || !card) return { ok: false };
+  opts = opts || {};
+  const p = store.profile(pid);
+  if (opts.seed === false) return { ok: true, skipped: 'not_first_build', added: 0, count: count(ensure(pid)) };
+  if (Number(p.cardImportedAt) > 0) return { ok: true, skipped: 'already_imported', added: 0, count: count(ensure(pid)) };
   const items = [];
   for (const it of (card.items || [])) {
     if (!it || it.tplId == null) continue;
@@ -164,7 +170,10 @@ function importCard(pid, card) {
     if (!g || g.tplId == null) continue;
     items.push({ uid: g.uid, tplId: g.tplId, enh: g.enh, stats: g.stats, affixes: g.affixes, slot: g.slot });
   }
-  return merge(pid, items, []);
+  const r = merge(pid, items, []);
+  p.cardImportedAt = Date.now();
+  store.updateProfile(pid, { cardImportedAt: p.cardImportedAt });
+  return Object.assign({ ok: true }, r);
 }
 /* 交易转移：老 uid 删除，新 uid 写入（由 social 在服务端生成） */
 function move(fromPid, toPid, giveAway, receive) {

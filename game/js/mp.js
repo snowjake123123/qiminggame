@@ -1657,14 +1657,23 @@ Net.on('tbEnd', function () {
 });
 MP.showPkAsk = function (m) {
   if (!m || !m.fromPid) return;
+  /* p80：已在团队战/竞技场战斗中，自动拒绝迟到的队伍 PK 邀请，避免弹窗盖住战斗界面 */
+  if (MP.pkBusy) {
+    Net.send({ t: 'pkAnswer', fromPid: m.fromPid, ok: false });
+    toast('团队战中，已自动拒绝队伍 PK 邀请', '#ffb08a');
+    return;
+  }
   const old = document.querySelector('.arena-pk-mask');
   if (old) old.remove();
+  const teamMode = m.mode === 'team' || !!m.teamBattle;
   const mask = el('div', 'modal-mask arena-pk-mask show');
   mask.innerHTML =
     '<div class="panel modal arena-peer-panel arena-pk-panel">' +
-      '<div class="ap-head"><b class="gold-text">队 伍 P K</b><span>对方队长发起挑战</span></div>' +
+      '<div class="ap-head"><b class="gold-text">' + (teamMode ? '同 屏 团 队 战' : '队 伍 P K') + '</b><span>对方队长发起挑战</span></div>' +
       '<div class="ap-pk-line">' + MP.escName(m.teamName || m.fromName || '对方队伍') + ' · ' + (m.fromSize || 1) + ' 人</div>' +
-      '<div class="ap-pk-line dim">规则：擂台制 KOF · 双方轮流 1v1 · 全员淘汰判负 · 战斗中不离场</div>' +
+      '<div class="ap-pk-line dim">' + (teamMode
+        ? '规则：全队同屏（2–4 人）· 速度序行动 · 每回合选择敌方目标 · 倒地可被队友救起 · 全队倒地判负'
+        : '规则：擂台制 KOF · 双方轮流 1v1 · 全员淘汰判负 · 战斗中不离场') + '</div>' +
       '<div class="ap-btns">' +
         '<button class="btn gold" data-pk="1">接 受</button>' +
         '<button class="btn ghost" data-pk="0">拒 绝</button>' +
@@ -1695,6 +1704,14 @@ Net.on('pkAsk', function (m) {
 Net.on('pkStart', function (m) {
   if (!m) return;
   MP.pkBusy = true;
+  /* p80：开战即撤掉迟到的 PK 邀请弹窗，避免遮挡同屏战斗 */
+  const ask = document.querySelector('.arena-pk-mask');
+  if (ask) ask.remove();
+  if (m.teamBattle) {
+    toast('同屏团队战开始 · ' + ((m.teams && m.teams[0] && m.teams[0].name) || '我方') + ' ' + ((m.teamSizes && m.teamSizes[0]) || '?') + ' 人 vs ' +
+      ((m.teams && m.teams[1] && m.teams[1].name) || '对手') + ' ' + ((m.teamSizes && m.teamSizes[1]) || '?') + ' 人', '#ffd88a');
+    return;
+  }
   toast('队伍 PK 开始 · ' + ((m.teams && m.teams[0] && m.teams[0].name) || '我方') + ' vs ' + ((m.teams && m.teams[1] && m.teams[1].name) || '对手'), '#ffd88a');
 });
 Net.on('pkRound', function (m) {
@@ -1710,8 +1727,27 @@ Net.on('pkEnd', function (m) {
   MP.pkBusy = false;
   if (MP.peers) for (const id in MP.peers) MP.peers[id].pkBusy = false;
   if (!m) return;
+  if (m.teamBattle) {
+    if (m.winner) toast('同屏团队战结束 · ' + (m.winner.name || '胜方') + ' 获胜', '#ffd88a');
+    else toast('同屏团队战结束 · ' + (m.reason || '平局'), '#c8b89a');
+    return;
+  }
   if (m.winner) toast('队伍 PK 结束 · ' + m.winner.name + ' 获胜 · 比分 ' + ((m.scores || [0, 0]).join(' : ')), '#ffd88a');
   else toast('队伍 PK 结束 · ' + (m.reason || '平局'), '#c8b89a');
+});
+/* p80：同屏团队战状态/结束即同步 pkBusy，避免战斗面板关闭后队伍仍被锁 */
+Net.on('tbState', function (m) {
+  if (!m || !m.teamBattle) return;
+  MP.pkBusy = true;
+  const ask = document.querySelector('.arena-pk-mask');
+  if (ask) ask.remove();
+  if (MP.peers) for (const id in MP.peers) MP.peers[id].pkBusy = true;
+});
+Net.on('tbEnd', function (m) {
+  if (!m || !m.teamBattle) return;
+  MP.pkBusy = false;
+  if (MP.peers) for (const id in MP.peers) MP.peers[id].pkBusy = false;
+  if (MP.clearArenaPending) MP.clearArenaPending();
 });
 /* p34：排行榜弹层（真人 / AI 分榜，每页 20，自己的排名置顶） */
 MP.openRank = function (board) {
@@ -3235,7 +3271,7 @@ MP.peerMenu = function (pid) {
         '<button class="btn" data-act="trade"' + (p.pkBusy || p.bot ? ' disabled' : '') + '>交 易</button>' +
         '<button class="btn ghost" data-act="profile">资 料</button>' +
         '<button class="btn ghost" data-act="chat">聊 天</button>' +
-        (canPk ? '<button class="btn gold" data-act="pk">队伍 PK</button>' : '') +
+        (canPk ? '<button class="btn gold" data-act="teamPk">团队战</button><button class="btn ghost" data-act="pk">KOF</button>' : '') +
       '</div>' +
       '<button class="ap-close" data-act="close">×</button>' +
     '</div>';
@@ -3259,7 +3295,8 @@ MP.peerMenu = function (pid) {
     else if (act === 'trade') Net.send({ t: 'tradeAsk', pid: pid, card: MP.cardInfo() });
     else if (act === 'profile' && typeof Social !== 'undefined') Social.openCard(pid);
     else if (act === 'chat' && typeof Social !== 'undefined') Social.openChat('dm', pid, p.name);
-    else if (act === 'pk') Net.send({ t: 'pkChallenge', pid: pid });
+    else if (act === 'teamPk') Net.send({ t: 'pkChallenge', pid: pid, mode: 'team' });
+    else if (act === 'pk') Net.send({ t: 'pkChallenge', pid: pid, mode: 'kof' });
   });
   if (typeof Screens !== 'undefined') Screens.pushEsc(close);
 };

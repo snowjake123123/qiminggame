@@ -15,7 +15,9 @@ const TBB = {
   /* p56：认输结算状态（竞技场认输后立即进入结算，不再空等回合推进） */
   forfeitAt: 0, forfeitT1: 0, forfeitT2: 0,
   /* p63：排队取消重发兜底 */
-  waitCancelTimer: 0, waitCancelTries: 0
+  waitCancelTimer: 0, waitCancelTries: 0,
+  /* p80：同屏团队战 —— 目标敌人、双方成员与阵营 */
+  teamBattle: false, targetPid: '', foes: []
 };
 
 TBB.esc = function (v) {
@@ -76,6 +78,13 @@ TBB.onState = function (m) {
   TBB.myPid = m.you || (typeof MP !== 'undefined' ? MP.pid : '');
   TBB.offset = (Number(m.serverNow) || Date.now()) - Date.now();
   TBB.battle = b;
+  TBB.teamBattle = !!b.teamBattle;
+  TBB.foes = TBB.teamBattle ? (b.foes || []) : [];
+  if (TBB.teamBattle) {
+    const alive = TBB.foes.filter(function (x) { return !x.left && !x.down && x.hp > 0; });
+    const cur = TBB.foes.find(function (x) { return x.pid === TBB.targetPid; });
+    if (!cur || cur.down || cur.left || cur.hp <= 0) TBB.targetPid = alive.length ? alive[0].pid : '';
+  }
   TBB.theme = TBB.themeOf(b);
   TBB.result = null;
   if (TBB.wait) TBB.hideWait(true);
@@ -126,6 +135,7 @@ TBB.open = function (b) {
       '<div class="tbx-monbar"><i id="tbxMonFill"></i><span id="tbxMonNum"></span></div>' +
       '<div class="tbx-buffs" id="tbxMonBuffs"></div>' +
     '</div>' +
+    '<div class="tbx-foes" id="tbxFoes" style="display:none"></div>' +
     '<div class="tbx-log"><div class="tbx-logtitle">战 斗 记 录</div><div id="tbxLog"></div></div>' +
     '<div class="tbx-team" id="tbxTeam"></div>' +
     '<div class="tbx-hint" id="tbxHint"></div>' +
@@ -137,6 +147,7 @@ TBB.open = function (b) {
       '<button class="tbx-act guard" data-a="defend"><b>防 御</b><i>减伤 50%</i></button>' +
       '<button class="tbx-act potion" data-a="potion"><b>药 水</b><i class="pot">—</i></button>' +
       '<button class="tbx-act flee" data-a="flee"><b>逃 跑</b><i>全队撤离</i></button>' +
+      '<button class="tbx-act forfeit" data-a="forfeit" style="display:none"><b>认 输</b><i>判负离场</i></button>' +
     '</div>' +
     '<div class="tbx-tip" id="tbxTip"></div>' +
     '<div class="tbx-wait" id="tbxWait" style="display:none"></div>' +
@@ -151,6 +162,9 @@ TBB.open = function (b) {
   TBB.watchSeq = b.turnSeq || (b.turn && b.turn.seq) || 0;
   TBB.watchSeqAt = Date.now();
   TBB.target = true;
+  TBB.targetPid = '';
+  TBB.teamBattle = !!(b && b.teamBattle);
+  TBB.foes = TBB.teamBattle ? (b.foes || []) : [];
   TBB.floats = [];
   TBB.anim = null;
   TBB.shake = 0;
@@ -185,9 +199,20 @@ TBB.open = function (b) {
   });
   const cv = root.querySelector('#tbxCv');
   cv.onclick = function (e) {
+    if (TBB.teamBattle) {
+      const hit = TBB.hitFoe(e, cv);
+      if (hit) { TBB.selectFoe(hit); return; }
+    }
     TBB.target = true;
     TBB.render(b);
     TBB.pulseTarget();
+  };
+  /* p80：点击敌方卡片选目标 */
+  const foesNode = root.querySelector('#tbxFoes');
+  if (foesNode) foesNode.onclick = function (e) {
+    const card = e.target.closest('[data-foe]');
+    if (!card || card.classList.contains('down')) return;
+    TBB.selectFoe(card.dataset.foe);
   };
   /* p45：倒地队友救援 / 存活队友保护（点卡片按钮） */
   const teamNode = root.querySelector('#tbxTeam');
@@ -246,6 +271,9 @@ TBB.close = function (silent) {
   TBB.active = false;
   document.body.classList.remove('tb-open');
   TBB.battle = null;
+  TBB.teamBattle = false;
+  TBB.targetPid = '';
+  TBB.foes = [];
   TBB.result = null;
   TBB.deathAt = 0;
   TBB.wait = null;
@@ -275,10 +303,20 @@ TBB.close = function (silent) {
 TBB.render = function (b) {
   if (!TBB.root || !TBB.root.isConnected) return;
   const root = TBB.root;
-  const me = (b.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
+  const tb = !!b.teamBattle;
+  root.classList.toggle('team-battle', tb);
+  const allies = tb ? (b.allies || []) : (b.members || []);
+  const foes = tb ? (b.foes || []) : [];
+  const me = allies.find(function (x) { return x.pid === TBB.myPid; }) || (b.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
   const mon = b.monster || {};
   const pvp = !!(b.pvp || b.arena);
   const myTurn = !!(b.turn && b.turn.kind === 'p' && b.turn.pid === TBB.myPid);
+  /* p80：团队战目标必须始终是存活敌方成员 */
+  if (tb) {
+    const alive = foes.filter(function (x) { return !x.left && !x.down && x.hp > 0; });
+    const cur = foes.find(function (x) { return x.pid === TBB.targetPid; });
+    if (!cur || cur.down || cur.left || cur.hp <= 0) TBB.targetPid = alive.length ? alive[0].pid : '';
+  }
   const seq = b.turnSeq || (b.turn && b.turn.seq) || 0;
   const key = (b.round || 0) + ':' + seq + ':' + (b.turn ? b.turn.pid : '');
   if (key !== TBB.turnKey) {
@@ -290,34 +328,63 @@ TBB.render = function (b) {
   }
   /* p79：权威状态说能行动就不允许按钮保持 disabled */
   if (b.me && b.me.canAct) TBB.sentTurn = 0;
-  root.querySelector('#tbxTitle').textContent = pvp ? '竞 技 场 · 回 合 决 斗'
-    : ((b.members || []).filter(function (x) { return !x.left; }).length > 1 ? '回 合 制 · 组 队 战 斗' : '回 合 制 · 单 人 战 斗');
-  root.querySelector('#tbxSub').textContent = pvp ? '1v1 公平竞技' : ('第 ' + (b.floor || 1) + ' 层 · 队伍移动已锁定');
+  root.querySelector('#tbxTitle').textContent = tb ? '竞 技 场 · 同 屏 团 队 战'
+    : (pvp ? '竞 技 场 · 回 合 决 斗'
+      : ((b.members || []).filter(function (x) { return !x.left; }).length > 1 ? '回 合 制 · 组 队 战 斗' : '回 合 制 · 单 人 战 斗'));
+  root.querySelector('#tbxSub').textContent = tb
+    ? ((b.teamSizes || [0, 0]).join(' v ') + ' · 全员同屏 · 敌方任一存活成员可选中')
+    : (pvp ? '1v1 公平竞技' : ('第 ' + (b.floor || 1) + ' 层 · 队伍移动已锁定'));
   root.querySelector('#tbxRound').innerHTML = '<b>第 ' + (b.round || 1) + '</b><i>/ ' + (b.maxRounds || (pvp ? 20 : 30)) + ' 回合</i>';
-  root.querySelector('#tbxMonName').textContent = pvp ? (mon.name || '对手') : ((mon.bossLabel ? mon.bossLabel + ' · ' : '') + (mon.name || '魔物'));
-  root.querySelector('#tbxMonLv').textContent = pvp ? ('战力 ' + fmt(mon.power || 0)) : ('Lv.' + (mon.level || 1));
-  const mr = Math.max(0, Math.min(1, (mon.hp || 0) / Math.max(1, mon.maxHp || 1)));
-  root.querySelector('#tbxMonFill').style.width = (mr * 100) + '%';
-  root.querySelector('#tbxMonFill').className = mr <= 0.25 ? 'low' : '';
-  root.querySelector('#tbxMonNum').textContent = Math.round(mon.hp || 0) + ' / ' + Math.round(mon.maxHp || 0);
-  root.querySelector('#tbxMonBuffs').innerHTML = TBB.buffHtml(TBB.mergeBuffs(mon.buffs, 'mon'));
-  root.querySelector('#tbxMonInfo').classList.toggle('targeted', !!TBB.target);
-  root.querySelector('#tbxTargetChip').style.opacity = TBB.target ? 1 : 0.25;
+  const monInfo = root.querySelector('#tbxMonInfo');
+  const foeNode = root.querySelector('#tbxFoes');
+  if (tb) {
+    if (monInfo) monInfo.style.display = 'none';
+    if (foeNode) foeNode.style.display = 'flex';
+  } else {
+    if (monInfo) monInfo.style.display = '';
+    if (foeNode) foeNode.style.display = 'none';
+    root.querySelector('#tbxMonName').textContent = pvp ? (mon.name || '对手') : ((mon.bossLabel ? mon.bossLabel + ' · ' : '') + (mon.name || '魔物'));
+    root.querySelector('#tbxMonLv').textContent = pvp ? ('战力 ' + fmt(mon.power || 0)) : ('Lv.' + (mon.level || 1));
+    const mr = Math.max(0, Math.min(1, (mon.hp || 0) / Math.max(1, mon.maxHp || 1)));
+    root.querySelector('#tbxMonFill').style.width = (mr * 100) + '%';
+    root.querySelector('#tbxMonFill').className = mr <= 0.25 ? 'low' : '';
+    root.querySelector('#tbxMonNum').textContent = Math.round(mon.hp || 0) + ' / ' + Math.round(mon.maxHp || 0);
+    root.querySelector('#tbxMonBuffs').innerHTML = TBB.buffHtml(TBB.mergeBuffs(mon.buffs, 'mon'));
+    root.querySelector('#tbxMonInfo').classList.toggle('targeted', !!TBB.target);
+    root.querySelector('#tbxTargetChip').style.opacity = TBB.target ? 1 : 0.25;
+  }
+  if (tb && foeNode) {
+    foeNode.innerHTML = foes.map(function (mm) {
+      const ratio = Math.max(0, Math.min(1, (mm.hp || 0) / Math.max(1, mm.hpMax || 1)));
+      const tags = [];
+      if (mm.down) tags.push('倒地');
+      if (mm.guard) tags.push('防御');
+      if (mm.protectedBy) tags.push('被保护');
+      if (mm.ai || mm.offline) tags.push('AI');
+      return '<button class="tbx-foe' + (mm.pid === TBB.targetPid ? ' on' : '') + (mm.down ? ' down' : '') + '" data-foe="' + mm.pid + '"' + (mm.down ? ' disabled' : '') + '>' +
+        '<span class="nm">' + TBB.esc(mm.name || TBB.heroName(mm.hero)) + '<i>' + (mm.leader ? '队长' : 'Lv.' + (mm.level || 1)) + '</i></span>' +
+        '<span class="hp"><i style="width:' + (ratio * 100) + '%"></i><em>' + Math.round(mm.hp || 0) + ' / ' + Math.round(mm.hpMax || 0) + '</em></span>' +
+        (tags.length ? '<span class="tags">' + tags.join(' · ') + '</span>' : '') +
+        '</button>';
+    }).join('');
+  }
 
   const orderNode = root.querySelector('#tbxOrder');
   orderNode.innerHTML = (b.order || []).map(function (a, i) {
     const cur = b.turn && b.turn.index === i;
     const dead = a.alive === false;
     const isMe = a.kind === 'p' && a.pid === TBB.myPid;
-    return '<span class="tbx-chip' + (cur ? ' on' : '') + (isMe && !cur ? ' me' : '') + (a.kind === 'm' ? ' mon' : '') + (dead ? ' dead' : '') + '">' +
-      '<i>' + (a.kind === 'm' ? '兽' : '侠') + '</i>' + TBB.esc(a.name || '') + '</span>' +
+    const foe = tb && b.me && a.side != null && a.side !== b.me.side;
+    return '<span class="tbx-chip' + (cur ? ' on' : '') + (isMe && !cur ? ' me' : '') + (a.kind === 'm' ? ' mon' : '') + (foe ? ' foe' : '') + (dead ? ' dead' : '') + '">' +
+      '<i>' + (a.kind === 'm' ? '兽' : (foe ? '敌' : '侠')) + '</i>' + TBB.esc(a.name || '') + '</span>' +
       (i < (b.order || []).length - 1 ? '<em>›</em>' : '');
   }).join('');
 
-  const canAct = !!(b.me && b.me.canAct) && myTurn && TBB.target;
+  const targetReady = tb ? !!TBB.targetPid : !!TBB.target;
+  const canAct = !!(b.me && b.me.canAct) && myTurn && targetReady;
   const myDead = !!(b.me && b.me.down);
   const rescueRange = (b.me && b.me.rescueRange) || 2;
-  root.querySelector('#tbxTeam').innerHTML = (b.members || []).map(function (mm) {
+  root.querySelector('#tbxTeam').innerHTML = allies.map(function (mm) {
     const ratio = Math.max(0, Math.min(1, (mm.hp || 0) / Math.max(1, mm.hpMax || 1)));
     const cur = b.turn && b.turn.kind === 'p' && b.turn.pid === mm.pid;
     const slotLabel = mm.slot != null ? ((mm.row === 'front' ? '前' : '后') + ((mm.slot % 2) + 1)) : (mm.row === 'front' ? '前' : '后');
@@ -400,17 +467,42 @@ TBB.render = function (b) {
       if (!me.potions || me.hp >= me.hpMax) off = true;
     }
     if (act === 'flee') {
-      btn.querySelector('b').textContent = pvp ? '认 输' : '逃 跑';
-      const isLeader = !b.leaderPid || b.leaderPid === TBB.myPid;
-      const lead = (b.members || []).find(function (x) { return x.pid === b.leaderPid; });
-      const leadAble = !!(lead && !lead.down && !lead.offline);
-      if (!pvp && !isLeader && leadAble) {
-        btn.querySelector('i').textContent = '仅队长可发起';
-        off = true;
+      btn.style.display = '';
+      if (tb) {
+        btn.querySelector('b').textContent = '逃 跑';
+        const isLeader = !b.leaderPid || b.leaderPid === TBB.myPid;
+        const lead = (b.members || []).find(function (x) { return x.pid === b.leaderPid; });
+        const leadAble = !!(lead && !lead.down && !lead.offline);
+        if (!isLeader && leadAble) {
+          btn.querySelector('i').textContent = '仅队长可发起';
+          off = true;
+        } else {
+          btn.querySelector('i').textContent = '全队撤离';
+          off = false;
+        }
       } else {
-        btn.querySelector('i').textContent = pvp ? '判负离场' : '全队撤离';
-        // p49 hotfix：不轮到自己也能发起撤离/认输，避免界面卡住时无法退出
+        btn.querySelector('b').textContent = pvp ? '认 输' : '逃 跑';
+        const isLeader = !b.leaderPid || b.leaderPid === TBB.myPid;
+        const lead = (b.members || []).find(function (x) { return x.pid === b.leaderPid; });
+        const leadAble = !!(lead && !lead.down && !lead.offline);
+        if (!pvp && !isLeader && leadAble) {
+          btn.querySelector('i').textContent = '仅队长可发起';
+          off = true;
+        } else {
+          btn.querySelector('i').textContent = pvp ? '判负离场' : '全队撤离';
+          // p49 hotfix：不轮到自己也能发起撤离/认输，避免界面卡住时无法退出
+          off = false;
+        }
+      }
+    }
+    if (act === 'forfeit') {
+      btn.style.display = tb ? '' : 'none';
+      if (tb) {
+        btn.querySelector('b').textContent = '认 输';
+        btn.querySelector('i').textContent = '团队判负离场';
         off = false;
+      } else {
+        off = true;
       }
     }
     btn.disabled = !!off;
@@ -423,22 +515,26 @@ TBB.render = function (b) {
     autoBtn.classList.toggle('on', ar > 0);
   }
   const hint = root.querySelector('#tbxHint');
+  const targetMm = tb ? foes.find(function (x) { return x.pid === TBB.targetPid; }) : null;
   if (me && me.down) {
     const helpers = (me.canBeRescuedBy || []).length;
     const pills = me.reviveItems || 0;
     hint.innerHTML = '<b class="warn">你已倒地</b> · ' +
-      (pills > 0 ? '<button class="tbx-selfpill" data-selfpill="1">服下还魂丹（剩 ' + pills + '）</button>' : '') +
+      (!tb && pills > 0 ? '<button class="tbx-selfpill" data-selfpill="1">服下还魂丹（剩 ' + pills + '）</button>' : '') +
       (helpers ? '（' + helpers + ' 名队友可施展回春诀）' : '等待队友救援');
-  } else if (myTurn && TBB.target) hint.innerHTML = '<b class="gold">轮到你行动</b> · <span id="tbxClock2">15</span> 秒后自动普攻';
-  else if (myTurn && !TBB.target) hint.innerHTML = '请先选择目标';
+  } else if (myTurn && targetReady) {
+    hint.innerHTML = '<b class="gold">轮到你行动</b>' + (targetMm ? ' · 目标 <b>' + TBB.esc(targetMm.name || TBB.heroName(targetMm.hero)) + '</b>' : '') + ' · <span id="tbxClock2">15</span> 秒后自动普攻';
+  } else if (myTurn && !targetReady) hint.innerHTML = '请先选择敌方目标';
   else if (b.turn && b.turn.kind === 'm') hint.innerHTML = '<b class="warn">' + TBB.esc(mon.name || '魔物') + '</b> 正在行动…';
   else if (b.turn && b.turn.kind === 'p') {
     const who = (b.members || []).find(function (x) { return x.pid === b.turn.pid; });
     hint.innerHTML = '等待 <b>' + TBB.esc(who ? (pvp ? (who.name || TBB.heroName(who.hero)) : TBB.heroName(who.hero)) : '队友') + '</b> 行动…';
   } else hint.textContent = '回合推进中…';
-  root.querySelector('#tbxTip').textContent = pvp
-    ? '最多 20 回合 · 每人 1 瓶药水 · 15 秒不操作自动普攻 · 认输判负'
-    : '倒地可用本人还魂丹自救，或由已学会「回春诀」的队友救起 · 全队倒地判负';
+  root.querySelector('#tbxTip').textContent = tb
+    ? '2–4 人同屏组队 · 速度序行动 · 每回合选择敌方存活成员 · 倒地由队友回春诀/还魂丹救起 · 全队倒地判负'
+    : (pvp
+      ? '最多 20 回合 · 每人 1 瓶药水 · 15 秒不操作自动普攻 · 认输判负'
+      : '倒地可用本人还魂丹自救，或由已学会「回春诀」的队友救起 · 全队倒地判负');
   TBB.tickClock(true);
   if (b.fx && b.fx.seq && b.fx.seq !== TBB.lastFx) {
     TBB.lastFx = b.fx.seq;
@@ -534,17 +630,20 @@ TBB.act = function (action, skillIdx) {
     try { Audio2.click(); } catch (e) {}
     Net.send({ t: 'tbAct', action: action, turnSeq: b.turnSeq || (b.turn && b.turn.seq) || 0 });
     const pvp = !!(b.pvp || b.arena);
-    /* p56：竞技场认输立即切到结算态并关闭可操作战斗层；服务端已改为认输即结算 */
-    if (pvp) { TBB.forfeitAt = Date.now(); TBB.showForfeitPending(); TBB.armForfeitGuard(); }
+    /* p56：竞技场认输立即切到结算态并关闭可操作战斗层；服务端已改为认输即结算。
+       p80：团队战的「逃跑」是队长撤离尝试，只有「认输」才直接进入认输结算态 */
+    if (pvp && (action === 'forfeit' || !b.teamBattle)) { TBB.forfeitAt = Date.now(); TBB.showForfeitPending(); TBB.armForfeitGuard(); }
     const hint = TBB.root && TBB.root.querySelector('#tbxHint');
     if (hint) hint.innerHTML = action === 'forfeit' ? '正在认输离场…' : '正在请求全队撤离…';
     return;
   }
   if (!b.turn || b.turn.kind !== 'p' || b.turn.pid !== TBB.myPid || !b.me || !b.me.canAct) return;
-  if (!TBB.target) { toast('请先选择目标', '#ff8a6a'); return; }
+  if (b.teamBattle) {
+    if (!TBB.targetPid) { toast('请先选择敌方目标', '#ff8a6a'); return; }
+  } else if (!TBB.target) { toast('请先选择目标', '#ff8a6a'); return; }
   const seq = b.turnSeq || (b.turn && b.turn.seq) || 0;
   if (TBB.sentTurn === seq) return;
-  let skillId = null;
+  let skillId = null, skillCat = '';
   if (action === 'skill') {
     // p43：PvE 快照的 members[].skills 才是权威来源；b.me.skills 仅作兜底
     const me = (b.members || []).find(function (x) { return x.pid === TBB.myPid; }) || null;
@@ -554,11 +653,17 @@ TBB.act = function (action, skillIdx) {
     if (sk && !sk.ready) { toast('战技冷却中 · 还需 ' + Math.max(1, sk.cd || 1) + ' 回合', '#ff8a6a'); return; }
     // id 缺失时交给服务端回退到第一个可释放战技，不再本地拦截
     skillId = (sk && sk.id) ? sk.id : null;
+    skillCat = (sk && sk.cat) || 'dmg';
   }
   TBB.sentTurn = seq;
   TBB.actAt = Date.now();
   try { Audio2.click(); } catch (e) {}
-  Net.send({ t: 'tbAct', action: action, turnSeq: seq, skillId: skillId, target: { kind: 'monster' } });
+  let target = { kind: 'monster' };
+  if (b.teamBattle) {
+    const selfTarget = action === 'skill' && (skillCat === 'heal' || skillCat === 'clean' || skillCat === 'buff');
+    target = { kind: 'member', pid: selfTarget ? TBB.myPid : TBB.targetPid };
+  }
+  Net.send({ t: 'tbAct', action: action, turnSeq: seq, skillId: skillId, target: target });
   const root = TBB.root;
   if (root) root.querySelectorAll('.tbx-act').forEach(function (btn) { btn.disabled = true; });
   const hint = root && root.querySelector('#tbxHint');
@@ -634,7 +739,10 @@ TBB.onDenied = function (m) {
     NOT_LEADER: '只有队长可以发起逃跑',
     FLEE_COOLDOWN: '队伍 10 秒内只能尝试一次逃跑',
     TARGET_NOT_DOWN: '目标未倒地，无需复活',
+    TARGET_DEAD: '目标已倒地，请选择其他敌人',
     TARGET_ALIVE: '目标已倒地，无法保护',
+    TARGET_INVALID: '目标无效，请重新选择',
+    PLAYER_INVALID: '你现在无法行动',
     TARGET_NOT_MEMBER: '目标不在战斗中',
     RESCUE_OUT_OF_RANGE: '站位距离过远',
     NO_REVIVE_ITEM: '还魂丹已用完',
@@ -813,6 +921,7 @@ TBB.onEnd = function (m) {
   if (!TBB.root || !TBB.active) {
     const fake = {
       pvp: !!(m.pvp || m.arena), arena: !!(m.pvp || m.arena), floor: 0, round: 0, members: m.members || [],
+      teamBattle: !!m.teamBattle, allies: [], foes: [],
       monster: m.monster || {}, order: [], turn: null, log: m.log || [], fx: null
     };
     TBB.myPid = TBB.myPid || (typeof MP !== 'undefined' ? MP.pid : '');
@@ -851,12 +960,21 @@ TBB.showResult = function (m) {
   const result = m.result;
   const pvp = !!(TBB.battle && (TBB.battle.pvp || TBB.battle.arena)) || !!m.pvp;
   const inArenaMap = !!(typeof MP !== 'undefined' && MP.arenaMap);
-  const title = pvp
-    ? (m.kof ? ('队 伍 P K · ' + (result === 'win' ? '本 场 胜 利' : result === 'lose' ? '本 场 失 败' : '本 场 平 局'))
-      : (result === 'win' ? '竞 技 场 胜 利' : result === 'lose' ? '竞 技 场 失 败' : '平 局'))
-    : (result === 'win' ? '战 斗 胜 利' : result === 'lose' ? '全 队 倒 地' : '撤 退');
+  const tbResult = !!m.teamBattle;
+  const title = tbResult
+    ? ('同 屏 团 队 战 · ' + (result === 'win' ? '胜 利' : result === 'lose' ? '失 败' : '平 局'))
+    : (pvp
+      ? (m.kof ? ('队 伍 P K · ' + (result === 'win' ? '本 场 胜 利' : result === 'lose' ? '本 场 失 败' : '本 场 平 局'))
+        : (result === 'win' ? '竞 技 场 胜 利' : result === 'lose' ? '竞 技 场 失 败' : '平 局'))
+      : (result === 'win' ? '战 斗 胜 利' : result === 'lose' ? '全 队 倒 地' : '撤 退'));
   let sub;
-  if (pvp) {
+  if (tbResult) {
+    const sizes = m.teamSizes || [];
+    const teams = m.teams || [];
+    sub = (teams[0] ? teams[0].name : '我方') + ' ' + (sizes[0] || 0) + ' 人  vs  ' + (teams[1] ? teams[1].name : '对方') + ' ' + (sizes[1] || 0) + ' 人 · ' +
+      (m.reasonText || (result === 'win' ? '对方全队倒地' : result === 'lose' ? '我方全队倒地' : '双方未分胜负')) +
+      (m.mvp ? ' · MVP 已计入结算' : '');
+  } else if (pvp) {
     if (m.kof) {
       /* p73：结束包里的 scores 是「本场开打前」的比分，这里按本场结果补齐，并按我方在前展示，
          避免「比分 0 : 0 · 我方本场告负」这种自相矛盾的结算文案 */
@@ -898,9 +1016,12 @@ TBB.showResult = function (m) {
   const lvNow = meInfo ? (meInfo.level || 1) : (typeof MP !== 'undefined' ? MP.level || 1 : 1);
   const expNow = meInfo ? (meInfo.exp || 0) : (typeof MP !== 'undefined' ? MP.exp || 0 : 0);
   const expNeed = meInfo ? (meInfo.need || 100) : 100;
+  const mySideMm = tbResult ? (m.members || []).find(function (x) { return x.pid === TBB.myPid; }) : null;
+  const mySide = mySideMm && mySideMm.side != null ? mySideMm.side : 0;
   const memberHtml = (m.members || []).map(function (mm) {
     const ratio = Math.max(0, Math.min(1, (mm.hp || 0) / Math.max(1, mm.hpMax || 1)));
-    return '<div class="tbx-rmem' + (mm.down ? ' down' : '') + '"><span style="color:' + TBB.heroTone(mm.hero) + '">' + TBB.esc(mm.name || TBB.heroName(mm.hero)) + (mm.downBeforeEnd ? ' · 已被扶起' : '') + '</span>' +
+    const sideTag = tbResult ? ('<i class="side ' + (Number(mm.side) === mySide ? 'ally' : 'foe') + '">' + (Number(mm.side) === mySide ? '我方' : '对方') + '</i>') : '';
+    return '<div class="tbx-rmem' + (mm.down ? ' down' : '') + '">' + sideTag + '<span style="color:' + TBB.heroTone(mm.hero) + '">' + TBB.esc(mm.name || TBB.heroName(mm.hero)) + (mm.downBeforeEnd ? ' · 已被扶起' : '') + '</span>' +
       '<i class="b"><em style="width:' + (ratio * 100) + '%"></em></i><b>' + Math.round(mm.hp || 0) + ' / ' + Math.round(mm.hpMax || 0) + '</b></div>';
   }).join('');
   /* p45：结算统计（伤害 / 治疗 / 救援 / 承伤 / MVP） */
@@ -919,26 +1040,49 @@ TBB.showResult = function (m) {
       (mvpMember ? '<div class="row mvp"><span>本场 MVP</span><b>' + TBB.esc(mvpMember.name || TBB.heroName(mvpMember.hero)) + '</b></div>' : '') +
       '</div>'
     : '';
+  /* p80：团队战结算展示双方每名成员的伤害 / 治疗 / 救援与 MVP */
+  let teamStatsHtml = '';
+  if (tbResult && st.damage) {
+    const rows = (m.members || []).map(function (mm) {
+      const isAlly = Number(mm.side) === mySide;
+      const isMvp = mm.pid === st.mvp;
+      return '<div class="tbx-tstat' + (isAlly ? ' ally' : ' foe') + (isMvp ? ' mvp' : '') + '">' +
+        '<span class="nm">' + (isAlly ? '我' : '敌') + ' ' + TBB.esc(mm.name || TBB.heroName(mm.hero)) + (isMvp ? ' · MVP' : '') + '</span>' +
+        '<b>伤害 ' + ((st.damage || {})[mm.pid] || 0) + '</b>' +
+        '<b>治疗 ' + ((st.heal || {})[mm.pid] || 0) + '</b>' +
+        '<b>救援 ' + ((st.rescue || {})[mm.pid] || 0) + '</b>' +
+        '<b>承伤 ' + ((st.damageTaken || {})[mm.pid] || 0) + '</b>' +
+        '</div>';
+    }).join('');
+    const mvpName = mvpMember ? (mvpMember.name || TBB.heroName(mvpMember.hero)) : '无';
+    teamStatsHtml = '<div class="tbx-rteamstats">' +
+      '<div class="tbx-rstitle">双 方 战 报 · MVP ' + TBB.esc(mvpName) + '</div>' +
+      '<div class="tbx-tstat head"><span class="nm">成员</span><b>伤害</b><b>治疗</b><b>救援</b><b>承伤</b></div>' +
+      rows + '</div>';
+  }
   box.style.display = 'flex';
   box.innerHTML =
-    '<div class="tbx-respanel ' + (result === 'win' ? 'win' : result === 'lose' ? 'lose' : 'flee') + '">' +
+    '<div class="tbx-respanel ' + (result === 'win' ? 'win' : result === 'lose' ? 'lose' : 'flee') + (tbResult ? ' team-battle' : '') + '">' +
       '<div class="tbx-rburst"></div>' +
       '<div class="tbx-rtitle">' + title + '</div>' +
       '<div class="tbx-rsub">' + TBB.esc(sub) + '</div>' +
       '<div class="tbx-rrew">' +
-        '<div class="row"><span>金币</span><b>+' + gold + '</b></div>' +
-        '<div class="row"><span>经验</span><b>+' + exp + ' <em>' + expNow + ' / ' + expNeed + '</em></b></div>' +
-        '<div class="row"><span>等级</span><b>Lv.' + lvNow + (meInfo && meInfo.up > 0 ? ' · 升 级 ！' : '') + '</b></div>' +
-        '<div class="tbx-lvhint">击杀怪物获得经验 · 经验满自动升级</div>' +
-        (pvp ? '<div class="row"><span>钻石</span><b>+' + (r.diamond || 0) + '</b></div>' +
-          '<div class="row"><span>今日第</span><b>' + (r.daily || 0) + ' 场 · 前 3 场全额</b></div>' +
-          (r.decayed ? '<div class="drop warn"><span>每日奖励</span><b>今日前 3 场已用完，本场金币与钻石 ×0.2</b></div>' : '') : '') +
-        (pvp ? '<div class="drop">竞技场不产生装备掉落</div>'
-          : '<div class="drop"><span>队伍掉落袋</span><b>' + (items.length ? TBB.esc(items.join(' · ')) : '本场无额外掉落') + '</b></div>' +
-            (r.respawned ? '<div class="drop warn"><span>重复击杀</span><b>金币 ×0.6 · 不再产生首杀掉落</b></div>' : '')) +
+        (tbResult
+          ? '<div class="row"><span>等级</span><b>Lv.' + lvNow + '</b></div>' +
+            '<div class="drop"><span>团队战</span><b>同屏对决 · 不计每日竞技场次数 · 不产生装备掉落</b></div>'
+          : '<div class="row"><span>金币</span><b>+' + gold + '</b></div>' +
+            '<div class="row"><span>经验</span><b>+' + exp + ' <em>' + expNow + ' / ' + expNeed + '</em></b></div>' +
+            '<div class="row"><span>等级</span><b>Lv.' + lvNow + (meInfo && meInfo.up > 0 ? ' · 升 级 ！' : '') + '</b></div>' +
+            '<div class="tbx-lvhint">击杀怪物获得经验 · 经验满自动升级</div>' +
+            (pvp ? '<div class="row"><span>钻石</span><b>+' + (r.diamond || 0) + '</b></div>' +
+              '<div class="row"><span>今日第</span><b>' + (r.daily || 0) + ' 场 · 前 3 场全额</b></div>' +
+              (r.decayed ? '<div class="drop warn"><span>每日奖励</span><b>今日前 3 场已用完，本场金币与钻石 ×0.2</b></div>' : '') : '') +
+            (pvp ? '<div class="drop">竞技场不产生装备掉落</div>'
+              : '<div class="drop"><span>队伍掉落袋</span><b>' + (items.length ? TBB.esc(items.join(' · ')) : '本场无额外掉落') + '</b></div>' +
+                (r.respawned ? '<div class="drop warn"><span>重复击杀</span><b>金币 ×0.6 · 不再产生首杀掉落</b></div>' : ''))) +
       '</div>' +
       '<div class="tbx-rmems">' + memberHtml + '</div>' +
-      statsHtml +
+      (tbResult ? teamStatsHtml : statsHtml) +
       '<button class="btn gold tbx-rback" id="tbxResBack">' +
         (pvp ? (inArenaMap ? (m.kof ? '继 续 比 赛' : '返 回 竞 技 场') : '返 回 大 厅') : '返 回 地 图') + '</button>' +
     '</div>';
@@ -986,7 +1130,7 @@ TBB.p62Fx = function (fx, kind) {
   try { lay = TBB.layout(TBB.battle); } catch (e) { lay = {}; }
   const lp = fx && fx.pid ? lay[fx.pid] : null;
   if (kind === 'hit' || kind === 'skill') {
-    P62.wound('mon');
+    P62.wound((TBB.battle && TBB.battle.teamBattle && fx && fx.pid) ? fx.pid : 'mon');
   } else if (kind === 'dot' || kind === 'poison') {
     P62.dotPulse(mon.x, mon.y + 120, (fx && (fx.name || fx.id)) || 'poison');
   } else if (kind === 'heal' || kind === 'revive') {
@@ -1042,9 +1186,25 @@ TBB.stepFx = function (now) {
   }
 };
 /* 站位表：与绘制使用同一套排布，特效据此定位 */
+/* p80：团队战固定队形 —— 我方左半场朝右，对方右半场朝左；前后排按固定比例缩小 */
+TBB.teamSlotPos = function (mm) {
+  const front = mm.row === 'front';
+  const side = Number(mm.side) || 0;
+  const col = Math.max(0, Math.min(1, Number(mm.col) || 0));
+  const size = front ? 318 : 276;
+  const y = front ? 1085 : 895;
+  const x = side === 0 ? (front ? 250 + col * 170 : 320 + col * 170)
+    : (front ? 830 - col * 170 : 760 - col * 170);
+  return { x: x, y: y, size: size, front: front, side: side };
+};
 TBB.layout = function (b) {
   const side = ((b && b.members) || []).filter(function (x) { return !x.left; });
   const pvp = !!(b && (b.pvp || b.arena));
+  if (b && b.teamBattle) {
+    const out = {};
+    for (const mm of side) out[mm.pid] = TBB.teamSlotPos(mm);
+    return out;
+  }
   let members = side;
   if (pvp) {
     const mine = side.filter(function (x) { return x.pid === TBB.myPid; });
@@ -1063,6 +1223,54 @@ TBB.layout = function (b) {
     };
   }
   return out;
+};
+/* p80：同屏团队战每个成员的独立名字 / 血条 / 状态 */
+TBB.drawMemberLabel = function (ctx, mm, pos, t) {
+  const w = Math.min(150, pos.size * 0.5);
+  const x = pos.x;
+  const y = pos.y - pos.size * 0.72;
+  const ratio = Math.max(0, Math.min(1, (mm.hp || 0) / Math.max(1, mm.hpMax || 1)));
+  const isFoe = Number(mm.side) === 1;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  const raw = String(mm.name || TBB.heroName(mm.hero));
+  const name = raw.length > 6 ? raw.slice(0, 5) + '…' : raw;
+  ctx.font = '700 22px "Noto Serif SC","Songti SC",serif';
+  ctx.fillStyle = isFoe ? 'rgba(255,168,148,.96)' : (mm.pid === TBB.myPid ? '#ffe0a0' : 'rgba(232,224,208,.95)');
+  ctx.shadowColor = 'rgba(0,0,0,.9)';
+  ctx.shadowBlur = 6;
+  ctx.fillText((mm.leader ? '◆ ' : '') + name, x, y);
+  ctx.shadowBlur = 0;
+  const bx = x - w / 2, by = y + 6;
+  ctx.fillStyle = 'rgba(0,0,0,.72)';
+  ctx.fillRect(bx, by, w, 12);
+  ctx.strokeStyle = 'rgba(255,255,255,.16)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, 11);
+  const g = ctx.createLinearGradient(bx, 0, bx + w, 0);
+  if (isFoe) { g.addColorStop(0, '#a83a2a'); g.addColorStop(1, '#ff9a6a'); }
+  else { g.addColorStop(0, '#2e8a54'); g.addColorStop(1, '#8ee06a'); }
+  ctx.fillStyle = g;
+  ctx.fillRect(bx, by, w * ratio, 12);
+  const tags = [];
+  if (mm.down) tags.push('倒地');
+  else {
+    if (mm.guard) tags.push('防御');
+    if (mm.protectedBy) tags.push('被保护');
+    if (mm.afk) tags.push('暂离');
+    if (mm.ai || mm.offline) tags.push('AI');
+  }
+  if (mm.down) {
+    ctx.fillStyle = 'rgba(255,120,100,.96)';
+    ctx.font = '700 20px "Noto Serif SC","Songti SC",serif';
+    ctx.fillText('倒 地', x, by + 34);
+  } else if (tags.length) {
+    ctx.fillStyle = 'rgba(255,216,143,.9)';
+    ctx.font = '600 19px "Noto Serif SC","Songti SC",serif';
+    ctx.fillText(tags.join(' · '), x, by + 32);
+  }
+  ctx.restore();
 };
 TBB.monPos = function (b) {
   const pvp = !!(b && (b.pvp || b.arena));
@@ -1104,6 +1312,32 @@ TBB.pulseTarget = function () {
   el.classList.remove('pulse');
   void el.offsetWidth;
   el.classList.add('pulse');
+};
+/* p80：选择敌方目标（卡片或点立绘） */
+TBB.selectFoe = function (pid) {
+  if (!TBB.teamBattle || !TBB.battle) return;
+  const mm = (TBB.battle.foes || []).find(function (x) { return x.pid === pid; });
+  if (!mm || mm.down || mm.left || mm.hp <= 0) return;
+  TBB.targetPid = pid;
+  TBB.target = true;
+  TBB.render(TBB.battle);
+  TBB.pulseTarget();
+};
+TBB.hitFoe = function (ev, cv) {
+  if (!TBB.teamBattle || !TBB.battle) return '';
+  const rect = cv.getBoundingClientRect();
+  const sx = 1080 / Math.max(1, rect.width);
+  const sy = 1920 / Math.max(1, rect.height);
+  const x = (ev.clientX - rect.left) * sx;
+  const y = (ev.clientY - rect.top) * sy;
+  let best = '', bestD = 1e9;
+  for (const mm of (TBB.battle.foes || [])) {
+    if (mm.down || mm.left || mm.hp <= 0) continue;
+    const p = TBB.teamSlotPos(mm);
+    const d = Math.abs(x - p.x) + Math.abs(y - (p.y - p.size * 0.34));
+    if (d < p.size * 0.52 && d < bestD) { best = mm.pid; bestD = d; }
+  }
+  return best;
 };
 
 /* ---------- Canvas 绘制 ---------- */
@@ -1180,16 +1414,24 @@ TBB.draw = function () {
     return 0;
   };
   // 队伍立绘（p58：脚底柔和阴影 + 角色色灵纹，不再画硬边椭圆）
+  const tbDraw = !!b.teamBattle;
   const sideMembers = (b.members || []).filter(x => !x.left);
   let members = sideMembers;
-  if (pvp) {
+  if (tbDraw) {
+    /* p80：后排先画、前排后画；双方全员都上屏 */
+    members = sideMembers.slice().sort(function (a, b2) {
+      const fa = a.row === 'front' ? 1 : 0, fb = b2.row === 'front' ? 1 : 0;
+      return fa - fb || (Number(a.side) || 0) - (Number(b2.side) || 0);
+    });
+  } else if (pvp) {
     const mine = sideMembers.filter(x => x.pid === TBB.myPid);
     if (mine.length) members = mine;
   }
   for (const mm of members) {
-    const pos = lay[mm.pid] || { x: 250, y: 1085, size: 372 };
+    const pos = lay[mm.pid] || TBB.teamSlotPos(mm);
     const x = pos.x, y = pos.y, size = pos.size;
-    const ox = atkOx(mm.pid);
+    const faceLeft = tbDraw && Number(mm.side) === 1;
+    const ox = (faceLeft ? -1 : 1) * atkOx(mm.pid);
     const attacking = !!(cur && cur.fx.by === mm.pid);
     const mh = TBB.artHero(mm.hero, mm.pid);
     const hkey = (typeof Art !== 'undefined' && Art.heroCutoutKey) ? Art.heroCutoutKey(mh) : mh;
@@ -1213,14 +1455,16 @@ TBB.draw = function () {
     if (mm.down) ctx.globalAlpha = 0.4;
     else ctx.globalAlpha = revK;
     try {
-      // p42：四角色各自立绘，统一面向右侧怪物；攻击时向怪物方向突进
+      // p42：四角色各自立绘；p80 团队战我方朝右、对方朝左
       Art.drawHeroFigure(ctx, hkey, x + ox, y, size, t, {
-        hero: mh, dir: 'right', state: mm.down ? 'down' : (attacking ? 'attack' : 'idle'),
-        attackK: attacking ? Math.min(1, ox / 66) : 0, seed: (mm.pid || '').length,
+        hero: mh, dir: faceLeft ? 'left' : 'right', state: mm.down ? 'down' : (attacking ? 'attack' : 'idle'),
+        attackK: attacking ? Math.min(1, Math.abs(ox) / 66) : 0, seed: (mm.pid || '').length,
         noSlash: true
       });
     } catch (e) {}
     ctx.restore();
+    /* p80：每个成员独立名字 / 血条 / 状态 / 队长标记 */
+    if (tbDraw) TBB.drawMemberLabel(ctx, mm, pos, t);
     /* p63：倒地尘土 / 光点；复活渐入光环 */
     if (typeof P63 !== 'undefined') {
       if (mm.down && P63.downFx) P63.downFx(ctx, x, y + size * 0.13, size, (mm.pid || '').length * 7.3, t);
@@ -1240,6 +1484,7 @@ TBB.draw = function () {
   const mon = b.monster || {};
   const mx = 800, my = 1040;
   const msize = pvp ? 480 : 560;
+  if (!tbDraw) {
   // p58：怪物 / 对手位移 —— 受击后仰、出手前压
   let lunge = 0;
   if (cur) {
@@ -1333,6 +1578,25 @@ TBB.draw = function () {
       ctx.restore();
     }
   }
+  }
+  /* p80：团队战目标环画在选中的敌方成员脚下 */
+  if (tbDraw && TBB.targetPid) {
+    const tmm = (b.foes || []).find(function (x) { return x.pid === TBB.targetPid; });
+    if (tmm) {
+      const tp = TBB.teamSlotPos(tmm);
+      const pulse = 1 + Math.sin(t * 4) * 0.04;
+      if (typeof P58 !== 'undefined') {
+        P58.aura(ctx, tp.x, tp.y + 18, tp.size * 0.42, tp.size * 0.1, '255,205,120', t, {});
+      }
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,205,120,.72)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(tp.x, tp.y + 20, tp.size * 0.36 * pulse, tp.size * 0.085 * pulse, 0, 0, 7);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
   /* p58：攻击演出（队列驱动）
      近战：突进 + 刀光弧；远程：弹道 + 拖尾；技能：蓄力 + 光束；
      命中：闪白 + 火花 + 冲击环。全部只读队列进度，不等待服务端。 */
@@ -1340,8 +1604,9 @@ TBB.draw = function () {
     /* p62：普攻轨迹按武器类型（剑 / 枪 / 弓 / 法杖）区分；怪物出手用爪击风格 */
     const fx = cur.fx;
     const byMember = !!(fx.by && lay[fx.by]);
+    const bySide = byMember && tbDraw && (b.members || []).some(function (q) { return q.pid === fx.by && Number(q.side) === 1; }) ? -1 : 1;
     const atk = byMember
-      ? { x: lay[fx.by].x + 130, y: lay[fx.by].y - 210 }
+      ? { x: lay[fx.by].x + bySide * 130, y: lay[fx.by].y - 210 }
       : { x: mx - 140, y: my - 240 };
     const tgt = TBB.targetPos(fx);
     let prof;
@@ -1357,13 +1622,14 @@ TBB.draw = function () {
     }
     P62.attack(ctx, {
       from: atk, to: tgt, k: curK, crit: !!fx.crit, p: prof,
-      dir: byMember ? 1 : -1, scale: byMember ? 220 : 240, t: t
+      dir: byMember ? bySide : -1, scale: byMember ? 220 : 240, t: t
     });
   } else if (typeof P58 !== 'undefined' && cur) {
     const fx = cur.fx;
     const byMember = !!(fx.by && lay[fx.by]);
+    const bySide = byMember && tbDraw && (b.members || []).some(function (q) { return q.pid === fx.by && Number(q.side) === 1; }) ? -1 : 1;
     const atk = byMember
-      ? { x: lay[fx.by].x + 130, y: lay[fx.by].y - 210 }
+      ? { x: lay[fx.by].x + bySide * 130, y: lay[fx.by].y - 210 }
       : { x: mx - 140, y: my - 240 };
     const tgt = TBB.targetPos(fx);
     let rgb = '255,130,90';
@@ -1374,7 +1640,7 @@ TBB.draw = function () {
     }
     if (cur.style === 'melee') {
       const k = clamp((curK - 0.24) / 0.46, 0, 1);
-      if (k > 0 && k < 1) P58.slashArc(ctx, tgt.x, tgt.y, 150, k, rgb, !!fx.crit, byMember ? 1 : -1);
+      if (k > 0 && k < 1) P58.slashArc(ctx, tgt.x, tgt.y, 150, k, rgb, !!fx.crit, byMember ? bySide : -1);
       if (curK > 0.34) P58.hitBurst(ctx, tgt.x, tgt.y, 120, clamp((curK - 0.34) / 0.5, 0, 1), rgb, !!fx.crit);
     } else if (cur.style === 'ranged') {
       const k = clamp(curK / 0.78, 0, 1);

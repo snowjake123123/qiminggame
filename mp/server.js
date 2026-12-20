@@ -623,6 +623,10 @@ function handleMessage(session, msg) {
       case 'stallAdd':
         hall.stalls.add(session, msg);
         return;
+      /* p89：批量上架（多选 · 合并 / 逐件 · 服务端逐件校验裁剪） */
+      case 'stallAddBatch':
+        hall.stalls.addBatch(session, msg);
+        return;
       case 'stallRemove':
         hall.stalls.remove(session, msg);
         return;
@@ -643,6 +647,19 @@ function handleMessage(session, msg) {
         return;
       case 'stallMap':
         hall.stalls.map(session);
+        return;
+      /* p89：议价（出价 / 接受 / 拒绝）与离线摆摊汇总确认 */
+      case 'stallOffer':
+        hall.stalls.offer(session, msg);
+        return;
+      case 'stallOfferAccept':
+        hall.stalls.acceptOffer(session, msg);
+        return;
+      case 'stallOfferReject':
+        hall.stalls.rejectOffer(session, msg);
+        return;
+      case 'stallSummaryAck':
+        hall.stalls.ackSummary(session, msg);
         return;
       /* ---- p83：观战（只读 / 3.5 秒延迟 / 每场 20 人） ---- */
       case 'spectateList':
@@ -1068,6 +1085,11 @@ function handleMessage(session, msg) {
       if (!LEGACY_ROOMS) {
         conn.send(hallPayload());
         hall.social.onHello(session);
+        /* p89：上线补发离线期间结束摊位的成交 / 退还汇总（客户端确认后不再重复） */
+        try {
+          const sum = hall.stalls.summaryOnLogin(pid);
+          if (sum) conn.send(Object.assign({ t: 'stallSummary' }, sum));
+        } catch (e) { console.error('[stall] summary failed', e.message); }
         conn.send({ t: 'mailState', unread: hall.mail.state(pid).unread, total: hall.mail.state(pid).total, cap: hall.mail.state(pid).cap });
         /* p66：登录下发拍卖摘要（在售/每日次数/钱包），客户端不必先开面板 */
         conn.send({ t: 'auctionState', summary: true, rows: [], me: auction.me(pid), serverTs: Date.now() });

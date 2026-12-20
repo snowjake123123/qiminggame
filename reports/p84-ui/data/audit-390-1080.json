@@ -1,0 +1,2337 @@
+{
+ "390": {
+  "01-title": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "02-pick-hero": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.pick-hero",
+     "txt": "FOUR SHADOWS · ONE TOWER选 择 你 的 身 影同一座塔，四条来路。装",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "03-pick-name": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.pick-name",
+     "txt": "NAME YOURSELF留 下 你 的 名 字这个名字会写进存档 · 单人 / 联机共用，",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "04-home": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "05-bag": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.bag-hero",
+     "txt": "笙第七队最后的执刀人 · Lv.1未装备武器",
+     "sw": 473,
+     "cw": 426
+    }
+   ],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "06-shop": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "b",
+     "txt": "生命药水(白) 凡品",
+     "lines": 3
+    },
+    {
+     "el": "b",
+     "txt": "生命药水(绿) 凡品",
+     "lines": 2
+    },
+    {
+     "el": "b",
+     "txt": "生命药水(蓝) 凡品",
+     "lines": 3
+    },
+    {
+     "el": "b",
+     "txt": "生命药水(紫) 凡品",
+     "lines": 3
+    },
+    {
+     "el": "b",
+     "txt": "生命药水(橙) 凡品",
+     "lines": 3
+    },
+    {
+     "el": "b",
+     "txt": "生命药水(彩) 凡品",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "07-skills": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "08-talents": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "09-floors": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "10-settings": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "11-codex": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "12-map": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "13-guide": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "14-solo-rank": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "15-lobby": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 4
+    }
+   ],
+   "btnWrap": [
+    {
+     "btn": "button#mpArenaBtn.mp-fn",
+     "el": "em",
+     "txt": "1v1 · 今日第 1–3 场全额",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpRankBtn.mp-fn",
+     "el": "em",
+     "txt": "全服 · 战力 / 层数",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpFriendBtn.mp-fn",
+     "el": "em",
+     "txt": "在线 / 所在层 · 私聊",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpChatBtn.mp-fn",
+     "el": "em",
+     "txt": "世界频道 · 队伍招募",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpDailyBtn.mp-fn",
+     "el": "em",
+     "txt": "每日 · 活跃度奖励",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    }
+   ],
+   "tap": []
+  },
+  "16-homestead": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 4
+    }
+   ],
+   "btnWrap": [
+    {
+     "btn": "button#mpArenaBtn.mp-fn",
+     "el": "em",
+     "txt": "1v1 · 今日第 1–3 场全额",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpRankBtn.mp-fn",
+     "el": "em",
+     "txt": "全服 · 战力 / 层数",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpFriendBtn.mp-fn",
+     "el": "em",
+     "txt": "在线 / 所在层 · 私聊",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpChatBtn.mp-fn",
+     "el": "em",
+     "txt": "世界频道 · 队伍招募",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpDailyBtn.mp-fn",
+     "el": "em",
+     "txt": "每日 · 活跃度奖励",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    }
+   ],
+   "tap": []
+  },
+  "17-homestead-edit": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 4
+    }
+   ],
+   "btnWrap": [
+    {
+     "btn": "button#mpArenaBtn.mp-fn",
+     "el": "em",
+     "txt": "1v1 · 今日第 1–3 场全额",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpRankBtn.mp-fn",
+     "el": "em",
+     "txt": "全服 · 战力 / 层数",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpFriendBtn.mp-fn",
+     "el": "em",
+     "txt": "在线 / 所在层 · 私聊",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpChatBtn.mp-fn",
+     "el": "em",
+     "txt": "世界频道 · 队伍招募",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpDailyBtn.mp-fn",
+     "el": "em",
+     "txt": "每日 · 活跃度奖励",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    }
+   ],
+   "tap": []
+  },
+  "18-homestead-visit": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 4
+    }
+   ],
+   "btnWrap": [
+    {
+     "btn": "button#mpArenaBtn.mp-fn",
+     "el": "em",
+     "txt": "1v1 · 今日第 1–3 场全额",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpRankBtn.mp-fn",
+     "el": "em",
+     "txt": "全服 · 战力 / 层数",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpFriendBtn.mp-fn",
+     "el": "em",
+     "txt": "在线 / 所在层 · 私聊",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpChatBtn.mp-fn",
+     "el": "em",
+     "txt": "世界频道 · 队伍招募",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpDailyBtn.mp-fn",
+     "el": "em",
+     "txt": "每日 · 活跃度奖励",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    }
+   ],
+   "tap": []
+  },
+  "19-arena": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 4
+    }
+   ],
+   "btnWrap": [
+    {
+     "btn": "button#mpArenaBtn.mp-fn",
+     "el": "em",
+     "txt": "1v1 · 今日第 1–3 场全额",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpRankBtn.mp-fn",
+     "el": "em",
+     "txt": "全服 · 战力 / 层数",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpFriendBtn.mp-fn",
+     "el": "em",
+     "txt": "在线 / 所在层 · 私聊",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpChatBtn.mp-fn",
+     "el": "em",
+     "txt": "世界频道 · 队伍招募",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpDailyBtn.mp-fn",
+     "el": "em",
+     "txt": "每日 · 活跃度奖励",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    }
+   ],
+   "tap": []
+  },
+  "20-confirm": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "21-hud-fold": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "22-hud-open": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "23-battle": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "24-mail": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 4
+    }
+   ],
+   "btnWrap": [
+    {
+     "btn": "button#mpArenaBtn.mp-fn",
+     "el": "em",
+     "txt": "1v1 · 今日第 1–3 场全额",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpRankBtn.mp-fn",
+     "el": "em",
+     "txt": "全服 · 战力 / 层数",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpFriendBtn.mp-fn",
+     "el": "em",
+     "txt": "在线 / 所在层 · 私聊",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpChatBtn.mp-fn",
+     "el": "em",
+     "txt": "世界频道 · 队伍招募",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpDailyBtn.mp-fn",
+     "el": "em",
+     "txt": "每日 · 活跃度奖励",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    }
+   ],
+   "tap": []
+  },
+  "25-signin": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 4
+    }
+   ],
+   "btnWrap": [
+    {
+     "btn": "button#mpArenaBtn.mp-fn",
+     "el": "em",
+     "txt": "1v1 · 今日第 1–3 场全额",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpRankBtn.mp-fn",
+     "el": "em",
+     "txt": "全服 · 战力 / 层数",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpFriendBtn.mp-fn",
+     "el": "em",
+     "txt": "在线 / 所在层 · 私聊",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpChatBtn.mp-fn",
+     "el": "em",
+     "txt": "世界频道 · 队伍招募",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpDailyBtn.mp-fn",
+     "el": "em",
+     "txt": "每日 · 活跃度奖励",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    }
+   ],
+   "tap": []
+  },
+  "26-ledger": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 4
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 4
+    }
+   ],
+   "btnWrap": [
+    {
+     "btn": "button#mpArenaBtn.mp-fn",
+     "el": "em",
+     "txt": "1v1 · 今日第 1–3 场全额",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpRankBtn.mp-fn",
+     "el": "em",
+     "txt": "全服 · 战力 / 层数",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpFriendBtn.mp-fn",
+     "el": "em",
+     "txt": "在线 / 所在层 · 私聊",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpChatBtn.mp-fn",
+     "el": "em",
+     "txt": "世界频道 · 队伍招募",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    },
+    {
+     "btn": "button#mpDailyBtn.mp-fn",
+     "el": "em",
+     "txt": "每日 · 活跃度奖励",
+     "lines": 2,
+     "h": 172,
+     "w": 317.3
+    }
+   ],
+   "tap": []
+  },
+  "27-forge": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.bag-hero",
+     "txt": "笙第七队最后的执刀人 · Lv.1未装备武器",
+     "sw": 473,
+     "cw": 426
+    }
+   ],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "28-auction": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "29-friends": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "30-chat": {
+   "scale": 0.4,
+   "stageH": 2337,
+   "screen": {
+    "sw": 390,
+    "cw": 390
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "_logs": []
+ },
+ "1080": {
+  "01-title": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "02-pick-hero": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [
+    {
+     "el": "b",
+     "txt": "100%",
+     "dr": 3.2,
+     "dl": 0,
+     "w": 52
+    },
+    {
+     "el": "b",
+     "txt": "105%",
+     "dr": 3.2,
+     "dl": 0,
+     "w": 52
+    }
+   ],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.pick-hero",
+     "txt": "FOUR SHADOWS · ONE TOWER选 择 你 的 身 影同一座塔，四条来路。装",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "03-pick-name": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.pick-name",
+     "txt": "NAME YOURSELF留 下 你 的 名 字这个名字会写进存档 · 单人 / 联机共用，",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "04-home": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [],
+   "tap": []
+  },
+  "05-bag": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.bag-hero",
+     "txt": "笙第七队最后的执刀人 · Lv.8未装备武器",
+     "sw": 515,
+     "cw": 510
+    }
+   ],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "06-shop": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "b",
+     "txt": "生命药水(白) 凡品",
+     "lines": 3
+    },
+    {
+     "el": "b",
+     "txt": "生命药水(绿) 凡品",
+     "lines": 3
+    },
+    {
+     "el": "b",
+     "txt": "生命药水(蓝) 凡品",
+     "lines": 3
+    },
+    {
+     "el": "b",
+     "txt": "生命药水(紫) 凡品",
+     "lines": 3
+    },
+    {
+     "el": "b",
+     "txt": "生命药水(橙) 凡品",
+     "lines": 3
+    },
+    {
+     "el": "b",
+     "txt": "生命药水(彩) 凡品",
+     "lines": 3
+    }
+   ],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "07-skills": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "08-talents": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "09-floors": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "10-settings": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "11-codex": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "12-map": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "13-guide": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "14-solo-rank": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [
+    {
+     "el": "span",
+     "txt": "笙 · 第七队最后的执刀人",
+     "sw": 238,
+     "cw": 190
+    },
+    {
+     "el": "span",
+     "txt": "笙 · 第七队最后的执刀人",
+     "sw": 238,
+     "cw": 194
+    }
+   ],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "15-lobby": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [
+    {
+     "el": "span.nm",
+     "txt": "暴怒之��",
+     "sw": 142,
+     "cw": 139
+    }
+   ],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 3
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "16-homestead": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [
+    {
+     "el": "span.nm",
+     "txt": "暴怒之��",
+     "sw": 142,
+     "cw": 139
+    },
+    {
+     "el": "span.hs-badge",
+     "txt": "草稿 · 仅自己可见",
+     "sw": 263,
+     "cw": 208
+    }
+   ],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 3
+    },
+    {
+     "el": "span",
+     "txt": "金币 1.3万",
+     "lines": 2
+    },
+    {
+     "el": "span",
+     "txt": "钻石 36",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "17-homestead-edit": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [
+    {
+     "el": "span.nm",
+     "txt": "暴怒之��",
+     "sw": 142,
+     "cw": 139
+    },
+    {
+     "el": "span.hs-badge",
+     "txt": "草稿 · 仅自己可见",
+     "sw": 263,
+     "cw": 208
+    },
+    {
+     "el": "div.hs-status",
+     "txt": "已选 墙 · 拖动可连续放置，点击已放置格可拆除",
+     "sh": 38,
+     "ch": 32,
+     "dir": "y"
+    }
+   ],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 3
+    },
+    {
+     "el": "span",
+     "txt": "金币 1.3万",
+     "lines": 2
+    },
+    {
+     "el": "span",
+     "txt": "钻石 36",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "18-homestead-visit": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [
+    {
+     "el": "span.nm",
+     "txt": "暴怒之��",
+     "sw": 142,
+     "cw": 139
+    },
+    {
+     "el": "span.hs-badge",
+     "txt": "草稿 · 仅自己可见",
+     "sw": 263,
+     "cw": 208
+    }
+   ],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 3
+    },
+    {
+     "el": "span",
+     "txt": "金币 1.3万",
+     "lines": 2
+    },
+    {
+     "el": "span",
+     "txt": "钻石 36",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "19-arena": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [
+    {
+     "el": "span.nm",
+     "txt": "暴怒之��",
+     "sw": 142,
+     "cw": 139
+    }
+   ],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 3
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "20-confirm": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "21-hud-fold": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "22-hud-open": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [
+    {
+     "el": "button#mpHudStairs.btn.sm",
+     "txt": "清层后可上楼",
+     "sw": 192,
+     "cw": 131
+    }
+   ],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "23-battle": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [
+    {
+     "el": "div.chip2",
+     "txt": "白钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "绿钥 0",
+     "lines": 2
+    },
+    {
+     "el": "div.chip2",
+     "txt": "蓝钥 0",
+     "lines": 2
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "24-mail": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [
+    {
+     "el": "span.nm",
+     "txt": "暴怒之��",
+     "sw": 142,
+     "cw": 139
+    }
+   ],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 3
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "25-signin": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [
+    {
+     "el": "span.nm",
+     "txt": "暴怒之��",
+     "sw": 142,
+     "cw": 139
+    }
+   ],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 3
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "26-ledger": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [
+    {
+     "el": "span.nm",
+     "txt": "暴怒之��",
+     "sw": 142,
+     "cw": 139
+    }
+   ],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.screen.show.mp-lobby",
+     "txt": "‹ 返 回 主 页‹ 返 回CO-OP · SHARED FLOORS联 机 · 千 层 大",
+     "sw": 1102,
+     "cw": 1080
+    }
+   ],
+   "nowrapWrap": [
+    {
+     "el": "span.fnt",
+     "txt": "竞 技 场1v1 · 今日第 1–3 场全额",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "排 行 榜全服 · 战力 / 层数",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "好 友在线 / 所在层 · 私聊",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "大 厅 聊 天世界频道 · 队伍招募",
+     "lines": 3
+    },
+    {
+     "el": "span.fnt",
+     "txt": "任 务每日 · 活跃度奖励",
+     "lines": 3
+    }
+   ],
+   "btnWrap": [],
+   "tap": []
+  },
+  "27-forge": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [
+    {
+     "el": "div.bag-hero",
+     "txt": "笙第七队最后的执刀人 · Lv.1未装备武器",
+     "sw": 515,
+     "cw": 510
+    }
+   ],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "28-auction": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "29-friends": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "30-chat": {
+   "scale": 1,
+   "stageH": 1920,
+   "screen": {
+    "sw": 1080,
+    "cw": 1080
+   },
+   "overflow": [],
+   "clip": [],
+   "outside": [],
+   "clippedBox": [],
+   "nowrapWrap": [],
+   "btnWrap": [
+    {
+     "btn": "button.btn.title-btn.mp",
+     "el": "span.tb-ts",
+     "txt": "全服共享楼层 · 竞技场 1v1 · 全服排行榜",
+     "lines": 2,
+     "h": 196,
+     "w": 880
+    }
+   ],
+   "tap": []
+  },
+  "_logs": []
+ }
+}

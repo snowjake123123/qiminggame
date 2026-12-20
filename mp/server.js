@@ -1177,11 +1177,13 @@ function handleMessage(session, msg) {
       session.token = ar.token;
       session.publicId = ar.publicId;
       /* p69：客户端每次握手都带单人昵称，校验通过即以它为准（老账号的联机昵称被覆盖）
-         p103：认领/迁移老档案时昵称属于档案资产，必须保留原值，不能被新浏览器的临时昵称覆盖 */
+         p103：认领/迁移老档案时昵称属于档案资产，必须保留原值，不能被新浏览器的临时昵称覆盖
+         p104：档案已有昵称时，普通令牌登录（含换设备 / 无本地存档）同样不得用客户端临时昵称改写；
+               只有首次绑定/认领（档案无昵称）才写入昵称 */
       const storedPre = store.profile(pid);
       const oldName = String((storedPre && storedPre.name) || '');
       const claiming = !!ar.claimed;
-      const keepName = claiming && oldName;
+      const keepName = !!oldName;
       const nick = normNick(msg.name);
       if (keepName) session.name = oldName;
       else if (nick) session.name = nick;
@@ -1198,7 +1200,7 @@ function handleMessage(session, msg) {
       session.build = claiming ? (storedPre.build || session.build) : (msg.build || session.build);
       session.mode = (msg.mode === 'turn' ? 'turn' : (session.mode || 'click'));
       const profPatch = { hero: session.hero || 'sheng' };
-      if (keepName) { /* p103：认领不写昵称，保留老档案原值 */ }
+      if (keepName) { /* p103/p104：档案已有昵称时保留原值，任何登录路径都不写入客户端临时昵称 */ }
       else if (nick) profPatch.name = nick;
       else if (!oldName) profPatch.name = session.name || ('游侠' + String(pid).slice(-3));
       const prof = store.updateProfile(pid, profPatch);

@@ -15,6 +15,8 @@ const BuffEngine = require('./buff').BuffEngine;
 const arenaMatch = require('./arena-match');
 /* p80：竞技场同屏组队对战（2v2 / 3v3 / 4v4） */
 const { ArenaTeamBattle } = require('./arenateam');
+/* p98：结算幂等 + 对账（只做引用清理，不改玩法/数值） */
+const { KINDS } = require('./battle-integrity');
 
 /* p65：竞技场战技槽与服务端逐槽对齐，空槽保留 null，至少补一个「全力一击」 */
 function arenaSkills(skill) {
@@ -1101,6 +1103,9 @@ class Arena {
   finish(battle, winnerPid, reason, reasonText) {
     if (battle.ended) return;
     battle.ended = true;
+    /* p98：同一 battleId 的结算只放行一次（1v1 与 KOF 单场分别按类型去重） */
+    const integrity = this.hall && this.hall.integrity;
+    if (integrity && !integrity.claim(battle.kof ? KINDS.KOF : KINDS.ARENA, battle.id).ok) return;
     const now = Date.now();
     const day = dayKey();
     const rewards = { gold: 0, diamond: 0, decayed: false, daily: 0 };
@@ -1241,6 +1246,8 @@ class Arena {
         if (p) { p.pkBusy = false; p.pkKind = null; }
       }
     }
+    /* p98：战斗结束时机对账 —— 清除本场遗留的 pkBusy / battleId / 地图引用 */
+    try { if (integrity) integrity.reconcile('battleEnd:' + battle.id, { battleId: battle.id }); } catch (e) { /* 对账异常不影响结算 */ }
     this.hall.notify();
   }
 

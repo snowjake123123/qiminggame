@@ -17,6 +17,8 @@ const FILES = {
   auctions: path.join(DATA_DIR, 'auction-listings.json'),
   escrow: path.join(DATA_DIR, 'auction-escrow.json'),
   auctionJournal: path.join(DATA_DIR, 'auction-journal.json'),
+  /* p81：求购单（买家资金预托管） */
+  wanted: path.join(DATA_DIR, 'auction-wanted.json'),
   /* p70：家园 / 访客实例 / 家园流水 */
   homes: path.join(DATA_DIR, 'homes.json'),
   homeVisits: path.join(DATA_DIR, 'home-visits.json'),
@@ -34,6 +36,8 @@ let mails = {};            // pid -> { seq, list: [] }（p51 G3 邮箱）
 let auctions = { seq: 0, listings: {} };   // p66：拍卖挂单
 let escrow = { seq: 0, items: {} };        // p66：服务端托管物品
 let auctionJournal = { entries: [] };      // p66：拍卖审计流水
+/* p81：求购单 */
+let wanted = { seq: 0, orders: {} };
 /* p70：家园数据 */
 let homes = { seq: 0, homes: {} };
 let homeVisits = { seq: 0, visits: {}, byPid: {} };
@@ -48,6 +52,7 @@ let mailDirty = false;
 let auctionDirty = false;
 let escrowDirty = false;
 let auctionJournalDirty = false;
+let wantedDirty = false;
 let homesDirty = false;
 let homeVisitsDirty = false;
 let homeJournalDirty = false;
@@ -96,6 +101,11 @@ function load() {
   if (!Number.isFinite(Number(escrow.seq))) escrow.seq = 0;
   auctionJournal = readJSON(FILES.auctionJournal, { entries: [] }) || { entries: [] };
   if (!auctionJournal || !Array.isArray(auctionJournal.entries)) auctionJournal = { entries: [] };
+  wanted = readJSON(FILES.wanted, { seq: 0, orders: {} }) || { seq: 0, orders: {} };
+  if (!wanted || typeof wanted !== 'object' || typeof wanted.orders !== 'object' || Array.isArray(wanted.orders)) {
+    wanted = { seq: 0, orders: {} };
+  }
+  if (!Number.isFinite(Number(wanted.seq))) wanted.seq = 0;
   homes = readJSON(FILES.homes, { seq: 0, homes: {} }) || { seq: 0, homes: {} };
   if (!homes || typeof homes !== 'object' || typeof homes.homes !== 'object' || Array.isArray(homes.homes)) {
     homes = { seq: 0, homes: {} };
@@ -350,6 +360,40 @@ function auctionJournalAdd(entry) {
   return e;
 }
 function auctionJournalAll() { return auctionJournal.entries; }
+/* ---------- p81：求购单持久化 ----------
+   auction-wanted.json：买家发布的求购单，active / done / cancelled / expired 全量保留，
+   资金托管额与成交进度都在单内，重启后按 escrowGold 对账 */
+function wantedSeqNext() {
+  wanted.seq = Math.max(0, Number(wanted.seq) || 0) + 1;
+  wantedDirty = true;
+  scheduleSave();
+  return 'aw_' + String(wanted.seq).padStart(6, '0');
+}
+function wantedAll() {
+  return Object.keys(wanted.orders).map(function (k) { return wanted.orders[k]; }).filter(Boolean);
+}
+function wantedOf(id) { return wanted.orders[String(id || '')] || null; }
+function wantedSave(order) {
+  if (!order || !order.id) return null;
+  wanted.orders[order.id] = order;
+  wanted.seq = Math.max(Number(wanted.seq) || 0, parseInt(String(order.id).replace(/\D/g, ''), 10) || 0);
+  wantedDirty = true;
+  scheduleSave();
+  return order;
+}
+function wantedPrune(now) {
+  const ts = Number(now) || Date.now();
+  const list = wantedAll();
+  if (list.length <= 5000) return;
+  const keep = list.filter(function (o) {
+    if (o.status === 'active') return true;
+    return ts - (o.closedAt || o.createdAt || 0) < 30 * 86400000;
+  }).sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).slice(-4500);
+  const map = {};
+  for (const o of keep) map[o.id] = o;
+  wanted.orders = map;
+  wantedDirty = true;
+}
 /* 按流水 id 查找：重启对账用，避免把半成交写回 active */
 function walletTxFind(id) {
   const key = String(id || '');
@@ -490,6 +534,7 @@ function flush() {
   if (auctionDirty) { writeJSON(FILES.auctions, auctions); auctionDirty = false; }
   if (escrowDirty) { writeJSON(FILES.escrow, escrow); escrowDirty = false; }
   if (auctionJournalDirty) { writeJSON(FILES.auctionJournal, auctionJournal); auctionJournalDirty = false; }
+  if (wantedDirty) { writeJSON(FILES.wanted, wanted); wantedDirty = false; }
   if (homesDirty) { writeJSON(FILES.homes, homes); homesDirty = false; }
   if (homeVisitsDirty) { writeJSON(FILES.homeVisits, homeVisits); homeVisitsDirty = false; }
   if (homeJournalDirty) { writeJSON(FILES.homeJournal, homeJournal); homeJournalDirty = false; }
@@ -503,6 +548,7 @@ function stats() {
     auctions: Object.keys(auctions.listings).length,
     escrow: Object.keys(escrow.items).length,
     auctionJournal: auctionJournal.entries.length,
+    wanted: Object.keys(wanted.orders).length,
     homes: Object.keys(homes.homes).length,
     homeVisits: Object.keys(homeVisits.visits).length,
     homeJournal: homeJournal.entries.length
@@ -517,6 +563,7 @@ module.exports = {
   auctionSeqNext, auctionsAll, auctionOf, auctionSave, auctionPrune,
   escrowSeqNext, escrowAll, escrowOf, escrowAdd, escrowUpdate, escrowPrune,
   auctionJournalAdd, auctionJournalAll, walletTxFind,
+  wantedSeqNext, wantedAll, wantedOf, wantedSave, wantedPrune,
   homesAll, homeOf, homeSave, homeSeqNext,
   homeVisitOf, homeVisitAdd, homeVisitUpdate, homeVisitsOf, homeVisitsAll, homeVisitsPrune,
   homeJournalAdd, homeJournalAll

@@ -155,13 +155,23 @@ function ensureIndex() {
   if (originIndex) return originIndex;
   originIndex = new Map();
   for (const it of store.escrowAll()) {
-    if (it && it.status === 'escrow' && it.sellerPid && it.originUid != null) {
+    /* p81：托管记录无论 escrow / sold / returned 都占用 originUid，
+       防止客户端在交割后用旧 uid 重新上报复活同一件装备 */
+    if (it && it.sellerPid && it.originUid != null) {
       originIndex.set(it.sellerPid + '|' + String(it.originUid), it.itemId);
     }
   }
   return originIndex;
 }
 function isEscrowedOrigin(pid, uid) {
+  if (!pid || uid == null) return false;
+  const itemId = ensureIndex().get(String(pid) + '|' + String(uid));
+  if (!itemId) return false;
+  const it = store.escrowOf(itemId);
+  return !!(it && it.status === 'escrow');
+}
+/* p81：只要进过托管表（含已 sold / returned），旧 originUid 永久不可再回背包 */
+function isUsedOrigin(pid, uid) {
   if (!pid || uid == null) return false;
   return ensureIndex().has(String(pid) + '|' + String(uid));
 }
@@ -175,7 +185,7 @@ function escrowedOriginUids(pid) {
 }
 function registerEscrow(pid, originUid, snapshot, listingId) {
   if (!pid || originUid == null || !snapshot) return { ok: false, code: 'E_ITEM_INVALID' };
-  if (isEscrowedOrigin(pid, originUid)) return { ok: false, code: 'E_ITEM_LOCKED' };
+  if (isUsedOrigin(pid, originUid)) return { ok: false, code: 'E_ITEM_LOCKED' };
   const now = Date.now();
   const itemId = store.escrowSeqNext();
   const item = {
@@ -199,9 +209,7 @@ function setEscrowStatus(itemId, status, toPid) {
   const patch = { status: status };
   if (toPid) patch.toPid = String(toPid);
   const out = store.escrowUpdate(itemId, patch);
-  if (originIndex && it.sellerPid && it.originUid != null) {
-    originIndex.delete(String(it.sellerPid) + '|' + String(it.originUid));
-  }
+  /* p81：originUid 永久占用，不能因为 sold / returned 就放回背包索引 */
   return out;
 }
 function markSold(itemId, toPid) { return setEscrowStatus(itemId, 'sold', toPid); }
@@ -255,6 +263,6 @@ function viewOf(snapshot) {
 module.exports = {
   SLOTS, STAT_KEYS, MAX_ENH, MAX_AFFIX, UID_BASE,
   tplOf, makeSnapshot, snapshotOfItem, powerOf,
-  isEscrowedOrigin, escrowedOriginUids, registerEscrow, escrowOf,
+  isEscrowedOrigin, isUsedOrigin, escrowedOriginUids, registerEscrow, escrowOf,
   markSold, markReturned, allocClientUid, materialize, materializeFromAttachment, viewOf
 };

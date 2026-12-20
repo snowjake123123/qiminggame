@@ -2984,6 +2984,139 @@ body.p63-chest-open .guide-box,body.p63-chest-open .mp-hud,body.p63-chest-open .
   .auction-sell-foot .btn{font-size:26px}
 }
 
+/* ============================================================
+   p81：拍卖行 P1（竞价 / 求购 / 关注）
+   ============================================================ */
+.auction-rep{display:inline-flex;align-items:center;height:62px;padding:0 20px;border-radius:31px;
+  border:1px solid rgba(142,209,120,.32);background:rgba(142,209,120,.07);color:#b9d8a8;font-size:25px}
+.auction-tab i{font-style:normal;margin-left:8px;padding:2px 9px;border-radius:10px;background:rgba(0,0,0,.32);font-size:20px;color:#ffd88a}
+.auction-sep{width:1px;height:38px;background:rgba(240,200,140,.18);margin:0 6px}
+.auction-search{display:flex;align-items:center;gap:8px;margin-left:auto}
+.auction-search input{width:240px;height:60px;border-radius:13px;border:1px solid rgba(240,200,140,.24);
+  background:rgba(0,0,0,.34);color:#f0e0c4;font-family:var(--serif);font-size:25px;padding:0 14px;outline:none}
+.auction-search input:focus{border-color:#f2cf8e}
+.auction-search button{height:60px;padding:0 18px;border-radius:13px;border:1px solid rgba(240,200,140,.3);
+  background:rgba(240,200,140,.08);color:#e8d3ac;font-family:var(--serif);font-size:24px}
+.auction-subtitle{margin:18px 6px 10px;font-size:27px;letter-spacing:.12em;color:#b69c78}
+.ac-watch{position:absolute;right:8px;top:6px;width:44px;height:44px;border:0;border-radius:50%;
+  background:rgba(0,0,0,.28);color:#8f7858;font-size:26px;line-height:1;cursor:pointer;z-index:2}
+.ac-watch.on{color:#ffd75e;text-shadow:0 0 12px rgba(255,200,80,.6)}
+.ac-mode{position:absolute;left:8px;top:8px;padding:4px 10px;border-radius:9px;font-size:17px;
+  color:#f0d7a4;background:rgba(0,0,0,.34);border:1px solid rgba(240,200,140,.2)}
+.auction-card.is-bid{border-color:rgba(255,170,90,.2)}
+.auction-card.is-bid .ac-mode{color:#ffd1a0}
+.ac-sub2{width:100%;text-align:center;font-size:15px;line-height:1.2;color:#a08a68;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac-actions{display:flex;gap:6px;width:100%;margin-top:auto}
+.ac-actions .ac-buy{margin-top:0;flex:1}
+.ac-buy.tiny{flex:0 0 66px;font-size:19px;padding:0 4px}
+.ac-buy.bid{background:linear-gradient(160deg,#b06a35,#7a3f1c 60%,#4d2510)}
+.ar-main b .ar-mode{font-style:normal;font-size:21px;color:#c9a56e;margin-left:8px;letter-spacing:.06em}
+
+/* 求购列表 */
+.auction-wanted-list{display:flex;flex-direction:column;gap:10px;padding:2px 6px}
+.auction-wanted-row{display:flex;align-items:center;gap:16px;min-height:118px;padding:12px 18px;border-radius:14px;
+  border:1px solid rgba(140,192,255,.12);background:linear-gradient(120deg,rgba(46,40,34,.72),rgba(20,16,14,.7))}
+.aw-ic{width:86px;height:86px;flex:0 0 auto;display:flex;align-items:center;justify-content:center}
+.aw-ic canvas{width:86px;height:86px}
+.aw-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.aw-main b{font-size:30px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aw-main span{font-size:23px;color:#a08a68}
+.aw-main em{font-style:normal;font-size:21px;color:#7d6748}
+.aw-money{width:190px;display:flex;flex-direction:column;gap:4px;text-align:right}
+.aw-money b{font-size:31px;color:#ffe6b8}
+.aw-money span{font-size:21px;color:#9c8464}
+.aw-status{width:150px;display:flex;flex-direction:column;gap:4px;text-align:center;font-size:22px;color:#9c8464}
+.aw-status i{font-style:normal;font-size:20px;color:#7d6748}
+.aw-act{width:132px;display:flex;justify-content:flex-end}
+.aw-act .ac-buy{width:100%;height:58px;margin:0;font-size:24px}
+
+/* 竞价详情 */
+.ad-bids{margin-top:16px;padding:12px 14px;border-radius:12px;border:1px solid rgba(240,200,140,.14);background:rgba(0,0,0,.2)}
+.adb-title{font-size:24px;color:#b69c78;margin-bottom:8px;letter-spacing:.08em}
+.adb-row{display:flex;align-items:center;gap:12px;padding:6px 4px;border-top:1px solid rgba(255,255,255,.05);font-size:23px;color:#c8b89a}
+.adb-row:first-of-type{border-top:0}
+.adb-row.top{color:#ffe6b8}
+.adb-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adb-row b{color:#ffd88a}
+.adb-row i{font-style:normal;font-size:20px;color:#7d6748;width:92px;text-align:right}
+.adb-empty{font-size:22px;color:#7d6748}
+.ad-bidbox{margin-top:14px;padding:14px 16px;border-radius:12px;border:1px solid rgba(255,190,110,.24);background:rgba(255,190,110,.05)}
+.ad-floor{font-size:24px;color:#c8b89a}
+.ad-floor b{color:#ffe6b8;font-size:28px}
+.ad-bidline{display:flex;align-items:center;gap:10px;margin-top:10px}
+.ad-bidline input{flex:1;height:66px;border-radius:12px;border:1px solid rgba(240,200,140,.32);background:rgba(0,0,0,.4);
+  color:#ffe6b8;font-family:var(--serif);font-size:32px;padding:0 14px;outline:none}
+.ad-bidline .btn{height:62px;font-size:23px;white-space:nowrap}
+.ad-buyout{margin-top:10px;font-size:23px;color:#ffd1a0}
+.ad-buyout b{font-size:28px;color:#ffe6b8}
+.ad-mybid{margin-top:10px;font-size:23px;color:#ffb08a}
+
+/* 上架方式 / 时长 */
+.auction-modes{display:flex;gap:12px}
+.auction-modebtn{flex:1;height:66px;border-radius:13px;border:1px solid rgba(240,200,140,.24);
+  background:rgba(20,14,10,.7);color:#b69c78;font-family:var(--serif);font-size:27px;letter-spacing:.06em}
+.auction-modebtn.on{color:#2a1c10;border-color:#f2cf8e;background:linear-gradient(160deg,#f2d59a,#c99b55)}
+.auction-hours{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.auction-hours>span{font-size:24px;color:#9c8464}
+.auction-hours .auction-chip{height:54px;font-size:23px;padding:0 14px}
+
+/* 求购发布面板 */
+.auction-wanted-mask{z-index:62;pointer-events:auto}
+.auction-wanted-panel{height:min(1100px,calc(100% - 100px))}
+.auction-wanted-body{flex:1 1 auto;min-height:0;display:flex;gap:24px;padding:24px 30px 30px;overflow-y:auto}
+.aw-prev{flex:0 0 300px;display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:20px}
+.aw-prev-ic{width:118px;height:118px;display:flex;align-items:center;justify-content:center}
+.aw-prev-ic canvas{width:118px;height:118px}
+.aw-prev-name{font-size:32px;text-align:center}
+.aw-prev-sub{font-size:23px;color:#8f7858}
+.aw-form{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.aw-form>label{font-size:25px;color:#b69c78}
+.aw-form select,.aw-form input{height:66px;border-radius:12px;border:1px solid rgba(240,200,140,.3);
+  background:rgba(0,0,0,.4);color:#ffe6b8;font-family:var(--serif);font-size:26px;padding:0 14px;outline:none}
+.aw-form select{width:100%}
+.aw-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.aw-grid>div{display:flex;flex-direction:column;gap:8px}
+.aw-grid label{font-size:25px;color:#b69c78}
+.aw-total{padding:14px 16px;border-radius:12px;border:1px solid rgba(255,190,110,.24);background:rgba(255,190,110,.06);
+  font-size:26px;color:#d8c8ad}
+.aw-total b{font-size:34px;color:#ffe6b8}
+.aw-note{font-size:21px;line-height:1.6;color:#7d6748}
+.aw-form .auction-sell-foot{margin-top:10px}
+
+/* 供货面板 */
+.supply-box{display:flex;flex-direction:column;gap:14px}
+.supply-tip{font-size:24px;color:#c8b89a}
+.supply-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-height:640px;overflow-y:auto;padding-right:4px}
+.supply-cell{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:156px;padding:10px 8px;
+  border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025);cursor:pointer}
+.supply-cell:has(input:checked){border-color:#f2cf8e;background:rgba(240,200,140,.1);box-shadow:0 0 16px rgba(240,190,110,.2)}
+.supply-cell input{position:absolute;opacity:0;pointer-events:none}
+.supply-ic{width:64px;height:64px;display:flex;align-items:center;justify-content:center}
+.supply-ic canvas{width:64px;height:64px}
+.supply-cell b{font-size:21px;line-height:1.2;text-align:center;color:#e8d8bd}
+.supply-cell i{font-style:normal;font-size:18px;color:#8f7858}
+.supply-sum{font-size:25px;color:#ffd88a;text-align:right}
+
+@media (max-width:900px){
+  .auction-rep{height:52px;font-size:21px;padding:0 12px}
+  .auction-search{width:100%;margin-left:0}
+  .auction-search input{flex:1;width:auto;height:54px;font-size:22px}
+  .auction-search button{height:54px;font-size:21px}
+  .auction-wanted-mask .auction-wanted-panel{width:calc(100% - 28px);height:calc(100% - 40px);max-height:none}
+  .auction-wanted-body{flex-direction:column;padding:16px}
+  .aw-prev{flex:0 0 auto;flex-direction:row;justify-content:center;padding-top:0}
+  .aw-prev-ic{width:76px;height:76px}
+  .aw-prev-ic canvas{width:76px;height:76px}
+  .supply-grid{grid-template-columns:repeat(3,1fr)}
+  .auction-wanted-row{flex-wrap:wrap;gap:10px}
+  .aw-main{flex:1 1 200px}
+  .aw-money,.aw-status{width:auto}
+}
+@media (max-width:560px){
+  .supply-grid{grid-template-columns:repeat(2,1fr)}
+  .aw-grid{grid-template-columns:1fr}
+}
+
 /* p67：竞技场共享地图 · 玩家交互菜单（960 宽） */
 .arena-peer-mask{z-index:70}
 .arena-peer-panel{width:960px;max-width:960px;padding:38px 44px 34px;position:relative;

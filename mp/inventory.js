@@ -87,7 +87,7 @@ function count(inv) { return Object.keys(inv.items || {}).length; }
 function hasRoom(pid) { return count(ensure(pid)) < MAX_ITEMS; }
 /* p66：托管中的 originUid 不再属于背包，客户端重新上报也不能复活 */
 function escrowed(pid, uid) {
-  try { return require('./items').isEscrowedOrigin(pid, uid); } catch (e) { return false; }
+  try { return require('./items').isUsedOrigin(pid, uid); } catch (e) { return false; }
 }
 function snapshot(pid) {
   const inv = ensure(pid);

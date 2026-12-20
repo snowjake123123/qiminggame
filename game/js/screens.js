@@ -100,6 +100,8 @@ Screens.clearUI=function(){
   if(Screens.titleRaf){ cancelAnimationFrame(Screens.titleRaf); Screens.titleRaf=0; }
   /* p72：整屏重建时清掉战斗/开箱的临时状态类，避免 HUD 被永久隐藏 */
   document.body.classList.remove('tb-open','p63-chest-open');
+  /* p103：整屏重建时一并清理行囊标记，避免悬浮入口被永久隐藏 */
+  document.body.classList.remove('bag-open');
   // p26：聊天面板挂在 body（固定尺寸），切界面时一并关闭，避免残层拦截点击
   if(typeof Social!=='undefined'&&Social.chat&&Social.chat.open) Social.closeChat();
   const ui=document.getElementById('ui');
@@ -633,6 +635,8 @@ function sheet(title,sub,bodyHTML,opts){
   function close(){
     if(wrap._closed) return;
     wrap._closed=true;
+    /* p103：关闭回调先于默认返回逻辑执行（如恢复被行囊隐藏的地图悬浮入口） */
+    if(opts.onClosed){ try{ opts.onClosed(); }catch(e){} }
     Screens.removeEsc(wrap._escFn);
     Screens.popOverlay();
     /* p61.1：行囊等面板关闭后恢复聊天悬浮球 */
@@ -685,7 +689,10 @@ Screens.bag=function(fromHome){
       '</div>'+
       '<div class="list bag-grid" id="bagList"></div>'+
     '</div>',
-    {parent:fromHome?'home':'',top:'<div class="bag-top"><span class="bag-cur"><i class="bc-gold"></i>'+fmt(S.gold)+'</span><span class="bag-cur"><i class="bc-dia"></i>'+fmt(S.diamond)+'</span><span class="bag-cur dim">战力 '+fmt(power())+'</span></div>'});
+    {parent:fromHome?'home':'',top:'<div class="bag-top"><span class="bag-cur"><i class="bc-gold"></i>'+fmt(S.gold)+'</span><span class="bag-cur"><i class="bc-dia"></i>'+fmt(S.diamond)+'</span><span class="bag-cur dim">战力 '+fmt(power())+'</span></div>',
+      onClosed:()=>{ document.body.classList.remove('bag-open'); }});
+  /* p103：窄屏行囊占满全宽，打开时隐藏竞技场地图的「摆摊 / 观战」悬浮入口，关闭后恢复 */
+  document.body.classList.add('bag-open');
   /* p61.1：行囊打开时隐藏聊天悬浮球，避免压住左列装备卡 */
   if(typeof Social!=='undefined'&&Social.fab){ Social.fab.style.display='none'; wrap._hideFab=true; }
   const slotL=wrap.querySelector('#slotsL');

@@ -827,6 +827,8 @@ Net.on('helloErr', function (m) {
 });
 
 Net.on('hello', function (m) {
+  /* p103：认领后切到档案真实 pid，否则刷新仍带临时 pid 被拒 */
+  if (m.pid && String(m.pid) !== String(MP.pid)) { MP.pid = String(m.pid); MP.saveIdentity(); }
   /* p91：保存服务端下发的会话令牌；后续重连必须携带 */
   if (m.token) MP.saveToken(m.token, m.publicId);
   else if (m.publicId) MP.publicId = String(m.publicId);
@@ -839,6 +841,15 @@ Net.on('hello', function (m) {
   MP.profile = m.profile || null;
   /* p102：登录即用服务端 me.stacks 校准行囊，刷新后已购药水仍在 */
   if (m.me && typeof P83 !== 'undefined' && P83.takeMe) { try { P83.takeMe(m.me); } catch (e) {} }
+  /* p103：认领后把老档案昵称写回本机存档，刷新与换浏览器都沿用原昵称 */
+  if (m.claimed && m.profile && m.profile.name) {
+    MP.name = String(m.profile.name);
+    if (typeof S !== 'undefined' && S) {
+      S.name = MP.name;
+      try { if (typeof save === 'function') save(); } catch (e) {}
+    }
+    MP.saveIdentity();
+  }
   /* p102：拿到服务端档案后才算等级就绪，首帧不再先显示 Lv.1 */
   MP.levelReady = true;
   MP.mode = m.mode === 'legacy' ? 'legacy' : 'hall';

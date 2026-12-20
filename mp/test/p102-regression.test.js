@@ -29,6 +29,8 @@ const p83Src = read('game/js/p83.js');
 const hsSrc = read('game/js/homestead.js');
 const socialSrc = read('game/js/social.js');
 const arenaSrc = read('mp/arena.js');
+const screensSrc = read('game/js/screens.js');
+const p83Css = read('game/css/p83.css');
 
 /* ---------- P1-3：竞技场挑战队列化 ---------- */
 ok(/Net\.on\('arenaAsk', function \(m\) \{ MP\.enqueueArenaAsk\(m\); \}\)/.test(mpSrc), 'arenaAsk 进入统一队列');
@@ -116,6 +118,92 @@ ok(/MP\.levelLabel = function/.test(mpSrc) && /Lv\.—/.test(mpSrc), '未就绪�
 ok(/const lvTxt = MP\.levelLabel\(\)/.test(mpSrc), '大厅首帧使用占位等级渲染');
 ok(/档案同步中…/.test(mpSrc), '经验条同时显示同步中占位');
 ok(/MP\.levelReady = true;/.test(mpSrc.slice(mpSrc.indexOf("Net.on('hello'"), mpSrc.indexOf("Net.on('room'"))), 'hello 后标记等级就绪');
+
+/* ---------- p103 P2-2：窄屏行囊不被摆摊 / 观战悬浮入口遮挡 ---------- */
+ok(/document\.body\.classList\.add\('bag-open'\)/.test(screensSrc), '行囊打开时写入 bag-open 标记');
+ok(/onClosed[\s\S]{0,160}classList\.remove\('bag-open'\)/.test(screensSrc), '行囊关闭时移除 bag-open 标记');
+ok(/if\(opts\.onClosed\)/.test(screensSrc), 'sheet 支持 onClosed 回调，X / ESC / 遮罩关闭都会触发');
+const clearBlock = screensSrc.slice(screensSrc.indexOf('Screens.clearUI='), screensSrc.indexOf('Screens.show='));
+ok(/classList\.remove\('bag-open'\)/.test(clearBlock), '整屏重建时兜底清理 bag-open，悬浮入口不会永久隐藏');
+ok(/@media \(max-width:760px\)\{\s*body\.bag-open \.p83-fab\{display:none!important\}/.test(p83Css), '窄屏行囊打开时隐藏 p83 悬浮入口（!important 覆盖内联 display）');
+ok(/id="p83StallBtn"[\s\S]{0,200}id="p83SpecBtn"/.test(p83Src), '被隐藏的正是摆摊 / 观战两个悬浮按钮');
+
+/* ---------- p103 P2-1：真实双指捏合缩放（动态指针事件） ---------- */
+{
+  const handlers = {};
+  const grid = {
+    style: {}, offsetWidth: 820, offsetHeight: 820,
+    addEventListener(t, f) { (handlers[t] = handlers[t] || []).push(f); },
+    setPointerCapture() {}, contains() { return true; }
+  };
+  const box = { clientWidth: 800, clientHeight: 800, getBoundingClientRect() { return { left: 0, top: 0, width: 800, height: 800 }; } };
+  const zoomVal = { textContent: '' };
+  const ids = {
+    homeGrid: grid, homeZoomBox: box, homeZoomVal: zoomVal,
+    ui: { appendChild() {} },
+    stage: { getBoundingClientRect() { return { left: 0, top: 0, width: 1080, height: 1920 }; } }
+  };
+  const cell = { dataset: { x: '2', y: '2' }, getBoundingClientRect() { return { left: 0, top: 0, width: 40, height: 40 }; } };
+  const ghost = { style: {}, innerHTML: '', className: '', classList: { add() {}, remove() {}, toggle() {} } };
+  const documentStub = {
+    getElementById(id) { return ids[id] || null; },
+    querySelector() { return ghost; },
+    querySelectorAll() { return []; },
+    elementFromPoint() { return { closest() { return cell; } }; },
+    createElement() { return Object.assign({}, ghost, { appendChild() {}, setAttribute() {}, addEventListener() {} }); },
+    addEventListener() {},
+    body: { classList: { add() {}, remove() {}, toggle() {} } }
+  };
+  const ctx = {
+    console, Math, Number, Object, Array, JSON, String, Date, setTimeout, clearTimeout, parseInt, parseFloat, isNaN,
+    document: documentStub, window: {}, localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+    MP: { level: 12, escName(v) { return String(v); }, wallet: { ready: true, gold: 1, diamond: 0 }, send() {} },
+    S: { level: 12, gold: 1, diamond: 0, started: true, name: '测试' },
+    Net: { send() {} }, toast() {}, fmt(v) { return String(v); }, lockUI() {}, unlockUI() {},
+    Audio2: { click() {}, beep() {} }, Screens: {},
+    el() { return Object.assign({}, ghost, { appendChild() {}, querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {}, remove() {}, getBoundingClientRect() { return { left: 0, top: 0, width: 10, height: 10 }; } }); },
+    requestAnimationFrame() { return 1; }, cancelAnimationFrame() {}
+  };
+  ctx.global = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(hsSrc + '\n;globalThis.__H = Homestead;', ctx);
+  const H = ctx.__H;
+  let painted = 0;
+  H.draft = { size: 9, tiles: null, monsters: [], traps: [], rewards: [], spawn: { x: 1, y: 1 }, exit: { x: 7, y: 7 } };
+  H.caps = { publishLevel: 1, level: 12 };
+  H.open = true; H.tab = 'edit';
+  H.pushUndo = function () {};
+  H.applyTool = function () { painted++; };
+  H.bindGrid(grid);
+  const fire = function (type, ev) {
+    (handlers[type] || []).forEach(f => f(Object.assign({ preventDefault() {}, pointerType: 'touch', button: 0, clientX: 0, clientY: 0 }, ev)));
+  };
+  /* 单指拖拽仍能落笔：不因捏合修复被吞掉 */
+  fire('pointerdown', { pointerId: 1, pointerType: 'mouse', clientX: 200, clientY: 300 });
+  fire('pointermove', { pointerId: 1, pointerType: 'mouse', clientX: 210, clientY: 300 });
+  ok(painted > 0, 'p103：单指绘制不受双指手势影响');
+  /* 双指张开：0.8–2.0 上限 */
+  H.resetZoom(); painted = 0;
+  fire('pointerdown', { pointerId: 11, clientX: 100, clientY: 300 });
+  fire('pointerdown', { pointerId: 12, clientX: 300, clientY: 300 });
+  fire('pointermove', { pointerId: 11, clientX: 0, clientY: 300 });
+  fire('pointermove', { pointerId: 12, clientX: 400, clientY: 300 });
+  eq(H.zoom.z, 2, 'p103：双指张开缩放到上限 2.0');
+  eq(zoomVal.textContent, '200%', 'p103：缩放百分比真实刷新（不再是 100%）');
+  eq(painted, 0, 'p103：双指手势不误落笔');
+  /* 双指捏合：0.8 下限 */
+  H.resetZoom();
+  fire('pointerdown', { pointerId: 21, clientX: 100, clientY: 300 });
+  fire('pointerdown', { pointerId: 22, clientX: 300, clientY: 300 });
+  fire('pointermove', { pointerId: 21, clientX: 180, clientY: 300 });
+  fire('pointermove', { pointerId: 22, clientX: 220, clientY: 300 });
+  eq(H.zoom.z, 0.8, 'p103：双指捏合缩放到下限 0.8');
+  eq(zoomVal.textContent, '80%', 'p103：捏合后显示 80%');
+  /* 关闭 / 切页复位 */
+  H.resetZoom();
+  eq(H.zoom.z, 1, 'p103：复位回到 100%');
+  eq(zoomVal.textContent, '100%', 'p103：复位后显示 100%');
+}
 
 /* ================= P1-1：两名真人在竞技场互相可见 / 可挑战 ================= */
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qm-p102-unit-'));

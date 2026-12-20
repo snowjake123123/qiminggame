@@ -23,6 +23,10 @@
 .p83-fabbtn.spec{border-color:rgba(140,200,255,.5);background:linear-gradient(180deg,rgba(30,48,72,.96),rgba(14,22,34,.96));color:#cfe6ff}
 .p83-fabbtn.spec span{color:#8fa8c4}
 .p83-fabbtn:active{transform:scale(.97)}
+/* p103：窄屏行囊占满全宽，打开时隐藏地图悬浮入口（摆摊 / 观战），关闭行囊后恢复 */
+@media (max-width:760px){
+  body.bag-open .p83-fab{display:none!important}
+}
 
 /* 通用面板 */
 .p83-panel{width:960px;max-width:96%;padding:34px 38px 24px;display:flex;flex-direction:column;max-height:90%}

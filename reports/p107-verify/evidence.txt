@@ -1,0 +1,131 @@
+p107 复验 · 关键原始输出
+提交 3ae5928b4607d9f3ab44b3c4c2b446729fe84f04（main，p107）
+只读验证：git archive 解包 /tmp/qmverify/newmain107；临时数据 /tmp/qmverify3/data；后端 127.0.0.1:18110；静态 127.0.0.1:8110/8111；Chromium 1228 headless + Playwright 1.56.0。
+微信 UA：MicroMessenger/8.0.47.2560；两种视口 390×844、1080×1920。未修改任何游戏代码，未部署。
+
+== 1. p106 微信身份校验 ==
+
+[A] localStorage 写失败（QuotaExceededError）+ cookie 可用
+390：
+  title = { pid:'pzwx4t1kuwkm', helloDone:true, tokenLen:64, helloCount:1, helloErrs:[], cookieKeys:['qianceng_mota_mp_auth_v1','qianceng_mota_mp_v1'], titleOnline:'239', title:true }
+  lobby = { pid 同, inLobby:true, lobbyName:'微信玩家', level:1, wallet:{gold:88000,diamond:12}, helloCount:2, 第2次 hello token=true }
+  新页面（sessionStorage 清空）= { pid 同, tokenLen:64, helloCount:1, helloSent[0].token=true, helloErrs:[], panel:false }
+  再刷新 = { pid 同, tokenLen:64, helloCount:1, helloErrs:[] }
+  服务端 = { rebindFails:0, rebindCount:0, rebindLockUntil:0 }
+1080：同构（pid p7vlipk5fqo7，rebindFails 0，rebindCount 0）
+控制台/pageerror = 0
+
+[B] localStorage 读写全禁（SecurityError）+ cookie 可用
+390：title=false, bootError='载入失败 SecurityError: localStorage disabled', helloCount=0, cookieKeys=[], panel=false
+    新页面同：helloCount=0
+1080：同构（载入失败 SecurityError: localStorage disabled，hello 0）
+结论：页面在启动阶段即失败，未进入身份握手，也未出现恢复面板。
+
+[B2] 仅 MP 身份键被禁（单人存档可读，cookie 可用）
+390：
+  first = { pid:'pfd1dv6bd6tw', tokenLen:64, helloCount:1, token:不携带 }
+  lobby = { inLobby:true, lobbyName:'微信玩家', helloCount:2, 第2次 token=true }
+  新页面（sessionStorage 清空后带 cookie）= { pid 同, lobbyName:'微信玩家', tokenLen:64, helloCount:2, helloErrs:[], panel:false }
+  服务端 = { rebindFails:0, rebindCount:0, rebindLockUntil:0 }
+1080：同构（pid pbiwag8zw194）
+
+[C] localStorage + sessionStorage + cookie 全禁
+390：title=false, bootError='载入失败 SecurityError: localStorage disabled', helloCount=0（3 次点击联机入口后仍 0），reload1/2 均 0，panel=false
+1080：同构
+结论：没有出现 6 次 hello，也没有 E_AUTH_LOCKED，但根因是页面未启动；恢复面板不出现，验收失败。
+
+[P1] 令牌丢失 + deviceId 稳定 + 本 IP 重绑配额已用
+预置服务端：pid=p106panela 首绑 + 同 device 无令牌重绑 1 次（IP 配额用掉）
+390：
+  helloCount=1, helloErrs=['E_AUTH_REBIND_LIMIT'], panel=true, guard={fails:0,code:'E_AUTH_REBIND_LIMIT',blocked:true}
+  面板按钮（CSS px）：× 44×44；重试连接 131×44；复制链接 131×44；知道了 267×44
+  面板文案：含「服务端已限制本机重新绑定…」/「复制链接到系统浏览器」/「一次性迁移码（?claim=）」/「重试连接」
+  点「重试连接」：hello 1 → 2（仅 1 次）
+  点「复制链接」toast=「链接已复制，请粘贴到手机系统浏览器打开」
+  点「知道了」：面板关闭 true
+  刷新：helloCount=0（刹车跨刷新保留），面板仍出现
+  服务端 = { rebindFails:0, rebindCount:1, rebindLockUntil:0 }
+1080：同构；按钮 60×60 / 234×156；hello 1→2；刷新 0；服务端 rebindFails 0、lock 0
+控制台/pageerror = 0
+
+[N] 正常系统浏览器
+390/1080：pid 正常、lobbyName='微信玩家'、tokenLen=64、wallet gold=88000、helloCount=2（标题 + 大厅，第二次带 token）、helloErrs=[]
+
+[auth.json 汇总]
+  accounts=13；max(rebindFails)=0；rebindLockUntil>0 的账号=0
+  p106panela：rebindFails=0, rebindCount=2（含迁移码恢复 1 次）, lock=0
+  p106panelb：rebindFails=0, rebindCount=0, lock=0
+  rebinds['127.0.0.1']={count:1,lastResult:'ok',lastPid:'p106panela'}
+
+[迁移码四步 · 真实浏览器]
+issue={ok:true,code:'YNK5-7FUF-UXF3-WK32'}
+step1（?claim=）= { pid:'p106panela', name:'微信玩家', level:1, tokenLen:64, 本地临时 pid pvbwihunp6zb 不被建档 }
+step2 刷新       = { pid:'p106panela', name:'微信玩家', tokenLen:64, hello token=true }
+step3 再刷新     = { pid:'p106panela', name:'微信玩家', tokenLen:64 }
+step4 新浏览器仅带 token = { pid:'p106panela', name:'微信玩家', helloSent=[{pid:'p106panela',token:true}], errs:[] }
+旧码重放 = { pid:'pjxqz8rx5efn'（未切换）, errs:['E_AUTH_CLAIM_CODE'], panel:true }
+
+[本地存档证明] p101-auth-claim.test PASS · assertions=108（无证明拒绝 / 伪造失败 / 完全匹配认领 / 抢占拒绝 / 并发 / 码重放）
+
+== 2. p107 人数与竞技场/赛季布局 ==
+
+[大厅人数 · 390 与 1080 相同]
+  #mpHallTotal = '239含 AI 238'；#mpHall = '13含 AI 12'；#mpCap='30 人'
+  MP.hall = { total:239, hall:13, real:1, realHall:1, ai:{floors:226,arena:12,total:238}, cap:30 }
+  #mpHallPop = '本层 1 / 30 人（含 AI） · 怪物生命 +8% · 攻击 +5%'
+  楼层列表：1–12 层分别为 1/30,3/30,4/30,2/30,0/30,2/30,2/30,2/30,0/30,4/30,3/30,0/30，全部 full=false
+  楼层标题提示：'两种模式实例隔离 · 满员自动排队 · 人数含 AI'
+  大厅 5 卡：家园 / 交易 / 邮箱 / 签到 / 竞技场 = 5
+
+[进入楼层 · AI 不占容量]
+  390/1080：点击第 1 层（列表 1/30）→ MP.floor=1, active=true, floorCount=2, queued=false, 无排队条；未出现 full
+  p107-arena-season-ui.test：73 项断言（含“真人满 30 后第 31 个真人被拒、AI 不占名额”“统计调用不改排队/层人数”）
+
+[竞技场地图]
+  MP.arenaMap=true；#p72bMatchFab 存在；floorCount=13；MP.hall.ai.arena=12
+
+[分段匹配列表]
+  390：14 行（自己 + 13 AI），无行重叠（overlap=null）；行高 136–140 px；列表 clientH=1228 / scrollH=5503，可滚动；滚到底 scrollTop=4275；横向溢出 false；面板 376×801 @(22,22)（视口 390×844）
+  1080：14 行无重叠；行高 127–171；clientH=923 / scrollH=1928；滚到底 scrollTop=1005；面板 960×1500 @(60,210)
+  页签：['对 手','赛 季']
+  关闭热区：#arClose 390 = 44×44 CSS px；1080 = 60×60 CSS px；点击后 .arena-mask 移除
+
+[赛季页]
+  390（view h=599 CSS，client/scroll=1660 设计 px，overflow auto）：
+    规则 8 条，body 279，最后一条 bottom=628，view bottom=810，完整可见；xOverflow=false
+    奖励 8 行，body 208，last=558
+    排名 8 行，body 228，last=577
+    顶部段位条：'凡铁 800 分 距 青铜 还差 100 分 第 12 赛季 · 剩余 6 天 护盾 1'，left/right=22/368，完整在面板内
+    页签 规则/奖励/排名 均可点击切换，内容对应变化
+    底部自然留白：规则 182 / 奖励 252 / 排名 233 CSS px（约占内容区 30% / 42% / 39%）
+  1080（view h=1238，client/scroll=1238）：
+    规则 8 条 body 589，last=1305，view bottom=1675
+    奖励 8 行 body 561，last=1277
+    排名 8 行 body 529，last=1245
+    段位条 left/right=101/979
+    底部自然留白：370 / 398 / 430（约 30% / 32% / 35%）
+  两档均无横向溢出、无内容裁切，scrollHeight=clientHeight（无需内部滚动即可看全）
+
+[回归]
+  拍卖：页签 5 个 ['竞 价','求 购','关 注','我 的','寄卖历史']，逐一点击均切换；空态文案正常
+  家园：布置页 9×9 = 81 格；点 11×11 后 121 格，class=hs-grid11，gridWidth 282/1038，无横向溢出（后端以 QM_HOME_SIZE_LEVEL=1 临时解锁，测试账号 Lv.1）
+  排行榜 390：面板 347×542 @(22,?) 在 390 内，21 行，无横向溢出；1080：960×1500，20 行
+  KOF：p83-ws.test PASS · assertions=49 · kof=ar3
+  观战 3.5 秒：spectate.test.js ok · assertions=57（list/frame/stats delayMs=3500）；p99-spectate-plus PASS · 76 项
+  家园逻辑：p82-home-p1 通过 67 项；竞技场：p85-arena 通过 81 项；完整回归 p102 通过 104 项
+  版本串：window.QM_ASSET_VER='?v=20261221p107&b=20261221h'，QM_BUILD='20261221p107'；102/102 个 js/css/data 请求带 v=20261221p107
+  控制台/pageerror/失败请求：390 与 1080 均 0
+
+== 3. 根因定位（供修复） ==
+  localStorage 全禁时，main.js 启动 try 内调用 Screens.title()；
+  game/js/screens.js:468 `const has=!!localStorage.getItem(SAVE_KEY);`
+  game/js/screens.js:469 再次 JSON.parse(localStorage.getItem(SAVE_KEY))
+  未捕获 SecurityError → main.js:255–282 的 catch 把整页替换为「载入失败」。
+  mp.js 的 p106 存储降级链没有机会执行，因此恢复面板不出现。
+  建议：Screens.title（及其它启动期读取）改用 MP.storeGet / try-catch 兜底；p106 单测目前只覆盖 mp.js 沙箱，未覆盖整页启动。
+
+== 4. 结论 ==
+  p107：通过（人数口径、布局、关闭热区、页签、回归均通过）。
+  p106：写失败→cookie、身份键被清、令牌丢失刹车、恢复面板、迁移码四步、正常登录、auth 锁定均通过；
+       localStorage 读取被禁（B）与三层全禁（C）整页载入失败，恢复面板不出现 → P1。
+  发版条件：不具备（1 个 P1 未关闭）。

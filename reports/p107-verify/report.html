@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>千层魔塔 · p107 复验报告（3ae5928）</title>
+<style>
+  :root{--bg:#12100e;--panel:#1c1916;--line:#3a332c;--tx:#e8dfd2;--dim:#a89c8c;--ok:#7ecb8f;--bad:#ef6a5a;--warn:#e8b45c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:34px 22px 80px}
+  h1{font-size:26px;margin:0 0 6px}
+  h2{font-size:19px;margin:34px 0 10px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+  h3{font-size:15px;margin:22px 0 8px}
+  .meta{color:var(--dim);font-size:13px;margin-bottom:20px}
+  .verdict{border:1px solid var(--line);background:linear-gradient(180deg,#241d17,#1a1714);border-radius:10px;padding:16px 18px;margin:16px 0}
+  .verdict .big{font-size:20px;color:var(--bad);font-weight:700;margin-bottom:6px}
+  .verdict .sub{font-size:17px;color:var(--warn);font-weight:700;margin:10px 0 4px}
+  table{width:100%;border-collapse:collapse;margin:10px 0 18px;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#231f1a;color:#d8cbb8}
+  tr:nth-child(even) td{background:#191613}
+  .ok{color:var(--ok);font-weight:700}.bad{color:var(--bad);font-weight:700}.warn{color:var(--warn);font-weight:700}
+  code{background:#26211c;border:1px solid #3b332b;border-radius:4px;padding:1px 5px;font-size:13px;color:#f0d9a8}
+  pre{background:#151311;border:1px solid var(--line);border-radius:8px;padding:11px 13px;overflow:auto;font-size:12.5px;line-height:1.55;color:#cdbfa9}
+  .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:12px 0}
+  figure{margin:0;background:#181512;border:1px solid var(--line);border-radius:8px;padding:7px}
+  figure img{width:100%;display:block;border-radius:4px;background:#000}
+  figcaption{font-size:12px;color:var(--dim);margin-top:5px;line-height:1.45}
+  .tag{display:inline-block;border-radius:100px;padding:0 9px;font-size:12px;line-height:20px;border:1px solid}
+  .tag.pass{color:var(--ok);border-color:#2e5b3a;background:#16251b}
+  .tag.fail{color:var(--bad);border-color:#6a2f28;background:#2a1614}
+  .tag.p1{color:#fff;border-color:#8a2f28;background:#a33a30}
+  ul{margin:6px 0 8px 20px;padding:0}li{margin:3px 0}
+  .kv{display:grid;grid-template-columns:180px 1fr;gap:3px 12px;font-size:13px;margin:6px 0}
+  .kv span:nth-child(odd){color:var(--dim)}
+  .note{color:var(--dim);font-size:13px}
+  .issue{border:1px solid #6a2f28;background:#221412;border-radius:9px;padding:14px 16px;margin:12px 0}
+  .issue h3{margin:0 0 8px;color:#ff9b8a;font-size:17px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:720px){.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body><div class="wrap">
+  <h1>千层魔塔 · p107 复验报告</h1>
+  <div class="meta">提交 <code>3ae5928b4607d9f3ab44b3c4c2b446729fe84f04</code>（main · p107） · 只读、不改代码、不部署 · 真实服务端 + Chromium 1228 + 微信 UA · 390×844 / 1080×1920 · 2026-12-21</div>
+
+  <div class="verdict">
+    <div class="big">结论：不具备发版条件（1 个 P1）</div>
+    <div><b>p107 全部通过</b>：在线/候场/各层人数含 AI 且明细可见；容量、排队、匹配仍只算真人；390 与 1080 的分段匹配列表不重叠、可滚动；赛季规则/奖励/排名完整可见、无裁切；关闭热区 44 / 60 CSS px；页签切换正常。</div>
+    <div class="sub">p106 主链路通过，但“localStorage 读取也被禁用”时整页载入失败</div>
+    <div>写失败 → cookie 登录、身份键被清 → cookie 续登、令牌丢失 + device 稳定 → 首次失败即刹车、恢复面板三按钮、迁移码四步、正常系统浏览器登录、服务端不锁定，均通过。<br>
+    但 <b>localStorage 读写全禁（场景 B）</b> 与 <b>local+session+cookie 全禁（场景 C）</b> 在启动阶段直接显示「载入失败 SecurityError」，没有 hello、没有恢复面板；这是本轮明确要求的场景，故验收不通过。</div>
+  </div>
+
+  <h2>一、p106 逐项结果</h2>
+  <table>
+    <thead><tr><th style="width:210px">验收项</th><th style="width:78px">结果</th><th>证据（390 / 1080 同时验证）</th></tr></thead>
+    <tbody>
+      <tr><td>A. localStorage 写失败，cookie 可用</td><td class="ok">通过</td><td>标题页 1 次 hello（无 token）→ 下发 64 位 token；cookie 同时写入身份与令牌；新页面（session 清空）带 token 登录，pid/昵称/金币不变；服务端 <code>rebindFails=0</code>、<code>rebindCount=0</code></td></tr>
+      <tr><td>A. 不再反复重绑</td><td class="ok">通过</td><td>标题 1 次、进大厅第 2 次带 token；两次刷新各 1 次；无 <code>E_AUTH</code>、无 <code>E_AUTH_REBIND_LIMIT</code></td></tr>
+      <tr><td>B. localStorage 全禁 + cookie 可用</td><td class="bad">失败</td><td>整页「载入失败 SecurityError: localStorage disabled」；<code>title=false</code>、hello=0、cookie 未写入、恢复面板不出现</td></tr>
+      <tr><td>B2. 仅身份存储被清（单人存档可读）</td><td class="ok">通过</td><td>cookie 兜底登录；新页面 pid 不变、昵称「微信玩家」、无重绑；服务端 <code>rebindFails=0</code></td></tr>
+      <tr><td>C. local+session+cookie 全禁</td><td class="bad">失败</td><td>同样整页「载入失败 SecurityError」；连续点击联机入口与两次刷新 hello 均为 0（不是 6 次，也未进 <code>E_AUTH_LOCKED</code>，但页面根本没启动，恢复面板不出现）</td></tr>
+      <tr><td>P1. 令牌丢失 + device 稳定</td><td class="ok">通过</td><td>首次 hello 即遇 <code>E_AUTH_REBIND_LIMIT</code>，立即刹车（<code>blocked=true</code>）；刷新 hello=0，不再二次触发</td></tr>
+      <tr><td>P1. 恢复面板三按钮</td><td class="ok">通过</td><td>390：重试 131×44、复制 131×44、知道了 267×44；1080：234×156；文案含「系统浏览器」「?claim=」「重试连接」</td></tr>
+      <tr><td>P1. 按钮可点</td><td class="ok">通过</td><td>重试 hello 1→2（仅一次）；复制 toast「链接已复制，请粘贴到手机系统浏览器打开」；知道了关闭面板</td></tr>
+      <tr><td>正常系统浏览器登录</td><td class="ok">通过</td><td>两档均进入大厅：昵称「微信玩家」、token 64 位、金币 88000、0 报错</td></tr>
+      <tr><td>迁移码四步</td><td class="ok">通过</td><td>claim → 刷新 → 再刷新 → 新浏览器带 token：始终 <code>p106panela / 微信玩家 / token 64</code>；临时 pid 不建档</td></tr>
+      <tr><td>迁移码重放</td><td class="ok">通过</td><td>旧码返回 <code>E_AUTH_CLAIM_CODE</code>，pid 不切换，恢复面板出现</td></tr>
+      <tr><td>本地存档证明</td><td class="ok">通过</td><td><code>p101-auth-claim.test</code> 108 项断言通过（无证明拒绝 / 伪造失败 / 完全匹配成功 / 抢占拒绝 / 并发）</td></tr>
+      <tr><td>服务端不锁定</td><td class="ok">通过</td><td><code>auth.json</code>：13 个账号，max(rebindFails)=0，rebindLockUntil&gt;0 的账号=0；IP 重绑记录 count=1、lastResult=ok</td></tr>
+    </tbody>
+  </table>
+
+  <div class="issue">
+    <h3>P1 · localStorage 读取被禁时整页载入失败，恢复面板无法出现</h3>
+    <p><span class="tag p1">严重 · 阻塞验收</span> <span class="note">影响范围：微信内置浏览器/X5/iOS 私有模式等 localStorage 读写均抛 SecurityError 的设备；正是 p106 要覆盖的“存储全禁”场景。</span></p>
+    <h3>复现步骤</h3>
+    <ol>
+      <li>用微信 UA 打开 <code>index.html?ws=ws://127.0.0.1:18110/ws</code>。</li>
+      <li>注入：<code>localStorage.getItem/setItem/removeItem</code> 均抛 <code>SecurityError</code>（场景 B）；或再把 sessionStorage 与 <code>document.cookie</code> 一并禁用（场景 C）。</li>
+      <li>页面加载完成：不出现标题页，直接显示「载入失败 / SecurityError: localStorage disabled」。</li>
+      <li>控制台/WS：没有任何 hello；不断点击联机入口、刷新两次，hello 仍为 0；恢复面板不出现。</li>
+    </ol>
+    <div class="kv">
+      <span>期望</span><span>页面可运行；写失败走 cookie 登录；全禁时只发有限次 hello 并出现恢复面板（重试 / 复制到系统浏览器 / 迁移码）。</span>
+      <span>实际</span><span>启动即被 <code>Screens.title()</code> 的未捕获异常打断，main.js 的启动 catch 把整页替换成「载入失败」，mp.js 的 p106 降级链没有机会执行。</span>
+      <span>根因</span><span><code>game/js/screens.js:468</code> <code>const has=!!localStorage.getItem(SAVE_KEY);</code>；<code>:469</code> 再次 JSON.parse(getItem)。两处均无 try/catch。</span>
+      <span>建议</span><span>标题页及启动期所有 localStorage 读取统一走 <code>MP.storeGet</code> 或 try/catch；并给 p106 增加“真实整页启动 + 全禁存储”的回归，现有单测只在 vm 里跑 mp.js，覆盖不到 boot。</span>
+    </div>
+    <div class="shots">
+      <figure><img src="shots/B1-390x844-localdisabled.png" alt="B 载入失败"><figcaption>B：localStorage 全禁 → 载入失败 SecurityError（390）</figcaption></figure>
+      <figure><img src="shots/C1-390x844-allblocked.png" alt="C 全禁"><figcaption>C：三层全禁 → 同样载入失败（390）</figcaption></figure>
+      <figure><img src="shots/B1-1080x1920-localdisabled.png" alt="B 1080"><figcaption>B：1080 档同样失败</figcaption></figure>
+      <figure><img src="shots/P1-390x844-recover-panel.png" alt="恢复面板"><figcaption>对照：令牌丢失场景的恢复面板正常（三按钮可点）</figcaption></figure>
+    </div>
+  </div>
+
+  <h3>p106 通过项截图</h3>
+  <div class="shots">
+    <figure><img src="shots/A2-390x844-lobby.png" alt="A 写失败登录"><figcaption>A：localStorage 写失败仍进大厅（微信 UA / 390）</figcaption></figure>
+    <figure><img src="shots/A3-390x844-cookie-recover.png" alt="A cookie 恢复"><figcaption>A：新页面从 cookie 取回 token，1 次 hello</figcaption></figure>
+    <figure><img src="shots/B3-390x844-cookie-lobby.png" alt="B2 cookie"><figcaption>B2：身份键被清，cookie 兜底进大厅</figcaption></figure>
+    <figure><img src="shots/P2-390x844-retry.png" alt="重试"><figcaption>恢复面板点「重试连接」：只再发 1 次 hello</figcaption></figure>
+    <figure><img src="shots/P3-390x844-copy.png" alt="复制"><figcaption>「复制链接」toast 明确指向系统浏览器</figcaption></figure>
+    <figure><img src="shots/P4-390x844-reload-no-retry.png" alt="刷新刹车"><figcaption>刷新后刹车保留：hello=0、面板仍在</figcaption></figure>
+    <figure><img src="shots/N1-390x844-normal-lobby.png" alt="正常登录"><figcaption>正常系统浏览器登录（390）</figcaption></figure>
+    <figure><img src="shots/P1-1080x1920-recover-panel.png" alt="1080 面板"><figcaption>1080 档恢复面板（按钮 234×156）</figcaption></figure>
+  </div>
+
+  <h3>迁移码四步</h3>
+  <div class="shots">
+    <figure><img src="shots/P107-claim-1.png" alt="claim1"><figcaption>① ?claim= 认领：pid/昵称/令牌正确</figcaption></figure>
+    <figure><img src="shots/P107-claim-2.png" alt="claim2"><figcaption>② 刷新 1 次：仍为 p106panela / 微信玩家</figcaption></figure>
+    <figure><img src="shots/P107-claim-3.png" alt="claim3"><figcaption>③ 刷新 2 次：不变</figcaption></figure>
+    <figure><img src="shots/P107-claim-4.png" alt="claim4"><figcaption>④ 新浏览器仅带 token：同 pid、同昵称</figcaption></figure>
+    <figure><img src="shots/P107-claim-replay.png" alt="replay"><figcaption>旧码重放：E_AUTH_CLAIM_CODE + 恢复面板，pid 不切换</figcaption></figure>
+  </div>
+
+  <h2>二、p107 逐项结果</h2>
+  <table>
+    <thead><tr><th style="width:250px">验收项</th><th style="width:78px">结果</th><th>实测（390×844 / 1080×1920）</th></tr></thead>
+    <tbody>
+      <tr><td>联机在线含 AI 且明细可见</td><td class="ok">通过</td><td><code>239 含 AI 238</code>；MP.hall.real=1、ai.total=238（层 226 + 竞技场 12）</td></tr>
+      <tr><td>大厅候场含 AI 且明细可见</td><td class="ok">通过</td><td><code>13 含 AI 12</code>；realHall=1</td></tr>
+      <tr><td>各层人数含 AI</td><td class="ok">通过</td><td>1–12 层均显示 0–4/30；标题「人数含 AI」；<code>#mpHallPop</code>「本层 1/30 人（含 AI）」</td></tr>
+      <tr><td>容量/排队/匹配只算真人</td><td class="ok">通过</td><td>点击第 1 层（1/30）直接进入，<code>floorCount=2</code>、<code>queued=false</code>；p107 单测 73 项：真人满 30 后第 31 个真人被拒、AI 不占名额、统计调用不改队列</td></tr>
+      <tr><td>竞技场匹配不受 AI 数量影响</td><td class="ok">通过</td><td>14 行（自己 + 13 个 AI）全部可挑战；进入竞技场地图正常；AI 不混入点击/回合制人数</td></tr>
+      <tr><td>分段匹配列表不重叠</td><td class="ok">通过</td><td>390 行高 136–140、overlap=null；1080 行高 127–171、overlap=null</td></tr>
+      <tr><td>列表可滚动</td><td class="ok">通过</td><td>390：1228/5503，滚到底 4275；1080：923/1928，滚到底 1005；横向溢出 false</td></tr>
+      <tr><td>赛季规则完整可见</td><td class="ok">通过</td><td>8 条规则；390 last=628 / view=810；1080 last=1305 / view=1675；无裁切、xOverflow=false</td></tr>
+      <tr><td>赛季奖励完整可见</td><td class="ok">通过</td><td>8 行奖励；390 last=558 / 810；1080 last=1277 / 1675</td></tr>
+      <tr><td>赛季排名完整可见</td><td class="ok">通过</td><td>8 行排名；390 last=577 / 810；1080 last=1245 / 1675；横向溢出 false</td></tr>
+      <tr><td>无大片空白</td><td class="warn">通过（有留白）</td><td>无 58vh 裁切；内容区填满面板，底部自然留白 390 ≈30%/42%/39%，1080 ≈30%/32%/35%。建议后续补说明/间距，非阻塞</td></tr>
+      <tr><td>关闭热区 ≥44 CSS px</td><td class="ok">通过</td><td>390 <code>#arClose</code> 44×44；1080 60×60；点击后面板关闭</td></tr>
+      <tr><td>页签切换</td><td class="ok">通过</td><td>「对手/赛季」与「规则/奖励/排名」逐一点击，内容与高亮同步</td></tr>
+    </tbody>
+  </table>
+
+  <div class="cols">
+    <div>
+      <h3>390×844</h3>
+      <div class="shots">
+        <figure><img src="shots/P107-390x844-hall.png" alt="390 hall"><figcaption>大厅：239 含 AI 238；候场 13 含 AI 12；5 卡</figcaption></figure>
+        <figure><img src="shots/P107-390x844-arena-list.png" alt="390 list"><figcaption>分段匹配：行不重叠、可滚动、关闭 44×44</figcaption></figure>
+        <figure><img src="shots/P107-390x844-season-rules.png" alt="390 rules"><figcaption>赛季规则 8 条完整</figcaption></figure>
+        <figure><img src="shots/P107-390x844-season-rewards.png" alt="390 rewards"><figcaption>赛季奖励 8 行</figcaption></figure>
+        <figure><img src="shots/P107-390x844-season-rank.png" alt="390 rank"><figcaption>赛季排名 8 行（底部为邀请队列卡，非全屏）</figcaption></figure>
+        <figure><img src="shots/P107-390x844-rank.png" alt="390 排行榜"><figcaption>390 排行榜面板 347 宽，无横向溢出</figcaption></figure>
+      </div>
+    </div>
+    <div>
+      <h3>1080×1920</h3>
+      <div class="shots">
+        <figure><img src="shots/P107-1080x1920-hall.png" alt="1080 hall"><figcaption>大厅同口径</figcaption></figure>
+        <figure><img src="shots/P107-1080x1920-arena-list.png" alt="1080 list"><figcaption>分段匹配：7 行可见、无重叠</figcaption></figure>
+        <figure><img src="shots/P107-1080x1920-season-rules.png" alt="1080 rules"><figcaption>赛季规则完整</figcaption></figure>
+        <figure><img src="shots/P107-1080x1920-season-rank.png" alt="1080 rank"><figcaption>赛季排名完整</figcaption></figure>
+        <figure><img src="shots/P107-1080x1920-rank.png" alt="1080 排行榜"><figcaption>1080 排行榜 960×1500</figcaption></figure>
+      </div>
+    </div>
+  </div>
+
+  <h3>p107 其它证据</h3>
+  <div class="shots">
+    <figure><img src="shots/P107-390x844-floor1.png" alt="floor1"><figcaption>第 1 层：1/30 直接进入，无排队（AI 不占容量）</figcaption></figure>
+    <figure><img src="shots/P107-390x844-arena-map.png" alt="arena map"><figcaption>竞技场地图：12 AI 常驻，「分段匹配」入口</figcaption></figure>
+    <figure><img src="shots/P107-390x844-home11.png" alt="home11"><figcaption>家园 11×11：121 格，无横向溢出</figcaption></figure>
+    <figure><img src="shots/P107-390x844-auction.png" alt="auction"><figcaption>拍卖 5 页签可切换</figcaption></figure>
+    <figure><img src="shots/P107-1080x1920-home11.png" alt="home11 1080"><figcaption>1080 家园 11×11</figcaption></figure>
+    <figure><img src="shots/P107-1080x1920-auction.png" alt="auction 1080"><figcaption>1080 拍卖</figcaption></figure>
+  </div>
+
+  <h2>三、回归结果</h2>
+  <table>
+    <thead><tr><th style="width:210px">回归项</th><th style="width:78px">结果</th><th>证据</th></tr></thead>
+    <tbody>
+      <tr><td>大厅 5 卡</td><td class="ok">通过</td><td>家园 / 交易 / 邮箱 / 签到 / 竞技场 = 5（两档）</td></tr>
+      <tr><td>拍卖页签</td><td class="ok">通过</td><td>5 个页签：竞价 / 求购 / 关注 / 我的 / 寄卖历史，逐一点击均切换</td></tr>
+      <tr><td>家园 11×11</td><td class="ok">通过</td><td>布置页 9×9=81 → 11×11=121 格、<code>hs-grid11</code>；p82 单测 67 项通过</td></tr>
+      <tr><td>竞技场 KOF</td><td class="ok">通过</td><td><code>p83-ws.test</code> 49 断言，<code>kof=ar3</code>；p85 竞技场 81 项通过</td></tr>
+      <tr><td>观战 3.5 秒</td><td class="ok">通过</td><td><code>spectate.test</code> 57 断言（delayMs=3500）；p99 76 项通过</td></tr>
+      <tr><td>390 排行榜</td><td class="ok">通过</td><td>347×542 在 390 视口内，21 行，无横向溢出</td></tr>
+      <tr><td>版本串参与请求 URL</td><td class="ok">通过</td><td>102/102 个 js/css/data 请求带 <code>v=20261221p107</code></td></tr>
+      <tr><td>完整回归</td><td class="ok">通过</td><td><code>p102-regression</code> 104 项通过；<code>p106-wechat-auth</code> 77 项、<code>p107</code> 73 项、<code>p101</code> 108 项通过</td></tr>
+      <tr><td>控制台 / 失败请求</td><td class="ok">通过</td><td>p107 两档 0 报错；p106 A/B2/P1/N 0 报错（B/C 为上述启动异常）</td></tr>
+    </tbody>
+  </table>
+
+  <h2>四、发版判断</h2>
+  <ul>
+    <li><b>p107 可以发</b>：人数口径、AI 明细、真人容量/排队/匹配、分段匹配布局、赛季三页、44px 热区、页签与全部回归均通过；赛季底部留白属内容长度，建议后续优化。</li>
+    <li><span class="bad">p106 未达验收</span>：写失败与 cookie 兜底已修好，令牌刹车、恢复面板、迁移码、证明认领、服务端不锁定均正常；但 <b>localStorage 读取被禁（B）与三层全禁（C）整页“载入失败”</b>，恢复面板无法出现，直接命中医微信“存储全禁”场景。</li>
+    <li><b>是否具备发版条件：否</b>。需先修 <code>screens.js:468-469</code> 启动期未保护的 localStorage 读取（以及同类的启动读取），并补一条“真实整页 + 全禁存储”的回归；修完只需复验 B/C 两场景即可，其余项本轮已通过。</li>
+  </ul>
+  <p class="note">说明：家园 11×11 的浏览器验证用后端临时配置 <code>QM_HOME_SIZE_LEVEL=1</code> 解锁（测试账号 Lv.1），仅影响临时测试数据；未触碰真实玩家档案，未修改游戏代码。赛季排名数据为临时数据目录中的测试档案。</p>
+</div></body></html>

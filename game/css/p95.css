@@ -143,16 +143,30 @@
   .p95-tier{font-size:22px}
   .p95-tier.big{font-size:32px}
   .p95-arena-strip{font-size:22px}
-  .p95-arena-strip .p95-strip-bar{min-width:200px}
+  .p95-arena-strip .p95-strip-bar{flex:1 1 200px;min-width:0}
+  .p95-strip-season{min-width:0;overflow-wrap:anywhere}
   .p95-season-hero{flex-wrap:wrap}
+  .p95-hero-badge,.p95-hero-meta{min-width:0}
+  .p95-hero-meta>span{overflow-wrap:anywhere}
   .p95-hero-shield{align-items:flex-start}
   .p95-hero-shield span{text-align:left;max-width:none}
+  .p95-daycap{line-height:1.4}
   .p95-rule{flex-direction:column;gap:4px}
   .p95-rule>b{flex:none}
   .p95-rank-row .wl{display:none}
   .p95-reward-row{flex-wrap:wrap}
   .p95-reward-min{flex:0 0 auto}
 }
-@media (max-height:900px){
-  .p95-season-view{max-height:58vh}
+/* p107：段位条在 390 改为三行网格（段位+护盾 / 进度 / 赛季），
+   原来 flex 单行在系统放大字号时会横向溢出面板，赛季文案被切 */
+@media (max-width:560px){
+  .p95-arena-strip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:10px 14px}
+  .p95-arena-strip .p95-strip-tier{grid-column:1;grid-row:1;min-width:0;flex-wrap:wrap}
+  .p95-arena-strip .p95-strip-shield{grid-column:2;grid-row:1;justify-self:end;white-space:nowrap}
+  .p95-arena-strip .p95-strip-bar{grid-column:1 / -1;grid-row:2;min-width:0;width:100%}
+  .p95-arena-strip .p95-strip-bar u{white-space:normal;text-align:right}
+  .p95-arena-strip .p95-strip-season{grid-column:1 / -1;grid-row:3;white-space:normal}
 }
+/* p107：删除 p95 的 58vh 限高。舞台是 1080 设计坐标并按屏宽缩放，
+   vh 按浏览器视口解析，在 390 档只有约 490 设计 px，赛季内容被截断且下方留整片空白。
+   赛季视图本身是 flex:1 滚动区，由面板高度决定即可。 */

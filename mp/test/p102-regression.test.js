@@ -100,12 +100,12 @@ ok(/Net\.on\('notice'[\s\S]{0,600}clearArenaPending/.test(mpSrc), '服务端拒�
 
 /* ---------- P2-9：版本串参与所有资源请求 ---------- */
 const html = read('game/index.html');
-ok(/var V='\?v=20261220p105&b=20261220h'/.test(html), '入口版本串已升到发版版本 p105');
-ok(/window\.QM_ASSET_VER=V/.test(html) && /window\.QM_BUILD='20261220p105'/.test(html), '版本串暴露给数据/美术加载器');
+ok(/var V='\?v=20261221p106&b=20261221a'/.test(html), '入口版本串已升到发版版本 p106');
+ok(/window\.QM_ASSET_VER=V/.test(html) && /window\.QM_BUILD='20261221p106'/.test(html), '版本串暴露给数据/美术加载器');
 ok(/function withVer\(url\)/.test(html) && /s\.src=withVer\(files\[i\]\)/.test(html), '入口统一拼接版本且不吞查询串');
 const cssLinks = (html.match(/href="css\/[^"]+"/g) || []);
 eq(cssLinks.length, 5, '入口包含 5 个样式资源');
-for (const tag of cssLinks) ok(/\?v=20261220p105&b=20261220h/.test(tag), '样式资源带版本：' + tag);
+for (const tag of cssLinks) ok(/\?v=20261221p106&b=20261221a/.test(tag), '样式资源带版本：' + tag);
 const dataSrc = read('game/js/data.js');
 ok(/function assetVerParam\(\)/.test(dataSrc), '数据加载器读取页面版本串');
 ok(/fetchJSONRetry\('data\/'\+f\+'\.json'\+assetVerParam\(\)\)/.test(dataSrc), 'data/*.json 请求 URL 带版本参数');

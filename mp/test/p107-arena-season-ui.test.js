@@ -178,11 +178,11 @@ function mkSession(pid, name) {
 /* ---------- 7. 版本串（发版缓存刷新） ---------- */
 {
   const html = read('game/index.html');
-  ok(/var V='\?v=20261221p107&b=20261221h'/.test(html), '入口版本串升到 p107');
-  ok(/window\.QM_BUILD='20261221p107'/.test(html), '构建版本号同步 p107');
+  ok(/var V='\?v=20261221p108&b=20261221i'/.test(html), '入口版本串已升到 p108');
+  ok(/window\.QM_BUILD='20261221p108'/.test(html), '构建版本号同步 p108');
   const cssLinks = (html.match(/href="css\/[^"]+"/g) || []);
   eq(cssLinks.length, 5, '入口包含 5 个样式资源');
-  for (const tag of cssLinks) ok(/\?v=20261221p107&b=20261221h/.test(tag), '样式资源带 p107 版本：' + tag);
+  for (const tag of cssLinks) ok(/\?v=20261221p108&b=20261221i/.test(tag), '样式资源带 p108 版本：' + tag);
 }
 
 console.log('p107 竞技场/赛季 UI 与人数口径通过：' + n + ' 项断言');

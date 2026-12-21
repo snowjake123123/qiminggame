@@ -465,8 +465,12 @@ Screens.title=function(){
       '<div class="title-foot">一场关于恶念与善念的选择 · 十块石板 · 一百层高塔</div>'+
     '</div>';
   Screens.show(wrap);
-  const has=!!localStorage.getItem(SAVE_KEY);
-  wrap.querySelector('#contSub').textContent=has?('续上次 · 第 '+(JSON.parse(localStorage.getItem(SAVE_KEY)).floor||1)+' 层'):'尚无存档';
+  /* p107：启动期读档必须走安全读取 —— 微信内置浏览器禁用 localStorage 时会抛
+     SecurityError，裸读会冒泡到 main.js 启动 catch，整页变成「载入失败」 */
+  const saveRaw=SafeStore.get(SAVE_KEY);
+  const has=!!saveRaw;
+  const saveInfo=has?SafeStore.json(SAVE_KEY,null):null;
+  wrap.querySelector('#contSub').textContent=has?('续上次 · 第 '+((saveInfo&&saveInfo.floor)||1)+' 层'):'尚无存档';
   wrap.querySelector('[data-act=continue]').disabled=!has;
   // p46：标题页显示联机在线人数（只握手，不进入大厅）
   SoloRank.bind();

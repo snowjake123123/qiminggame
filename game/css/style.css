@@ -627,6 +627,8 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .mp-hall-stats{display:flex;gap:14px;margin-top:20px;width:1000px;justify-content:center;}
 .mp-hs{flex:1;text-align:center;padding:10px 6px;border:1px solid rgba(206,154,80,.2);border-radius:11px;background:rgba(10,7,5,.5);font-size:22px;color:#8a7356;}
 .mp-hs b{display:block;font-size:36px;color:#e8d8bd;margin-top:4px;letter-spacing:.04em;}
+/* p107：在线/候场数字下的「含 AI N」标注（独占一行，窄屏也不会横向压到相邻格子） */
+.mp-hs b .mp-hs-ai{display:block;margin:2px 0 0;font-size:18px;font-style:normal;font-weight:400;color:#8a7356;letter-spacing:0;}
 .mp-hs .mp-state{font-size:26px;border:0;padding:6px 0 0;background:none;letter-spacing:.08em;}
 .mp-queue-bar{width:1000px;margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 16px;border:1px solid rgba(240,170,90,.45);border-radius:11px;background:rgba(70,40,18,.6);color:#ffd8a0;font-size:26px;}
 .mp-queue-bar b{color:#ffe0a0;}
@@ -1643,7 +1645,8 @@ body.wide #backdrop{filter:blur(30px) saturate(.55) brightness(.26);}
 .arena-head b{font-size:44px}
 .arena-tip{font-size:30px}
 .arena-list{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;scrollbar-width:thin}
-.arena-row{min-height:118px;padding:14px 18px}
+/* p107：列表行禁止被 flex 压缩（min-height:0 时行会被挤扁，文字互相叠压） */
+.arena-row{min-height:118px;padding:14px 18px;flex:0 0 auto}
 .arena-name{font-size:36px}
 .arena-sub{font-size:30px}
 .arena-pw{font-size:30px}
@@ -4432,6 +4435,7 @@ body.tb-open .p72b-match-fab{display:none!important}
   #stage .mp-floor .nm,#stage .mp-floor .cnt{font-size:30px;white-space:nowrap}
   #stage .mp-hall-foot{height:auto;min-height:84px;flex-wrap:wrap;row-gap:6px}
   #stage .mp-hall-stats .mp-hs{min-height:96px}
+  #stage .mp-hs b .mp-hs-ai{font-size:22px;margin-top:2px}
 
   /* —— 队伍 HUD：收起态真正 width:0，竖条 122×260，不再压住金币 —— */
   #stage .mp-hud.collapsed,#stage .mp-hud-hall.collapsed{width:0;min-width:0;padding:0;border:0;background:none;
@@ -4513,11 +4517,14 @@ body.tb-open .p72b-match-fab{display:none!important}
 @media (max-width:560px){
   /* p84：竞技场在 390 改为满高面板，行内信息换行，挑战/刷新保持 122 热区 */
   #stage .arena-panel{width:calc(100% - 40px);max-width:none;height:calc(100% - 120px);max-height:none}
-  #stage .arena-head{flex-wrap:wrap;gap:10px 14px}
-  #stage .arena-head b{font-size:40px;white-space:nowrap}
-  #stage .arena-tip{flex:1 1 100%;font-size:30px;line-height:1.35;white-space:normal}
+  /* p107：标题一行、说明独占一行、关闭常驻右上，避免关闭按钮被挤到第三行留下整块空白 */
+  #stage .arena-head{flex-wrap:wrap;gap:10px 14px;align-items:center}
+  #stage .arena-head b{font-size:40px;white-space:nowrap;order:0}
+  #stage .arena-head .rk-close{order:1;margin-left:auto}
+  #stage .arena-tip{order:2;flex:1 1 100%;font-size:30px;line-height:1.35;white-space:normal}
   #stage .arena-note{font-size:30px;line-height:1.45}
-  #stage .arena-row{flex-wrap:wrap;min-height:0;padding:12px 14px;row-gap:8px}
+  /* p107：min-height:0 允许行自适应高度，但不能省掉 flex:0 0 auto，否则行会被列表挤扁 */
+  #stage .arena-row{flex-wrap:wrap;flex:0 0 auto;min-height:0;padding:12px 14px;row-gap:8px}
   #stage .arena-id{flex:1 1 100%}
   #stage .arena-name{white-space:nowrap}
   #stage .arena-sub{line-height:1.35;white-space:normal}

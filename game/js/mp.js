@@ -1534,7 +1534,7 @@ MP.renderHall = function () {
           '<button class="mp-tb-mail" id="mpAuctionBtn">交 易</button>' +
           '<button class="mp-tb-mail" id="mpMailBtn">✉ 邮 箱<i class="fnum" id="mpMailBadge" style="display:none">0</i></button>' +
           '<button class="mp-tb-mail" id="mpSignBtn">签 到<i class="fnum" id="mpSignBadge" style="display:none">!</i></button>' +
-          '<div class="mp-tb-status"><i></i><span>在线</span><b id="mpTotal">--</b></div>' +
+          '<div class="mp-tb-status" id="mpTotalBox"><i></i><span>在线·含 AI</span><b id="mpTotal">--</b></div>' +
         '</div>' +
       '</div>' +
       '<div class="mp-tb-row2 mp-tb-four">' +
@@ -1571,7 +1571,7 @@ MP.renderHall = function () {
         '<div class="mp-hs"><span>楼层上限</span><b id="mpCap">30</b></div>' +
         '<div class="mp-hs"><span>连接状态</span><b class="mp-state" id="mpState"></b></div>' +
       '</div>' +
-      '<div class="mp-floor-head"><span>选择楼层直接进入 · ' + (MP.combatMode === 'turn' ? '回合制模式' : '点击模式') + '</span><span class="mp-floor-hint">两种模式实例隔离 · 满员自动排队</span></div>' +
+      '<div class="mp-floor-head"><span>选择楼层直接进入 · ' + (MP.combatMode === 'turn' ? '回合制模式' : '点击模式') + '</span><span class="mp-floor-hint">两种模式实例隔离 · 满员自动排队 · 人数含 AI</span></div>' +
       '<div class="mp-floors" id="mpFloors">' + MP.floorsHTML(MP.combatMode) + '</div>' +
       '<div class="mp-hall-foot"><span class="mp-hall-pop" id="mpHallPop">本层 -- 人 · 怪物生命 +8%</span>' + MP.modeHTML() + '</div>' +
     '</div>' +
@@ -2211,12 +2211,23 @@ MP.updateHallCounts = function () {
   const h = MP.hall;
   if (!h) return;
   const cap = h.cap || 30;
+  /* p107：在线/候场口径含 AI，数字后明确标注 AI 数量，真实连接数仍保留在 real/realHall */
+  const ai = h.ai || null;
+  const aiTotal = ai ? Math.max(0, Number(ai.total) || 0) : 0;
+  const aiHall = ai ? Math.max(0, Number(ai.arena) || 0) : 0;
+  const aiTag = function (n) { return ai ? '<em class="mp-hs-ai">含 AI ' + n + '</em>' : ''; };
+  const totalTxt = h.total != null ? String(h.total) : '--';
+  const hallTxt = h.hall != null ? String(h.hall) : '--';
   const total = document.querySelector('#mpTotal');
-  if (total) total.textContent = h.total != null ? h.total : '--';
+  if (total) {
+    total.textContent = totalTxt;
+    const box = document.querySelector('#mpTotalBox');
+    if (box && ai) box.title = '在线（含 AI ' + aiTotal + '）';
+  }
   const total2 = document.querySelector('#mpHallTotal');
-  if (total2) total2.textContent = h.total != null ? h.total : '--';
+  if (total2) total2.innerHTML = totalTxt + aiTag(aiTotal);
   const hc = document.querySelector('#mpHall');
-  if (hc) hc.textContent = h.hall != null ? h.hall : '--';
+  if (hc) hc.innerHTML = hallTxt + aiTag(aiHall);
   const cp = document.querySelector('#mpCap');
   if (cp) cp.textContent = cap + ' 人';
   const cc = document.querySelector('#mpClickCount');
@@ -2229,7 +2240,7 @@ MP.updateHallCounts = function () {
     const f = MP.floor || 1;
     const n = (md.floors && md.floors[f]) || 0;
     const diff = MP.diff || { hp: 1.08, atk: 1.05 };
-    pop.innerHTML = '本层 <b>' + n + ' / ' + cap + '</b> 人 · 怪物生命 <b>+' + Math.round((diff.hp - 1) * 100) + '%</b> · 攻击 <b>+' + Math.round((diff.atk - 1) * 100) + '%</b>';
+    pop.innerHTML = '本层 <b>' + n + ' / ' + cap + '</b> 人（含 AI） · 怪物生命 <b>+' + Math.round((diff.hp - 1) * 100) + '%</b> · 攻击 <b>+' + Math.round((diff.atk - 1) * 100) + '%</b>';
   }
   if (typeof Social !== 'undefined' && Social.updateBadge) Social.updateBadge();
   document.querySelectorAll('.mp-floor').forEach(function (b) {

@@ -141,8 +141,12 @@ function hallPayload() {
   const counts = hall.counts();
   let inHall = 0;
   for (const s of sessions) if (s.pid && !s.floorRef) inHall++;
+  /* p107：人数展示统一计入 AI（各层 AI + 竞技场常驻 AI）；
+     real/realHall 单独保留，匹配、排队与容量仍按真实连接与 humanCount 判定 */
+  const online = hall.onlineCounts(sessions.size, inHall);
   return {
-    t: 'hall', mode: 'hall', total: sessions.size, hall: inHall,
+    t: 'hall', mode: 'hall', total: online.total, hall: online.hall,
+    real: online.real, realHall: online.realHall, ai: online.ai,
     floors: counts, queues: hall.queueCounts(), cap: hall.cap,
     modes: hall.modeCounts(),
     cycleEndsAt: hall.cycleEndsAt()

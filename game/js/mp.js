@@ -32,6 +32,8 @@ MP.storageKey = 'qianceng_mota_mp_v1';
 MP.authKey = 'qianceng_mota_mp_auth_v1';
 /* p101：管理员发放的一次性迁移码，用于认领未绑定老档案 / 恢复丢失令牌的账号 */
 MP.claimKey = 'qianceng_mota_mp_claim_v1';
+/* p106：无令牌重绑失败的本地刹车状态（避免重复自动重试把 p96 的锁定次数打满） */
+MP.authGuardKey = 'qianceng_mota_mp_auth_guard_v1';
 MP.sessionKey = 'qianceng_mota_mp_room_v1';
 /* p55：刷新前最后一帧的血量（sessionStorage，仅本标签页），用于重连时上报残血 */
 MP.hpKey = 'qianceng_mota_mp_hp_v1';
@@ -110,22 +112,116 @@ MP.cardInfo = function () {
   };
 };
 
+/* ---------- p106：身份存储分级降级 ----------
+   微信内置浏览器（Android X5 / iOS WKWebView）会禁用或清理 localStorage：读写抛
+   SecurityError / QuotaExceededError 时，p91 的会话令牌与 p96 的设备指纹会一起丢失，
+   客户端只剩 pid，于是每次都走「无令牌重绑」，撞上 p96 的 24h 限频 / 24h 锁定，
+   表现就是「身份校验失败」且越试越锁。
+   这里按 localStorage → sessionStorage → cookie 逐级降级，并保留内存兜底：
+   - 写入时尽量写满所有可用层级，任一层活下来就能恢复身份
+   - 读取时按写入时间戳取最新值，避免某层残留旧令牌覆盖新令牌 */
+MP.storeTiers = ['local', 'session', 'cookie'];
+MP._memStore = {};
+/* 180 天；令牌本身服务端只存哈希，cookie 仅作为 localStorage 的后备 */
+MP.cookieLifetime = 15552000;
+MP.cookieGet = function (name) {
+  let all = '';
+  try { all = String(document.cookie || ''); } catch (e) { return ''; }
+  const parts = all.split(';');
+  for (let i = 0; i < parts.length; i++) {
+    const s = parts[i].replace(/^\s+/, '');
+    const eq = s.indexOf('=');
+    if (eq <= 0) continue;
+    if (s.slice(0, eq) !== name) continue;
+    const raw = s.slice(eq + 1);
+    try { return decodeURIComponent(raw); } catch (e) { return raw; }
+  }
+  return '';
+};
+MP.cookieSet = function (name, value) {
+  try {
+    document.cookie = name + '=' + encodeURIComponent(String(value)) +
+      '; path=/; max-age=' + MP.cookieLifetime + '; SameSite=Lax';
+    return MP.cookieGet(name) === String(value);
+  } catch (e) { return false; }
+};
+MP.cookieDel = function (name) {
+  try { document.cookie = name + '=; path=/; max-age=0; SameSite=Lax'; } catch (e) {}
+};
+/* 返回成功写入的层级，供自检与测试断言。
+   opts.noCookie：失败计数这类非关键状态只写本地存储，避免每个静态资源请求都带上大 cookie */
+MP.storeSet = function (key, value, opts) {
+  const wrap = JSON.stringify({ at: Date.now(), v: String(value == null ? '' : value) });
+  const done = [];
+  try { localStorage.setItem(key, wrap); done.push('local'); } catch (e) {}
+  try { sessionStorage.setItem(key, wrap); done.push('session'); } catch (e) {}
+  if (!(opts && opts.noCookie) && MP.cookieSet(key, wrap)) done.push('cookie');
+  MP._memStore[key] = wrap;
+  MP.storeTiers = done;
+  return done;
+};
+MP.storeGet = function (key) {
+  let best = null;
+  const consider = function (raw) {
+    if (raw == null || raw === '') return;
+    let at = 0, v = String(raw);
+    try {
+      const o = JSON.parse(v);
+      if (o && typeof o === 'object' && typeof o.v === 'string' && typeof o.at === 'number') { at = o.at; v = o.v; }
+    } catch (e) {}
+    if (!best || at > best.at) best = { at: at, v: v };
+  };
+  try { consider(localStorage.getItem(key)); } catch (e) {}
+  try { consider(sessionStorage.getItem(key)); } catch (e) {}
+  try { consider(MP.cookieGet(key)); } catch (e) {}
+  consider(MP._memStore[key]);
+  return best ? best.v : '';
+};
+MP.storeRemove = function (key) {
+  try { localStorage.removeItem(key); } catch (e) {}
+  try { sessionStorage.removeItem(key); } catch (e) {}
+  MP.cookieDel(key);
+  delete MP._memStore[key];
+};
+/* p106：deviceId 不依赖安全上下文 —— HTTP 下 crypto.randomUUID / subtle 不可用，
+   老 X5 内核也可能没有 getRandomValues；有就优先用，没有就用时间 + Math.random 兜底。 */
+MP.newDeviceId = function () {
+  let hex = '';
+  try {
+    if (typeof crypto !== 'undefined' && crypto && typeof crypto.getRandomValues === 'function' &&
+      typeof Uint8Array !== 'undefined') {
+      const arr = new Uint8Array(12);
+      crypto.getRandomValues(arr);
+      for (let i = 0; i < arr.length; i++) hex += ('0' + arr[i].toString(16)).slice(-2);
+    }
+  } catch (e) { hex = ''; }
+  if (hex) return 'd' + hex;
+  let rnd = '';
+  for (let i = 0; i < 5; i++) rnd += Math.random().toString(36).slice(2, 10);
+  return 'd' + Date.now().toString(36) + rnd;
+};
+
 MP.loadIdentity = function () {
   let d = null;
-  try { d = JSON.parse(localStorage.getItem(MP.storageKey) || 'null'); } catch (e) {}
+  try { d = JSON.parse(MP.storeGet(MP.storageKey) || 'null'); } catch (e) { d = null; }
+  /* p106：一次打开里标题页 / 大厅 / 断线恢复都会调用本函数；内存已有身份时不再重新生成，
+     否则存储写不进去的微信环境会每次换 deviceId，把 p96 的来源校验直接打到锁定 */
+  if ((!d || !d.pid) && MP.pid) {
+    d = { pid: MP.pid, name: MP.name, hero: MP.hero, level: MP.level, exp: MP.exp, device: MP.deviceId };
+  }
   if (!d || !d.pid) d = { pid: 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3), name: '' };
   MP.pid = d.pid;
   /* p96：本机设备指纹（只用于服务端 legacy 重绑的来源校验，不对外展示） */
-  if (!d.device) {
-    d.device = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
-  }
+  if (!d.device && MP.deviceId) d.device = MP.deviceId;
+  if (!d.device) d.device = MP.newDeviceId();
   MP.deviceId = String(d.device);
-  /* p91：读取服务端会话令牌；pid 变更（换号/清档）时旧令牌作废，走一次安全重绑 */
+  /* p91：读取服务端会话令牌；pid 变更（换号/清档）时旧令牌作废。
+     读不到（存储被清理）时保留内存里的令牌，避免一次读取失败就被当成丢失。 */
   try {
-    const a = JSON.parse(localStorage.getItem(MP.authKey) || 'null');
+    const a = JSON.parse(MP.storeGet(MP.authKey) || 'null');
     if (a && a.pid === MP.pid && a.token) { MP.token = String(a.token); MP.publicId = String(a.publicId || ''); }
-    else { MP.token = ''; MP.publicId = ''; }
-  } catch (e) { MP.token = ''; MP.publicId = ''; }
+    else if (a) { MP.token = ''; MP.publicId = ''; }
+  } catch (e) {}
   /* p101：迁移码优先取地址栏 ?claim=，其次取本机暂存（授权后立即从地址栏抹掉） */
   MP.claimCode = '';
   try {
@@ -133,12 +229,14 @@ MP.loadIdentity = function () {
     const c = q.get('claim') || '';
     if (c) {
       MP.claimCode = String(c).toUpperCase().replace(/[^0-9A-Z]/g, '');
-      localStorage.setItem(MP.claimKey, MP.claimCode);
+      MP.storeSet(MP.claimKey, MP.claimCode);
       q.delete('claim');
       const rest = q.toString();
       history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + (location.hash || ''));
+      /* p106：带了新迁移码说明玩家在做主动恢复，清掉本机刹车状态，允许重新握手 */
+      MP.resetAuthGuard();
     } else {
-      MP.claimCode = String(localStorage.getItem(MP.claimKey) || '');
+      MP.claimCode = String(MP.storeGet(MP.claimKey) || '');
     }
   } catch (e) { MP.claimCode = ''; }
   /* p69：联机昵称以单人存档为准，存档里没有才退回本地联机身份 */
@@ -164,20 +262,139 @@ MP.loadIdentity = function () {
   MP.saveIdentity();
 };
 MP.saveIdentity = function () {
-  try {
-    localStorage.setItem(MP.storageKey, JSON.stringify({
-      pid: MP.pid, name: MP.name, hero: MP.hero, combat: MP.combatMode,
-      level: MP.level || 1, exp: MP.exp || 0, device: MP.deviceId || ''
-    }));
-  } catch (e) {}
+  MP.storeSet(MP.storageKey, JSON.stringify({
+    pid: MP.pid, name: MP.name, hero: MP.hero, combat: MP.combatMode,
+    level: MP.level || 1, exp: MP.exp || 0, device: MP.deviceId || ''
+  }));
 };
-/* p91：令牌只存本机，用于重连时证明身份；服务端只保存哈希 */
+/* p91：令牌只存本机，用于重连时证明身份；服务端只保存哈希。
+   p106：同时写入 cookie 等后备层级，微信清 localStorage 后仍能证明身份 */
 MP.saveToken = function (token, publicId) {
   if (!token) return;
   MP.token = String(token);
   if (publicId) MP.publicId = String(publicId);
-  try { localStorage.setItem(MP.authKey, JSON.stringify({ pid: MP.pid, token: MP.token, publicId: MP.publicId })); } catch (e) {}
+  MP.storeSet(MP.authKey, JSON.stringify({ pid: MP.pid, token: MP.token, publicId: MP.publicId }));
+  MP.resetAuthGuard();
 };
+/* ---------- p106：无令牌重绑的客户端刹车 ----------
+   p96 的规则是「来源指纹连续不匹配 5 次锁 24 小时」。微信里存储被清理时每次打开都会
+   重新生成 deviceId，若继续自动重试，失败次数会很快打满并永久锁定；
+   所以本机连续失败 2 次（或遇到限频 / 锁定 / 认领类致命码）就停止自动握手，
+   改成弹出可操作提示：重试、复制链接到系统浏览器、或使用迁移码。
+   时间型错误（限频 / 锁定）冷却 30 分钟后再自动试一次；来源不匹配这类需要换环境
+   才能解决的问题只能手动重试，避免隔一段时间自动重试把 5 次失败慢慢打满。 */
+MP.AUTH_FAIL_MAX = 2;
+MP.AUTH_GUARD_TTL = 30 * 60 * 1000;
+MP.AUTH_MANUAL_TTL = 24 * 3600 * 1000;
+MP.AUTH_COOLDOWN = { E_AUTH_REBIND_LIMIT: MP.AUTH_GUARD_TTL, E_AUTH_LOCKED: MP.AUTH_GUARD_TTL };
+MP.AUTH_STOP_CODES = {
+  E_AUTH_REBIND_LIMIT: 1, E_AUTH_LOCKED: 1, E_AUTH_REBIND_PUBLIC: 1,
+  E_AUTH_CLAIM_REQUIRED: 1, E_AUTH_CLAIM_FAILED: 1, E_AUTH_CLAIM_LOCKED: 1,
+  E_AUTH_CLAIM_CODE: 1, E_AUTH_CLAIM_LIMIT: 1
+};
+MP.authGuard = { fails: 0, code: '', at: 0, blocked: false };
+MP.loadAuthGuard = function () {
+  MP.authGuard = { fails: 0, code: '', at: 0, blocked: false };
+  let g = null;
+  try { g = JSON.parse(MP.storeGet(MP.authGuardKey) || 'null'); } catch (e) { g = null; }
+  if (!g || typeof g !== 'object') return MP.authGuard;
+  const at = Number(g.at) || 0;
+  const code = String(g.code || '').slice(0, 32);
+  if (g.blocked) {
+    const ttl = MP.AUTH_COOLDOWN[code] || MP.AUTH_MANUAL_TTL;
+    if (Date.now() - at > ttl) return MP.authGuard;
+  }
+  MP.authGuard = {
+    fails: Math.max(0, Math.round(Number(g.fails) || 0)),
+    code: code, at: at, blocked: !!g.blocked
+  };
+  return MP.authGuard;
+};
+MP.saveAuthGuard = function () {
+  const tiers = MP.storeSet(MP.authGuardKey, JSON.stringify(MP.authGuard), { noCookie: true });
+  /* localStorage 可用时不额外占用 cookie（每个静态请求都会带上）；
+     只有微信把 localStorage 写挂时才把刹车状态放进 cookie，保证刷新后仍然停手 */
+  if (tiers.indexOf('local') < 0) MP.cookieSet(MP.authGuardKey, MP._memStore[MP.authGuardKey] || '');
+};
+MP.resetAuthGuard = function () {
+  MP.authGuard = { fails: 0, code: '', at: 0, blocked: false };
+  MP._authRetried = false;
+  MP.storeRemove(MP.authGuardKey);
+};
+/* 返回是否已经需要停止自动重试 */
+MP.noteAuthFail = function (code) {
+  const g = MP.authGuard;
+  const now = Date.now();
+  if (code && MP.AUTH_STOP_CODES[code]) {
+    g.blocked = true; g.code = String(code); g.at = now;
+    MP.saveAuthGuard();
+    return true;
+  }
+  if (!g.at || now - g.at > MP.AUTH_GUARD_TTL) g.fails = 0;
+  g.fails = Math.max(0, Number(g.fails) || 0) + 1;
+  g.code = String(code || 'E_AUTH');
+  g.at = now;
+  if (g.fails >= MP.AUTH_FAIL_MAX) g.blocked = true;
+  MP.saveAuthGuard();
+  return g.blocked;
+};
+/* 手动重试：清掉刹车状态再握手（只在用户点击时用，绝不自动循环） */
+MP.retryAuth = function () {
+  MP.resetAuthGuard();
+  MP._helloSentConn = false;
+  try { toast('正在重新校验身份…', '#ffe0a0'); } catch (e) {}
+  if (typeof Net === 'undefined') return false;
+  if (!Net.connected) { MP.ensureNet(); return true; }
+  MP.hello(true);
+  return true;
+};
+MP.copyLink = function () {
+  const url = String((typeof location !== 'undefined' && location.href) || '');
+  try {
+    if (url && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url);
+      toast('链接已复制，请粘贴到手机系统浏览器打开', '#7ecb8f');
+      return true;
+    }
+  } catch (e) {}
+  try { toast('请长按地址栏复制链接，再用手机系统浏览器打开', '#ffe0a0'); } catch (e) {}
+  return false;
+};
+/* 身份失败的可操作恢复面板：不再让玩家对着「请刷新重试」无限重试 */
+MP.showAuthRecovery = function (code) {
+  let has = null;
+  try { has = document.querySelector('.auth-recover-mask'); } catch (e) { has = null; }
+  if (has) return false;
+  const c = code || (MP.authGuard && MP.authGuard.code) || 'E_AUTH';
+  const why = (c === 'E_AUTH_LOCKED' || c === 'E_AUTH_REBIND_LIMIT')
+    ? '服务端已限制本机重新绑定（同一网络 24 小时 1 次，连续失败会锁定 24 小时），锁定到点会自动解除。'
+    : (c === 'E_AUTH_CLAIM_REQUIRED' || c === 'E_AUTH_CLAIM_FAILED' || c === 'E_AUTH_CLAIM_CODE' ||
+      c === 'E_AUTH_CLAIM_LOCKED' || c === 'E_AUTH_CLAIM_LIMIT')
+      ? '这个档案还没有和当前浏览器绑定，需要一次性迁移码。'
+      : '本机的登录凭证和服务器对不上（微信内置浏览器会清理本地存储）。';
+  const body =
+    '<div style="font-size:24px;line-height:1.9;color:#d8c8ad">' +
+      '<div style="color:#e8c88a">' + why + '</div>' +
+      '<div style="margin-top:12px">为避免「反复自动重绑 → 触发锁定」，本页已停止自动重试。可以这样恢复：</div>' +
+      '<div style="margin-top:10px;color:#c8b89a">1. 完全关闭微信后重新进入本页；<br>' +
+      '2. 点「复制链接」，粘贴到手机系统浏览器打开（系统浏览器里的登录凭证仍然有效）；<br>' +
+      '3. 仍失败请联系客服获取一次性迁移码（形如 ?claim=XXXX 的链接）。</div>' +
+    '</div>';
+  let mask = null;
+  try {
+    mask = Screens.modal({
+      title: '身 份 校 验 失 败', sub: '已停止自动重试 · 保护账号不被锁定', body: body,
+      buttons: [
+        { label: '重 试 连 接', fn: function () { MP.retryAuth(); } },
+        { label: '复 制 链 接', fn: function () { MP.copyLink(); } },
+        { label: '知 道 了', cls: 'ghost' }
+      ]
+    });
+  } catch (e) { return false; }
+  try { if (mask && mask.classList) mask.classList.add('auth-recover-mask'); } catch (e) {}
+  return true;
+};
+MP.loadAuthGuard();
 /* p49 G1：等级曲线与服务端一致（round(80*lv^1.6+120*lv)，上限 60） */
 MP.MAX_LEVEL = 60;
 MP.expNeed = function (level) {
@@ -793,7 +1010,17 @@ MP.queueAction = function (fn) {
   if (Net.connected) MP.hello();
   else MP.ensureNet();
 };
-MP.hello = function () {
+MP.hello = function (force) {
+  /* p106：已判定身份失败就停手，等玩家手动重试，避免把 p96 的连续失败锁定打满 */
+  if (!force && MP.authGuard.blocked) {
+    MP.showAuthRecovery(MP.authGuard.code);
+    return false;
+  }
+  /* p106：同一条连接只握手一次。open 回调和 queueAction / 标题页都会触发 hello，
+     而「无令牌重绑」每次都是服务端的一次真实尝试，重复发送会加速触发限频 / 锁定 */
+  if (!force && !MP.token && MP._helloSentConn && MP._helloWs === Net.ws) return false;
+  MP._helloSentConn = true;
+  MP._helloWs = Net.ws;
   /* p69：联机必须建立在单人存档之上，握手不再伪造「已开局」存档 */
   Net.send({
     t: 'hello', pid: MP.pid, token: MP.token || undefined, deviceId: MP.deviceId || undefined,
@@ -801,6 +1028,7 @@ MP.hello = function () {
     name: MP.name, hero: MP.hero,
     level: MP.level || 1, exp: MP.exp || 0, maxFloor: S.maxFloor || 1, stats: MP.stats(), build: MP.build(), card: MP.cardInfo()
   });
+  return true;
 };
 MP.onOpen = function () {
   MP.everConnected = true;
@@ -808,7 +1036,12 @@ MP.onOpen = function () {
   if (MP.active && MP.mode === 'hall' && MP.floor) MP.reconnectFloor = MP.floor;
   else if (MP.active && MP.mode === 'legacy' && MP.code) MP.reconnectCode = MP.code;
 };
-Net.on('open', function () { MP.onOpen(); });
+Net.on('open', function () {
+  /* p106：新连接允许重新握手一次（断线重连仍然要 hello） */
+  MP._helloSentConn = false;
+  MP._authRetried = false;
+  MP.onOpen();
+});
 Net.on('status', function (s) {
   if (MP.inLobby) MP.renderLobbyStatus(s);
 });
@@ -817,13 +1050,39 @@ Net.on('helloErr', function (m) {
   /* p91：令牌与 pid 不匹配时服务端拒绝绑定，不能静默继续 */
   MP.helloDone = false;
   MP.pending = null;
-  /* p101：未绑定老档案需要迁移码或本地存档证明，给出可执行的恢复提示 */
   const code = m && m.code;
+  /* p106：账号已在其它设备重绑 —— 本地令牌已被轮换作废，先清掉，
+     否则下次又会拿旧令牌撞 token_mismatch，白白累计失败次数 */
+  if (code === 'E_AUTH_REVOKED') {
+    MP.token = '';
+    MP.publicId = '';
+    MP.storeRemove(MP.authKey);
+    try { toast((m && m.msg) || '账号已在其他设备重新绑定，请刷新页面', '#e06060'); } catch (e) {}
+    return;
+  }
+  /* p101：未绑定老档案需要迁移码或本地存档证明，给出可执行的恢复提示
+     p106：补上微信里最常见的限频 / 锁定两种致命码的明确说法 */
   const hint = code === 'E_AUTH_CLAIM_REQUIRED' || code === 'E_AUTH_CLAIM_FAILED'
     ? '该档案尚未绑定账号，请使用管理员发放的迁移链接（?claim=）或联系客服恢复'
     : (code === 'E_AUTH_CLAIM_LOCKED' ? '认领尝试过多已临时锁定，请稍后再试或联系客服发放迁移码'
-      : (code === 'E_AUTH_CLAIM_CODE' ? '迁移码无效或已过期，请联系客服重新发放' : ''));
+      : (code === 'E_AUTH_CLAIM_CODE' ? '迁移码无效或已过期，请联系客服重新发放'
+        : (code === 'E_AUTH_REBIND_LIMIT' ? '本机今日的身份重绑次数已用完（同一网络 24 小时 1 次），已停止自动重试'
+          : (code === 'E_AUTH_LOCKED' ? '本机身份重绑已被临时锁定，已停止自动重试以免越试越锁'
+            : (code === 'E_AUTH_CLAIM_LIMIT' ? '认领尝试过多，请稍后再试或联系客服' : '')))));
   try { toast(hint || (m && m.msg) || '身份校验失败，请刷新页面重试', '#e06060'); } catch (e) {}
+  /* p106：本地令牌被服务端判为不匹配（可能已被轮换 / 档案换机）时，
+     丢掉失效令牌再走一次无令牌重绑；只重试一次，失败就进恢复面板，不形成循环 */
+  if (code === 'E_AUTH' && MP.token && !MP._authRetried) {
+    MP._authRetried = true;
+    MP.token = '';
+    MP.publicId = '';
+    MP.storeRemove(MP.authKey);
+    MP.hello(true);
+    return;
+  }
+  /* p106：连续失败 / 致命错误 / 已经无令牌可用 -> 停止自动重试并弹可操作恢复面板 */
+  const blocked = MP.noteAuthFail(code);
+  if (blocked || !MP.token) MP.showAuthRecovery(code);
 });
 
 /* p105：服务端档案为准 —— 把档案里的角色 / 构筑 / 装备摘要回写本机缓存。
@@ -884,12 +1143,15 @@ Net.on('hello', function (m) {
   /* p101：迁移码已被服务端消费，本机不再保留 */
   if (MP.claimCode) {
     MP.claimCode = '';
-    try { localStorage.removeItem(MP.claimKey); } catch (e) {}
+    MP.storeRemove(MP.claimKey);
   }
   if (m.claimed) { try { toast('老档案已迁移到当前账号', '#7ecb8f'); } catch (e) {} }
   MP.profile = m.profile || null;
   /* p102：登录即用服务端 me.stacks 校准行囊，刷新后已购药水仍在 */
   if (m.me && typeof P83 !== 'undefined' && P83.takeMe) { try { P83.takeMe(m.me); } catch (e) {} }
+  /* p106：握手成功即清除本机失败刹车，并允许下一次连接正常重试 */
+  MP.resetAuthGuard();
+  MP._authRetried = false;
   /* p105：服务端档案为准 —— 用服务端返回的角色 / 构筑 / 装备摘要覆盖本机缓存，
      换设备或刷新后大厅不再显示新设备临时内容（正常切换角色仍走 heroSet / stats 协议） */
   try { MP.applyServerProfile(m); } catch (e) {}

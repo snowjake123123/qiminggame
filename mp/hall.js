@@ -3342,8 +3342,9 @@ class Hall {
   }
   counts() {
     const out = {};
+    /* p107：与大厅层列表、modeCounts 统一为「真人 + AI」展示口径 */
     for (const [key, inst] of this.floors) {
-      const n = inst.humanCount();
+      const n = this.floorPopulation(inst.mode, inst.floor);
       if (n) out[key] = n;
     }
     return out;
@@ -3352,6 +3353,36 @@ class Hall {
     const out = {};
     for (const [key, q] of this.queues) if (q.length) out[key] = q.length;
     return out;
+  }
+  /* p107：展示口径——各层人数、竞技场 AI、总在线都计入 AI，供大厅/竞技场人数展示。
+     只读，不参与匹配、排队与容量判定：真人名额仍由 humanCount()/cap 决定。 */
+  aiOnlineCounts() {
+    let floorAi = 0;
+    for (const mode of ['click', 'turn']) {
+      for (let f = 1; f <= 99; f++) {
+        const inst = this.floors.get(mode + ':' + f);
+        /* floorPopulation 与大厅层列表同一口径：已建楼层取实际人数，未建楼层取稳定 AI 数 */
+        const pop = this.floorPopulation(mode, f);
+        floorAi += Math.max(0, pop - (inst ? inst.humanCount() : 0));
+      }
+    }
+    const arenaIds = new Set();
+    for (const p of this.players.values()) if (p && p.bot && p.arenaAI) arenaIds.add(p.pid);
+    /* 竞技场常驻 AI 视为一直在线（p44：固定出现在可挑战列表）；进入竞技场地图后按实际生成的 12 人计 */
+    const arenaAi = arenaIds.size || ARENA_AI_TOTAL;
+    return { floors: floorAi, arena: arenaAi, total: floorAi + arenaAi };
+  }
+  /* p107：大厅人数回包口径。realTotal/realHall 由调用方按真实连接统计；
+     大厅候场把竞技场 AI 一并计入（竞技场属于大厅，但不占用任何楼层名额） */
+  onlineCounts(realTotal, realHall) {
+    const real = Math.max(0, Math.round(Number(realTotal) || 0));
+    const hallReal = Math.min(real, Math.max(0, Math.round(Number(realHall) || 0)));
+    const ai = this.aiOnlineCounts();
+    return {
+      real: real, realHall: hallReal, ai: ai, aiHall: ai.arena,
+      total: real + ai.total,
+      hall: hallReal + ai.arena
+    };
   }
   /* p42：层列表展示真实可见人数（真人 + AI）。未创建的楼层按稳定随机 AI 数展示，
      进入楼层后生成同样数量的 AI，避免大厅全是 0/30。 */

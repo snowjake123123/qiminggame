@@ -13,6 +13,66 @@ const S = {
   sys:{ver:1,uid:0,commissions:{cycle:0,list:[]},contract:null,party:1}
 };
 
+/* ---------- p107：启动期存储读取兜底 ----------
+   微信内置浏览器会禁用 localStorage（读写抛 SecurityError）或写满配额。启动链路
+   （标题页读存档提示）以前直接裸读 localStorage，异常会冒泡到 main.js 的启动 catch，
+   整页被替换成「载入失败 SecurityError」，玩家连标题页都进不去。
+   这里按 localStorage → sessionStorage → cookie → 内存逐级降级，只做安全读取，
+   不改存档写入策略（save() 仍只写 localStorage）。 */
+const SafeStore = (function () {
+  const mem = {};
+  function ck(k) { return 'qm_safe_' + String(k).replace(/[^A-Za-z0-9_]/g, '_'); }
+  function cookieGet(k) {
+    let all = '';
+    try { all = String(document.cookie || ''); } catch (e) { return null; }
+    const name = ck(k), parts = all.split(';');
+    for (let i = 0; i < parts.length; i++) {
+      const s = parts[i].replace(/^\s+/, '');
+      const eq = s.indexOf('=');
+      if (eq <= 0 || s.slice(0, eq) !== name) continue;
+      const raw = s.slice(eq + 1);
+      try { return decodeURIComponent(raw); } catch (e) { return raw; }
+    }
+    return null;
+  }
+  function cookieSet(k, v) {
+    try {
+      document.cookie = ck(k) + '=' + encodeURIComponent(String(v)) + '; path=/; max-age=15552000; SameSite=Lax';
+      return cookieGet(k) === String(v);
+    } catch (e) { return false; }
+  }
+  return {
+    key: ck,
+    get: function (k) {
+      try { const v = localStorage.getItem(k); if (v != null) return v; } catch (e) {}
+      try { const v = sessionStorage.getItem(k); if (v != null) return v; } catch (e) {}
+      try { const v = cookieGet(k); if (v != null) return v; } catch (e) {}
+      return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null;
+    },
+    set: function (k, v) {
+      const s = String(v == null ? '' : v);
+      mem[k] = s;
+      try { localStorage.setItem(k, s); return true; } catch (e) {}
+      try { sessionStorage.setItem(k, s); return true; } catch (e) {}
+      try { if (cookieSet(k, s)) return true; } catch (e) {}
+      return false;
+    },
+    remove: function (k) {
+      delete mem[k];
+      try { localStorage.removeItem(k); } catch (e) {}
+      try { sessionStorage.removeItem(k); } catch (e) {}
+      try { document.cookie = ck(k) + '=; path=/; max-age=0; SameSite=Lax'; } catch (e) {}
+    },
+    /* 安全 JSON：存储不可用或内容损坏都返回 fallback，绝不抛错 */
+    json: function (k, fallback) {
+      const raw = this.get(k);
+      if (raw == null || raw === '') return fallback;
+      try { const v = JSON.parse(raw); return v == null ? fallback : v; } catch (e) { return fallback; }
+    }
+  };
+})();
+if (typeof window !== 'undefined') window.SafeStore = SafeStore;
+
 /* ---------- 天赋 / 强化（轻量成长线） ---------- */
 const TALENT_DEF = {
   atk:{name:'刀意',desc:'攻击 +3% / 级',max:10,color:'#ff9b6a'},
